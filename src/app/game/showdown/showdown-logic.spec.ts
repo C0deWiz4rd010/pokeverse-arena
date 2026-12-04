@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   SHOWDOWN_STATS,
+  decisiveStat,
+  distinctIds,
   isCorrect,
   shareText,
   statValue,
@@ -54,6 +56,26 @@ describe('showdown-logic', () => {
     expect(isCorrect('right', l, r, 'speed')).toBe(false);
     // equal speed → either pick counts
     expect(isCorrect('right', l, l, 'speed')).toBe(true);
+  });
+
+  it('decisiveStat keeps a separating stat and rerolls a tie', () => {
+    const hp = SHOWDOWN_STATS[0]!;
+    const l = mon(1, { stats: { ...mon(1).stats, speed: 90 } });
+    const r = mon(2);
+    expect(decisiveStat(l, r, SHOWDOWN_STATS.find((s) => s.key === 'speed')!)!.key).toBe('speed');
+    // HP ties, so another stat that separates them is chosen.
+    const pick = decisiveStat(l, r, hp, () => 0.3)!;
+    expect(statValue(l, pick.key)).not.toBe(statValue(r, pick.key));
+    expect(decisiveStat(mon(1), mon(2), hp)).toBeNull(); // identical in everything
+  });
+
+  it('distinctIds never returns the same Pokémon twice', () => {
+    for (const r of [0, 0.001, 0.5, 0.999]) {
+      const [a, b] = distinctIds(1025, () => r);
+      expect(a).not.toBe(b);
+      expect(a).toBeGreaterThanOrEqual(1);
+      expect(b).toBeLessThanOrEqual(1025);
+    }
   });
 
   it('shareText reflects the streak length in the bar', () => {
