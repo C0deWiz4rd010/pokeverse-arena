@@ -10,7 +10,51 @@ import {
   type TrainerIdentity,
 } from '../../core/models/profile';
 import { LEADER_LADDER } from '../../game/arena/gym-leaders';
-import { EMPTY_DAILY, currentStreak, dailyKey, type DailyRecord } from '../../game/daily/daily';
+import {
+  EMPTY_DAILY,
+  asDailyRecord,
+  currentStreak,
+  dailyKey,
+  type DailyRecord,
+} from '../../game/daily/daily';
+import {
+  asArrayOf,
+  asBoolean,
+  asCount,
+  asIdList,
+  asString,
+  asStringList,
+  isRecord,
+  withDefaults,
+  type Guard,
+} from '../../core/storage/guards';
+
+/** Storage key of the permanent "earned achievements" set. */
+export const EARNED_KEY = 'achievements:seen';
+
+/** Longest trainer name the identity form accepts (the Trainer Card fits it). */
+export const MAX_TRAINER_NAME = 20;
+export const MAX_TRAINER_TITLE = 40;
+
+const asIdentity = withDefaults<TrainerIdentity>(DEFAULT_IDENTITY, {
+  name: asString(MAX_TRAINER_NAME),
+  title: asString(MAX_TRAINER_TITLE),
+});
+
+/** The few RPG save facts the profile shows: list lengths and the Nuzlocke flag. */
+interface RpgPeek {
+  readonly badges: number;
+  readonly caught: number;
+  readonly nuzlocke: boolean;
+}
+const asRpgPeek: Guard<RpgPeek> = (v) =>
+  isRecord(v)
+    ? {
+        badges: Array.isArray(v['badges']) ? v['badges'].length : 0,
+        caught: Array.isArray(v['caught']) ? v['caught'].length : 0,
+        nuzlocke: !!v['nuzlocke'],
+      }
+    : undefined;
 import { loadOdysseyMeta } from '../../game/odyssey/odyssey';
 import { loadMeta } from '../../game/spire';
 import { loadHistory, loadRival } from '../../game/tournament';
@@ -24,10 +68,16 @@ import { loadHistory, loadRival } from '../../game/tournament';
 export class ProfileService {
   private readonly save = inject(SaveService);
 
-  readonly identity = signal<TrainerIdentity>(this.save.read('profile:identity', DEFAULT_IDENTITY));
+  readonly identity = signal<TrainerIdentity>(
+    this.save.read('profile:identity', DEFAULT_IDENTITY, asIdentity),
+  );
   readonly state = signal<ProfileState>(this.readState());
+  /** Achievement ids ever unlocked — permanent, even when their test stops passing. */
+  readonly earned = signal<ReadonlySet<string>>(
+    new Set(this.save.read<string[]>(EARNED_KEY, [], asStringList)),
+  );
 
-  readonly achievements = computed(() => evaluateAchievements(this.state()));
+  readonly achievements = computed(() => evaluateAchievements(this.state(), this.earned()));
   readonly unlocked = computed(() => this.achievements().filter((a) => a.unlocked).length);
   readonly totalAchievements = ACHIEVEMENTS.length;
   /** Achievement completion as a 0–100 percentage. */
@@ -43,20 +93,25 @@ export class ProfileService {
     this.state.set(this.readState());
   }
 
+  /** Persist the earned set (the achievement watcher calls this when something new unlocks). */
+  recordEarned(ids: readonly string[]): void {
+    this.earned.set(new Set(ids));
+    this.save.write(EARNED_KEY, [...ids]);
+  }
+
   setIdentity(name: string, title: string): void {
     const identity: TrainerIdentity = {
-      name: name.trim() || DEFAULT_IDENTITY.name,
-      title: title.trim() || DEFAULT_IDENTITY.title,
+      name: name.trim().slice(0, MAX_TRAINER_NAME) || DEFAULT_IDENTITY.name,
+      title: title.trim().slice(0, MAX_TRAINER_TITLE) || DEFAULT_IDENTITY.title,
     };
     this.identity.set(identity);
     this.save.write('profile:identity', identity);
   }
 
   private readState(): ProfileState {
-    const badgeList = this.save.read<string[]>('arena:badges', []);
-    const badges = Array.isArray(badgeList) ? badgeList.length : 0;
-    const arenaChampion = this.save.read<boolean>('arena:champion', false) === true;
-    const arenaCoins = this.save.read<number>('arena:coins', 0) || 0;
+    const badges = this.save.read<string[]>('arena:badges', [], asStringList).length;
+    const arenaChampion = this.save.read<boolean>('arena:champion', false, asBoolean);
+    const arenaCoins = this.save.read<number>('arena:coins', 0, asCount);
 
     const meta = loadMeta();
     const history = loadHistory();
@@ -64,20 +119,25 @@ export class ProfileService {
     const tournamentPrizes = history.reduce((sum, h) => sum + (h.prize ?? 0), 0);
     const pickemHits = history.filter((h) => (h.pickBonus ?? 0) > 0).length;
 
-    // Adventure (RPG), World Explorer, Contest Hall and the tournament rival.
-    const rpg = this.save.read<{ badges?: string[]; caught?: number[] } | null>('rpg:save', null);
+    // Adventure (RPG), World Explorer, Contest Hall and the tournament rival. The RPG save is
+    // only peeked at here (its owner validates it fully), so only list lengths are read.
+    const rpg = this.save.read<RpgPeek | null>('rpg:save', null, asRpgPeek);
     // Nuzlocke progress may live in any of the three RPG slots — take the best.
     const nuzlockeBadges = ['rpg:save', 'rpg:save:2', 'rpg:save:3']
-      .map((k) => this.save.read<{ badges?: string[]; nuzlocke?: unknown } | null>(k, null))
+      .map((k) => this.save.read<RpgPeek | null>(k, null, asRpgPeek))
       .filter((g) => !!g?.nuzlocke)
-      .reduce((best, g) => Math.max(best, g?.badges?.length ?? 0), 0);
-    const worldCaught = this.save.read<number[]>('world:caught', []).length;
-    const shinyCaught = this.save.read<number[]>('world:shiny', []).length;
-    const contestRibbons = this.save.read<string[]>('contest:ribbons', []).length;
+      .reduce((best, g) => Math.max(best, g?.badges ?? 0), 0);
+    const worldCaught = this.save.read<number[]>('world:caught', [], asIdList).length;
+    const shinyCaught = this.save.read<number[]>('world:shiny', [], asIdList).length;
+    const contestRibbons = this.save.read<string[]>('contest:ribbons', [], asStringList).length;
     const rival = loadRival();
-    const daily = this.save.read<DailyRecord>('daily:record', EMPTY_DAILY);
+    const daily = this.save.read<DailyRecord>('daily:record', EMPTY_DAILY, asDailyRecord);
     const odyssey = loadOdysseyMeta();
-    const fusionsRegistered = this.save.read<unknown[]>('fusion:dex', []).length;
+    const fusionsRegistered = this.save.read<unknown[]>(
+      'fusion:dex',
+      [],
+      asArrayOf((x) => x),
+    ).length;
 
     return {
       badges,
@@ -89,8 +149,8 @@ export class ProfileService {
       tournamentWins,
       tournamentRuns: history.length,
       coins: arenaCoins + meta.bankedCoins + tournamentPrizes,
-      adventureBadges: rpg?.badges?.length ?? 0,
-      adventureCaught: rpg?.caught?.length ?? 0,
+      adventureBadges: rpg?.badges ?? 0,
+      adventureCaught: rpg?.caught ?? 0,
       worldCaught,
       shinyCaught,
       contestRibbons,

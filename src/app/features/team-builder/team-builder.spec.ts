@@ -106,7 +106,10 @@ function setup() {
 }
 
 describe('TeamBuilderComponent', () => {
-  beforeEach(() => TestBed.resetTestingModule());
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
   afterEach(() => vi.restoreAllMocks());
 
   it('starts empty with the pokédex names as suggestions', () => {
@@ -396,11 +399,29 @@ describe('TeamBuilderComponent', () => {
     });
 
     it('clears the whole team', async () => {
-      const { add, button, q, fixture } = setup();
+      const { add, button, q, fixture, store } = setup();
       await add('pikachu');
       button('Clear').click();
+      await vi.waitFor(() => expect(store.team()).toHaveLength(0));
       fixture.detectChanges();
       expect(q('pv-state')).not.toBeNull();
+    });
+
+    it('shows saved members that cannot be loaded, with retry and remove', async () => {
+      localStorage.setItem(
+        'pv:team-builder:roster',
+        JSON.stringify({ v: 1, data: [{ id: 25 }, { id: 133, nickname: 'Fluff' }] }),
+      );
+      const { store, api, flush, q, qa } = setup();
+      api.pokemon.mockRejectedValue(new Error('offline'));
+      await store.ready;
+      await flush();
+      expect(q('.pending')).not.toBeNull();
+      expect(qa('.pending-list li')).toHaveLength(2);
+      expect(q('.count')!.textContent).toContain('2 / 6');
+      qa('.pending .icon-btn')[0]!.click();
+      await flush();
+      expect(qa('.pending-list li')).toHaveLength(1);
     });
   });
 });

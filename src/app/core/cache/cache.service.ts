@@ -178,6 +178,15 @@ export class CacheService {
     }
   }
 
+  async deleteState(key: string): Promise<void> {
+    try {
+      const db = await this.db();
+      await db.delete('savegame', key);
+    } catch {
+      /* ignore */
+    }
+  }
+
   private async readDb(key: string): Promise<CacheEntry | undefined> {
     try {
       const db = await this.db();

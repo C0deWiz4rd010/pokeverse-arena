@@ -1,53 +1,69 @@
-import { Injectable, inject } from '@angular/core';
+import { DestroyRef, Injectable, inject } from '@angular/core';
 import { ToastService } from '../ui/toast/toast.service';
-import { EnvelopeStore, type KeyValueStore } from './envelope-store';
+import { appStore, type KeyValueStore } from './envelope-store';
+import type { Guard } from './guards';
 
 /**
- * The app-wide persistence service: a thin Angular wrapper over {@link EnvelopeStore}
- * (versioned `{ v, data }` envelopes, migrations, legacy-key import, corrupt-blob backup)
- * that adds a one-time toast when a write fails (quota, blocked storage) so progress
- * never vanishes silently.
+ * The app-wide persistence service: a thin Angular wrapper over the shared {@link appStore}
+ * (versioned `{ v, data }` envelopes, migrations, legacy-key import, shape guards,
+ * corrupt-blob backup). The pure `game/**` modules write through the same instance, so the
+ * one-time "could not be saved" toast installed here covers every system — progress never
+ * vanishes silently.
  */
 @Injectable({ providedIn: 'root' })
 export class SaveService implements KeyValueStore {
   private readonly toast = inject(ToastService);
   private warnedWriteFailure = false;
-  private readonly store = new EnvelopeStore(() => this.warnWriteFailed());
+  private persistenceRequested = false;
+  private readonly store = appStore;
+  private readonly destroyRef = inject(DestroyRef);
 
-  read<T>(key: string, fallback: T): T {
-    return this.store.read(key, fallback);
+  constructor() {
+    this.store.setWriteFailedHandler(() => this.warnWriteFailed());
+    this.destroyRef.onDestroy(() => this.store.setWriteFailedHandler(undefined));
+  }
+
+  read<T>(key: string, fallback: T, guard?: Guard<T>): T {
+    return this.store.read(key, fallback, guard);
   }
 
   /** Returns false when the write failed (and tells the player once per session). */
   write<T>(key: string, value: T): boolean {
-    return this.store.write(key, value);
+    const ok = this.store.write(key, value);
+    if (ok) this.requestPersistence();
+    return ok;
   }
 
   remove(key: string): void {
     this.store.remove(key);
   }
 
-  /** Raw read of a legacy (un-namespaced) key, for migrating older saves. */
-  readLegacy<T>(key: string, fallback: T): T {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? (JSON.parse(raw) as T) : fallback;
-    } catch {
-      return fallback;
-    }
+  /**
+   * Run `listener` when another tab changes `key`, so a long-lived signal can re-read it
+   * instead of later overwriting the other tab's progress with a stale copy. The
+   * subscription ends with `destroyRef` (default: this root service, i.e. the app).
+   */
+  onExternalChange(key: string, listener: () => void, destroyRef = this.destroyRef): void {
+    const off = this.store.subscribe(key, listener);
+    destroyRef.onDestroy(off);
   }
 
   /**
-   * Ask the browser not to evict our storage under pressure. Best effort; call
-   * once at startup.
+   * Ask the browser not to evict our storage under pressure. Best effort, and only once the
+   * player has actually saved something: asking at startup shows a permission prompt to
+   * every first-time visitor in Firefox.
    */
-  async requestPersistence(): Promise<boolean> {
-    try {
-      if (!navigator.storage?.persist) return false;
-      return (await navigator.storage.persisted()) || (await navigator.storage.persist());
-    } catch {
-      return false;
-    }
+  requestPersistence(): void {
+    if (this.persistenceRequested) return;
+    this.persistenceRequested = true;
+    void (async () => {
+      try {
+        if (!navigator.storage?.persist) return;
+        if (!(await navigator.storage.persisted())) await navigator.storage.persist();
+      } catch {
+        /* best effort */
+      }
+    })();
   }
 
   private warnWriteFailed(): void {

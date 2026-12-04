@@ -6,6 +6,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { SaveService } from '../../core/storage/save.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { AchievementWatcherService } from './achievement-watcher.service';
+import { ProfileService } from './profile.service';
 
 describe('AchievementWatcherService', () => {
   let events: Subject<unknown>;
@@ -110,16 +111,31 @@ describe('AchievementWatcherService', () => {
     expect(toast.show).toHaveBeenCalledTimes(1);
   });
 
-  it('re-arms toasts after a progress reset', () => {
+  it('keeps an earned achievement when its progress is lost — no second toast', () => {
+    const svc = create();
+    svc.start(); // baseline: nothing yet
+    save.write('arena:badges', ['a']);
+    events.next(new NavigationEnd(1, '/', '/'));
+    expect(toast.show).toHaveBeenCalledTimes(1);
+    save.write('arena:badges', []);
+    events.next(new NavigationEnd(2, '/', '/'));
+    expect(save.read<string[] | null>('achievements:seen', null)).toContain('first-badge');
+    save.write('arena:badges', ['a']);
+    events.next(new NavigationEnd(3, '/', '/'));
+    expect(toast.show).toHaveBeenCalledTimes(1);
+    const profile = TestBed.inject(ProfileService);
+    expect(profile.achievements().find((a) => a.achievement.id === 'first-badge')?.unlocked).toBe(
+      true,
+    );
+  });
+
+  it('treats a damaged earned list as a first run', () => {
+    localStorage.setItem('pv:achievements:seen', '{"v":1,"data":"nope"}');
     const svc = create();
     save.write('arena:badges', ['a']);
     svc.start();
-    save.write('arena:badges', []);
-    events.next(new NavigationEnd(1, '/', '/'));
-    expect(save.read<string[] | null>('achievements:seen', null)).toEqual([]);
-    save.write('arena:badges', ['a']);
-    events.next(new NavigationEnd(2, '/', '/'));
-    expect(toast.show).toHaveBeenCalledTimes(1);
+    expect(toast.show).not.toHaveBeenCalled();
+    expect(save.read<string[] | null>('achievements:seen', null)).toContain('first-badge');
   });
 
   it('stops listening once destroyed', () => {

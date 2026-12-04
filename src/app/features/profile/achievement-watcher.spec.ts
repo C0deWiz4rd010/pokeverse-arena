@@ -17,11 +17,14 @@ describe('diffUnlocked', () => {
     expect(diffUnlocked(['a', 'b'], ['a', 'b']).newly).toEqual([]);
   });
 
-  it('mirrors the current set so a progress reset re-arms toasts', () => {
-    const afterReset = diffUnlocked([], ['first-badge', 'tour-win']);
-    expect(afterReset.newly).toEqual([]);
-    expect(afterReset.nextSeen).toEqual([]);
-    // …and earning the badge again toasts again.
-    expect(diffUnlocked(['first-badge'], [...afterReset.nextSeen]).newly).toEqual(['first-badge']);
+  it('keeps earned ids when their test stops passing, so they never toast twice', () => {
+    const afterLoss = diffUnlocked([], ['first-badge', 'tour-win']);
+    expect(afterLoss.newly).toEqual([]);
+    expect(afterLoss.nextSeen).toEqual(['first-badge', 'tour-win']);
+    expect(diffUnlocked(['first-badge'], [...afterLoss.nextSeen]).newly).toEqual([]);
+  });
+
+  it('appends new ids to the earned set', () => {
+    expect(diffUnlocked(['b', 'a'], ['a']).nextSeen).toEqual(['a', 'b']);
   });
 });

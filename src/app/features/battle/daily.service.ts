@@ -3,6 +3,7 @@ import { SaveService } from '../../core/storage/save.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import {
   EMPTY_DAILY,
+  asDailyRecord,
   currentStreak,
   dailyKey,
   dailyMatchup,
@@ -25,7 +26,7 @@ export class DailyService {
   private readonly save = inject(SaveService);
   private readonly toast = inject(ToastService);
 
-  private readonly record = signal<DailyRecord>(this.save.read(KEY, EMPTY_DAILY));
+  private readonly record = signal<DailyRecord>(this.save.read(KEY, EMPTY_DAILY, asDailyRecord));
 
   readonly today = dailyKey();
   readonly matchup: DailyMatchup = dailyMatchup(this.today);

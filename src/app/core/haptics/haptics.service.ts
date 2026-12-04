@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SaveService } from '../storage/save.service';
+import { asBoolean } from '../storage/guards';
 
 /** Named vibration patterns (ms on/off), tuned to feel purposeful not noisy. */
 const PATTERNS = {
@@ -28,7 +29,7 @@ export class HapticsService {
   private readonly reduced =
     typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  readonly enabled = signal(this.save.read(this.key, true));
+  readonly enabled = signal(this.save.read(this.key, true, asBoolean));
 
   /** Whether this device exposes the Vibration API at all (for hiding the UI). */
   readonly supported = this.canVibrate;

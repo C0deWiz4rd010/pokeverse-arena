@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { CacheService } from '../../core/cache/cache.service';
 import type { PokemonDto } from '../../core/dto/pokeapi.dto';
@@ -93,13 +93,27 @@ const byId = (id: number | string) =>
 
 interface Ctx {
   svc: TeamBuilderService;
-  api: { pokemon: ReturnType<typeof vi.fn>; get: ReturnType<typeof vi.fn> };
-  cache: { loadState: ReturnType<typeof vi.fn>; saveState: ReturnType<typeof vi.fn> };
+  api: {
+    pokemon: Mock<(k: number | string) => Promise<PokemonDto>>;
+    get: ReturnType<typeof vi.fn>;
+  };
+  cache: {
+    loadState: ReturnType<typeof vi.fn>;
+    saveState: ReturnType<typeof vi.fn>;
+    deleteState: ReturnType<typeof vi.fn>;
+  };
   dex: { ensureLoaded: ReturnType<typeof vi.fn>; names: ReturnType<typeof vi.fn> };
   toast: ToastService;
 }
 
-function setup(stored?: unknown[]): Ctx {
+const ROSTER_KEY = 'pv:team-builder:roster';
+const savedRoster = (): { id: number }[] | null => {
+  const raw = localStorage.getItem(ROSTER_KEY);
+  return raw ? (JSON.parse(raw) as { data: { id: number }[] }).data : null;
+};
+
+/** `stored` is the pre-3.1 IndexedDB roster (migrated on first load). */
+function setup(stored?: unknown): Ctx {
   const api = {
     pokemon: vi.fn((k: number | string) => {
       const m = byId(k);
@@ -123,6 +137,7 @@ function setup(stored?: unknown[]): Ctx {
   const cache = {
     loadState: vi.fn(() => Promise.resolve(stored)),
     saveState: vi.fn(() => Promise.resolve(true)),
+    deleteState: vi.fn(() => Promise.resolve()),
   };
   const dex = {
     ensureLoaded: vi.fn(() => Promise.resolve()),
@@ -152,7 +167,10 @@ async function settle(): Promise<void> {
 }
 
 describe('TeamBuilderService', () => {
-  beforeEach(() => TestBed.resetTestingModule());
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
   afterEach(() => vi.restoreAllMocks());
 
   describe('adding and editing', () => {
@@ -220,7 +238,7 @@ describe('TeamBuilderService', () => {
       const uid = svc.team()[0]!.uid;
       svc.remove(uid);
       expect(svc.team().map((m) => m.name)).toEqual(['eevee']);
-      svc.clear();
+      await svc.clear();
       expect(svc.team()).toEqual([]);
     });
 
@@ -320,7 +338,7 @@ describe('TeamBuilderService', () => {
       svc.clearFilters();
       svc.setFilterType('fire');
       svc.setFilterGen(2);
-      svc.clear();
+      await svc.clear();
       await svc.fillRandom();
       expect(svc.error()).toContain('No Pokémon match');
     });
@@ -412,46 +430,153 @@ describe('TeamBuilderService', () => {
   });
 
   describe('persistence', () => {
-    it('restores a stored roster', async () => {
-      const { svc, cache } = setup([
-        {
-          id: 25,
-          nickname: 'Volt',
-          ability: 'overgrow',
-          moves: [],
-          level: 12,
-          natureName: 'Timid',
-        },
-      ]);
-      await settle();
+    const volt = {
+      id: 25,
+      nickname: 'Volt',
+      ability: 'overgrow',
+      moves: [],
+      level: 12,
+      natureName: 'Timid',
+    };
+
+    it('migrates the pre-3.1 IndexedDB roster into the versioned save once', async () => {
+      const { svc, cache } = setup([volt]);
+      await svc.ready;
       expect(cache.loadState).toHaveBeenCalledWith('team-builder:roster');
-      expect(svc.team()).toHaveLength(1);
+      expect(cache.deleteState).toHaveBeenCalledWith('team-builder:roster');
+      expect(savedRoster()?.map((s) => s.id)).toEqual([25]);
       expect(svc.team()[0]).toMatchObject({ name: 'pikachu', nickname: 'Volt', level: 12 });
     });
 
-    it('saves after the restore whenever the roster changes', async () => {
+    it('restores from the versioned save without touching IndexedDB', async () => {
+      localStorage.setItem(ROSTER_KEY, JSON.stringify({ v: 1, data: [volt] }));
       const { svc, cache } = setup();
-      await settle();
-      cache.saveState.mockClear();
-      await svc.add('eevee');
-      await settle();
-      expect(cache.saveState).toHaveBeenCalled();
-      const [key, payload] = cache.saveState.mock.calls.at(-1)!;
-      expect(key).toBe('team-builder:roster');
-      expect((payload as { id: number }[]).map((s) => s.id)).toEqual([133]);
+      await svc.ready;
+      expect(cache.loadState).not.toHaveBeenCalled();
+      expect(svc.team().map((m) => m.name)).toEqual(['pikachu']);
     });
 
-    it('warns once when the roster cannot be saved', async () => {
-      const { svc, cache, toast } = setup();
-      const show = vi.spyOn(toast, 'show');
-      cache.saveState.mockResolvedValue(false);
-      await settle();
+    it('saves after the restore whenever the roster changes', async () => {
+      const { svc } = setup();
+      await svc.ready;
       await svc.add('eevee');
       await settle();
-      await svc.add('mew');
+      expect(savedRoster()?.map((s) => s.id)).toEqual([133]);
+    });
+
+    it('never shrinks the saved roster when members fail to load (offline)', async () => {
+      localStorage.setItem(
+        ROSTER_KEY,
+        JSON.stringify({ v: 1, data: [volt, { ...volt, id: 133, nickname: 'Fluff' }] }),
+      );
+      const { svc, api } = setup();
+      api.pokemon.mockImplementation((k: number | string) =>
+        Number(k) === 133 ? Promise.reject(new Error('offline')) : Promise.resolve(dto(byId(k)!)),
+      );
+      await svc.ready;
       await settle();
-      expect(show).toHaveBeenCalledTimes(1);
-      expect(show.mock.calls[0]![0]).toMatchObject({ title: 'Team could not be saved' });
+      expect(svc.team().map((m) => m.name)).toEqual(['pikachu']);
+      expect(svc.pending().map((p) => p.id)).toEqual([133]);
+      expect(savedRoster()?.map((s) => s.id)).toEqual([25, 133]);
+      expect(svc.full()).toBe(false);
+
+      // An edit keeps the pending member in the save.
+      svc.patch(svc.team()[0]!.uid, { nickname: 'Zap' });
+      await settle();
+      expect(savedRoster()?.map((s) => s.id)).toEqual([25, 133]);
+
+      // Once the API is back, retry loads it.
+      api.pokemon.mockImplementation((k: number | string) => Promise.resolve(dto(byId(k)!)));
+      await svc.retryPending();
+      expect(svc.pending()).toEqual([]);
+      expect(svc.team().map((m) => m.name)).toEqual(['pikachu', 'eevee']);
+      expect(svc.team()[1]!.nickname).toBe('Fluff');
+    });
+
+    it('lets the trainer drop a member that cannot be loaded', async () => {
+      localStorage.setItem(ROSTER_KEY, JSON.stringify({ v: 1, data: [volt] }));
+      const { svc, api } = setup();
+      api.pokemon.mockRejectedValue(new Error('offline'));
+      await svc.ready;
+      svc.removePending(0);
+      await settle();
+      expect(svc.pending()).toEqual([]);
+      expect(savedRoster()).toEqual([]);
+    });
+
+    it('keeps a member added while the restore is still running', async () => {
+      localStorage.setItem(ROSTER_KEY, JSON.stringify({ v: 1, data: [volt] }));
+      const { svc, api } = setup();
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      api.pokemon.mockImplementation(async (k: number | string) => {
+        if (Number(k) === 25) await gate; // the restore's fetch is slow
+        return dto(byId(k)!);
+      });
+      const adding = svc.add('mew');
+      release();
+      await adding;
+      await settle();
+      expect(svc.team().map((m) => m.name)).toEqual(['pikachu', 'mew']);
+      expect(savedRoster()?.map((s) => s.id)).toEqual([25, 151]);
+    });
+
+    it('ignores a damaged save instead of crashing', async () => {
+      localStorage.setItem(ROSTER_KEY, JSON.stringify({ v: 1, data: 'garbage' }));
+      const { svc } = setup();
+      await svc.ready;
+      expect(svc.team()).toEqual([]);
+      expect(localStorage.getItem(`${ROSTER_KEY}:corrupt`)).not.toBeNull();
+    });
+
+    it('adopts a roster saved by another tab', async () => {
+      const { svc } = setup();
+      await svc.ready;
+      localStorage.setItem(ROSTER_KEY, JSON.stringify({ v: 1, data: [volt] }));
+      window.dispatchEvent(new StorageEvent('storage', { key: ROSTER_KEY }));
+      await settle();
+      expect(svc.team().map((m) => m.name)).toEqual(['pikachu']);
+    });
+
+    it('reports a failed save through the shared save toast', async () => {
+      const { svc, toast } = setup();
+      await svc.ready;
+      const show = vi.spyOn(toast, 'show');
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('quota');
+      });
+      await svc.add('eevee');
+      await settle();
+      expect(show).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Progress could not be saved' }),
+        expect.any(Number),
+      );
+    });
+  });
+
+  describe('import validation', () => {
+    it('rejects foreign ids and clamps long nicknames', async () => {
+      const { svc } = setup();
+      await svc.importJson(
+        JSON.stringify({
+          team: [
+            { id: -3 },
+            { id: 1.5 },
+            { id: 25, nickname: 'x'.repeat(80), natureName: 'NotANature' },
+          ],
+        }),
+      );
+      expect(svc.team()).toHaveLength(1);
+      expect(svc.team()[0]!.nickname).toHaveLength(20);
+      expect(svc.team()[0]!.natureName).toBe('Hardy');
+    });
+
+    it('keeps imported members that cannot be loaded as pending', async () => {
+      const { svc, api } = setup();
+      api.pokemon.mockRejectedValue(new Error('offline'));
+      await svc.importJson(JSON.stringify({ team: [{ id: 25 }] }));
+      expect(svc.team()).toEqual([]);
+      expect(svc.pending().map((p) => p.id)).toEqual([25]);
     });
   });
 });

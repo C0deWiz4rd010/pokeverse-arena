@@ -2,13 +2,13 @@ import { DestroyRef, Injectable, inject } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { ProfileService } from './profile.service';
+import { EARNED_KEY, ProfileService } from './profile.service';
 import { SaveService } from '../../core/storage/save.service';
+import { asNullable, asStringList } from '../../core/storage/guards';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { ACHIEVEMENTS } from '../../core/models/profile';
 import { diffUnlocked } from './achievement-diff';
 
-const KEY = 'achievements:seen';
 const POLL_MS = 30_000;
 
 /**
@@ -55,12 +55,10 @@ export class AchievementWatcherService {
       .achievements()
       .filter((a) => a.unlocked)
       .map((a) => a.achievement.id);
-    const seen = this.save.read<string[] | null>(KEY, null);
+    const seen = this.save.read<string[] | null>(EARNED_KEY, null, asNullable(asStringList));
     const { newly, nextSeen } = diffUnlocked(unlocked, seen);
 
-    if (seen === null || newly.length || nextSeen.length !== seen.length) {
-      this.save.write(KEY, [...nextSeen]);
-    }
+    if (seen === null || newly.length) this.profile.recordEarned(nextSeen);
     for (const id of newly) {
       const a = ACHIEVEMENTS.find((x) => x.id === id);
       if (!a) continue;

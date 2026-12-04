@@ -3,6 +3,7 @@ import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { endpoints, officialArtwork } from '../../core/api/pokeapi-endpoints';
 import type { PokemonDto } from '../../core/dto/pokeapi.dto';
 import { SaveService } from '../../core/storage/save.service';
+import { asCount } from '../../core/storage/guards';
 import { HapticsService } from '../../core/haptics/haptics.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
@@ -158,7 +159,7 @@ export class ShowdownComponent {
   protected readonly right = signal<ShowdownMon | null>(null);
   protected readonly stat = signal<ShowdownStat>(SHOWDOWN_STATS[0]!);
   protected readonly streak = signal(0);
-  protected readonly best = signal(this.save.read('showdown-best', 0));
+  protected readonly best = signal(this.save.read('showdown-best', 0, asCount));
   protected readonly picked = signal<'left' | 'right' | null>(null);
   protected readonly newBest = signal(false);
 

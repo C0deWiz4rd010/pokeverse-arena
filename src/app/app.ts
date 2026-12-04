@@ -8,6 +8,7 @@ import { installImageFallback } from './core/ui/image-fallback';
 import { IconComponent } from './core/ui/icon/icon';
 import type { IconName } from './core/ui/icon/icons.data';
 import { ToastsComponent } from './core/ui/toast/toasts';
+import { ConfirmHostComponent } from './core/ui/confirm/confirm-host';
 import { BottomNavComponent } from './core/ui/bottom-nav/bottom-nav';
 import { InstallPromptComponent } from './core/ui/install-prompt/install-prompt';
 import { CommandPaletteComponent } from './features/command-palette/command-palette';
@@ -30,6 +31,7 @@ interface NavItem {
     RouterLinkActive,
     IconComponent,
     ToastsComponent,
+    ConfirmHostComponent,
     BottomNavComponent,
     InstallPromptComponent,
     CommandPaletteComponent,
@@ -45,7 +47,6 @@ export class App {
   /** Instantiated here so the persisted accent palette applies at startup. */
   protected readonly theme = inject(ThemeService);
   private readonly achievements = inject(AchievementWatcherService);
-  private readonly saves = inject(SaveService);
   protected readonly i18n = inject(I18nService);
 
   protected readonly menuOpen = signal(false);
@@ -74,8 +75,9 @@ export class App {
   ];
 
   constructor() {
+    // Instantiated first so its write-failed toast covers the pure game modules from the start.
+    inject(SaveService);
     this.achievements.start();
-    void this.saves.requestPersistence();
     const removeImageFallback = installImageFallback();
     inject(DestroyRef).onDestroy(removeImageFallback);
   }

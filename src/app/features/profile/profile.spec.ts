@@ -8,6 +8,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { SaveService } from '../../core/storage/save.service';
 import { ThemeService } from '../../core/theme/theme.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { ProfileComponent } from './profile';
 import { ProfileService } from './profile.service';
@@ -333,52 +334,74 @@ describe('ProfileComponent', () => {
       });
     });
 
+    const backupFile = (entries: Record<string, string>) =>
+      JSON.stringify({ app: 'pokeverse-arena', format: 2, entries });
+    const answer = (yes: boolean) =>
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(yes);
+
     it('does nothing when the restore is not confirmed', async () => {
-      const confirmSpy = vi.fn().mockReturnValue(false);
-      vi.stubGlobal('confirm', confirmSpy);
       await mount();
-      await importFile(
-        JSON.stringify({
-          app: 'pokeverse-arena',
-          format: 1,
-          entries: { 'pv:arena:coins': '{"v":1,"data":5}' },
-        }),
-      );
-      await vi.waitFor(() => expect(confirmSpy).toHaveBeenCalled());
-      expect(confirmSpy.mock.calls[0]![0]).toContain('Restore 1 saved entries');
+      const ask = answer(false);
+      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
+      await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+      expect(ask.mock.calls[0]![0]).toMatchObject({ params: [1], danger: true });
       expect(localStorage.getItem('pv:arena:coins')).toBeNull();
     });
 
-    it('restores confirmed entries into localStorage', async () => {
-      vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
+    it('replaces the local progress with the confirmed backup', async () => {
+      localStorage.setItem('pv:spire:meta', '{"v":1,"data":{}}');
       await mount();
-      await importFile(
-        JSON.stringify({
-          app: 'pokeverse-arena',
-          format: 1,
-          entries: { 'pv:arena:coins': '{"v":1,"data":5}' },
-        }),
-      );
+      answer(true);
+      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
       await vi.waitFor(() =>
         expect(localStorage.getItem('pv:arena:coins')).toBe('{"v":1,"data":5}'),
       );
+      expect(localStorage.getItem('pv:spire:meta')).toBeNull();
     });
 
-    it('reports entries that could not be written', async () => {
-      vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
+    it('reports a restore that could not be written', async () => {
+      await mount();
+      answer(true);
       vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
         throw new Error('quota');
       });
-      await mount();
-      await importFile(
-        JSON.stringify({
-          app: 'pokeverse-arena',
-          format: 1,
-          entries: { 'pv:arena:coins': '{"v":1,"data":5}' },
-        }),
+      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
+      await vi.waitFor(() =>
+        expect(toast.show).toHaveBeenCalledWith(
+          expect.objectContaining({ title: 'Import failed' }),
+        ),
       );
-      await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
-      expect(toast.show.mock.calls[0]![0].title).toBe('Import incomplete');
+    });
+
+    it('rejects an oversized file before reading it', async () => {
+      await mount();
+      const input = root().querySelector<HTMLInputElement>('input[type="file"]')!;
+      const big = new File(['x'], 'save.json');
+      Object.defineProperty(big, 'size', { value: 20_000_000 });
+      Object.defineProperty(input, 'files', { value: [big], configurable: true });
+      input.dispatchEvent(new Event('change'));
+      await vi.waitFor(() =>
+        expect(toast.show).toHaveBeenCalledWith(
+          expect.objectContaining({ text: 'The backup is too large.' }),
+        ),
+      );
+    });
+
+    it('resets all progress only after confirmation and keeps settings', async () => {
+      localStorage.setItem('pv:arena:coins', '{"v":1,"data":5}');
+      localStorage.setItem('pv:locale', 'de');
+      await mount();
+      const ask = answer(false);
+      const reset = Array.from(root().querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent!.includes('Reset all progress'),
+      )!;
+      reset.click();
+      await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+      expect(localStorage.getItem('pv:arena:coins')).not.toBeNull();
+      ask.mockResolvedValue(true);
+      reset.click();
+      await vi.waitFor(() => expect(localStorage.getItem('pv:arena:coins')).toBeNull());
+      expect(localStorage.getItem('pv:locale')).toBe('de');
     });
   });
 });

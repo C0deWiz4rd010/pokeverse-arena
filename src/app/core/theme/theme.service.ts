@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SaveService } from '../storage/save.service';
+import { asOneOf } from '../storage/guards';
 
 export interface AccentTheme {
   readonly id: string;
@@ -32,7 +33,9 @@ const KEY = 'theme:accent';
 export class ThemeService {
   private readonly save = inject(SaveService);
 
-  private readonly _themeId = signal(this.save.read(KEY, 'aurora'));
+  private readonly _themeId = signal<string>(
+    this.save.read(KEY, 'aurora', asOneOf(ACCENT_THEMES.map((t) => t.id))),
+  );
   readonly themeId = this._themeId.asReadonly();
   readonly themes = ACCENT_THEMES;
 

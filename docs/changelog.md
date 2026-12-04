@@ -4,6 +4,46 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.1.0 — 2026-12-04
+
+🛟 **No more lost saves** (phase Q1 of the [master plan v3.1](improvement-plan-v3.1.md), based on the
+[December 2026 audit](audit/2026-12-audit.md)).
+
+### Fixed
+
+- **Team Builder roster was deleted when Pokémon could not be loaded** (offline start, expired cache, PokéAPI error): the
+  restore dropped every member it could not fetch and immediately saved the shorter roster. Members that cannot be loaded
+  now stay in the team as *pending* (with *Try again* and *Remove*), keep their slot and are saved back unchanged.
+- **Adding a Pokémon while the roster was still loading** (e.g. *Add to team* from a deep-linked detail page) was
+  overwritten by the restore; every roster action now waits for the restore, and the button shows *Adding…* meanwhile.
+- **One damaged save value could stop the app from starting.** Stored values are now checked against their expected
+  shape when read (`core/storage/guards.ts`): unusable values fall back to defaults and are kept as a `…:corrupt` copy.
+  Covers profile, Pokédex, World, Contest, Fusion Dex, Daily, recent Pokémon, theme, haptics and achievements.
+- **Earned achievements could re-lock and toast again** after progress went down (spent coins, a lost streak). Earning
+  is now permanent.
+- The **start-error screen** told players to clear site data (which deletes every save); it now offers *Reload* and
+  *Download backup*, in English or German.
+- Write failures in Spire, Odyssey, tournament history and the rival were silent; the "progress could not be saved"
+  toast now covers every system (one shared store).
+- Saves from a **newer app version** (e.g. after a rollback) are no longer silently downgraded: they are kept as a
+  `…:future` copy and never overwritten; migrated saves are written back upgraded.
+- A **stale tab** no longer overwrites progress made in another tab: rosters, Fusion Dex, favourites, World catches and
+  recent Pokémon pick up changes from other tabs.
+
+### Changed
+
+- The Team Builder roster moved from IndexedDB into the versioned save (`pv:team-builder:roster`, migrated once), so
+  it is part of every backup.
+- **Backup format 2:** also contains sound settings, language and battle speed; format-1 files still import.
+  **Restoring replaces** this device's progress instead of merging into it (preferences the file lacks are kept),
+  rejects files over 10 MB and entries from newer app versions, and rolls everything back if a write fails. The native
+  `confirm()` became a translated dialog.
+- New **Reset all progress** action on the Profile page (settings stay).
+- The browser is asked to keep storage persistent only after the first save, not at startup (no Firefox prompt for
+  first-time visitors).
+- New shared `ConfirmService` / `pv-confirm-host` dialog for destructive actions.
+- Imported teams are validated (real Pokémon ids, nickname ≤ 20 characters, known natures).
+
 ## v3.0.12 — 2026-10-28
 
 📚 **Documentation rebuilt** (phase 12 — the last phase of the [improvement plan](improvement-plan.md)).

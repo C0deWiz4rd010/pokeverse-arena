@@ -12,8 +12,14 @@ import { APP_VERSION } from '../../core/version';
 import { dailyFusionPair } from '../../game/fusion/fusion';
 import { dailySeed } from '../../core/utils/rng';
 import { renderTrainerCard } from './trainer-card';
-import { buildBackup, parseBackup } from '../../core/storage/backup';
-import { safeSet } from '../../core/storage/safe-storage';
+import {
+  MAX_BACKUP_BYTES,
+  applyRestore,
+  buildBackup,
+  parseBackup,
+  resetProgress,
+} from '../../core/storage/backup';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 @Component({
@@ -30,6 +36,7 @@ export class ProfileComponent {
   protected readonly locales = LOCALES;
   protected readonly haptics = inject(HapticsService);
   protected readonly sfx = inject(SfxService);
+  private readonly confirm = inject(ConfirmService);
 
   protected readonly editing = signal(false);
   protected readonly nameDraft = signal('');
@@ -216,7 +223,7 @@ export class ProfileComponent {
 
   /* ------------------------------------------------------ backup / restore */
 
-  /** Download every save of this app as one JSON file. */
+  /** Download every save of this app as one JSON file (the start-error screen in main.ts mirrors this). */
   protected exportSave(): void {
     try {
       const backup = buildBackup(localStorage, APP_VERSION);
@@ -243,40 +250,61 @@ export class ProfileComponent {
     }
   }
 
-  /** Restore a previously exported file (replaces the matching local saves, then reloads). */
+  /** Restore a previously exported file: replaces this device's progress, then reloads. */
   protected async importSave(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    if (file.size > MAX_BACKUP_BYTES) {
+      this.importFailed('The backup is too large.');
+      return;
+    }
     const parsed = parseBackup(await file.text());
     if (!parsed.ok) {
-      this.toasts.show({
-        title: 'Import failed',
-        text: parsed.error,
-        icon: 'triangle-alert',
-        kind: 'info',
-      });
+      this.importFailed(parsed.error);
       return;
     }
     const count = Object.keys(parsed.entries).length;
-    if (
-      !confirm(
-        `Restore ${count} saved entries? Matching progress on this device will be overwritten.`,
-      )
-    )
-      return;
-    let failed = 0;
-    for (const [key, value] of Object.entries(parsed.entries)) if (!safeSet(key, value)) failed++;
-    if (failed) {
-      this.toasts.show({
-        title: 'Import incomplete',
-        text: `${failed} entries could not be written (storage full?).`,
-        icon: 'triangle-alert',
-        kind: 'info',
-      });
+    const yes = await this.confirm.ask({
+      title: 'Restore this backup?',
+      text: 'It holds {0} saved entries and replaces all progress on this device. Export your current save first if you want to keep it.',
+      params: [count],
+      confirm: 'Restore',
+      danger: true,
+    });
+    if (!yes) return;
+    const result = applyRestore(localStorage, parsed.entries);
+    if (!result.ok) {
+      this.importFailed(
+        result.rolledBack
+          ? 'Browser storage is full — your previous save was kept unchanged.'
+          : 'Browser storage is full or blocked.',
+      );
       return;
     }
     location.reload();
+  }
+
+  /** Wipe all progress on this device (settings like language and sound stay). */
+  protected async resetAll(): Promise<void> {
+    const yes = await this.confirm.ask({
+      title: 'Reset all progress?',
+      text: 'Badges, runs, records, your team and every collection on this device are deleted. Settings stay. This cannot be undone — export a backup first if you might want it back.',
+      confirm: 'Reset everything',
+      danger: true,
+    });
+    if (!yes) return;
+    try {
+      resetProgress(localStorage);
+    } catch {
+      this.importFailed('Browser storage is not readable.');
+      return;
+    }
+    location.reload();
+  }
+
+  private importFailed(text: string): void {
+    this.toasts.show({ title: 'Import failed', text, icon: 'triangle-alert', kind: 'info' });
   }
 }

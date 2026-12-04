@@ -3,6 +3,7 @@ import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { SPRITE_BASE, idFromUrl } from '../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../core/ui/format';
 import { SaveService } from '../../core/storage/save.service';
+import { asIdList } from '../../core/storage/guards';
 import { CryService } from '../../core/audio/cry.service';
 import { REGIONS, regionDexCount, regionForDex, type Region } from '../../game/world/regions';
 import {
@@ -75,14 +76,23 @@ export class WorldService {
   readonly members = signal<readonly RegionMember[]>([]);
 
   /* ----- expedition: wild encounters + a personal dex ----- */
-  readonly caught = signal<ReadonlySet<number>>(
-    new Set(this.save.read<number[]>('world:caught', [])),
-  );
+  readonly caught = signal<ReadonlySet<number>>(new Set(this.readIds('world:caught')));
   /** Dex numbers caught in their shiny variant — a separate collector's goal. */
-  readonly shinyCaught = signal<ReadonlySet<number>>(
-    new Set(this.save.read<number[]>('world:shiny', [])),
-  );
+  readonly shinyCaught = signal<ReadonlySet<number>>(new Set(this.readIds('world:shiny')));
   readonly shinyCount = computed(() => this.shinyCaught().size);
+
+  constructor() {
+    this.save.onExternalChange('world:caught', () =>
+      this.caught.set(new Set(this.readIds('world:caught'))),
+    );
+    this.save.onExternalChange('world:shiny', () =>
+      this.shinyCaught.set(new Set(this.readIds('world:shiny'))),
+    );
+  }
+
+  private readIds(key: 'world:caught' | 'world:shiny'): number[] {
+    return this.save.read<number[]>(key, [], asIdList);
+  }
   readonly ball = signal<BallId>('poke');
   readonly encounter = signal<ActiveEncounter | null>(null);
   readonly expeditionToast = signal<string | null>(null);

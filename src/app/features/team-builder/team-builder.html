@@ -23,7 +23,7 @@
     <button class="btn" type="submit" [disabled]="store.full() || store.adding()">
       @if (store.adding()) { {{ 'Adding…' | t }} } @else { {{ '+ Add' | t }} }
     </button>
-    <span class="count" [class.full]="store.full()">{{ store.team().length }} / {{ MAX_TEAM }}</span>
+    <span class="count" [class.full]="store.full()">{{ store.team().length + store.pending().length }} / {{ MAX_TEAM }}</span>
   </form>
 
   <!-- Discovery: filter the pool, then roll random fighters -->
@@ -62,6 +62,28 @@
     <p class="err" role="alert">{{ store.error() }}</p>
   }
 
+  @if (store.pending().length) {
+    <section class="pending glass" role="status" aria-live="polite">
+      <p class="pending-msg">
+        <pv-icon name="triangle-alert" />
+        {{ 'Some saved Pokémon could not be loaded right now. They stay in your team and are saved as they are.' | t }}
+      </p>
+      <ul class="pending-list">
+        @for (p of store.pending(); track $index) {
+          <li>
+            <span>#{{ p.id }}@if (p.nickname) { · {{ p.nickname }} }</span>
+            <button type="button" class="icon-btn" (click)="store.removePending($index)" [attr.aria-label]="'Remove #{0} from the team' | t: [p.id]">
+              <pv-icon name="x" />
+            </button>
+          </li>
+        }
+      </ul>
+      <button type="button" class="btn ghost" (click)="retryPending()" [disabled]="store.retrying()">
+        <pv-icon name="refresh-cw" /> {{ 'Try again' | t }}
+      </button>
+    </section>
+  }
+
   @if (store.team().length === 0) {
     <pv-state kind="empty" icon="circle" [title]="'Your team is empty' | t" [text]="'Search above to add your first Pokémon.' | t" />
   } @else {
@@ -81,6 +103,7 @@
               <input
                 class="nick"
                 type="text"
+                [attr.maxlength]="MAX_NICKNAME"
                 [value]="member.nickname"
                 (input)="onNickname(member, $event)"
                 [placeholder]="titleCase(member.name)"
@@ -278,7 +301,7 @@
         <input type="file" accept="application/json,.json" (change)="onImportFile($event)" hidden />
       </label>
       <button class="btn ghost" type="button" (click)="showImport.set(!showImport())"><pv-icon name="pencil" /> {{ 'Paste JSON' | t }}</button>
-      <button class="btn ghost danger" type="button" (click)="store.clear()"><pv-icon name="trash-2" /> {{ 'Clear' | t }}</button>
+      <button class="btn ghost danger" type="button" (click)="clearTeam()"><pv-icon name="trash-2" /> {{ 'Clear' | t }}</button>
     </div>
 
     @if (showImport()) {

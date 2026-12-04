@@ -40,6 +40,7 @@ export class ArenaTeams {
 
   /** The saved team-builder squad, or a random trio when none is saved. */
   async buildPlayerTeam(level: number): Promise<Battler[]> {
+    await this.roster.ready;
     const saved = this.roster.team().slice(0, TEAM_SIZE);
     if (saved.length) {
       return Promise.all(saved.map((m) => this.battle.buildBattler(m.id, level)));

@@ -3,7 +3,9 @@ import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { officialArtwork } from '../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../core/ui/format';
 import { SaveService } from '../../core/storage/save.service';
+import { asOneOf, asStringList } from '../../core/storage/guards';
 import {
+  CONTEST_RANKS,
   FLAVORS,
   MAX_MIX,
   mixConditions,
@@ -59,7 +61,9 @@ export class ContestService {
 
   readonly status = signal<Status>('loading');
   readonly error = signal<string | null>(null);
-  readonly rank = signal<ContestRank>(this.save.read<ContestRank>('contest:rank', 'normal'));
+  readonly rank = signal<ContestRank>(
+    this.save.read<ContestRank>('contest:rank', 'normal', asOneOf(CONTEST_RANKS.map((r) => r.key))),
+  );
   readonly rankLabel = computed(() => rankInfo(this.rank()).label);
 
   readonly pantry = signal<readonly Berry[]>([]);
@@ -74,7 +78,7 @@ export class ContestService {
   readonly performance = signal<PerformanceState | null>(null);
   readonly lastOutcome = signal<RoundOutcome | null>(null);
   readonly ribbons = signal<ReadonlySet<string>>(
-    new Set(this.save.read<string[]>('contest:ribbons', [])),
+    new Set(this.save.read<string[]>('contest:ribbons', [], asStringList)),
   );
   readonly appealMoves = APPEAL_MOVES;
   readonly totalRounds = PERFORMANCE_ROUNDS;

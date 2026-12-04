@@ -1,4 +1,5 @@
 import { SeededRng } from '../../core/utils/rng';
+import { asCount, asNullable, withDefaults, type Guard } from '../../core/storage/guards';
 import type { BattleEvent } from '../engine';
 
 /**
@@ -39,6 +40,21 @@ export const EMPTY_DAILY: DailyRecord = {
   wins: 0,
   plays: 0,
 };
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const asDayKey = asNullable<string>((v) =>
+  typeof v === 'string' && DAY_KEY.test(v) ? v : undefined,
+);
+
+/** Shape guard for a stored {@link DailyRecord}; damaged fields fall back to {@link EMPTY_DAILY}. */
+export const asDailyRecord: Guard<DailyRecord> = withDefaults<DailyRecord>(EMPTY_DAILY, {
+  lastKey: asDayKey,
+  lastWonKey: asDayKey,
+  streak: asCount,
+  best: asCount,
+  wins: asCount,
+  plays: asCount,
+});
 
 const HIGHEST_DEX_ID = 1025;
 

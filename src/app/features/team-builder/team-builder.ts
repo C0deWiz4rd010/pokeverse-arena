@@ -7,7 +7,13 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { TeamBuilderService, MAX_TEAM, MAX_MOVES, type TeamMember } from './team-builder.service';
+import {
+  TeamBuilderService,
+  MAX_TEAM,
+  MAX_MOVES,
+  MAX_NICKNAME,
+  type TeamMember,
+} from './team-builder.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { SpinnerComponent } from '../../core/ui/spinner/spinner';
@@ -51,6 +57,7 @@ export class TeamBuilderComponent {
 
   protected readonly MAX_TEAM = MAX_TEAM;
   protected readonly MAX_MOVES = MAX_MOVES;
+  protected readonly MAX_NICKNAME = MAX_NICKNAME;
   protected readonly types = POKEMON_TYPES;
   protected readonly generations = GENERATIONS;
   protected readonly natures = NATURES;
@@ -138,6 +145,14 @@ export class TeamBuilderComponent {
 
   protected statPct(v: number): number {
     return Math.min(100, (v / 255) * 100);
+  }
+
+  protected retryPending(): void {
+    void this.store.retryPending();
+  }
+
+  protected clearTeam(): void {
+    void this.store.clear();
   }
 
   protected onSubmit(event: Event): void {

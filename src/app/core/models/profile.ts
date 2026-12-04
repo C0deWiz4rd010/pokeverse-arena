@@ -272,8 +272,18 @@ export interface AchievementView {
   readonly unlocked: boolean;
 }
 
-export function evaluateAchievements(state: ProfileState): AchievementView[] {
-  return ACHIEVEMENTS.map((achievement) => ({ achievement, unlocked: achievement.test(state) }));
+/**
+ * Evaluate every achievement against `state`. Ids in `earned` stay unlocked even when their
+ * test no longer passes (a lost streak, a coin balance that dropped): earning is permanent.
+ */
+export function evaluateAchievements(
+  state: ProfileState,
+  earned: ReadonlySet<string> = new Set(),
+): AchievementView[] {
+  return ACHIEVEMENTS.map((achievement) => ({
+    achievement,
+    unlocked: earned.has(achievement.id) || achievement.test(state),
+  }));
 }
 
 export function unlockedCount(state: ProfileState): number {

@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { POKEAPI_BASE, idFromUrl, officialArtwork } from '../../core/api/pokeapi-endpoints';
 import { SaveService } from '../../core/storage/save.service';
+import { asBoolean, asIdList } from '../../core/storage/guards';
 import type { NamedApiResourceList, GenerationDto } from '../../core/dto/pokeapi.dto';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { POKEMON_TYPES, type PokemonType } from '../../core/utils/type-chart';
@@ -44,15 +45,11 @@ export class PokedexService {
   readonly generationFilter = signal<number | null>(null);
   readonly sort = signal<DexSort>(asSort(this.save.read('pokedex:sort', 'id')));
   readonly view = signal<DexView>(asView(this.save.read('pokedex:view', 'gallery')));
-  readonly shiny = signal<boolean>(this.save.read('pokedex:shiny', false));
+  readonly shiny = signal<boolean>(this.save.read('pokedex:shiny', false, asBoolean));
   readonly favOnly = signal(false);
-  readonly favorites = signal<ReadonlySet<number>>(
-    new Set(this.save.read<number[]>('pokedex:favorites', [])),
-  );
+  readonly favorites = signal<ReadonlySet<number>>(new Set(this.readIds('pokedex:favorites')));
   /** Caught species mirrored (read-only) from the World expedition system. */
-  readonly caught = signal<ReadonlySet<number>>(
-    new Set(this.save.read<number[]>('world:caught', [])),
-  );
+  readonly caught = signal<ReadonlySet<number>>(new Set(this.readIds('world:caught')));
   private readonly shuffleSeed = signal(0);
   private readonly visibleCount = signal(PAGE_SIZE);
 
@@ -77,6 +74,19 @@ export class PokedexService {
   readonly visible = computed(() => this.filtered().slice(0, this.visibleCount()));
   readonly total = computed(() => this.filtered().length);
   readonly count = computed(() => this.index().length);
+
+  constructor() {
+    this.save.onExternalChange('pokedex:favorites', () =>
+      this.favorites.set(new Set(this.readIds('pokedex:favorites'))),
+    );
+    this.save.onExternalChange('world:caught', () =>
+      this.caught.set(new Set(this.readIds('world:caught'))),
+    );
+  }
+
+  private readIds(key: 'pokedex:favorites' | 'world:caught'): number[] {
+    return this.save.read<number[]>(key, [], asIdList);
+  }
   readonly hasMore = computed(() => this.visibleCount() < this.total());
   readonly activeFilterCount = computed(
     () =>

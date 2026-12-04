@@ -3,7 +3,16 @@ import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { SaveService } from '../../core/storage/save.service';
 import { mapPokemon, type Pokemon } from '../../core/models/pokemon.model';
 import { fusePokemon, type FusionResult } from '../../game/fusion/fusion';
-import type { PokemonType } from '../../core/utils/type-chart';
+import { isPokemonType, type PokemonType } from '../../core/utils/type-chart';
+import {
+  asArrayOf,
+  asCount,
+  asFiniteNumber,
+  asPositiveInt,
+  asString,
+  isRecord,
+  type Guard,
+} from '../../core/storage/guards';
 
 /** Highest species id offered by the random pickers (national dex, no forms). */
 export const FUSION_MAX_ID = 1025;
@@ -19,6 +28,34 @@ export interface SavedFusion {
   readonly hueShift: number;
   readonly savedAt: number;
 }
+
+const DEX_KEY = 'fusion:dex';
+
+const asSavedFusion: Guard<SavedFusion> = (v) => {
+  if (!isRecord(v)) return undefined;
+  const name = asString(80)(v['name']);
+  const code = asString(40)(v['code']);
+  const headId = asPositiveInt(v['headId']);
+  const bodyId = asPositiveInt(v['bodyId']);
+  const types = asArrayOf<PokemonType>(
+    (t) => (typeof t === 'string' && isPokemonType(t) ? t : undefined),
+    2,
+  )(v['types']);
+  const bst = asCount(v['bst']);
+  const hueShift = asFiniteNumber(v['hueShift']);
+  const savedAt = asCount(v['savedAt']);
+  if (
+    name === undefined ||
+    code === undefined ||
+    headId === undefined ||
+    bodyId === undefined ||
+    !types?.length ||
+    bst === undefined
+  )
+    return undefined;
+  return { name, code, headId, bodyId, types, bst, hueShift: hueShift ?? 0, savedAt: savedAt ?? 0 };
+};
+const asSavedFusionList = asArrayOf(asSavedFusion, 500);
 
 /**
  * Fusion Lab state: the two donor slots, their loaded Pokémon, the derived
@@ -43,11 +80,19 @@ export class FusionService {
     return h && b ? fusePokemon(h, b) : null;
   });
 
-  readonly dex = signal<readonly SavedFusion[]>(this.save.read<SavedFusion[]>('fusion:dex', []));
+  readonly dex = signal<readonly SavedFusion[]>(this.loadDex());
   readonly isSaved = computed(() => {
     const code = this.fusion()?.code;
     return !!code && this.dex().some((f) => f.code === code);
   });
+
+  constructor() {
+    this.save.onExternalChange(DEX_KEY, () => this.dex.set(this.loadDex()));
+  }
+
+  private loadDex(): SavedFusion[] {
+    return this.save.read<SavedFusion[]>(DEX_KEY, [], asSavedFusionList);
+  }
 
   /** Load one donor slot; stale responses (user re-picked fast) are dropped. */
   async setSlot(slot: 'head' | 'body', id: number): Promise<void> {
@@ -113,12 +158,12 @@ export class FusionService {
           ...this.dex(),
         ];
     this.dex.set(next);
-    this.save.write('fusion:dex', next);
+    this.save.write(DEX_KEY, next);
   }
 
   remove(code: string): void {
     const next = this.dex().filter((s) => s.code !== code);
     this.dex.set(next);
-    this.save.write('fusion:dex', next);
+    this.save.write(DEX_KEY, next);
   }
 }

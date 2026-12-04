@@ -110,6 +110,56 @@
   margin-bottom: 1rem;
 }
 
+/* Saved members that could not be loaded — kept, never dropped. */
+.pending {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.8rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255, 209, 102, 0.35);
+}
+.pending-msg {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  margin: 0;
+  color: #ffe2a3;
+}
+.pending-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pending-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.2rem 0.15rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.pending .icon-btn {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.pending .icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.pending > .btn {
+  justify-self: start;
+}
+
 .empty {
   text-align: center;
   padding: 2.5rem 1rem;

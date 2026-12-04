@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { IconComponent } from '../icon/icon';
 import { SaveService } from '../../storage/save.service';
+import { asBoolean } from '../../storage/guards';
 import { HapticsService } from '../../haptics/haptics.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
@@ -100,7 +101,7 @@ export class InstallPromptComponent {
     this.save.write('install-dismissed', true);
   }
   private dismissed(): boolean {
-    return this.save.read('install-dismissed', false);
+    return this.save.read('install-dismissed', false, asBoolean);
   }
   private isStandalone(): boolean {
     return (
