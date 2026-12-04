@@ -1,13 +1,21 @@
 import { Injectable, signal } from '@angular/core';
 import type { IconName } from '../icon/icons.data';
 
+export interface ToastAction {
+  /** English source text of the button (translated when rendered). */
+  readonly label: string;
+  readonly run: () => void;
+}
+
 export interface Toast {
   readonly id: number;
   readonly title: string;
   readonly text?: string;
   readonly icon: IconName;
-  /** Visual flavour — achievements get the celebratory gradient. */
-  readonly kind: 'achievement' | 'info';
+  /** Visual flavour — achievements get the celebratory gradient, errors a red accent. */
+  readonly kind: 'achievement' | 'info' | 'error';
+  /** Optional call to action (e.g. "Reload"); the toast then has its own dismiss button. */
+  readonly action?: ToastAction;
 }
 
 const DEFAULT_MS = 6000;
@@ -16,7 +24,8 @@ const MAX_VISIBLE = 4;
 /**
  * Global, app-wide toast stack (rendered by `pv-toasts` in the shell).
  * Feature-local inline toasts (spire, world, RPG dialogue) stay as they are —
- * this is for cross-cutting notifications like achievement unlocks.
+ * this is for cross-cutting notifications like achievement unlocks or updates.
+ * `ms <= 0` keeps a toast until it is dismissed or acted on.
  */
 @Injectable({ providedIn: 'root' })
 export class ToastService {
@@ -31,18 +40,28 @@ export class ToastService {
   >();
   private readonly remaining = new Map<number, number>();
 
-  show(toast: Omit<Toast, 'id'>, ms = DEFAULT_MS): void {
+  /** Shows a toast and returns its id (for {@link dismiss}); `ms <= 0` keeps it until dismissed. */
+  show(toast: Omit<Toast, 'id'>, ms = DEFAULT_MS): number {
     const entry: Toast = { ...toast, id: ++this.seq };
-    this._toasts.update((list) => [...list, entry].slice(-MAX_VISIBLE));
-    this.schedule(entry.id, ms);
+    const next = [...this._toasts(), entry];
+    for (const dropped of next.slice(0, Math.max(0, next.length - MAX_VISIBLE))) {
+      this.clearTimer(dropped.id);
+    }
+    this._toasts.set(next.slice(-MAX_VISIBLE));
+    if (ms > 0) this.schedule(entry.id, ms);
+    return entry.id;
   }
 
   dismiss(id: number): void {
-    const t = this.timers.get(id);
-    if (t) clearTimeout(t.handle);
-    this.timers.delete(id);
-    this.remaining.delete(id);
+    this.clearTimer(id);
     this._toasts.update((list) => list.filter((x) => x.id !== id));
+  }
+
+  /** Run a toast's action and remove the toast. */
+  act(id: number): void {
+    const toast = this._toasts().find((t) => t.id === id);
+    this.dismiss(id);
+    toast?.action?.run();
   }
 
   /** Hold a toast on screen while it is being read (pointer over it / keyboard focus). */
@@ -59,6 +78,13 @@ export class ToastService {
     if (left === undefined) return;
     this.remaining.delete(id);
     this.schedule(id, left);
+  }
+
+  private clearTimer(id: number): void {
+    const t = this.timers.get(id);
+    if (t) clearTimeout(t.handle);
+    this.timers.delete(id);
+    this.remaining.delete(id);
   }
 
   private schedule(id: number, ms: number): void {

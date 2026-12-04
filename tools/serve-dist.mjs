@@ -47,6 +47,12 @@ createServer(async (req, res) => {
       info = await stat(file).catch(() => null);
     }
     if (!info) {
+      // A missing asset is a 404 (like GitHub Pages) — answering index.html would hide the
+      // stale-chunk path from the e2e tests and let the service worker cache HTML as a script.
+      if (/\.[a-z0-9]+$/i.test(url.pathname) && !url.pathname.endsWith('.html')) {
+        res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
+        return;
+      }
       file = join(ROOT, 'index.html');
     }
     let body = await readFile(file);

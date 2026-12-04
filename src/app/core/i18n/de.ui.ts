@@ -345,6 +345,7 @@ export const DE_UI: Readonly<Record<string, string>> = {
   'Rename': 'Umbenennen',
   'Reset': 'Zurücksetzen',
   'Reset all progress': 'Gesamten Fortschritt zurücksetzen',
+  'Refresh Pokémon data': 'Pokémon-Daten aktualisieren',
   'Reset badge progress': 'Ordensfortschritt zurücksetzen',
   'Results': 'Ergebnisse',
   'Resume': 'Fortsetzen',

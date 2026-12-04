@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import type { NavigationError } from '@angular/router';
 import { ToastService } from '../ui/toast/toast.service';
+import { PAGE_RELOAD } from './page-reload';
 
 const RELOAD_KEY = 'pv:chunk-reload';
 const RELOAD_COOLDOWN_MS = 60_000;
@@ -25,26 +26,47 @@ function reloadAllowed(): boolean {
   return true;
 }
 
+/** `navigator.onLine` is only trustworthy when it says "offline". */
+function isOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
 /**
- * Router navigation-error handler: a new deploy replaces hashed chunks, so an old tab
- * navigating to a lazy route fails to import it. Reload once to pick up the new
- * version; if that already happened recently, tell the user instead of looping.
+ * Router navigation-error handler. A failed lazy import has two causes:
+ * - **offline** and the page was never cached → say so (reloading would only show the
+ *   browser's offline page) and let the player retry once they are back online;
+ * - **a new deploy** replaced the hashed chunks under an old tab → reload once to pick up the
+ *   new version; if that already happened recently, offer a reload instead of looping.
  */
 export function chunkAwareNavigationErrorHandler(e: NavigationError): void {
   // The router runs navigation-error handlers inside an injection context.
   const toast = inject(ToastService);
+  const reload = inject(PAGE_RELOAD);
   if (!isChunkLoadError(e.error)) {
     console.error('Navigation error', e.error);
     return;
   }
-  if (reloadAllowed()) {
-    location.reload();
+  if (isOffline()) {
+    toast.show({
+      title: 'This page is not available offline yet',
+      text: 'Open it once while you are online and it will work offline afterwards.',
+      icon: 'triangle-alert',
+      kind: 'error',
+    });
     return;
   }
-  toast.show({
-    title: 'Update available',
-    text: 'A newer version was deployed — please reload the page.',
-    icon: 'download',
-    kind: 'info',
-  });
+  if (reloadAllowed()) {
+    reload();
+    return;
+  }
+  toast.show(
+    {
+      title: 'Update available',
+      text: 'A newer version was deployed — reload to use it.',
+      icon: 'download',
+      kind: 'info',
+      action: { label: 'Reload', run: reload },
+    },
+    0,
+  );
 }

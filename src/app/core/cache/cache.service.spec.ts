@@ -54,6 +54,45 @@ describe('CacheService', () => {
     expect(await fresh.get('new')).toBe(2);
   });
 
+  it('evicts the oldest rows beyond the size cap', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // ttl 0 = no expiry, so only the size cap decides
+      vi.setSystemTime(1_000);
+      await cache.set('first', 1, 0);
+      vi.setSystemTime(2_000);
+      await cache.set('second', 2, 0);
+      vi.setSystemTime(3_000);
+      await cache.set('third', 3, 0);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await cache.sweepExpired(Date.now(), 2)).toBe(1);
+    TestBed.resetTestingModule();
+    const fresh = TestBed.inject(CacheService);
+    expect(await fresh.get('first')).toBeUndefined();
+    expect(await fresh.get('third')).toBe(3);
+  });
+
+  it('stops retrying a database that cannot be opened, for a while', async () => {
+    const idb = globalThis.indexedDB;
+    const open = vi.fn(() => {
+      throw new Error('blocked');
+    });
+    Object.defineProperty(globalThis, 'indexedDB', { value: { open }, configurable: true });
+    try {
+      TestBed.resetTestingModule();
+      const broken = TestBed.inject(CacheService);
+      await broken.set('a', 1); // memory still works
+      expect(await broken.get('a')).toBe(1);
+      expect(await broken.get('b')).toBeUndefined();
+      expect(await broken.get('c')).toBeUndefined();
+      expect(open).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(globalThis, 'indexedDB', { value: idb, configurable: true });
+    }
+  });
+
   it('deletes single keys and clears everything', async () => {
     await cache.set('a', 1);
     await cache.set('b', 2);

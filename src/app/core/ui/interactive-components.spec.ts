@@ -88,6 +88,35 @@ describe('ToastsComponent', () => {
     expect(svc.toasts()).toHaveLength(0);
   });
 
+  it('renders an action toast with its own action and dismiss buttons', () => {
+    const { svc, el, refresh } = setup();
+    const run = vi.fn();
+    svc.show(
+      { title: 'Update', icon: 'download', kind: 'error', action: { label: 'Reload', run } },
+      0,
+    );
+    refresh();
+    const panel = el.querySelector('.toast.has-action')!;
+    expect(panel.classList.contains('error')).toBe(true);
+    expect(el.querySelector('button.toast')).toBeNull();
+    (panel.querySelector('.t-action') as HTMLButtonElement).click();
+    refresh();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(svc.toasts()).toHaveLength(0);
+
+    svc.show(
+      { title: 'Again', icon: 'download', kind: 'info', action: { label: 'Reload', run } },
+      0,
+    );
+    refresh();
+    const close = el.querySelector('.t-close') as HTMLButtonElement;
+    expect(close.getAttribute('aria-label')).toBe('Dismiss');
+    close.click();
+    refresh();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(svc.toasts()).toHaveLength(0);
+  });
+
   it('also pauses on keyboard focus', () => {
     const { svc, el, refresh } = setup();
     svc.show({ title: 'Focus', icon: 'check', kind: 'info' }, 2000);

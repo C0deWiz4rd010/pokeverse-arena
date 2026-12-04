@@ -53,4 +53,27 @@ describe('ToastService', () => {
       toasts.resume(999);
     }).not.toThrow();
   });
+
+  it('keeps a toast with ms <= 0 until it is dismissed', () => {
+    const id = toasts.show(t('sticky'), 0);
+    vi.advanceTimersByTime(600_000);
+    expect(toasts.toasts().map((x) => x.id)).toEqual([id]);
+  });
+
+  it('act() runs the action once and removes the toast', () => {
+    const run = vi.fn();
+    const id = toasts.show({ ...t('update'), action: { label: 'Reload', run } }, 0);
+    toasts.act(id);
+    toasts.act(id);
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(toasts.toasts()).toEqual([]);
+  });
+
+  it('cancels the timers of toasts pushed out of the stack', () => {
+    const first = toasts.show(t('first'), 1000);
+    for (let i = 0; i < 4; i++) toasts.show(t(`n${i}`), 60_000);
+    expect(toasts.toasts().some((x) => x.id === first)).toBe(false);
+    expect(() => vi.advanceTimersByTime(2000)).not.toThrow();
+    expect(toasts.toasts()).toHaveLength(4);
+  });
 });

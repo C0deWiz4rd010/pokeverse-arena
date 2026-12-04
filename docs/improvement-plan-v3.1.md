@@ -35,7 +35,7 @@ K-Phasen = Minor-Releases v3.2.0 … v3.7.0.
 | ----- | ------ | ------- | ------ |
 | 0 | Vorbereitung: Plan + Audit ins Repo, offene Spec-Änderung | – | ✅ |
 | Q1 | Datenverlust & Start-Robustheit | v3.1.0 | ✅ |
-| Q2 | PWA, Offline & Update-Flow | v3.1.1 | ⏳ |
+| Q2 | PWA, Offline & Update-Flow | v3.1.1 | ✅ |
 | Q3 | Design-System, Overlays & Shell | v3.1.2 | ⏳ |
 | Q4 | Battle-Engine: Korrektheit | v3.1.3 | ⏳ |
 | Q5 | KI, Movesets & Tera | v3.1.4 | ⏳ |

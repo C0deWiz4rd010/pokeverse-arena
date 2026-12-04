@@ -25,6 +25,12 @@ const MAX_MEMORY_ENTRIES = 400;
 /** Default time-to-live for cached API responses: 7 days. */
 const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** Upper bound for stored API responses; the idle sweep evicts the oldest beyond it. */
+export const MAX_DB_ENTRIES = 3000;
+
+/** After a failed open (private mode, blocked storage) don't retry IndexedDB for this long. */
+const REOPEN_BACKOFF_MS = 30_000;
+
 /**
  * IndexedDB-backed cache for PokeAPI responses and the local savegame.
  *
@@ -34,34 +40,48 @@ const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 @Injectable({ providedIn: 'root' })
 export class CacheService {
   private dbPromise: Promise<IDBPDatabase<PokeVerseDb>> | null = null;
+  /** IndexedDB failed to open: until then every call fails fast (memory cache only). */
+  private unavailableUntil = 0;
+  private sweepScheduled = false;
 
   /** In-memory mirror to avoid repeated IndexedDB round-trips within a session. */
   private readonly memory = new Map<string, CacheEntry>();
 
   private db(): Promise<IDBPDatabase<PokeVerseDb>> {
+    if (!this.dbPromise && Date.now() < this.unavailableUntil) {
+      return Promise.reject(new Error('IndexedDB unavailable'));
+    }
     if (!this.dbPromise) {
-      const opened = openDB<PokeVerseDb>('pokeverse-arena', 1, {
-        upgrade(db) {
-          if (!db.objectStoreNames.contains('api-cache')) {
-            db.createObjectStore('api-cache', { keyPath: 'key' });
-          }
-          if (!db.objectStoreNames.contains('savegame')) {
-            db.createObjectStore('savegame');
-          }
-        },
-        // Another tab wants to upgrade/delete the DB: step aside so it isn't stuck.
-        blocking: () => {
-          void opened.then((db) => db.close()).catch(() => undefined);
-          this.dbPromise = null;
-        },
-        // The browser killed the connection (storage cleared, crash): reopen lazily.
-        terminated: () => {
-          this.dbPromise = null;
-        },
-      });
-      // A failed open must not be cached forever — retry on the next call.
+      let opened: Promise<IDBPDatabase<PokeVerseDb>>;
+      try {
+        opened = openDB<PokeVerseDb>('pokeverse-arena', 1, {
+          upgrade(db) {
+            if (!db.objectStoreNames.contains('api-cache')) {
+              db.createObjectStore('api-cache', { keyPath: 'key' });
+            }
+            if (!db.objectStoreNames.contains('savegame')) {
+              db.createObjectStore('savegame');
+            }
+          },
+          // Another tab wants to upgrade/delete the DB: step aside so it isn't stuck.
+          blocking: () => {
+            void opened.then((db) => db.close()).catch(() => undefined);
+            this.dbPromise = null;
+          },
+          // The browser killed the connection (storage cleared, crash): reopen lazily.
+          terminated: () => {
+            this.dbPromise = null;
+          },
+        });
+      } catch (err) {
+        // `indexedDB.open` itself can throw synchronously (blocked storage, missing API).
+        opened = Promise.reject(err instanceof Error ? err : new Error(String(err)));
+      }
+      // A failed open is not cached forever, but retried only after a pause — otherwise every
+      // single lookup in private mode would try (and fail) to open the database again.
       opened.catch(() => {
         this.dbPromise = null;
+        this.unavailableUntil = Date.now() + REOPEN_BACKOFF_MS;
       });
       this.dbPromise = opened;
       this.scheduleSweep();
@@ -69,27 +89,44 @@ export class CacheService {
     return this.dbPromise;
   }
 
-  /** Drop expired rows once per session, when the browser is idle. */
+  /** Clean up once per session, when the browser is idle. */
   private scheduleSweep(): void {
+    if (this.sweepScheduled) return;
+    this.sweepScheduled = true;
     const run = () => void this.sweepExpired();
     if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 10_000 });
     else setTimeout(run, 3000);
   }
 
-  /** Delete every expired `api-cache` row (reads only evict the rows they touch). */
-  async sweepExpired(now = Date.now()): Promise<number> {
+  /**
+   * Delete every expired `api-cache` row (reads only evict the rows they touch), then the
+   * oldest rows beyond {@link MAX_DB_ENTRIES} — the API cache shares the origin's quota with
+   * the saves and must not grow without bound. Returns how many rows were removed.
+   */
+  async sweepExpired(now = Date.now(), maxEntries = MAX_DB_ENTRIES): Promise<number> {
     let removed = 0;
     try {
       const db = await this.db();
       const tx = db.transaction('api-cache', 'readwrite');
+      const kept: { key: string; fetchedAt: number }[] = [];
       let cursor = await tx.store.openCursor();
       while (cursor) {
         const exp = cursor.value.expiresAt;
         if (exp && exp < now) {
           await cursor.delete();
           removed++;
+        } else {
+          kept.push({ key: cursor.value.key, fetchedAt: cursor.value.fetchedAt });
         }
         cursor = await cursor.continue();
+      }
+      if (kept.length > maxEntries) {
+        kept.sort((a, b) => a.fetchedAt - b.fetchedAt);
+        for (const row of kept.slice(0, kept.length - maxEntries)) {
+          await tx.store.delete(row.key);
+          this.memory.delete(row.key);
+          removed++;
+        }
       }
       await tx.done;
     } catch {

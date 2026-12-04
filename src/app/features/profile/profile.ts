@@ -20,6 +20,7 @@ import {
   resetProgress,
 } from '../../core/storage/backup';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
+import { CacheService } from '../../core/cache/cache.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 @Component({
@@ -37,6 +38,8 @@ export class ProfileComponent {
   protected readonly haptics = inject(HapticsService);
   protected readonly sfx = inject(SfxService);
   private readonly confirm = inject(ConfirmService);
+  private readonly cache = inject(CacheService);
+  protected readonly refreshing = signal(false);
 
   protected readonly editing = signal(false);
   protected readonly nameDraft = signal('');
@@ -302,6 +305,22 @@ export class ProfileComponent {
       return;
     }
     location.reload();
+  }
+
+  /** Drop the cached PokéAPI responses so the next visits fetch fresh data (saves untouched). */
+  protected async refreshData(): Promise<void> {
+    this.refreshing.set(true);
+    try {
+      await this.cache.clearApiCache();
+      this.toasts.show({
+        title: 'Pokémon data refreshed',
+        text: 'Fresh data loads as you browse.',
+        icon: 'refresh-cw',
+        kind: 'info',
+      });
+    } finally {
+      this.refreshing.set(false);
+    }
   }
 
   private importFailed(text: string): void {

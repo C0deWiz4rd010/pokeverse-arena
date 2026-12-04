@@ -1,36 +1,51 @@
 /* PokéVerse Arena — service worker.
  *
  * Strategy:
- *  - Install: precache the app shell — index.html plus every script/style it
- *    references (list injected at build time by tools/postbuild.mjs) — so the very
- *    first visit is already fully offline-capable.
- *  - Navigations: network-first, falling back to the cached shell.
- *  - Hashed JS/CSS: stale-while-revalidate in a cache that is versioned per build,
- *    so every deploy starts clean (no pile-up of dead chunks).
+ *  - Install: precache the app shell — index.html plus every script/style it references
+ *    (PRECACHE). All of it must arrive, or the install fails and the previous version keeps
+ *    serving (a half-cached build must never replace a working one). Then, best effort, the
+ *    lazy route chunks and the German dictionary (PRECACHE_LAZY), so pages never visited
+ *    still open offline. Both lists are injected at build time by tools/postbuild.mjs.
+ *  - Updates: a new version installs in the background and *waits*. The app shows an
+ *    "Update available" toast; accepting it posts SKIP_WAITING, the new worker activates and
+ *    the page reloads. Nothing is swapped under a running tab.
+ *  - Navigations: network-first with a timeout, falling back to the cached shell.
+ *  - Hashed JS/CSS: cache-first (immutable — a new build has new file names), in a cache
+ *    that is versioned per build so every deploy starts clean.
  *  - Other same-origin files (tilesets, icons): stale-while-revalidate in a stable cache.
- *  - PokéAPI data + sprite CDNs: cache-first, size-capped.
+ *  - Sprite / avatar CDNs: cache-first, size-capped. PokéAPI JSON is *not* cached here:
+ *    the app's IndexedDB cache owns it (with a 7-day TTL and a "Refresh data" action).
  */
 
 // Replaced at build time by tools/postbuild.mjs (the values below are the dev fallbacks).
 const BUILD_ID = 'dev';
 const PRECACHE = [];
+const PRECACHE_LAZY = [];
 
 const SHELL_CACHE = `pv-shell-${BUILD_ID}`;
 const ASSET_CACHE = `pv-assets-${BUILD_ID}`; // hashed chunks: tied to one build
 const STATIC_CACHE = 'pv-static-v1'; // unhashed same-origin files: survive deploys
-const DATA_CACHE = 'pv-data-v1';
+const DATA_CACHE = 'pv-data-v2'; // v2: no PokéAPI JSON any more (v1 is dropped on activate)
 // Soft caps so a long-lived install can't grow without bound (oldest entries go first).
 const MAX_DATA_ENTRIES = 800;
-const MAX_ASSET_ENTRIES = 150;
+const MAX_ASSET_ENTRIES = 200;
 const MAX_STATIC_ENTRIES = 120;
+/** Trim a cache only every N writes — walking all keys on every write is wasteful. */
+const TRIM_EVERY = 25;
+const NAVIGATION_TIMEOUT_MS = 4000;
 const KEEP = new Set([SHELL_CACHE, ASSET_CACHE, STATIC_CACHE, DATA_CACHE]);
 
-const DATA_HOSTS = new Set(['pokeapi.co', 'raw.githubusercontent.com', 'api.dicebear.com']);
+const DATA_HOSTS = new Set(['raw.githubusercontent.com', 'api.dicebear.com']);
 const HASHED = /-[A-Za-z0-9_-]{8}\.(?:js|css)$/;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(precache());
-  self.skipWaiting();
+});
+
+self.addEventListener('message', (event) => {
+  const type = event.data && event.data.type;
+  if (type === 'SKIP_WAITING') self.skipWaiting();
+  else if (type === 'GET_VERSION' && event.source) event.source.postMessage({ type: 'VERSION', buildId: BUILD_ID });
 });
 
 async function precache() {
@@ -40,26 +55,25 @@ async function precache() {
   const put = async (path) => {
     const url = new URL(path, self.registration.scope).href;
     const response = await fetch(url, { cache: 'reload' });
-    if (!response.ok) return;
+    if (!response.ok) throw new Error(`precache failed: ${path} (${response.status})`);
     await (HASHED.test(path) ? assets : statics).put(url, response);
   };
-  // The shell document itself (stored under the key navigations look up).
-  try {
-    const index = await fetch(new URL('./index.html', self.registration.scope).href, { cache: 'reload' });
-    if (index.ok) await shell.put('./index.html', index);
-  } catch {
-    /* offline during install: the first online navigation fills it */
-  }
-  await Promise.allSettled(PRECACHE.map(put));
+  // Required: the shell document and everything it loads. Any failure rejects the install.
+  const index = await fetch(new URL('./index.html', self.registration.scope).href, { cache: 'reload' });
+  if (!index.ok) throw new Error(`precache failed: index.html (${index.status})`);
+  await shell.put('./index.html', index);
+  await Promise.all(PRECACHE.map(put));
+  // Best effort: lazy routes and the German dictionary.
+  await Promise.allSettled(PRECACHE_LAZY.map(put));
 }
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => !KEEP.has(k)).map((k) => caches.delete(k))),
-    ),
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => !KEEP.has(k)).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -68,43 +82,56 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // App navigations → network-first with cached-shell fallback.
+  // App navigations → network-first (with timeout) and cached-shell fallback.
   if (request.mode === 'navigate') {
     event.respondWith(networkFirstShell(request));
     return;
   }
 
-  // PokéAPI / sprite / avatar data → cache-first.
+  // Sprite / avatar CDNs → cache-first.
   if (DATA_HOSTS.has(url.hostname)) {
-    event.respondWith(cacheFirst(request, DATA_CACHE));
+    event.respondWith(cacheFirst(request, DATA_CACHE, MAX_DATA_ENTRIES, fetchCacheable));
     return;
   }
 
-  // Same-origin assets → stale-while-revalidate (hashed chunks per build, the rest stable).
+  // Same-origin: hashed chunks are immutable (cache-first); everything else revalidates.
   if (url.origin === self.location.origin) {
-    const hashed = HASHED.test(url.pathname);
-    event.respondWith(
-      staleWhileRevalidate(request, hashed ? ASSET_CACHE : STATIC_CACHE, hashed ? MAX_ASSET_ENTRIES : MAX_STATIC_ENTRIES),
-    );
+    if (HASHED.test(url.pathname)) {
+      event.respondWith(cacheFirst(request, ASSET_CACHE, MAX_ASSET_ENTRIES, fetch));
+    } else {
+      event.respondWith(staleWhileRevalidate(request, STATIC_CACHE, MAX_STATIC_ENTRIES));
+    }
   }
 });
 
 async function networkFirstShell(request) {
   const cache = await caches.open(SHELL_CACHE);
-  try {
-    const response = await fetch(request);
+  const network = fetch(request).then((response) => {
     // Only a healthy HTML shell may replace the cached one — never a 404/5xx page
     // or a captive-portal response, or the app can no longer boot offline.
     const isHtml = (response.headers.get('content-type') || '').includes('text/html');
     if (response.ok && isHtml) cache.put('./index.html', response.clone());
     return response;
+  });
+  network.catch(() => undefined); // may lose the race below; never an unhandled rejection
+  const cached = () => cache.match('./index.html').then((r) => r || cache.match('./'));
+  try {
+    // A hanging network (captive portal, dead Wi-Fi) must not keep the app from starting.
+    const timeout = new Promise((resolve) => setTimeout(() => resolve(null), NAVIGATION_TIMEOUT_MS));
+    const winner = await Promise.race([network, timeout]);
+    if (winner) return winner;
+    return (await cached()) || (await network);
   } catch {
-    return (await cache.match('./index.html')) || (await cache.match('./')) || Response.error();
+    return (await cached()) || Response.error();
   }
 }
 
-/** Evict the oldest entries (cache keys iterate in insertion order). */
-async function trim(cache, max) {
+const writes = new Map();
+/** Evict the oldest entries (cache keys iterate in insertion order) — every TRIM_EVERY writes. */
+async function maybeTrim(cacheName, cache, max) {
+  const n = (writes.get(cacheName) || 0) + 1;
+  writes.set(cacheName, n);
+  if (n % TRIM_EVERY !== 0) return;
   const keys = await cache.keys();
   for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
 }
@@ -127,15 +154,15 @@ async function fetchCacheable(request) {
   return fetch(request);
 }
 
-async function cacheFirst(request, cacheName) {
+async function cacheFirst(request, cacheName, max, load) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   if (cached) return cached;
   try {
-    const response = await fetchCacheable(request);
+    const response = await load(request);
     // Opaque responses are served but never stored (see fetchCacheable).
     if (response.ok) {
-      cache.put(request, response.clone()).then(() => trim(cache, MAX_DATA_ENTRIES), () => undefined);
+      cache.put(request, response.clone()).then(() => maybeTrim(cacheName, cache, max), () => undefined);
     }
     return response;
   } catch {
@@ -149,7 +176,7 @@ async function staleWhileRevalidate(request, cacheName, max) {
   const network = fetch(request)
     .then((response) => {
       if (response.ok) {
-        cache.put(request, response.clone()).then(() => trim(cache, max), () => undefined);
+        cache.put(request, response.clone()).then(() => maybeTrim(cacheName, cache, max), () => undefined);
       }
       return response;
     })

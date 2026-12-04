@@ -4,6 +4,37 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.1.1 — 2026-12-04
+
+📶 **Really offline, safely updated** (phase Q2 of the [master plan v3.1](improvement-plan-v3.1.md)).
+
+### Fixed
+
+- **Pages never visited did not work offline** — only the shell was precached. The service worker now also precaches every lazy
+  route chunk and the German dictionary (best effort; the big PixiJS / Three.js engines are cached on first use).
+- **An offline lazy page was reported as a new deploy**, with an automatic reload and an "Update available" toast. Offline, the app now
+  says the page is not cached yet; only a real stale chunk after a deploy reloads (once).
+- **A new version took over mid-session** (`skipWaiting` on install) and deleted the chunks the open tab still needed. A new version now
+  waits; an *Update available* toast with a *Reload* button activates it. Long-lived tabs check for a deploy every 30 minutes.
+- A **partly failed precache** still installed and then deleted the previous working caches; the shell is now all-or-nothing.
+- **PokéAPI data was cached twice** and the service worker's cache-first copy never expired, so the 7-day TTL had no effect. PokéAPI
+  JSON now lives only in IndexedDB; *Refresh Pokémon data* on the Profile page clears it.
+- The manifest's `orientation: any` was back (it overrides Android's rotation lock — the v1.12 bug); the member is removed again.
+- `tools/postbuild.mjs` only failed when *all* placeholders were missing; a lost `BUILD_ID` would have shipped the shared cache name
+  `dev`. Every placeholder is now required.
+
+### Changed
+
+- Hashed chunks are served cache-first (they are immutable); navigations fall back to the cached shell after 4 s on a hanging network.
+- Cache trimming runs every 25 writes instead of walking all keys on every write.
+- PokéAPI client: a request only holds one of the six slots while it is on the wire (not during its backoff), honours `Retry-After`
+  on 429/503 (capped at 10 s), and the 404 memo is pruned.
+- IndexedDB: after a failed open the app stops retrying for 30 s (private mode used to retry on every lookup), the idle sweep is
+  scheduled once per session and the API cache is capped at 3,000 entries (oldest first).
+- Toasts can carry an action button and stay until dismissed; new `error` kind.
+- `tools/serve-dist.mjs` answers missing assets with 404 like GitHub Pages; `npm run e2e:offline` now opens routes never visited
+  online (and the German UI) and waits for the real precache instead of sleeping.
+
 ## v3.1.0 — 2026-12-04
 
 🛟 **No more lost saves** (phase Q1 of the [master plan v3.1](improvement-plan-v3.1.md), based on the

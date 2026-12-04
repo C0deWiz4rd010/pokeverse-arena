@@ -4,6 +4,7 @@ import { APP_VERSION } from './core/version';
 import { ThemeService } from './core/theme/theme.service';
 import { I18nService } from './core/i18n/i18n.service';
 import { SaveService } from './core/storage/save.service';
+import { UpdateService } from './core/update/update.service';
 import { installImageFallback } from './core/ui/image-fallback';
 import { IconComponent } from './core/ui/icon/icon';
 import type { IconName } from './core/ui/icon/icons.data';
@@ -78,6 +79,7 @@ export class App {
     // Instantiated first so its write-failed toast covers the pure game modules from the start.
     inject(SaveService);
     this.achievements.start();
+    inject(UpdateService).start();
     const removeImageFallback = installImageFallback();
     inject(DestroyRef).onDestroy(removeImageFallback);
   }

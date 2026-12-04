@@ -1,9 +1,9 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CacheService } from '../cache/cache.service';
-import { PokeApiClient } from './pokeapi.client';
+import { PokeApiClient, retryAfterMs } from './pokeapi.client';
 
 describe('PokeApiClient', () => {
   const store = new Map<string, unknown>();
@@ -75,5 +75,38 @@ describe('PokeApiClient', () => {
   it('byUrl refuses hosts other than PokeAPI', async () => {
     await expect(TestBed.inject(PokeApiClient).byUrl('https://evil.example/x')).rejects.toThrow();
     expect(http.get).not.toHaveBeenCalled();
+  });
+
+  it('asks the network again once a remembered 404 has expired', async () => {
+    http.get.mockReturnValue(err(404));
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const c = TestBed.inject(PokeApiClient);
+    await expect(c.get('https://x/gone')).rejects.toBeInstanceOf(HttpErrorResponse);
+    now.mockReturnValue(1_000_000 + 61_000);
+    await expect(c.get('https://x/gone')).rejects.toBeInstanceOf(HttpErrorResponse);
+    expect(http.get).toHaveBeenCalledTimes(2);
+    now.mockRestore();
+  });
+});
+
+describe('retryAfterMs', () => {
+  const withHeader = (status: number, value?: string) =>
+    new HttpErrorResponse({
+      status,
+      headers: new HttpHeaders(value === undefined ? {} : { 'Retry-After': value }),
+    });
+
+  it('reads seconds and HTTP dates on 429/503, capped at 10 s', () => {
+    expect(retryAfterMs(withHeader(429, '2'))).toBe(2000);
+    expect(retryAfterMs(withHeader(503, '120'))).toBe(10_000);
+    const now = Date.parse('2026-12-04T10:00:00Z');
+    expect(retryAfterMs(withHeader(503, 'Fri, 04 Dec 2026 10:00:03 GMT'), now)).toBe(3000);
+  });
+
+  it('ignores other statuses, missing or garbage headers', () => {
+    expect(retryAfterMs(withHeader(500, '2'))).toBeUndefined();
+    expect(retryAfterMs(withHeader(429))).toBeUndefined();
+    expect(retryAfterMs(withHeader(429, 'soon'))).toBeUndefined();
+    expect(retryAfterMs(new Error('x'))).toBeUndefined();
   });
 });

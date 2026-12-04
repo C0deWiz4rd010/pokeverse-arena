@@ -22,7 +22,22 @@ const MAX_CONCURRENT = 6;
 const MAX_RETRIES = 2;
 const REQUEST_TIMEOUT_MS = 15_000;
 const NOT_FOUND_TTL_MS = 60_000;
+const MAX_NOT_FOUND = 200;
+/** Longest server-requested pause we honour before retrying. */
+const MAX_RETRY_AFTER_MS = 10_000;
 const API_ORIGIN = 'https://pokeapi.co/';
+
+/** The `Retry-After` header of a 429/503 in ms (seconds or HTTP date), capped; else undefined. */
+export function retryAfterMs(err: unknown, now = Date.now()): number | undefined {
+  if (!(err instanceof HttpErrorResponse) || (err.status !== 429 && err.status !== 503))
+    return undefined;
+  const raw = err.headers?.get('Retry-After');
+  if (!raw) return undefined;
+  const seconds = Number(raw);
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(raw) - now;
+  if (!Number.isFinite(ms)) return undefined;
+  return Math.min(MAX_RETRY_AFTER_MS, Math.max(0, ms));
+}
 
 /**
  * Typed, cache-first PokeAPI REST v2 client.
@@ -59,35 +74,57 @@ export class PokeApiClient {
     if (cached !== undefined) return cached;
 
     const missing = this.notFound.get(url);
-    if (missing !== undefined && missing > Date.now()) {
-      // Callers expect the same HttpErrorResponse a real 404 produces.
-      // eslint-disable-next-line @typescript-eslint/only-throw-error
-      throw new HttpErrorResponse({ status: 404, url });
+    if (missing !== undefined) {
+      if (missing > Date.now()) {
+        // Callers expect the same HttpErrorResponse a real 404 produces.
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw new HttpErrorResponse({ status: 404, url });
+      }
+      this.notFound.delete(url);
     }
 
     try {
-      const data = await this.pool.run(() => this.fetchWithRetry<T>(url));
+      const data = await this.fetchWithRetry<T>(url);
       // The cache write is off the critical path; a failed write only costs a refetch later.
       void this.cache.set(url, data, ttlMs).catch(() => undefined);
       return data;
     } catch (err) {
-      if (err instanceof HttpErrorResponse && err.status === 404) {
-        this.notFound.set(url, Date.now() + NOT_FOUND_TTL_MS);
-      }
+      if (err instanceof HttpErrorResponse && err.status === 404) this.rememberNotFound(url);
       throw err;
     }
   }
 
+  /**
+   * Each attempt takes a pool slot only while it is on the wire — a request waiting out its
+   * backoff must not block the other five. A 429/503 `Retry-After` is honoured (capped).
+   */
   private async fetchWithRetry<T>(url: string): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       try {
-        return await firstValueFrom(this.http.get<T>(url).pipe(timeout(REQUEST_TIMEOUT_MS)));
+        return await this.pool.run(() =>
+          firstValueFrom(this.http.get<T>(url).pipe(timeout(REQUEST_TIMEOUT_MS))),
+        );
       } catch (err) {
         const status = err instanceof HttpErrorResponse ? err.status : undefined; // timeout → undefined
         if (attempt >= MAX_RETRIES || !isRetryableStatus(status)) throw err;
-        await new Promise((r) => setTimeout(r, backoffDelay(attempt)));
+        const wait = retryAfterMs(err) ?? backoffDelay(attempt);
+        await new Promise((r) => setTimeout(r, wait));
       }
     }
+  }
+
+  /** Remember a 404 for a minute; the map is pruned so a long session can't grow it forever. */
+  private rememberNotFound(url: string): void {
+    const now = Date.now();
+    if (this.notFound.size >= MAX_NOT_FOUND) {
+      for (const [key, until] of this.notFound) if (until <= now) this.notFound.delete(key);
+      // Still full: drop the oldest entry (Map iterates in insertion order).
+      if (this.notFound.size >= MAX_NOT_FOUND) {
+        const oldest = this.notFound.keys().next().value;
+        if (oldest !== undefined) this.notFound.delete(oldest);
+      }
+    }
+    this.notFound.set(url, now + NOT_FOUND_TTL_MS);
   }
 
   pokemonList(limit = 60, offset = 0): Promise<NamedApiResourceList> {

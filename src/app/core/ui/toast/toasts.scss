@@ -72,6 +72,52 @@
   color: var(--text-dim);
 }
 
+.toast.has-action {
+  cursor: default;
+}
+
+.t-action,
+.t-close {
+  flex-shrink: 0;
+  min-height: 2.75rem;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  cursor: pointer;
+}
+
+.t-action {
+  margin-left: auto;
+  padding: 0 0.9rem;
+  border: 0;
+  background: var(--accent);
+  color: #0b0a1f;
+  font-weight: 600;
+}
+
+.t-close {
+  display: grid;
+  place-items: center;
+  min-width: 2.75rem;
+  border: 1px solid var(--glass-border);
+  background: transparent;
+  color: var(--text-dim);
+}
+
+.t-action:focus-visible,
+.t-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.toast.error {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--glass-border));
+}
+
+.toast.error .t-icon {
+  color: #ffb3bf;
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+}
+
 .toast.achievement {
   border-color: color-mix(in srgb, var(--accent-3) 45%, var(--glass-border));
   background:
