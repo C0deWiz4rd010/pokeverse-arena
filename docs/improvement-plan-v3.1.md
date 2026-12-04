@@ -39,16 +39,23 @@ K-Phasen = Minor-Releases v3.2.0 … v3.7.0.
 | Q3 | Design-System, Overlays & Shell | v3.1.2 | ✅ |
 | Q4 | Battle-Engine: Korrektheit | v3.1.2 | ✅ |
 | Q5 | KI, Movesets & Tera | v3.1.2 | ✅ |
-| Q6 | Battle-UI & Presenter | v3.1.3 | ⏳ |
-| Q7 | Spielmodi: Flows, Resume & Balance | v3.1.4 | ⏳ |
+| Q6 | Battle-UI & Presenter | v3.1.3 | ✅ |
+| Q7 | Spielmodi: Flows, Resume & Balance | v3.1.3 | ✅ |
 | Q8 | Pokédex, Detail, Team Builder ↔ Arena | v3.1.2 | ✅ |
-| Q9 | Barrierefreiheit & i18n durchgängig | v3.1.5 | ⏳ |
-| Q10 | Tests, CI & Tooling | v3.1.6 | ⏳ |
-| Q11 | Dokumentation | v3.1.7 | ⏳ |
+| Q9 | Barrierefreiheit & i18n durchgängig | v3.1.4 | ⏳ |
+| Q10 | Tests, CI & Tooling | v3.1.5 | ⏳ |
+| Q11 | Dokumentation | v3.1.6 | ⏳ |
 
 Q3, Q4, Q5 und Q8 wurden parallel umgesetzt und — weil sie sich Dateien teilen (Wörterbücher, `battler-factory.ts`) — gemeinsam als
-v3.1.2 ausgeliefert; die folgenden Versionsnummern rücken entsprechend nach. Offene Reste: Seeds pro Versuch an den Aufrufstellen und
-Fang-Registrierung aus World/Odyssey/Spire (→ Q7), Pivot-Wahl des Spielers (→ Q6), vorberechneter Dex-Index (→ Q10/Tooling).
+v3.1.2 ausgeliefert; Q6 und Q7 ebenso gemeinsam als v3.1.3. Die folgenden Versionsnummern rücken entsprechend nach.
+
+**Offene Reste für die nächsten Phasen:** ⚠️ **Bundle-Budget zuerst** — initial 511 kB nach v3.1.3 (Warnung 470 kB, Fehler
+520 kB): Ursachen im Haupt-Chunk finden (Seiten-Registry, Overlay/Route-Fokus, Collection, Engine-Importe in Core) und auslagern → Q10;
+vorberechneter Dex-Index → Q10;
+globales Vitest-Setup gegen Zustandslecks zwischen Spec-Dateien → Q10; animierte GIFs an `HeavyAssetPolicy.animatedSprites()` hängen
+(Pokédex-Karte, Detail, Team Builder) und restliche A11y-Punkte außerhalb der Battle-UIs (Arena-Fortschrittsbalken, Fusion-Dex-Karten,
+Spire-HP-Meter, Satzbausteine in Spire/Odyssey/World/Arena/Tournaments) → Q9; Spire-Shop-Käufe zwischen zwei Käufen nicht gespeichert
+(Reload setzt auf die Etagenkarte zurück) → Q7-Nachtrag oder K5.
 | K1 | Spielgefühl: Impact Grammar, Type Voice, Rang-Zeremonie, Play of the Battle | v3.2.0 | ⏳ |
 | K2 | Kampftiefe: Boss-Phasen mit Ansage, Pakte, Omen | v3.3.0 | ⏳ |
 | K3 | Teilen ohne Server: Team-Sigillen, Showdown-Gauntlet, Pass-and-Play | v3.4.0 | ⏳ |

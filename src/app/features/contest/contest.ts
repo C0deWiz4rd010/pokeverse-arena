@@ -6,6 +6,7 @@ import { SpinnerComponent } from '../../core/ui/spinner/spinner';
 import {
   CONTEST_CATEGORIES,
   flavorForCategory,
+  rankInfo,
   type Berry,
   type ContestCategory,
 } from '../../game/contest/contest';
@@ -33,8 +34,19 @@ export class ContestComponent {
     return total > 0 ? (me / total) * 100 : 50;
   });
 
+  /** Categories the performer's types shine in. */
+  protected readonly strongCategories = computed(() => {
+    const aff = this.svc.affinity();
+    return this.categories.filter((c) => aff[c.key] > 1);
+  });
+
   protected info(key: ContestCategory) {
     return this.categories.find((c) => c.key === key)!;
+  }
+
+  /** The rank label of a category's own ladder. */
+  protected rankLabelOf(key: ContestCategory): string {
+    return rankInfo(this.svc.ranks()[key]).label;
   }
 
   protected moveName(key: ContestCategory): string {

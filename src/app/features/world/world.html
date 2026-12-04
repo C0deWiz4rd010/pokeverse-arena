@@ -53,7 +53,7 @@
     @if (svc.activeRegion(); as region) {
       <section class="region-view">
         <header class="region-banner" [style.--accent]="region.accent">
-          <button type="button" class="back" (click)="svc.back()">{{ '‹ All regions' | t }}</button>
+          <button type="button" class="back" [disabled]="svc.throwing()" (click)="svc.back()">{{ '‹ All regions' | t }}</button>
           <div class="banner-main">
             <span class="emblem" aria-hidden="true"><pv-icon [name]="region.icon" /></span>
             <div class="banner-text">
@@ -83,12 +83,21 @@
             </span>
           </div>
           <div class="exp-controls">
-            <div class="balls">
+            <div class="balls" role="radiogroup" [attr.aria-label]="'Ball' | t">
               @for (b of ballIds; track b) {
-                <button type="button" class="ball" [class.on]="svc.ball() === b" (click)="svc.setBall(b)">{{ svc.balls[b].label | t }}</button>
+                <button
+                  type="button"
+                  class="ball"
+                  role="radio"
+                  [attr.aria-checked]="svc.ball() === b"
+                  [class.on]="svc.ball() === b"
+                  [class.empty]="svc.ballsLeft(b) === 0"
+                  [disabled]="svc.throwing()"
+                  (click)="svc.setBall(b)"
+                >{{ svc.balls[b].label | t }} <span class="ball-count">×{{ svc.ballsLeft(b) }}</span></button>
               }
             </div>
-            <button type="button" class="btn" (click)="svc.roam()">{{ 'Roam ›' | t }}</button>
+            <button type="button" class="btn" [disabled]="svc.throwing()" (click)="svc.roam()">{{ 'Roam ›' | t }}</button>
           </div>
 
           @if (svc.encounter(); as enc) {
@@ -102,11 +111,11 @@
               </div>
               <div class="enc-info">
                 <strong>{{ enc.displayName }} @if (enc.shiny) { <span class="shiny-tag">{{ '✨ Shiny' | t }}</span> }</strong>
-                <span class="enc-meta"><span class="rarity-dot"></span> {{ 'Lv{0} · {1} · catch {2}%' | t: [(enc.level), (enc.rarity), (enc.chancePct)] }}</span>
+                <span class="enc-meta"><span class="rarity-dot"></span> {{ 'Lv{0} · {1} · catch {2}%' | t: [(enc.level), (enc.rarity | t), (svc.catchPct())] }}</span>
                 <div class="enc-actions">
                   @if (!enc.caught) {
-                    <button type="button" class="btn" [disabled]="svc.throwing()" (click)="svc.throwBall()">
-                      {{ svc.throwing() ? ('Wobble…' | t) : ('Throw ' | t) + svc.balls[svc.ball()].label }}
+                    <button type="button" class="btn" [disabled]="svc.throwing() || svc.ballsLeft(svc.ball()) === 0" (click)="svc.throwBall()">
+                      {{ svc.throwing() ? ('Wobble…' | t) : ('Throw {0}' | t: [(svc.balls[svc.ball()].label | t)]) }}
                     </button>
                     <button type="button" class="ghost" [disabled]="svc.throwing()" (click)="svc.roam()">{{ 'Next' | t }}</button>
                     <button type="button" class="ghost" [disabled]="svc.throwing()" (click)="svc.fleeEncounter()">{{ 'Leave' | t }}</button>
@@ -117,7 +126,8 @@
               </div>
             </div>
           }
-          @if (svc.expeditionToast(); as t) { <p class="exp-toast">{{ t }}</p> }
+          @if (svc.expeditionToast(); as t) { <p class="exp-toast" role="status">{{ t | t: svc.toastParams() }}</p> }
+          <p class="exp-hint">{{ 'Balls are limited: the pouch restocks once a day, and catches earn more — uncommon finds a Great Ball, rare ones an Ultra Ball.' | t }}</p>
         </section>
 
         <ul class="dex-grid">

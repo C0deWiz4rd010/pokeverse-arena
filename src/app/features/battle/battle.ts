@@ -37,6 +37,7 @@ import {
   type Ambience,
 } from '../../core/ui/weather-overlay/weather';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { shareOrCopy } from '../../core/ui/share';
 
 type Phase = 'setup' | 'loading' | 'fighting' | 'done';
 
@@ -104,6 +105,9 @@ export class BattleComponent extends BattlePresenterBase {
   protected readonly winner = signal<SideIndex | null>(null);
   /** The 1-v-1 loser stays down — no bench sends in a replacement. */
   protected override clearFaintAfterBeat = false;
+  /** "Turn N" dividers keep the log readable. */
+  protected override showTurnSeparators = true;
+  protected override scaleVisualTimers = true;
 
   /** Cosmetic backdrop: engine weather if set, else a type-evoked ambiance. */
   protected readonly weather = computed<Ambience>(() => {
@@ -132,12 +136,26 @@ export class BattleComponent extends BattlePresenterBase {
       return empty || (forced !== null && forced !== i);
     });
   });
+  /** Remaining PP per move (null for moves that do not track PP). */
+  protected readonly movePp = computed<(number | null)[]>(() => {
+    this.version();
+    const battle = this.battle;
+    return this.playerMoves().map((_, i) => {
+      const pp = battle?.player.pp[i];
+      return pp !== undefined && Number.isFinite(pp) ? pp : null;
+    });
+  });
   /** Every move is out of PP: only Struggle is left. */
   protected readonly struggling = computed(() => {
     this.version();
     return this.battle?.mustStruggle(0) ?? false;
   });
   protected readonly outcomeWon = computed(() => this.winner() === 0);
+  /** The outcome, read out by a polite live region once the battle ends. */
+  protected readonly resultAnnouncement = computed(() => {
+    if (this.phase() !== 'done') return '';
+    return this.outcomeWon() ? 'Victory!' : 'Defeat';
+  });
 
   protected readonly playerStageChips = this.pStageChips;
   protected readonly oppStageChips = this.fStageChips;
@@ -210,6 +228,8 @@ export class BattleComponent extends BattlePresenterBase {
         this.svc.buildBattler(m.playerId, m.level),
         this.svc.buildBattler(m.opponentId, m.level),
       ]);
+      // The attempt counts from here — a failed download does not spend the day's try.
+      this.daily.begin();
       this.beginBattle(player, opponent, m.seed);
     } catch {
       this.error.set('Could not load today’s challengers. Check your connection and retry.');
@@ -250,11 +270,15 @@ export class BattleComponent extends BattlePresenterBase {
     this.phase.set('fighting');
   }
 
-  /** Number keys 1–4 fire the matching move while fighting. */
+  /** Number keys 1–4 fire the matching move while fighting; Space / Enter skip a playing turn. */
   @HostListener('document:keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
-    if (this.phase() !== 'fighting' || this.busy()) return;
+    if (this.phase() !== 'fighting') return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (this.busy()) {
+      this.skipKey(event);
+      return;
+    }
     const n = this.digitKey(event, this.playerMoves().length);
     if (n !== null && !this.blockedMoves()[n - 1]) {
       event.preventDefault();
@@ -287,28 +311,21 @@ export class BattleComponent extends BattlePresenterBase {
       streak: this.daily.streak(),
       marks: this.dailyMarks,
     });
-    try {
-      if (navigator.share) {
-        await navigator.share({ text });
-        return;
-      }
-      throw new Error('no web share');
-    } catch {
-      try {
-        await navigator.clipboard.writeText(text);
-        this.toasts.show({
-          title: 'Result copied to clipboard',
-          text: 'Paste it anywhere to challenge a friend.',
-          icon: 'copy',
-          kind: 'info',
-        });
-      } catch {
-        this.toasts.show({
-          title: 'Could not copy the result',
-          icon: 'triangle-alert',
-          kind: 'info',
-        });
-      }
+    // The shared helper: a cancelled share sheet stays a cancel, a blocked one falls back to copy.
+    const outcome = await shareOrCopy({ text });
+    if (outcome === 'copied') {
+      this.toasts.show({
+        title: 'Result copied to clipboard',
+        text: 'Paste it anywhere to challenge a friend.',
+        icon: 'copy',
+        kind: 'info',
+      });
+    } else if (outcome === 'failed') {
+      this.toasts.show({
+        title: 'Could not copy the result',
+        icon: 'triangle-alert',
+        kind: 'info',
+      });
     }
   }
 

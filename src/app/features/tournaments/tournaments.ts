@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { TournamentService } from './tournaments.service';
 import { TournamentMatchComponent } from './tournament-match/tournament-match';
 import type { MatchOutcome } from '../../game/tournament';
@@ -15,13 +16,12 @@ import {
   TOURNAMENT_MODES,
   TOURNAMENT_FORMATS,
   winOdds,
-  teamPower,
+  oddsTier,
+  oddsVerdict,
   scoutMatchup,
   bestLead,
   rivalTaunt,
   rivalMeetings,
-  pickemMultiplier,
-  pickemPayout,
   type BracketFormat,
   type BracketMatch,
   type ModeId,
@@ -45,6 +45,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 })
 export class TournamentsComponent {
   protected readonly svc = inject(TournamentService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly titleCase = titleCase;
   protected readonly modes = TOURNAMENT_MODES;
   protected readonly formats = TOURNAMENT_FORMATS;
@@ -83,42 +84,51 @@ export class TournamentsComponent {
 
   protected readonly championIsPlayer = computed(() => this.svc.champion()?.isPlayer ?? false);
 
-  /** Estimated win chance (%) for the player's upcoming match. */
+  /** Estimated win chance (%) for the player's upcoming match (read with the mode rules). */
   protected readonly matchOdds = computed(() => {
     const setup = this.svc.currentMatchSetup();
-    return setup ? winOdds(setup.playerTeam, setup.foeTeam) : 50;
+    return setup ? winOdds(setup.playerTeam, setup.foeTeam, setup.rules) : 50;
   });
 
   /** A short verdict label derived from the odds. */
-  protected readonly oddsVerdict = computed(() => {
-    const o = this.matchOdds();
-    if (o >= 66) return 'Favoured';
-    if (o >= 55) return 'Slight edge';
-    if (o > 45) return 'Even match';
-    if (o > 34) return 'Underdog';
-    return 'Long shot';
-  });
+  protected readonly oddsVerdict = computed(() => oddsVerdict(this.matchOdds()));
+  protected readonly oddsTier = computed(() => oddsTier(this.matchOdds()));
 
-  /** Type-matchup scouting for the upcoming match. */
+  /** Type-matchup scouting for the upcoming match (Inverse/Weather rules applied). */
   protected readonly scouting = computed(() => {
     const setup = this.svc.currentMatchSetup();
-    return setup ? scoutMatchup(setup.playerTeam, setup.foeTeam) : null;
+    return setup ? scoutMatchup(setup.playerTeam, setup.foeTeam, setup.rules) : null;
   });
 
   /** Suggested lead against the upcoming foe team. */
   protected readonly lead = computed(() => {
     const setup = this.svc.currentMatchSetup();
-    return setup ? bestLead(setup.playerTeam, setup.foeTeam) : null;
+    return setup ? bestLead(setup.playerTeam, setup.foeTeam, setup.rules) : null;
   });
 
-  /** Career totals derived from the persisted run history. */
+  /** Lobby subtitle for the selected format (field size, bracket vs. standings). */
+  protected readonly subtitle = computed(() => {
+    switch (this.selectedFormat()) {
+      case 'round-robin':
+        return 'Pick a format, then play an 8-trainer league where everyone meets everyone once. You play your matches — the rest of the table resolves itself.';
+      case 'swiss':
+        return 'Pick a format, then play four Swiss rounds against 15 rivals paired by record. You play your matches — the rest of the field resolves itself.';
+      default:
+        return 'Pick a format, then climb a 16-trainer bracket to the final. You play your matches — the rest of the field resolves itself.';
+    }
+  });
+
+  /** Career totals from the lifetime store (never shrink when old runs leave the history). */
   protected readonly career = computed(() => {
-    const runs = this.svc.history();
-    if (!runs.length) return null;
-    const earnings = runs.reduce((s, r) => s + r.prize, 0);
-    const wins = runs.filter((r) => r.playerWon).length;
-    const best = Math.min(...runs.map((r) => r.placement));
-    return { runs: runs.length, earnings, wins, best };
+    const life = this.svc.lifetime();
+    if (!life.runs) return null;
+    return {
+      runs: life.runs,
+      earnings: life.prizes,
+      wins: life.titles,
+      matchWins: life.matchWins,
+      best: life.bestPlacement,
+    };
   });
 
   /** True when the upcoming foe is your persistent rival. */
@@ -135,40 +145,30 @@ export class TournamentsComponent {
     return rivalMeetings(r) > 0 ? r : null;
   });
 
-  /** Trainers already knocked out (their crystal-ball option disappears). */
-  private readonly eliminatedIds = computed(() => {
-    const out = new Set<string>();
-    const b = this.svc.bracket();
-    if (!b) return out;
-    for (const round of Object.values(b.rounds)) {
-      for (const m of round) {
-        if (!m.played || m.winner === null) continue;
-        const loser = m.winner === 0 ? m.b : m.a;
-        if (loser) out.add(loser.id);
-      }
-    }
-    return out;
-  });
-
-  /** Crystal-ball choices (empty once a pick is made, locked, or the run ended). */
+  /**
+   * Crystal-ball choices (empty once a pick is made, locked, or the run ended). Only trainers
+   * still in the running are offered, priced against each other — results already shown are
+   * not free value.
+   */
   protected readonly pickOptions = computed(() => {
     if (this.svc.pick() || this.svc.pickLocked() || this.svc.status() !== 'ready') return [];
-    const field = this.svc.fieldList();
+    const field = this.svc.contenders();
     if (field.length < 2) return [];
-    const gone = this.eliminatedIds();
-    const powers = field.map((t) => teamPower(t.team));
     return field
-      .filter((t) => !gone.has(t.id))
       .map((t) => ({
         id: t.id,
         name: t.isPlayer ? 'You' : t.name,
         avatar: t.avatar,
         isRival: !!t.isRival,
-        mult: pickemMultiplier(teamPower(t.team), powers),
-        payout: pickemPayout(teamPower(t.team), powers),
+        ...this.svc.pickPrice(t),
       }))
       .sort((a, b) => a.mult - b.mult);
   });
+
+  constructor() {
+    // A match left mid-battle (navigated away) is settled as a loss — no free retries.
+    this.svc.settleAbandonedMatch();
+  }
 
   /* --------------------------------------------------------------- actions */
 
@@ -176,8 +176,23 @@ export class TournamentsComponent {
     this.selectedFormat.set(format);
   }
 
-  protected start(mode: ModeId): void {
-    void this.svc.startMode(mode, this.selectedFormat());
+  protected async start(mode: ModeId): Promise<void> {
+    if (this.svc.savedRun()) {
+      const ok = await this.confirm.ask({
+        title: 'Start a new cup?',
+        text: 'Your saved cup will be recorded as a loss and replaced.',
+        confirm: 'Start new cup',
+        danger: true,
+      });
+      if (!ok) return;
+      this.svc.abandonSavedRun();
+    }
+    await this.svc.startMode(mode, this.selectedFormat());
+  }
+
+  /** Continue the saved cup from the lobby. */
+  protected resume(): void {
+    this.svc.resumeRun();
   }
 
   protected toggleDraft(mon: Battler): void {
@@ -199,19 +214,37 @@ export class TournamentsComponent {
   }
 
   protected battle(): void {
-    this.svc.lockPick();
+    // Locks the call, gives this attempt its seed and marks the match in progress.
+    this.svc.beginMatch();
     this.inMatch.set(true);
   }
 
   protected onFinished(outcome: MatchOutcome): void {
     this.inMatch.set(false);
-    this.svc.recordPlayerOutcome(outcome.playerWon, outcome.playerFinalHp);
+    this.svc.recordPlayerOutcome(outcome.playerWon, outcome.playerFinalHp, outcome.foeFinalHp);
   }
 
+  /** Leave a finished run for the lobby. */
   protected restart(): void {
     this.inMatch.set(false);
     this.draftPicks.set([]);
     this.svc.reset();
+  }
+
+  /** Quit a running cup: after confirming, the remaining matches count as losses and it is logged. */
+  protected async quit(): Promise<void> {
+    if (this.svc.status() === 'ready') {
+      const ok = await this.confirm.ask({
+        title: 'Quit this cup?',
+        text: 'Your remaining matches count as losses and the run is recorded.',
+        confirm: 'Quit cup',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    this.inMatch.set(false);
+    this.draftPicks.set([]);
+    this.svc.forfeitRun();
   }
 
   /* -------------------------------------------------------------- helpers */
@@ -232,6 +265,6 @@ export class TournamentsComponent {
   /** Side A's share (%) of the head-to-head power for a card's odds bar. */
   protected cardOddsA(m: BracketMatch): number {
     if (!m.a || !m.b) return 50;
-    return winOdds(m.a.team, m.b.team);
+    return winOdds(m.a.team, m.b.team, this.svc.matchRules(m.id));
   }
 }

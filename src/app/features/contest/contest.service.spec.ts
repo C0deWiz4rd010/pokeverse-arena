@@ -49,8 +49,9 @@ describe('ContestService', () => {
     return svc;
   }
 
-  /** Play a whole performance along the combo chain. */
+  /** Play a whole performance along the combo chain (with a freshly stocked pantry). */
   function perform(svc: ContestService): void {
+    svc.berryStock.set({});
     svc.beginPerformance();
     for (let i = 0; i < svc.totalRounds; i++) svc.appeal(CHAIN[i]!);
   }
@@ -86,7 +87,7 @@ describe('ContestService', () => {
     expect(api.berryFlavor).toHaveBeenCalledTimes(5);
     expect(svc.pantry().map((b) => b.name)).toEqual(['Razz', 'Pecha', 'Sitrus', 'Oran']);
     expect(svc.pantry()[0]!.flavors).toMatchObject({ spicy: 10, dry: 12, sweet: 0 });
-    expect(svc.performer()).toEqual({ dex: 133, name: 'Eevee', sprite: 'eevee.png' });
+    expect(svc.performer()).toMatchObject({ dex: 133, name: 'Eevee', sprite: 'eevee.png' });
     expect(svc.rank()).toBe('normal');
     expect(svc.rankLabel()).toBe('Normal Rank');
   });
@@ -210,6 +211,37 @@ describe('ContestService', () => {
     const again = await ready();
     expect(again.rank()).toBe('super');
     expect(again.hasRibbon('cute')).toBe(true);
+  });
+
+  it('a performance spends the mixed berries; an empty berry cannot be mixed', async () => {
+    const svc = await ready();
+    const razz = svc.pantry()[0]!;
+    const before = svc.stock(razz);
+    svc.toggleBerry(razz);
+    svc.beginPerformance();
+    expect(svc.stock(razz)).toBe(before - 1);
+
+    svc.backToPrep();
+    svc.clearMix();
+    svc.berryStock.set({ [razz.name]: 0 });
+    svc.toggleBerry(razz);
+    expect(svc.inMix(razz)).toBe(false);
+    expect(svc.canEnter()).toBe(false);
+  });
+
+  it('ranks are kept per category', async () => {
+    const svc = await ready();
+    svc.ranks.set({
+      cool: 'hyper',
+      beauty: 'normal',
+      cute: 'super',
+      smart: 'normal',
+      tough: 'master',
+    });
+    svc.setCategory('cool');
+    expect(svc.rank()).toBe('hyper');
+    svc.setCategory('tough');
+    expect(svc.rankLabel()).toBe('Master Rank');
   });
 
   it('losing keeps the rank and awards nothing', async () => {

@@ -4,7 +4,7 @@ import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import type { PokemonDto, TypeDto } from '../../core/dto/pokeapi.dto';
 import type { Battler } from '../../game/engine';
-import { modeById } from '../../game/tournament';
+import { LEGENDARY_POOL, LITTLE_CUP_MAX_BST, modeById } from '../../game/tournament';
 import { TournamentRoster } from './tournament-roster.service';
 
 /** A minimal PokéAPI Pokémon whose base-stat total is exactly `bst`. */
@@ -32,6 +32,7 @@ const battler = (d: PokemonDto, level: number): Battler => ({
 describe('TournamentRoster', () => {
   let pokemon: Mock<(id: number) => Promise<PokemonDto>>;
   let type: ReturnType<typeof vi.fn>;
+  let species: Mock<(id: number) => Promise<unknown>>;
 
   beforeEach(() => {
     localStorage.clear();
@@ -39,9 +40,17 @@ describe('TournamentRoster', () => {
     // Strength is derived from the id so sorting is predictable.
     pokemon = vi.fn((id: number) => Promise.resolve(dto(id, 100 + (id % 500))));
     type = vi.fn();
+    // Even ids are evolved forms; everything else is an unevolved, ordinary species.
+    species = vi.fn((id: number) =>
+      Promise.resolve({
+        evolves_from_species: id % 2 === 0 ? { name: 'pre', url: '' } : null,
+        is_legendary: false,
+        is_mythical: false,
+      }),
+    );
     TestBed.configureTestingModule({
       providers: [
-        { provide: PokeApiClient, useValue: { pokemon, type } },
+        { provide: PokeApiClient, useValue: { pokemon, type, species } },
         {
           provide: BattlerFactory,
           useValue: {
@@ -79,6 +88,44 @@ describe('TournamentRoster', () => {
     const legendary = await roster().selectDtos(modeById('legendary'), 6, null);
     const bstLegend = legendary.map((d) => d.stats.reduce((s, x) => s + x.base_stat, 0));
     expect(bstLegend).toEqual([...bstLegend].sort((a, b) => b - a));
+  });
+
+  it('never repeats a species in one field', async () => {
+    const dtos = await roster().selectDtos(modeById('classic'), 48, null);
+    expect(dtos).toHaveLength(48);
+    expect(new Set(dtos.map((d) => d.id)).size).toBe(48);
+  });
+
+  it('draws the Legendary Cup only from legendary-class species', async () => {
+    const dtos = await roster().selectDtos(modeById('legendary'), 12, null);
+    expect(dtos.every((d) => LEGENDARY_POOL.includes(d.id))).toBe(true);
+    expect(new Set(dtos.map((d) => d.id)).size).toBe(12);
+  });
+
+  it('keeps only unevolved, low-BST species in the Little Cup', async () => {
+    const dtos = await roster().selectDtos(modeById('little'), 6, null);
+    expect(dtos).toHaveLength(6);
+    for (const d of dtos) {
+      expect(d.id % 2).toBe(1); // evolved (even) species are filtered out
+      expect(d.stats.reduce((s, x) => s + x.base_stat, 0)).toBeLessThanOrEqual(LITTLE_CUP_MAX_BST);
+    }
+    expect(species).toHaveBeenCalled();
+  });
+
+  it('refills a mono-type pool only with on-type species when fetches fail', async () => {
+    const typeDto = {
+      pokemon: [4, 5, 6, 7].map((n) => ({
+        slot: 1,
+        pokemon: { name: `p${n}`, url: `https://x/api/v2/pokemon/${n}/` },
+      })),
+    } as unknown as TypeDto;
+    type.mockResolvedValue(typeDto);
+    pokemon.mockImplementation((id: number) =>
+      id === 5 ? Promise.reject(new Error('404')) : Promise.resolve(dto(id)),
+    );
+    const dtos = await roster().selectDtos(modeById('monotype'), 4, 'fire');
+    expect(dtos).toHaveLength(4);
+    expect(dtos.every((d) => [4, 6, 7].includes(d.id))).toBe(true);
   });
 
   it('samples a mono-type pool from the type endpoint, ignoring forms beyond the dex', async () => {

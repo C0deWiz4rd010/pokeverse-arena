@@ -69,6 +69,34 @@ export function isCorrect(
   return w === 'tie' || w === pick;
 }
 
+/**
+ * A stat the two fighters actually differ in: the preferred stat when it is not a tie,
+ * otherwise the first stat (in a shuffled order) that separates them. Null when they are
+ * identical in every stat — that pair must not be played (a tie would be a free point).
+ */
+export function decisiveStat(
+  left: ShowdownMon,
+  right: ShowdownMon,
+  preferred: ShowdownStat,
+  random: () => number = Math.random,
+): ShowdownStat | null {
+  if (statValue(left, preferred.key) !== statValue(right, preferred.key)) return preferred;
+  const order = [...SHOWDOWN_STATS];
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j]!, order[i]!];
+  }
+  return order.find((s) => statValue(left, s.key) !== statValue(right, s.key)) ?? null;
+}
+
+/** Two distinct random dex ids in 1..max (never the same Pokémon on both sides). */
+export function distinctIds(max: number, random: () => number = Math.random): [number, number] {
+  const a = 1 + Math.floor(random() * max);
+  let b = 1 + Math.floor(random() * (max - 1));
+  if (b >= a) b += 1;
+  return [a, Math.min(max, b)];
+}
+
 /** A shareable, emoji-flavoured result string (Wordle-style, link-free). */
 export function shareText(streak: number, best: number): string {
   const medal = streak >= 20 ? '🏆' : streak >= 10 ? '🥇' : streak >= 5 ? '🥈' : '🎯';

@@ -3,6 +3,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BattlerFactory } from '../../core/battle/battler-factory';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
 import { LEADER_LADDER } from '../../game/arena/gym-leaders';
 import type { Battler } from '../../game/engine';
@@ -173,7 +174,7 @@ describe('ArenaComponent', () => {
     expect(el().querySelector('.badge-award')).toBeNull();
   });
 
-  it('Rematch on a cleared gym starts a stronger challenge; leaving the gym aborts', async () => {
+  it('Rematch starts a stronger challenge; leaving a running gym asks, then counts as a loss', async () => {
     TestBed.inject(ArenaProgressStore).awardBadge(first.type);
     fixture.detectChanges();
     const rematch = el().querySelector<HTMLButtonElement>('.ladder .card .btn.ghost')!;
@@ -183,9 +184,29 @@ describe('ArenaComponent', () => {
 
     click('.vs-splash .btn.big');
     fixture.detectChanges();
+    expect(svc().setup()!.seed).toContain(`gym-${first.type}-r#0`);
     click('.match-wrap .forfeit');
-    fixture.detectChanges();
-    expect(svc().status()).toBe('hub');
+    await flush();
+    TestBed.inject(ConfirmService).answer(false);
+    await flush();
+    expect(svc().status()).toBe('battle');
+
+    click('.match-wrap .forfeit');
+    await flush();
+    TestBed.inject(ConfirmService).answer(true);
+    await flush();
+    expect(svc().status()).toBe('reward');
+    expect(svc().reward()!.won).toBe(false);
+  });
+
+  it('a gym battle left by navigating away counts as a loss when the arena opens again', async () => {
+    await enterBattle();
+    fixture.destroy();
+    const again = TestBed.createComponent(ArenaComponent);
+    again.detectChanges();
+    expect(svc().status()).toBe('reward');
+    expect(svc().reward()!.won).toBe(false);
+    again.destroy();
   });
 
   it('shows an error screen and recovers to the hub', async () => {
@@ -238,8 +259,27 @@ describe('ArenaComponent', () => {
       click('.gauntlet-panel .btn');
       await flush();
       click('.match-wrap .forfeit');
-      fixture.detectChanges();
+      await flush();
+      TestBed.inject(ConfirmService).answer(true);
+      await flush();
       expect(svc().status()).toBe('hub');
+      expect(svc().gauntletResult()).toBe('lost');
+    });
+
+    it('offers to continue an interrupted gauntlet from the hub', async () => {
+      click('.gauntlet-panel .btn');
+      await flush();
+      matchStub().finished.emit({ playerWon: true, playerFinalHp: [5, 5, 5] });
+      await flush();
+      expect(el().querySelector('.leader-line.gauntlet')!.textContent).toContain('Elite 2');
+      // The page is left mid-fight: coming back settles that fight as a loss.
+      fixture.destroy();
+      const again = TestBed.createComponent(ArenaComponent);
+      again.detectChanges();
+      expect(svc().status()).toBe('hub');
+      expect(svc().gauntletResult()).toBe('lost');
+      expect(svc().gauntletResumable()).toBeNull();
+      again.destroy();
     });
   });
 });

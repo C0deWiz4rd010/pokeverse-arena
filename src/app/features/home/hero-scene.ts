@@ -15,6 +15,7 @@ import {
   Scene,
   WebGLRenderer,
 } from 'three';
+import { isLeanDevice } from '../../core/update/heavy-assets';
 
 /**
  * Lazily-imported Three.js hero: a holographic Poke Ball energy core made of an
@@ -23,8 +24,8 @@ import {
  * the renderer, geometries and listeners.
  */
 export function createHeroScene(canvas: HTMLCanvasElement): () => void {
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  const lean = (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
+  // Same thresholds as every other heavy asset (core/update/heavy-assets.ts).
+  const lean = isLeanDevice();
   const renderer = new WebGLRenderer({
     canvas,
     alpha: true,

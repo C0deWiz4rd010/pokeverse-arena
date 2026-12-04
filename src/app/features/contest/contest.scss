@@ -348,6 +348,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .berry-stock {
+    font-size: 0.72rem;
+    opacity: 0.75;
+    font-variant-numeric: tabular-nums;
+  }
   .berry-pot {
     font-weight: 700;
     font-size: 0.72rem;
@@ -517,7 +522,36 @@
   display: inline-flex;
   gap: 0.4rem;
 }
+.affinity {
+  margin: 0.4rem 0 0;
+  font-size: 0.82rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+.aff-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+}
+.ribbon-n {
+  position: absolute;
+  right: -0.3rem;
+  bottom: -0.3rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+}
+
 .ribbon {
+  position: relative;
   display: grid;
   place-items: center;
   width: 1.9rem;

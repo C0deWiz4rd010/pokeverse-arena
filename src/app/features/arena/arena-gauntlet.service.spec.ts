@@ -28,11 +28,9 @@ const lost: MatchOutcome = { playerWon: false, playerFinalHp: [0, 0, 0] };
 
 describe('ArenaGauntlet', () => {
   let playerTeam: Battler[];
+  let eliteTeam: Battler[];
 
-  beforeEach(() => {
-    localStorage.clear();
-    TestBed.resetTestingModule();
-    playerTeam = [mon(1), mon(2), mon(3)];
+  const configure = () => {
     TestBed.configureTestingModule({
       providers: [
         {
@@ -40,14 +38,86 @@ describe('ArenaGauntlet', () => {
           useValue: {
             buildPlayerTeam: () => Promise.resolve(playerTeam),
             applyBadgeBoosts: (team: Battler[]) => team,
-            buildEliteTeam: () => Promise.resolve([mon(90)]),
+            buildEliteTeam: () => Promise.resolve(eliteTeam),
           },
         },
       ],
     });
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+    playerTeam = [mon(1), mon(2), mon(3)];
+    eliteTeam = [mon(90)];
+    configure();
   });
 
   const gauntlet = () => TestBed.inject(ArenaGauntlet);
+  /** A page reload: fresh services over the same storage. */
+  const reload = () => {
+    TestBed.resetTestingModule();
+    configure();
+  };
+
+  it('rejects an empty foe team instead of starting a fight against nobody', async () => {
+    eliteTeam = [];
+    const g = gauntlet();
+    await expect(g.start()).rejects.toThrow('next challenger');
+    expect(g.setup()).toBeNull();
+    // The run is kept, so the stage can be retried once the connection is back.
+    expect(g.hasRun()).toBe(true);
+    eliteTeam = [mon(90)];
+    await g.loadMatch();
+    expect(g.setup()!.foeTeam).toHaveLength(1);
+  });
+
+  it('gives each attempt its own salted seed', async () => {
+    const g = gauntlet();
+    await g.start();
+    const id = `gauntlet-${GAUNTLET[0]!.id}`;
+    expect(g.setup()!.seed).toContain(`${id}#0`);
+    expect(g.setup()!.seed).not.toBe(`${id}#0`);
+  });
+
+  it('resumes a saved run between fights at the same stage with the carried HP', async () => {
+    const g = gauntlet();
+    await g.start();
+    g.advance(won([20, 0, 5]));
+    reload();
+    const again = gauntlet();
+    expect(again.resumableStage()).toBe(2);
+    expect(await again.resume()).toBe('ready');
+    expect(again.view()!.index).toBe(2);
+    expect(again.setup()!.playerStartHp).toEqual([20, 0, 5]);
+  });
+
+  it('a fight left mid-battle counts as lost on resume (no free retry)', async () => {
+    const g = gauntlet();
+    await g.start(); // Elite 1 is on screen → in progress
+    reload();
+    const again = gauntlet();
+    expect(await again.resume()).toBe('lost');
+    expect(again.result()).toBe('lost');
+    expect(again.resumableStage()).toBeNull();
+    expect(localStorage.getItem('pv:arena:gauntlet-run')).toBeNull();
+  });
+
+  it('settleAbandoned only fires while a fight is on screen', async () => {
+    const g = gauntlet();
+    expect(g.settleAbandoned()).toBe(false);
+    await g.start();
+    expect(g.settleAbandoned()).toBe(true);
+    expect(g.result()).toBe('lost');
+  });
+
+  it('forfeit ends the run as lost', async () => {
+    const g = gauntlet();
+    await g.start();
+    g.forfeit();
+    expect(g.result()).toBe('lost');
+    expect(g.hasRun()).toBe(false);
+  });
 
   it('refuses to start without a team', async () => {
     playerTeam = [];

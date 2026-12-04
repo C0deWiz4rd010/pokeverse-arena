@@ -7,7 +7,7 @@ import {
   startPerformance,
   wouldCombo,
 } from './performance';
-import { mixConditions, type Conditions } from './contest';
+import { mixConditions, performerAffinity, type Conditions } from './contest';
 
 const FLAT: Conditions = { cool: 0, beauty: 0, cute: 0, smart: 0, tough: 0 };
 
@@ -65,6 +65,20 @@ describe('performance flow', () => {
     const s = startPerformance('normal', 'cond');
     const out = appeal(s, 'cool', cond, 'cool', 'normal', 'cond').history[0];
     expect(out!.condition).toBeGreaterThan(0);
+  });
+
+  it('the performer matters: a suited Pokémon out-appeals a neutral one', () => {
+    const cond = mixConditions([
+      { name: 'A', flavors: { spicy: 40, dry: 0, sweet: 0, bitter: 0, sour: 0 } },
+    ]);
+    const s = startPerformance('normal', 'fit');
+    const neutral = appeal(s, 'cool', cond, 'cool', 'normal', 'fit').history[0]!;
+    const fire = appeal(s, 'cool', cond, 'cool', 'normal', 'fit', performerAffinity(['fire']))
+      .history[0]!;
+    expect(neutral.performer).toBe(0);
+    expect(fire.performer).toBeGreaterThan(0);
+    expect(fire.condition).toBeGreaterThan(neutral.condition);
+    expect(fire.total).toBeGreaterThan(neutral.total);
   });
 
   it('ranks the field once finished', () => {

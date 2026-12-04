@@ -5,9 +5,18 @@ import { BattlerFactory, baseStatsOf, pickAbility } from '../../core/battle/batt
 import { quickStats } from '../../core/utils/stat-calculator';
 import { isPokemonType, type PokemonType } from '../../core/utils/type-chart';
 import type { Battler } from '../../game/engine';
-import { cpuLoadout, makeTrainer, type TournamentMode, type Trainer } from '../../game/tournament';
+import { NATIONAL_DEX_MAX } from '../../core/utils/dex';
+import {
+  LEGENDARY_POOL,
+  cpuLoadout,
+  isLittleCupEligible,
+  makeTrainer,
+  sampleDistinct,
+  type TournamentMode,
+  type Trainer,
+} from '../../game/tournament';
 
-const DEX_MAX = 1025;
+const ALL_DEX_IDS: readonly number[] = Array.from({ length: NATIONAL_DEX_MAX }, (_, i) => i + 1);
 
 function idFromUrl(url: string): number | null {
   const m = url.match(/\/pokemon\/(\d+)\/?$/);
@@ -23,25 +32,69 @@ export class TournamentRoster {
   private readonly api = inject(PokeApiClient);
   private readonly battle = inject(BattlerFactory);
 
-  /** Fetch a pool of DTOs sized for the mode, honouring type/BST restrictions. */
+  /**
+   * Fetch `count` distinct DTOs for the mode. Species are sampled without replacement from the
+   * mode's pool (a Mono-Type Cup's type list, the Legendary Cup's titans, the whole dex), and a
+   * failed fetch is topped up from the same pool — so a field never repeats a species while the
+   * pool lasts and a Mono-Type Cup never gets an off-type refill. The Little Cup keeps only
+   * unevolved, low-BST species (judged by their species record).
+   */
   async selectDtos(
     mode: TournamentMode,
     count: number,
     monoType: PokemonType | null,
+    exclude: Iterable<number> = [],
   ): Promise<PokemonDto[]> {
-    const over = Math.ceil(count * (mode.pool === 'all' ? 1.4 : 2.4));
-    const ids =
-      mode.monotype && monoType ? await this.sampleTypeIds(monoType, over) : this.randomIds(over);
-    let dtos = await this.fetchDtos(ids);
-
-    while (dtos.length < count) {
-      dtos = dtos.concat(await this.fetchDtos(this.randomIds(count)));
+    const pool = await this.candidatePool(mode, monoType);
+    // `exclude`: species already in play (e.g. the player's draft) never join the CPU field.
+    const tried = new Set<number>(exclude);
+    const out: PokemonDto[] = [];
+    const oversample = mode.pool === 'little' ? 3 : 1.25;
+    for (let round = 0; out.length < count && round < 12; round++) {
+      const need = count - out.length;
+      let ids = sampleDistinct(pool, Math.ceil(need * oversample), tried);
+      // Pool exhausted (tiny type lists, many failures): reuse it rather than leave the type.
+      if (!ids.length) {
+        ids = Array.from({ length: need }, () => pool[Math.floor(Math.random() * pool.length)]!);
+      }
+      ids.forEach((id) => tried.add(id));
+      let dtos = await this.fetchDtos(ids);
+      if (mode.pool === 'little') dtos = await this.littleCupOnly(dtos);
+      out.push(...dtos.slice(0, need));
     }
     if (mode.pool === 'little')
-      dtos.sort((a, b) => this.battle.totalBaseStats(a) - this.battle.totalBaseStats(b));
+      out.sort((a, b) => this.battle.totalBaseStats(a) - this.battle.totalBaseStats(b));
     else if (mode.pool === 'legendary')
-      dtos.sort((a, b) => this.battle.totalBaseStats(b) - this.battle.totalBaseStats(a));
-    return dtos.slice(0, count);
+      out.sort((a, b) => this.battle.totalBaseStats(b) - this.battle.totalBaseStats(a));
+    return out.slice(0, count);
+  }
+
+  /** The dex ids a mode may draw from. */
+  private async candidatePool(
+    mode: TournamentMode,
+    monoType: PokemonType | null,
+  ): Promise<readonly number[]> {
+    if (mode.monotype && monoType) {
+      const typed = await this.typeIds(monoType);
+      if (typed.length) return typed;
+    }
+    if (mode.pool === 'legendary') return LEGENDARY_POOL;
+    return ALL_DEX_IDS;
+  }
+
+  /** Keep the unevolved, non-legendary, low-BST species (a failed species lookup drops the mon). */
+  private async littleCupOnly(dtos: PokemonDto[]): Promise<PokemonDto[]> {
+    const checks = await Promise.all(
+      dtos.map(async (d) => {
+        try {
+          const species = await this.api.species(d.id);
+          return isLittleCupEligible(species, this.battle.totalBaseStats(d)) ? d : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return checks.filter((d): d is PokemonDto => !!d);
   }
 
   /** Snake-distribute DTOs into teams; balanced mode sorts by BST first to even out totals. */
@@ -129,17 +182,16 @@ export class TournamentRoster {
     return battler;
   }
 
-  private async sampleTypeIds(type: PokemonType, n: number): Promise<number[]> {
+  /** Distinct National Dex ids of one type (forms beyond the dex are ignored). */
+  private async typeIds(type: PokemonType): Promise<number[]> {
     const dto = await this.api.type(type);
-    const pool = dto.pokemon
-      .map((p) => idFromUrl(p.pokemon.url))
-      .filter((id): id is number => id !== null && id <= DEX_MAX);
-    if (!pool.length) return this.randomIds(n);
-    return Array.from({ length: n }, () => pool[Math.floor(Math.random() * pool.length)]!);
-  }
-
-  private randomIds(n: number): number[] {
-    return Array.from({ length: n }, () => 1 + Math.floor(Math.random() * DEX_MAX));
+    return [
+      ...new Set(
+        dto.pokemon
+          .map((p) => idFromUrl(p.pokemon.url))
+          .filter((id): id is number => id !== null && id <= NATIONAL_DEX_MAX),
+      ),
+    ];
   }
 
   private async fetchDtos(ids: number[]): Promise<PokemonDto[]> {

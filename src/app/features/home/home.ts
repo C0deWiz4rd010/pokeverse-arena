@@ -20,6 +20,7 @@ import { HOME_PAGES } from '../../core/pages/app-pages';
 import { GAUNTLET_UNLOCK_BADGES } from '../../game/arena/elite-four';
 import type { IconName } from '../../core/ui/icon/icons.data';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
 
 interface FeatureCard {
   path: string;
@@ -49,6 +50,7 @@ export class HomeComponent implements OnDestroy {
   private readonly profile = inject(ProfileService);
   protected readonly daily = inject(DailyService);
   private readonly router = inject(Router);
+  private readonly heavyAssets = inject(HeavyAssetPolicy);
 
   /** Today's seeded Fusion Lab pair — same for every trainer. */
   protected readonly special = dailyFusionPair(dailySeed('fusion'));
@@ -125,14 +127,9 @@ export class HomeComponent implements OnDestroy {
       // The orb is display:none below lg — skip the WebGL scene entirely there.
       const desktop =
         typeof matchMedia === 'undefined' || matchMedia('(min-width: 1024px)').matches;
-      // The 3D orb is decorative: skip its ~500 kB chunk on Data Saver or low-memory devices.
-      const nav = navigator as Navigator & {
-        connection?: { saveData?: boolean };
-        deviceMemory?: number;
-      };
-      const frugal =
-        !!nav.connection?.saveData || (nav.deviceMemory !== undefined && nav.deviceMemory < 4);
-      if (REDUCED_MOTION || !desktop || frugal || !canvas) return;
+      // The 3D orb is decorative: the shared heavy-asset policy skips its ~500 kB chunk with
+      // reduced motion, on Data Saver / 2G and on low-memory devices.
+      if (!desktop || !this.heavyAssets.heavyFx() || !canvas) return;
       void this.initHero(canvas);
     });
   }

@@ -6,7 +6,7 @@
  * so generation stays seeded and unit-testable.
  */
 import type { IconName } from '../../core/ui/icon/icons.data';
-import type { AiTier } from '../engine';
+import type { AiTier, ItemId } from '../engine';
 import type { RelicId } from './relics';
 
 export type SpireNodeType = 'battle' | 'elite' | 'boss' | 'rest' | 'treasure' | 'event' | 'shop';
@@ -21,6 +21,10 @@ export interface FoeSpec {
   readonly boss: boolean;
   /** Secret chimera ace: fuse these two dex ids and append it to the team. */
   readonly fusion?: { readonly head: number; readonly body: number };
+  /** Held items for the first team members (Elite foes carry two). */
+  readonly items?: ItemId[];
+  /** An Elite encounter (tougher, guaranteed relic in the reward draft). */
+  readonly elite?: boolean;
 }
 
 export interface SpireNode {

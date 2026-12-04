@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyMatch, initStandings, rankStandings, matchPoints } from './standings';
+import { applyMatch, buchholz, initStandings, rankStandings, matchPoints } from './standings';
 import {
   pairKey,
   roundRobinFixtureCount,
@@ -70,6 +70,32 @@ describe('swiss', () => {
     const second = swissPairings(standings, played);
     // None of the second-round pairings repeats a first-round pairing.
     for (const f of second) expect(played.has(pairKey(f.aId, f.bId))).toBe(false);
+  });
+
+  it('finds a rematch-free pairing where greedy pairing would be stuck', () => {
+    const standings = initStandings([trainer('a'), trainer('b'), trainer('c'), trainer('d')]);
+    // a–b and c–d met, a–c met: only a–d / b–c is still fresh.
+    const played = new Set([pairKey('a', 'b'), pairKey('c', 'd'), pairKey('a', 'c')]);
+    const pairs = swissPairings(standings, played).map((f) => pairKey(f.aId, f.bId));
+    expect(pairs.sort()).toEqual([pairKey('a', 'd'), pairKey('b', 'c')].sort());
+  });
+
+  it('seeds round one by power: top half meets bottom half', () => {
+    const standings = initStandings(['a', 'b', 'c', 'd'].map((id) => trainer(id)));
+    const pairs = swissPairings(standings, new Set(), ['a', 'b', 'c', 'd']);
+    expect(pairs.map((f) => pairKey(f.aId, f.bId))).toEqual([pairKey('a', 'c'), pairKey('b', 'd')]);
+  });
+
+  it('breaks equal points by Buchholz (strength of the opposition)', () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    let s = initStandings(ids.map((id) => trainer(id)));
+    s = applyMatch(s, 'a', 'b', { winner: 0, survivorsA: 1, survivorsB: 0 }, 1);
+    s = applyMatch(s, 'c', 'd', { winner: 0, survivorsA: 1, survivorsB: 0 }, 1);
+    s = applyMatch(s, 'b', 'd', { winner: 0, survivorsA: 1, survivorsB: 0 }, 1);
+    // a and c both have 3 points and equal KO diff; a beat b (3 pts), c beat d (0 pts).
+    const ranked = rankStandings(s);
+    expect(ranked[0]!.trainerId).toBe('a');
+    expect(buchholz(ranked[0]!, s)).toBe(3);
   });
 
   it('recommends ceil(log2 n) rounds', () => {

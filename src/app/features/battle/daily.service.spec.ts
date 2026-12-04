@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { dailyKey, dailyMatchup } from '../../game/daily/daily';
 import { DailyService } from './daily.service';
@@ -67,6 +67,74 @@ describe('DailyService', () => {
     expect(svc.wonToday()).toBe(false);
     expect(svc.streak()).toBe(0);
     expect(show).not.toHaveBeenCalled();
+  });
+
+  it('an abandoned first attempt counts as a loss after a reload', () => {
+    const svc = create();
+    // Reading the matchup (Home shows it) is free; only begin() — the fight starting — counts.
+    expect(svc.matchup.key).toBe(svc.today);
+    expect(svc.matchup.key).toBe(svc.today);
+    expect(localStorage.getItem('pv:daily:pending')).toBeNull();
+    svc.begin();
+    expect(svc.playedToday()).toBe(false);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: ToastService, useValue: { show } }] });
+    const again = create();
+    expect(again.playedToday()).toBe(true);
+    expect(again.wonToday()).toBe(false);
+    again.report(true); // the retry is just for fun
+    expect(again.wins()).toBe(0);
+  });
+
+  it('an abandoned attempt is settled when the next one starts in the same session', () => {
+    const svc = create();
+    svc.begin();
+    svc.begin(); // the first fight never reported back
+    expect(svc.playedToday()).toBe(true);
+    svc.report(true);
+    expect(svc.wins()).toBe(0);
+  });
+
+  it('a finished first attempt clears the pending mark', () => {
+    const svc = create();
+    svc.begin();
+    svc.report(true);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: ToastService, useValue: { show } }] });
+    expect(create().wins()).toBe(1);
+  });
+
+  describe('midnight rollover', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('moves to the new day when the tab becomes visible again', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-04T23:59:00Z'));
+      const svc = create();
+      expect(svc.today).toBe('2026-12-04');
+      svc.report(true);
+      expect(svc.playedToday()).toBe(true);
+
+      vi.setSystemTime(new Date('2026-12-05T00:01:00Z'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(svc.today).toBe('2026-12-05');
+      expect(svc.playedToday()).toBe(false);
+      expect(svc.matchup).toEqual(dailyMatchup('2026-12-05'));
+    });
+
+    it('books a result on the day the attempt started', () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-04T23:59:00Z'));
+      const svc = create();
+      svc.begin();
+      vi.setSystemTime(new Date('2026-12-05T00:01:00Z'));
+      svc.report(true);
+      expect(svc.today).toBe('2026-12-05');
+      expect(svc.playedToday()).toBe(false); // the new day is still open
+      expect(svc.wins()).toBe(1);
+    });
   });
 
   it('mentions the best run when a longer streak is continued', () => {

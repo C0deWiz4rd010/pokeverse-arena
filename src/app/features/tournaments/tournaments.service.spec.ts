@@ -4,6 +4,7 @@ import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import type { PokemonDto } from '../../core/dto/pokeapi.dto';
 import type { Battler } from '../../game/engine';
+import { pickemMultiplier, teamPower } from '../../game/tournament';
 import { TournamentService } from './tournaments.service';
 
 function dto(id: number): PokemonDto {
@@ -125,6 +126,154 @@ describe('TournamentService', () => {
     expect(svc.lastRun()!.placement).toBeGreaterThan(1);
   });
 
+  it('losing the final records 2nd place and the runner-up prize', async () => {
+    const svc = create();
+    await svc.startMode('classic');
+    for (let i = 0; i < 3; i++) svc.recordPlayerOutcome(true);
+    expect(svc.currentMatchSetup()!.round).toBe('final');
+    svc.recordPlayerOutcome(false);
+    expect(svc.status()).toBe('done');
+    expect(svc.lastRun()!.placement).toBe(2);
+    expect(svc.lastRun()!.prize).toBe(164);
+  });
+
+  it('losing the semi-final records 3rd place', async () => {
+    const svc = create();
+    await svc.startMode('classic');
+    svc.recordPlayerOutcome(true);
+    svc.recordPlayerOutcome(true);
+    svc.recordPlayerOutcome(false);
+    expect(svc.lastRun()!.placement).toBe(3);
+  });
+
+  it('keeps lifetime totals in their own store (titles, prizes, match wins, runs)', async () => {
+    const svc = create();
+    await svc.startMode('classic');
+    for (let i = 0; i < 4; i++) svc.recordPlayerOutcome(true);
+    expect(svc.lifetime()).toMatchObject({ runs: 1, titles: 1, matchWins: 4, bestPlacement: 1 });
+    expect(svc.lifetime().prizes).toBe(svc.lastRun()!.prize);
+  });
+
+  it('gives every attempt its own salted seed and marks the match in progress', async () => {
+    const svc = create();
+    await svc.startMode('classic');
+    const id = svc.currentMatchSetup()!.match.id;
+    svc.beginMatch();
+    expect(svc.matchInProgress()).toBe(true);
+    expect(svc.pickLocked()).toBe(true);
+    const seed = svc.currentMatchSetup()!.seed!;
+    expect(seed).toContain(`${id}#0`);
+    expect(seed).not.toBe(`${id}#0`); // salted per run
+    svc.recordPlayerOutcome(true);
+    expect(svc.matchInProgress()).toBe(false);
+  });
+
+  it('a match left unfinished is settled as a loss (no free retry)', async () => {
+    const svc = create();
+    await svc.startMode('classic');
+    svc.beginMatch();
+    svc.settleAbandonedMatch();
+    expect(svc.status()).toBe('done');
+    expect(svc.lastRun()!.playerWon).toBe(false);
+    expect(svc.lastRun()!.placement).toBe(9);
+  });
+
+  it('snapshots the run and resumes it after a reload; a mid-match reload is a loss', async () => {
+    const svc = create();
+    await svc.startMode('classic');
+    svc.recordPlayerOutcome(true);
+    svc.makePick('player');
+    svc.beginMatch();
+    expect(localStorage.getItem('pv:tournaments:run')).not.toBeNull();
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PokeApiClient, useValue: {} },
+        { provide: BattlerFactory, useValue: {} },
+      ],
+    });
+    const again = create();
+    expect(again.savedRun()).not.toBeNull();
+    expect(again.resumeRun()).toBe(true);
+    // The quarterfinal was started before the reload, so it counted as a loss.
+    expect(again.status()).toBe('done');
+    expect(again.lastRun()!.placement).toBe(5);
+    expect(again.savedRun()).toBeNull();
+    expect(localStorage.getItem('pv:tournaments:run')).toBeNull();
+  });
+
+  it('resumes a league between matches with its standings', async () => {
+    const svc = create();
+    await svc.startMode('classic', 'swiss');
+    svc.recordPlayerOutcome(true, [10, 10, 10], [0, 0, 0]);
+    const played = svc.standings()!.find((s) => s.isPlayer)!.played;
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: PokeApiClient, useValue: {} },
+        { provide: BattlerFactory, useValue: {} },
+      ],
+    });
+    const again = create();
+    expect(again.resumeRun()).toBe(true);
+    expect(again.format()).toBe('swiss');
+    expect(again.status()).toBe('ready');
+    expect(again.standings()!.find((s) => s.isPlayer)!.played).toBe(played);
+    expect(again.currentMatchSetup()).not.toBeNull();
+  });
+
+  it('abandoning a saved run records it as a loss and clears it', async () => {
+    const svc = create();
+    await svc.startMode('classic');
+    svc.abandonSavedRun();
+    expect(svc.history()).toHaveLength(1);
+    expect(svc.history()[0]!.playerWon).toBe(false);
+    expect(svc.savedRun()).toBeNull();
+    expect(svc.status()).toBe('idle');
+  });
+
+  it('league formats keep the mode rules for the player match', async () => {
+    const svc = create();
+    await svc.startMode('inverse', 'round-robin');
+    expect(svc.currentMatchSetup()!.rules).toEqual({ inverse: true });
+  });
+
+  it('draft mode works in a league too', async () => {
+    const svc = create();
+    await svc.startMode('draft', 'round-robin');
+    expect(svc.status()).toBe('draft');
+    await svc.confirmDraft(svc.draftPool().slice(0, 3));
+    expect(svc.status()).toBe('ready');
+    expect(svc.fieldList()).toHaveLength(8);
+    expect(svc.standings()).not.toBeNull();
+    expect(svc.currentMatchSetup()!.playerTeam.map((b) => b.id)).toEqual(
+      svc
+        .draftPool()
+        .slice(0, 3)
+        .map((b) => b.id),
+    );
+  });
+
+  it('knocked-out trainers cannot be called; prices only count the survivors', async () => {
+    const svc = create();
+    await svc.startMode('classic');
+    svc.recordPlayerOutcome(true); // the round of 16 is now decided
+    const out = svc.fieldList().filter((t) => !svc.contenders().includes(t));
+    expect(out.length).toBeGreaterThanOrEqual(8);
+    svc.makePick(out[0]!.id);
+    expect(svc.pick()).toBeNull();
+
+    const survivor = svc.contenders().find((t) => !t.isPlayer)!;
+    svc.makePick(survivor.id);
+    // Priced against 8 survivors instead of 16, the call pays less than a blind one would.
+    const blindPowers = svc.fieldList().map((t) => teamPower(t.team));
+    expect(svc.pick()!.mult).toBeLessThanOrEqual(
+      pickemMultiplier(teamPower(survivor.team), blindPowers),
+    );
+  });
+
   it('records the head-to-head result when the foe is the rival', async () => {
     const svc = create();
     await svc.startMode('classic');
@@ -163,7 +312,9 @@ describe('TournamentService', () => {
     await svc.confirmDraft(svc.draftPool().slice(0, 3));
     expect(svc.status()).toBe('ready');
     expect(svc.fieldList()).toHaveLength(16);
-    expect(svc.fieldList()[0]!.isPlayer).toBe(true);
+    expect(svc.fieldList().filter((t) => t.isPlayer)).toHaveLength(1);
+    // Draft brackets are power-seeded like every other knockout.
+    expect(svc.fieldList().every((t) => (t.seed ?? 0) > 0)).toBe(true);
     expect(svc.currentMatchSetup()!.playerTeam.map((b) => b.id)).toEqual(
       svc
         .draftPool()

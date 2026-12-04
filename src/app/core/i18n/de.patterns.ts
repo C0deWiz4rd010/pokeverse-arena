@@ -30,6 +30,7 @@ export const DE_PATTERNS: readonly (readonly [string, string])[] = [
   ['PokéVerse Daily #{} · {}', 'PokéVerse Täglich #{} · {}'],
   ['Ranger: “The road ahead is closed until you hold the {}.”', 'Ranger: „Der Weg voraus bleibt gesperrt, bis du den {} besitzt.“'],
   ['Relic gained: {}', 'Relikt erhalten: {}'],
+  ['Recruit {}', '{} rekrutieren'],
   ['Several members share a {} weakness — keep a resist in the back.', 'Mehrere Mitglieder teilen eine {}-Schwäche – halte hinten eine Resistenz bereit.'],
   ['Shared weakness with no resist: {}. Add a Pokémon that resists it.', 'Gemeinsame Schwäche ohne Resistenz: {}. Füge ein Pokémon hinzu, das sie resistiert.'],
   ['Spikes were scattered around {}!', 'Stacheln wurden um {} verstreut!'],

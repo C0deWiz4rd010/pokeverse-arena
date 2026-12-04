@@ -181,6 +181,13 @@
     border-radius: 8px;
     cursor: pointer;
 
+    // The option highlighted with ↓ / ↑ (combobox keyboard navigation).
+    &.active {
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
     @include hover-capable {
       &:hover {
         background: rgba(255, 255, 255, 0.08);

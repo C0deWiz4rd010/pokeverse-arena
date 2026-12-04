@@ -51,7 +51,7 @@
           <div class="vs-intel" [attr.data-tier]="it.tier">
             <div class="vi-odds" role="img" [attr.aria-label]="'Estimated win chance {0}%' | t: [it.odds]">
               <span class="vi-fill" [style.width.%]="it.odds"></span>
-              <span class="vi-pct">{{ it.verdict }} · {{ it.odds }}%</span>
+              <span class="vi-pct">{{ it.verdict | t }} · {{ it.odds }}%</span>
             </div>
             <div class="vi-chips">
               <span class="vi-chip up" [title]="'Your team hits {0} of {1} super-effectively' | t: [it.scout.advantage, it.scout.total]">⚔ {{ it.scout.advantage }}/{{ it.scout.total }}</span>
@@ -70,7 +70,7 @@
   @case ('battle') {
     @if (svc.setup(); as setup) {
       <div class="match-wrap">
-        <button type="button" class="forfeit" (click)="svc.abandon()">{{ '‹ Leave gym' | t }}</button>
+        <button type="button" class="forfeit" (click)="leaveGym()">{{ '‹ Leave gym' | t }}</button>
         @if (svc.activeLeader(); as l) {
           <p class="leader-line">“{{ l.dialogue.intro | t }}”</p>
         }
@@ -118,7 +118,7 @@
   @case ('gauntlet') {
     @if (svc.gauntletSetup(); as setup) {
       <div class="match-wrap">
-        <button type="button" class="forfeit" (click)="svc.abandonGauntlet()">{{ '‹ Forfeit gauntlet' | t }}</button>
+        <button type="button" class="forfeit" (click)="forfeitGauntlet()">{{ '‹ Forfeit gauntlet' | t }}</button>
         @if (svc.gauntletView(); as g) {
           <p class="leader-line gauntlet"><strong>{{ g.stageLabel | t }} ({{ g.index }}/{{ g.total }})</strong> {{ '— {0} · No healing between matches!' | t: [(g.foeName)] }}</p>
         }
@@ -141,8 +141,11 @@
   @case ('error') {
     <pv-page-header [title]="'Arena' | t" [subtitle]="'Climb the gym ladder, then face the Champion Gauntlet.' | t" icon="castle" />
     <div class="state">
-      <p class="err"><pv-icon name="triangle-alert" /> {{ svc.error() | t }}</p>
-      <button type="button" class="btn" (click)="svc.abandon()">{{ 'Back to the hub' | t }}</button>
+      <p class="err" role="alert"><pv-icon name="triangle-alert" /> {{ svc.error() | t }}</p>
+      @if (svc.canRetryGauntlet()) {
+        <button type="button" class="btn" (click)="retryGauntlet()">{{ 'Retry match' | t }}</button>
+      }
+      <button type="button" class="btn ghost" (click)="svc.abandon()">{{ 'Back to the hub' | t }}</button>
     </div>
   }
 
@@ -154,13 +157,14 @@
       <div class="progress-text">
         @if (svc.isChampion()) {
           <strong><pv-icon name="crown" /> {{ 'Arena Champion' | t }}</strong>
-          <span class="muted">{{ '{0}/{1} badges · {2}★ · {3} ₽' | t: [(svc.earnedCount()), (svc.total()), (svc.totalStars()), (svc.coins())] }}</span>
+          <span class="muted">{{ '{0}/{1} badges · {2}★ · {3} ₽' | t: [(svc.earnedCount()), (svc.total()), (svc.totalStars()), (svc.wallet().total)] }}</span>
         } @else {
           <strong>{{ '{0} / {1} badges' | t: [(svc.earnedCount()), (svc.total())] }}</strong>
-          <span class="muted">{{ '{0}★ collected · {1} ₽ · Boosts: {2}' | t: [(svc.totalStars()), (svc.coins()), (svc.boostSummary())] }}</span>
+          <span class="muted">{{ '{0}★ collected · {1} ₽ · Boosts: {2}' | t: [(svc.totalStars()), (svc.wallet().total), (svc.boostSummary())] }}</span>
         }
+        <span class="muted wallet-line" [attr.title]="'One wallet for every mode — spending comes soon.' | t">{{ 'Wallet: {0} ₽ (Arena {1} · Spire {2} · Tournaments {3})' | t: [(svc.wallet().total), (svc.wallet().arena), (svc.wallet().spire), (svc.wallet().tournaments)] }}</span>
       </div>
-      <div class="progress-bar" role="progressbar" [attr.aria-valuenow]="svc.earnedCount()" [attr.aria-valuemax]="svc.total()">
+      <div class="progress-bar" role="progressbar" [attr.aria-label]="'Badges earned' | t" aria-valuemin="0" [attr.aria-valuenow]="svc.earnedCount()" [attr.aria-valuemax]="svc.total()">
         <span [style.width.%]="(svc.earnedCount() / svc.total()) * 100"></span>
       </div>
     </header>
@@ -184,9 +188,22 @@
           <span class="muted">{{ 'Earn {0} more badge(s) to unlock the gauntlet.' | t: [(svc.progress().toGauntlet)] }}</span>
         }
       </div>
-      <button type="button" class="btn" [disabled]="!svc.gauntletOpen()" (click)="startGauntlet()">
-        {{ svc.isChampion() ? ('Re-run gauntlet' | t) : ('Enter gauntlet' | t) }} ›
-      </button>
+      <div class="g-actions">
+        @if (svc.gauntletResumable(); as stage) {
+          <button type="button" class="btn" (click)="resumeGauntlet()">
+            {{ 'Continue gauntlet (stage {0}) ›' | t: [stage] }}
+          </button>
+        }
+        <button
+          type="button"
+          class="btn"
+          [class.ghost]="svc.gauntletResumable() !== null"
+          [disabled]="!svc.gauntletOpen()"
+          (click)="startGauntlet()"
+        >
+          {{ svc.isChampion() ? ('Re-run gauntlet' | t) : ('Enter gauntlet' | t) }} ›
+        </button>
+      </div>
     </section>
 
     @if (svc.gauntletResult(); as r) {

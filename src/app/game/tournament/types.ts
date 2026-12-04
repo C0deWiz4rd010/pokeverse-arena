@@ -85,10 +85,18 @@ export interface PlayerMatchSetup {
   readonly accent?: string;
   /** A taunt shown as a banner when the foe sends out its final (ace) Pokémon. */
   readonly foeAce?: string;
+  /**
+   * Battle seed for this *attempt* (built with `attemptSeed(matchId, attempt, runSalt)`), so a
+   * retry rolls fresh luck while one attempt stays reproducible. The match falls back to the
+   * match id when absent; the Daily Challenge keeps its fixed seed.
+   */
+  readonly seed?: string;
 }
 
 /** What an interactive match reports back to its host (HP carries over for gauntlets and runs). */
 export interface MatchOutcome {
   readonly playerWon: boolean;
   readonly playerFinalHp: number[];
+  /** Final HP of the foe's team (real KO counts for league standings), when the match knows it. */
+  readonly foeFinalHp?: number[];
 }

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { SaveService } from '../../core/storage/save.service';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import type { Battler } from '../../game/engine';
 import {
   WAVES_PER_BIOME,
@@ -122,17 +123,43 @@ describe('OdysseyComponent', () => {
     expect(byText('Daily march')).toBeDefined();
   });
 
-  it('starts a daily run through the starter screen and goes back from it', async () => {
+  it('a daily march starts with the seeded starter and is used up for the day', async () => {
     await mount();
     byText('Daily march')!.click();
+    await vi.waitFor(() => expect(svc.phase()).toBe('wave'));
     await flush();
     expect(svc.isDaily()).toBe(true);
+    expect([1, 4, 7, 25]).toContain(svc.partyView()[0]!.mon.id);
+
+    svc.abandon();
+    svc.backToHub();
+    await flush();
+    expect(byText('Daily march')).toBeUndefined();
+    expect(byText('Daily done')!.disabled).toBe(true);
+    expect(text()).toContain('Last daily: wave 1');
+  });
+
+  it('the starter screen goes back to the hub', async () => {
+    await mount();
+    byText('Begin an Odyssey')!.click();
+    await flush();
     expect(text()).toContain('Choose your companion');
     expect(all('.roster-mon')).toHaveLength(4);
-
     byText('Back')!.click();
     await flush();
     expect(text()).toContain('Best wave');
+  });
+
+  it('a fight left by navigating away counts as a loss when Odyssey opens again', async () => {
+    await mount();
+    await startRun();
+    byText('Engage!')!.click();
+    await vi.waitFor(() => expect(svc.phase()).toBe('battle'));
+    fixture.destroy();
+    fixture = TestBed.createComponent(OdysseyComponent);
+    await flush();
+    expect(svc.phase()).toBe('lost');
+    expect(text()).toContain('counts as a loss');
   });
 
   it('picking a starter shows the wave preview with the foe and Engage button', async () => {
@@ -318,6 +345,8 @@ describe('OdysseyComponent', () => {
     expect(text()).toContain('Wave 1');
 
     byText('Abandon run')!.click();
+    await flush();
+    TestBed.inject(ConfirmService).answer(true);
     await flush();
     expect(text()).toContain('The march ends at wave 1');
     expect(TestBed.inject(SaveService).read('odyssey:run', null)).toBeNull();

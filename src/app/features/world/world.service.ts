@@ -1,19 +1,28 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { SPRITE_BASE, idFromUrl } from '../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../core/ui/format';
 import { SaveService } from '../../core/storage/save.service';
-import { asIdList } from '../../core/storage/guards';
 import { CryService } from '../../core/audio/cry.service';
+import { CollectionService } from '../../core/collection/collection.service';
+import { dailyKey } from '../../game/daily/daily';
 import { REGIONS, regionDexCount, regionForDex, type Region } from '../../game/world/regions';
 import {
   BALLS,
+  STARTER_POUCH,
+  addBalls,
   attemptCatch,
+  catchBounty,
   catchChance,
+  dailyRestock,
+  fleesAfterMiss,
+  parsePouch,
   regionCaught,
   regionCompletion,
   rollEncounter,
+  spendBall,
   type BallId,
+  type BallPouch,
   type WildEncounter,
 } from '../../game/world/encounters';
 
@@ -21,9 +30,17 @@ import {
 export interface ActiveEncounter extends WildEncounter {
   readonly displayName: string;
   readonly sprite: string;
-  readonly chancePct: number;
   readonly shiny: boolean;
   caught: boolean;
+}
+
+/** Storage key of the ball pouch (`day` = the last daily restock). */
+const POUCH_KEY = 'world:balls';
+/** Wobble time before a throw resolves. */
+export const THROW_MS = 850;
+
+interface StoredPouch extends BallPouch {
+  readonly day: string;
 }
 
 /** Odds that a wild encounter is shiny (1 in N). */
@@ -60,12 +77,18 @@ function spriteFor(dex: number): string {
 /**
  * World Explorer state. Pick a region to roam the Pokémon that first appeared
  * there, or search a Pokémon by name/number to reveal the region it calls home.
+ *
+ * The expedition's catches go into the shared living dex ({@link CollectionService}).
+ * Balls are a limited pouch (restocked once a day, earned by catching), the shown catch
+ * chance always follows the selected ball, and a throw that is still wobbling is cancelled
+ * when the player roams on, leaves or switches regions.
  */
 @Injectable({ providedIn: 'root' })
 export class WorldService {
   private readonly api = inject(PokeApiClient);
   private readonly save = inject(SaveService);
   private readonly cry = inject(CryService);
+  private readonly collection = inject(CollectionService);
 
   readonly regions = REGIONS;
   readonly balls = BALLS;
@@ -75,28 +98,31 @@ export class WorldService {
   readonly activeRegion = signal<Region | null>(null);
   readonly members = signal<readonly RegionMember[]>([]);
 
-  /* ----- expedition: wild encounters + a personal dex ----- */
-  readonly caught = signal<ReadonlySet<number>>(new Set(this.readIds('world:caught')));
+  /* ----- expedition: wild encounters + the shared living dex ----- */
+  readonly caught = this.collection.caught;
   /** Dex numbers caught in their shiny variant — a separate collector's goal. */
-  readonly shinyCaught = signal<ReadonlySet<number>>(new Set(this.readIds('world:shiny')));
+  readonly shinyCaught = this.collection.shiny;
   readonly shinyCount = computed(() => this.shinyCaught().size);
 
-  constructor() {
-    this.save.onExternalChange('world:caught', () =>
-      this.caught.set(new Set(this.readIds('world:caught'))),
-    );
-    this.save.onExternalChange('world:shiny', () =>
-      this.shinyCaught.set(new Set(this.readIds('world:shiny'))),
-    );
-  }
-
-  private readIds(key: 'world:caught' | 'world:shiny'): number[] {
-    return this.save.read<number[]>(key, [], asIdList);
-  }
+  /** The ball pouch (limited; restocked once a day, earned by catching). */
+  readonly pouch = signal<BallPouch>(this.loadPouch());
   readonly ball = signal<BallId>('poke');
   readonly encounter = signal<ActiveEncounter | null>(null);
   readonly expeditionToast = signal<string | null>(null);
+  /** Parameters of the toast's `{0}` slots (the template translates the sentence). */
+  readonly toastParams = signal<readonly (string | number)[]>([]);
+  /** Catch chance (%) of the current encounter with the *selected* ball. */
+  readonly catchPct = computed(() => {
+    const enc = this.encounter();
+    return enc ? Math.round(catchChance(enc, this.ball()) * 100) : 0;
+  });
   private roamStep = 0;
+  /** The pending throw's timer (cancelled when the encounter changes). */
+  private throwTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.cancelThrow());
+  }
 
   readonly regionCaughtCount = computed(() => {
     const r = this.activeRegion();
@@ -133,12 +159,23 @@ export class WorldService {
     this.ball.set(ball);
   }
 
-  /** Find the next wild Pokémon in the active region. */
+  /** Balls of a kind left in the pouch. */
+  ballsLeft(ball: BallId): number {
+    return this.pouch()[ball];
+  }
+
+  /** Find the next wild Pokémon in the active region (cancels a throw that is still wobbling). */
   roam(): void {
     const region = this.activeRegion();
     if (!region) return;
+    this.cancelThrow();
+    this.restockIfNewDay();
     this.roamStep += 1;
-    const enc = rollEncounter(region, `${this.roamStep}-${Math.floor(Math.random() * 1e9)}`);
+    const enc = rollEncounter(
+      region,
+      `${this.roamStep}-${Math.floor(Math.random() * 1e9)}`,
+      this.caught(),
+    );
     const member = this.members().find((m) => m.dex === enc.dex);
     const shiny = Math.random() < 1 / SHINY_ODDS;
     this.encounter.set({
@@ -147,50 +184,106 @@ export class WorldService {
       sprite: shiny
         ? shinySpriteFor(enc.dex)
         : (member?.sprite ?? `${SPRITE_BASE}/pokemon/${enc.dex}.png`),
-      chancePct: Math.round(catchChance(enc, this.ball()) * 100),
       shiny,
       caught: false,
     });
-    this.expeditionToast.set(shiny ? `✨ A shiny ${member?.name ?? 'Pokémon'} appeared!` : null);
+    this.setToast(shiny ? `✨ A shiny ${member?.name ?? 'Pokémon'} appeared!` : null);
     this.cry.play(enc.dex, 0.35);
   }
 
-  /** Throw the selected ball — a short wiggle of suspense, then the result. */
+  /**
+   * Throw the selected ball (it is used up) — a short wiggle of suspense, then the result.
+   * A rare Pokémon may flee after breaking free; a catch earns balls.
+   */
   throwBall(): void {
     const enc = this.encounter();
+    const ball = this.ball();
     if (!enc || enc.caught || this.throwing()) return;
-    const success = attemptCatch(enc, this.ball(), Math.random());
+    if (this.pouch()[ball] <= 0) {
+      this.setToast('No {0} left — pick another ball.', [BALLS[ball].label]);
+      return;
+    }
+    this.setPouch(spendBall(this.pouch(), ball));
+    const success = attemptCatch(enc, ball, Math.random());
+    const flees = !success && fleesAfterMiss(enc, Math.random());
     this.throwing.set(true);
-    this.expeditionToast.set(null);
-    setTimeout(() => {
+    this.setToast(null);
+    this.throwTimer = setTimeout(() => {
+      this.throwTimer = null;
       this.throwing.set(false);
+      // The encounter changed meanwhile (roam / back / flee): drop the stale result.
+      if (this.encounter() !== enc) return;
       if (success) {
-        const next = new Set(this.caught());
-        next.add(enc.dex);
-        this.caught.set(next);
-        this.save.write('world:caught', [...next]);
-        if (enc.shiny) {
-          const shinies = new Set(this.shinyCaught());
-          shinies.add(enc.dex);
-          this.shinyCaught.set(shinies);
-          this.save.write('world:shiny', [...shinies]);
-        }
-        this.encounter.set({ ...enc, caught: true });
-        this.expeditionToast.set(
-          enc.shiny
-            ? `✨ Gotcha! A shiny ${enc.displayName} joined your dex!`
-            : `Gotcha! ${enc.displayName} was registered to your dex.`,
-        );
-        this.cry.play(enc.dex, 0.4);
+        this.registerCatch(enc);
+      } else if (flees) {
+        this.encounter.set(null);
+        this.setToast('{0} broke free and fled!', [enc.displayName]);
       } else {
-        this.expeditionToast.set(`Oh no! ${enc.displayName} broke free!`);
+        this.setToast(`Oh no! ${enc.displayName} broke free!`);
       }
-    }, 850);
+    }, THROW_MS);
   }
 
   fleeEncounter(): void {
+    this.cancelThrow();
     this.encounter.set(null);
-    this.expeditionToast.set(null);
+    this.setToast(null);
+  }
+
+  private registerCatch(enc: ActiveEncounter): void {
+    const isNew = !this.collection.isCaught(enc.dex);
+    // The shared living dex: the Pokédex, the HUD and the Profile see it at once.
+    this.collection.register(enc.dex, { shiny: enc.shiny, source: 'world' });
+    const bounty = catchBounty(enc, isNew);
+    this.setPouch(addBalls(this.pouch(), bounty));
+    this.encounter.set({ ...enc, caught: true });
+    this.setToast(
+      enc.shiny
+        ? `✨ Gotcha! A shiny ${enc.displayName} joined your dex!`
+        : `Gotcha! ${enc.displayName} was registered to your dex.`,
+    );
+    this.cry.play(enc.dex, 0.4);
+  }
+
+  private cancelThrow(): void {
+    if (this.throwTimer !== null) clearTimeout(this.throwTimer);
+    this.throwTimer = null;
+    this.throwing.set(false);
+  }
+
+  private setToast(text: string | null, params: readonly (string | number)[] = []): void {
+    this.expeditionToast.set(text);
+    this.toastParams.set(params);
+  }
+
+  private loadPouch(): BallPouch {
+    const raw = this.save.read<unknown>(POUCH_KEY, null);
+    const pouch = raw === null ? STARTER_POUCH : parsePouch(raw);
+    const day =
+      raw && typeof raw === 'object' && typeof (raw as { day?: unknown }).day === 'string'
+        ? (raw as { day: string }).day
+        : '';
+    return day === dailyKey() ? pouch : this.persistPouch(dailyRestock(pouch));
+  }
+
+  /** The pouch is restocked once per UTC day. */
+  private restockIfNewDay(): void {
+    const raw = this.save.read<unknown>(POUCH_KEY, null);
+    const day =
+      raw && typeof raw === 'object' && typeof (raw as { day?: unknown }).day === 'string'
+        ? (raw as { day: string }).day
+        : '';
+    if (day !== dailyKey()) this.setPouch(dailyRestock(this.pouch()));
+  }
+
+  private setPouch(pouch: BallPouch): void {
+    this.pouch.set(this.persistPouch(pouch));
+  }
+
+  private persistPouch(pouch: BallPouch): BallPouch {
+    const stored: StoredPouch = { ...pouch, day: dailyKey() };
+    this.save.write(POUCH_KEY, stored);
+    return pouch;
   }
 
   /** A located Pokémon to highlight after a search. */
@@ -202,6 +295,10 @@ export class WorldService {
   /** Load and display the native Pokémon of a region. */
   async select(region: Region): Promise<void> {
     if (this.activeRegion()?.id === region.id && this.status() === 'ready') return;
+    // A new region never inherits the previous one's encounter (or its pending throw).
+    this.cancelThrow();
+    this.encounter.set(null);
+    this.setToast(null);
     this.status.set('loading');
     this.error.set(null);
     this.activeRegion.set(region);
@@ -253,11 +350,12 @@ export class WorldService {
 
   /** Return to the region picker. */
   back(): void {
+    this.cancelThrow();
     this.status.set('idle');
     this.activeRegion.set(null);
     this.members.set([]);
     this.encounter.set(null);
-    this.expeditionToast.set(null);
+    this.setToast(null);
     this.clearSearch();
   }
 

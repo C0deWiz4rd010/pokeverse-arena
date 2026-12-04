@@ -263,6 +263,65 @@
   font-size: 0.88rem;
 }
 
+.daily-line {
+  margin-top: 0.75rem;
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+.hud-daily {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+
+/* ---- held-item holder picker ---- */
+.item-choice {
+  margin: 0.6rem 0;
+  padding: 0.8rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--glass);
+
+  .holders {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+  }
+  .holder {
+    display: grid;
+    justify-items: center;
+    gap: 0.15rem;
+    min-width: 6rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--glass-border);
+    background: var(--bg);
+    color: var(--text);
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      border-color: var(--accent);
+    }
+    img {
+      width: 48px;
+      height: 48px;
+    }
+  }
+  .h-name {
+    font-weight: 600;
+    font-size: 0.85rem;
+  }
+  .h-item {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+  }
+}
+
 /* ---- node / reward / shop cards ---- */
 .nodes,
 .rewards,

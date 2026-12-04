@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { HapticsService } from '../../../core/haptics/haptics.service';
 import type { Battler, BattleMove } from '../../../game/engine';
@@ -18,6 +18,8 @@ import { TournamentMatchComponent } from './tournament-match';
 class StubFx {
   cast(): void {}
   impact(): void {}
+  chip(): void {}
+  setTimeScale(): void {}
 }
 
 const tackle: BattleMove = {
@@ -99,6 +101,9 @@ type Internals = {
   awaitingSwitch: () => boolean;
   pivoting: () => boolean;
   switchOpen: () => boolean;
+  pivotMove: () => number | null;
+  skipping: () => boolean;
+  announcement: () => string;
   teraArmed: () => boolean;
   canTera: () => boolean;
   canSwitch: () => boolean;
@@ -106,7 +111,7 @@ type Internals = {
   foeQuip: () => string | null;
   playerWon: () => boolean;
   speed: () => number;
-  log: () => { text: string; tone?: string }[];
+  log: () => { text: string; tone?: string; params?: readonly (string | number)[] }[];
   pHp: () => number;
   fHp: () => number;
   moveSlots: () => { pp: number; maxPp: number | null; locked: boolean }[];
@@ -124,15 +129,17 @@ type Internals = {
 describe('TournamentMatchComponent', () => {
   let fixture: ComponentFixture<TournamentMatchComponent>;
   let outcomes: MatchOutcome[];
+  let play: Mock<(name: string) => void>;
 
   beforeEach(() => {
     localStorage.clear();
     vi.useFakeTimers();
     outcomes = [];
+    play = vi.fn<(name: string) => void>();
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SfxService, useValue: { play: () => {} } },
+        { provide: SfxService, useValue: { play } },
         { provide: HapticsService, useValue: { fire: () => {} } },
       ],
     });
@@ -247,7 +254,8 @@ describe('TournamentMatchComponent', () => {
     expect(logText(c)).toContain('You were knocked out…');
     expect(el().querySelector('.result.win')).toBeNull();
     c.continue();
-    expect(outcomes).toEqual([{ playerWon: false, playerFinalHp: [0] }]);
+    // The foe's final HP is reported too (real KO counts in league standings).
+    expect(outcomes).toEqual([{ playerWon: false, playerFinalHp: [0], foeFinalHp: [400] }]);
   });
 
   it('forces a replacement after a faint and resumes with the chosen mon', async () => {
@@ -264,11 +272,19 @@ describe('TournamentMatchComponent', () => {
     expect(c.canTera()).toBe(false);
     press('t');
     expect(c.teraArmed()).toBe(false);
+    expect(c.announcement()).toBe('Choose your next Pokémon!');
+    expect(el().querySelector('.sr-only[role=status]')!.textContent).toContain('Choose your next');
 
-    press('2'); // out of range for one bench mon
-    expect(c.awaitingSwitch()).toBe(true);
-
+    // The digits follow the tray: slot 1 is the fainted lead, slot 3 does not exist.
     press('1');
+    press('3');
+    press('Escape'); // a forced switch cannot be dismissed
+    expect(c.awaitingSwitch()).toBe(true);
+    expect(c.switchOpen()).toBe(true);
+    const keys = [...el().querySelectorAll('.tray .ball .ball-key')].map((k) => k.textContent);
+    expect(keys).toEqual(['2']);
+
+    press('2');
     await settle();
     expect(c.awaitingSwitch()).toBe(false);
     expect(c.switchOpen()).toBe(false);
@@ -277,20 +293,53 @@ describe('TournamentMatchComponent', () => {
     expect(el().querySelector('.controls')).not.toBeNull();
   });
 
-  it('a pivot move asks for a switch without a faint', async () => {
+  it('focuses the first ball that can be sent out when a replacement is needed', async () => {
+    mount(setupFor([frail('Fragile'), bruiser('Backup')], [slayer('Slayer')]));
+    press('1');
+    await settle();
+    await settle();
+    expect(document.activeElement?.classList.contains('switchable')).toBe(true);
+  });
+
+  it('a pivot move with one possible replacement switches it in right after the hit', async () => {
     const lead = bruiser('Pivoter', { moves: [uTurn] });
     const c = mount(setupFor([lead, bruiser('Next')], [wall('Wallop')]));
     press('1');
     await settle();
-    expect(c.awaitingSwitch()).toBe(true);
-    expect(c.pivoting()).toBe(true);
-    expect(el().querySelector('.switch-prompt')!.textContent).toContain('pivoted out');
-    expect(logText(c)).toContain('Choose who takes over!');
+    expect(c.awaitingSwitch()).toBe(false);
+    expect(c.pivotMove()).toBeNull();
+    expect(c.playerTray().find((t) => t.active)!.index).toBe(1);
+    const text = logText(c);
+    expect(text.indexOf('Pivoter used U Turn!')).toBeGreaterThanOrEqual(0);
+    // The newcomer arrives within the same turn — before the foe's attack.
+    expect(text.findIndex((t) => t.includes('Next'))).toBeLessThan(
+      text.indexOf('Wallop used Tackle!'),
+    );
+  });
+
+  it('a pivot move with a choice asks who comes in before the move is used', async () => {
+    const lead = bruiser('Pivoter', { moves: [uTurn] });
+    const c = mount(setupFor([lead, bruiser('Second'), bruiser('Third')], [wall('Wallop')]));
+    press('1');
+    fixture.detectChanges();
+    expect(c.busy()).toBe(false);
+    expect(c.pivotMove()).toBe(0);
+    expect(c.switchOpen()).toBe(true);
+    expect(el().querySelector('.pivot-prompt')!.textContent).toContain('U Turn');
+    expect(logText(c).some((t) => t.includes('used'))).toBe(false);
+
+    // Escape backs out without using the move.
+    press('Escape');
+    expect(c.pivotMove()).toBeNull();
+    expect(c.switchOpen()).toBe(false);
 
     press('1');
+    press('3'); // party slot 3 = Third
     await settle();
+    expect(c.pivotMove()).toBeNull();
+    expect(c.playerTray().find((t) => t.active)!.index).toBe(2);
+    expect(logText(c)).toContain('Pivoter used U Turn!');
     expect(c.awaitingSwitch()).toBe(false);
-    expect(c.playerTray().find((t) => t.active)!.index).toBe(1);
   });
 
   it('S opens the switch tray and a tray ball swaps the active Pokémon (taking a turn)', async () => {
@@ -311,6 +360,110 @@ describe('TournamentMatchComponent', () => {
     press('s'); // toggles open then closed again
     press('s');
     expect(c.switchOpen()).toBe(false);
+  });
+
+  it('Escape closes the manual switch tray and digits pick tray slots while it is open', async () => {
+    const c = mount(setupFor([bruiser('Alpha'), bruiser('Beta')], [wall('Wallop')]));
+    press('s');
+    press('1'); // slot 1 is the active Alpha: not a move while the tray is open
+    expect(logText(c).some((t) => t.includes('used'))).toBe(false);
+    press('Escape');
+    expect(c.switchOpen()).toBe(false);
+    press('s');
+    press('2');
+    await settle();
+    expect(c.playerTray().find((t) => t.active)!.index).toBe(1);
+  });
+
+  it('labels every tray ball with its HP and keeps the closed tray focusable', () => {
+    const c = mount(setupFor([bruiser('Alpha'), bruiser('Beta')], [wall('Wallop')]));
+    const balls = [...el().querySelectorAll<HTMLButtonElement>('.tray .ball')];
+    expect(balls[0]!.getAttribute('aria-label')).toBe('Alpha — in battle, 400/400 HP');
+    expect(balls[1]!.getAttribute('aria-label')).toBe('Beta — 400/400 HP');
+    expect(balls[1]!.disabled).toBe(false);
+    expect(balls[1]!.getAttribute('aria-disabled')).toBe('true');
+    balls[1]!.click(); // closed tray: a click does nothing
+    expect(c.busy()).toBe(false);
+    c.toggleSwitch();
+    fixture.detectChanges();
+    expect(balls[1]!.getAttribute('aria-label')).toBe('Send out Beta — 400/400 HP');
+    expect(balls[1]!.getAttribute('aria-disabled')).toBe('false');
+  });
+
+  it('gives the HP meters a name and a value text', () => {
+    mount(setupFor([bruiser('Alpha')], [wall('Wallop')]));
+    const bars = [...el().querySelectorAll('.hpbar[role=progressbar]')];
+    expect(bars.map((b) => b.getAttribute('aria-label'))).toEqual(['Wallop HP', 'Alpha HP']);
+    expect(bars[1]!.getAttribute('aria-valuenow')).toBe('100');
+    expect(bars[1]!.getAttribute('aria-valuetext')).toBe('400 of 400 HP');
+  });
+
+  it('separates turns in the log', async () => {
+    const c = mount(setupFor([bruiser('Alpha')], [wall('Wallop')]));
+    press('1');
+    await settle();
+    expect(c.log().find((l) => l.tone === 'turn')).toEqual({
+      text: 'Turn {0}',
+      tone: 'turn',
+      params: [1],
+    });
+    expect(el().querySelector('.log [data-tone=turn]')!.textContent).toContain('Turn 1');
+  });
+
+  it('shows the remaining PP inside the move button', async () => {
+    mount(setupFor([bruiser('Alpha', { moves: [{ ...tackle, pp: 5 }] })], [wall('Wallop')]));
+    expect(el().querySelector('pv-move-button .stat.pp')!.textContent).toContain('PP 5/5');
+    press('1');
+    await settle();
+    expect(el().querySelector('pv-move-button .stat.pp')!.textContent).toContain('PP 4/5');
+  });
+
+  it('Space skips the turn that is playing: no more sounds, same result', async () => {
+    const c = mount(setupFor([bruiser('Alpha')], [wall('Wallop')]));
+    const foeFull = c.fHp();
+    press('1');
+    expect(c.busy()).toBe(true);
+    fixture.detectChanges();
+    expect(el().querySelector('.skip-chip')).not.toBeNull();
+    play.mockClear();
+    press(' ');
+    await settle();
+    expect(c.busy()).toBe(false);
+    expect(c.skipping()).toBe(false);
+    expect(c.fHp()).toBeLessThan(foeFull);
+    expect(play).not.toHaveBeenCalled();
+    expect(logText(c)).toContain('Wallop used Tackle!');
+  });
+
+  it('leaving mid-turn stops the remaining sounds', async () => {
+    const c = mount(setupFor([bruiser('Alpha')], [wall('Wallop')]));
+    press('1');
+    expect(c.busy()).toBe(true);
+    fixture.destroy();
+    play.mockClear();
+    await vi.runAllTimersAsync();
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it('seeds the battle from the setup when the host passes an attempt seed', async () => {
+    const foeHpAfterOneTurn = async (seed?: string): Promise<number> => {
+      const c = mount(
+        setupFor([bruiser('Alpha')], [wall('Wallop')], seed === undefined ? {} : { seed }),
+      );
+      press('1');
+      await settle();
+      const hp = c.fHp();
+      fixture.destroy();
+      return hp;
+    };
+    // Same seed → same battle; the default (the match id) stays deterministic too.
+    expect(await foeHpAfterOneTurn('attempt-1')).toBe(await foeHpAfterOneTurn('attempt-1'));
+    expect(await foeHpAfterOneTurn()).toBe(await foeHpAfterOneTurn());
+    // Different attempt seeds roll different damage.
+    const rolls = new Set<number>();
+    for (const seed of ['a-1', 'a-2', 'a-3', 'a-4', 'a-5', 'a-6', 'a-7', 'a-8'])
+      rolls.add(await foeHpAfterOneTurn(seed));
+    expect(rolls.size).toBeGreaterThan(1);
   });
 
   it('does not open the tray with nobody to switch to', () => {

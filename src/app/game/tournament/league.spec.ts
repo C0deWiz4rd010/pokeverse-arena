@@ -93,6 +93,84 @@ describe('League', () => {
     expect(lg.recordPlayerOutcome(true, [])).toBeNull();
   });
 
+  it('passes the mode rules to the player match (Inverse Cup)', () => {
+    const lg = new League('round-robin', field(4), 1, modeById('inverse'));
+    lg.advance();
+    expect(lg.match?.rules).toEqual({ inverse: true });
+  });
+
+  it('rolls salted weather per fixture (Weather Wars)', () => {
+    const lg = new League('round-robin', field(4), 1, modeById('weather'), 'run-a');
+    lg.advance();
+    expect(lg.match?.rules?.weatherBoostType).toBeDefined();
+  });
+
+  it('scales foes by matchday in Boss Ascent', () => {
+    const mode = modeById('ascent');
+    const lg = new League('round-robin', field(8), 1, mode);
+    lg.advance();
+    const first = lg.match!.foeTeam[0]!.level;
+    let last = first;
+    let finish = null;
+    while (!finish && lg.match) {
+      last = lg.match.foeTeam[0]!.level;
+      finish = lg.recordPlayerOutcome(true, [10])!.finish;
+    }
+    expect(first).toBe(mode.baseLevel);
+    expect(last).toBeGreaterThan(first);
+  });
+
+  it('carries the winner HP in Survival and heals the beaten side', () => {
+    const lg = new League('round-robin', field(4), 1, modeById('survival'));
+    lg.advance();
+    lg.recordPlayerOutcome(true, [42], [0]);
+    if (lg.match) expect(lg.match.playerStartHp).toEqual([42]);
+    lg.recordPlayerOutcome(false, [0], [7]);
+    if (lg.match) expect(lg.match.playerStartHp).toBeUndefined();
+  });
+
+  it('counts real KOs when the match reports the foe HP', () => {
+    const lg = new League('round-robin', field(4), 3, null);
+    lg.advance();
+    lg.recordPlayerOutcome(false, [0, 0, 0], [5, 0, 9]);
+    const me = lg.standings.find((s) => s.isPlayer)!;
+    expect(me.koFor).toBe(1); // one of the foe's three fell
+    expect(me.koAgainst).toBe(3);
+  });
+
+  it('snapshots and restores mid-season without losing standings', () => {
+    const lg = new League('swiss', field(8), 1, null, 'salt');
+    lg.advance();
+    lg.recordPlayerOutcome(true, [10], [0]);
+    const state = JSON.parse(JSON.stringify(lg.toState())) as ReturnType<League['toState']>;
+    const again = new League('swiss', field(8), 1, null, 'salt', state);
+    again.advance();
+    expect(again.standings.map((s) => s.played)).toEqual(lg.standings.map((s) => s.played));
+    expect(again.match?.foe.id).toBe(lg.match?.foe.id);
+  });
+
+  it('never rematches in Swiss and ranks ties by Buchholz', () => {
+    const lg = new League('swiss', field(8), 1, null);
+    let finish = lg.advance();
+    const met = new Set<string>();
+    while (!finish && lg.match) {
+      const foe = lg.match.foe.id;
+      expect(met.has(foe)).toBe(false);
+      met.add(foe);
+      finish = lg.recordPlayerOutcome(true, [10], [0])!.finish;
+    }
+    const all = finish!.ranked;
+    const pairs = new Set<string>();
+    for (const s of all) {
+      for (const o of s.opponents ?? []) {
+        const key = [s.trainerId, o].sort().join('|');
+        pairs.add(key);
+      }
+      expect(new Set(s.opponents).size).toBe(s.opponents!.length);
+    }
+    expect(pairs.size).toBe((8 / 2) * 3);
+  });
+
   it('is deterministic for the same field', () => {
     const run = () => {
       const lg = new League('round-robin', field(6), 1, null);

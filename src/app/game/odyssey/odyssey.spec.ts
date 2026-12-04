@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   BASE_STARTERS,
   BIOMES,
+  ODYSSEY_RELIC_POOL,
   WAVES_PER_BIOME,
   biomeForWave,
   coinsForWave,
+  dailyStarter,
   defaultOdysseyMeta,
   foeLevel,
+  foeStatBoost,
   generateOdysseyRewards,
   generateOdysseyShop,
   levelGain,
@@ -95,6 +98,44 @@ describe('odyssey waves', () => {
     expect(new Set(relics).size).toBe(2);
     const later = generateOdysseyShop(40, 'x');
     expect(later[0]!.cost).toBeGreaterThan(s[0]!.cost);
+  });
+
+  it('names its relics and gear and never sells an owned relic', () => {
+    const s = generateOdysseyShop(10, 'x', ['lucky-coin', 'vitamin-boost', 'leftovers-aura']);
+    const relics = s.filter((e) => e.kind === 'relic');
+    expect(relics.length).toBeGreaterThan(0);
+    for (const r of relics) {
+      expect(['lucky-coin', 'vitamin-boost', 'leftovers-aura']).not.toContain(r.payload);
+      expect(r.label).not.toBe('Relic');
+    }
+    expect(s.find((e) => e.kind === 'item')!.label).not.toBe('Held gear');
+    const allOwned = generateOdysseyShop(10, 'x', [...ODYSSEY_RELIC_POOL]);
+    expect(allOwned.some((e) => e.kind === 'relic')).toBe(false);
+  });
+
+  it('caps elites and bosses at level 100 and keeps scaling past the cap', () => {
+    expect(waveSpec(55, 'x').level).toBeLessThanOrEqual(100);
+    expect(waveSpec(60, 'x').level).toBe(100); // boss: 12 + 96 + 4 → capped
+    expect(waveSpec(60, 'x').statBoost).toBeGreaterThan(1);
+    expect(foeStatBoost(81)).toBeGreaterThan(foeStatBoost(79));
+    expect(foeStatBoost(161)).toBeGreaterThan(foeStatBoost(81));
+    const loop1 = waveSpec(81, 'x');
+    expect(loop1.loop).toBe(1);
+    expect(loop1.species).toHaveLength(2); // a wild wave fields two foes on the second lap
+    expect(loop1.items.length).toBeGreaterThan(0);
+    expect(waveSpec(161, 'x').species).toHaveLength(3);
+  });
+
+  it('elite waves never field the same species twice', () => {
+    for (let i = 0; i < 30; i++) {
+      const s = waveSpec(5, `e${i}`);
+      expect(new Set(s.species).size).toBe(s.species.length);
+    }
+  });
+
+  it('a daily march has one seeded starter for everyone', () => {
+    expect(dailyStarter('odyssey-2026-12-04')).toBe(dailyStarter('odyssey-2026-12-04'));
+    expect(BASE_STARTERS).toContain(dailyStarter('odyssey-2026-12-04'));
   });
 });
 

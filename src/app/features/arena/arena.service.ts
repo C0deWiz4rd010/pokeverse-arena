@@ -1,5 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { typeColorVar } from '../../core/ui/format';
+import { AttemptCounter } from '../../core/utils/rng';
+import { appStore } from '../../core/storage/envelope-store';
+import { readWallet } from '../../game/run/wallet';
 import type { PokemonType } from '../../core/utils/type-chart';
 import type { Battler } from '../../game/engine';
 import {
@@ -79,6 +82,22 @@ export class ArenaService {
   readonly isChampion = this.progressStore.isChampion;
   readonly coins = this.progressStore.coins;
   readonly stars = this.progressStore.stars;
+  /** Bumped when the hub is shown, so coins earned in Spire or a cup show up there. */
+  private readonly walletTick = signal(0);
+  /**
+   * The one coin wallet (Arena rewards + Spire banking + tournament prizes), re-read whenever
+   * the Arena pays out or the hub is opened ({@link refreshWallet}).
+   */
+  readonly wallet = computed(() => {
+    this.coins();
+    this.walletTick();
+    return readWallet(appStore);
+  });
+
+  /** Re-read the wallet (other modes may have paid out since). Call when the hub opens. */
+  refreshWallet(): void {
+    this.walletTick.update((n) => n + 1);
+  }
 
   readonly earnedCount = computed(() => this.badges().size);
   readonly total = computed(() => this.leaders.length);
@@ -93,6 +112,12 @@ export class ArenaService {
   readonly gauntletResult = this.gauntlet.result;
 
   private isRematch = false;
+  /** A gym battle is on screen and has not reported back yet. */
+  private gymInProgress = false;
+  /** Attempts per gym match id — every retry rolls fresh luck. */
+  private readonly attempts = new AttemptCounter();
+  /** Session salt so a reload does not replay the exact same luck. */
+  private readonly sessionSalt = `arena-${Math.floor(Math.random() * 1e9).toString(36)}`;
 
   hasBadge(type: PokemonType): boolean {
     return this.progressStore.hasBadge(type);
@@ -161,12 +186,35 @@ export class ArenaService {
     void this.challenge(leader, true);
   }
 
-  /** Commit the VS splash → enter the battle. */
+  /**
+   * Commit the VS splash → enter the battle. The attempt gets its own seed (a retry rolls
+   * fresh luck) and the fight is marked in progress: leaving it unfinished is a loss.
+   */
   beginBattle(): void {
-    if (this.setup()) this.status.set('battle');
+    const setup = this.setup();
+    if (!setup) return;
+    const seed = this.attempts.nextSeed(setup.match.id, this.sessionSalt);
+    this.setup.set({ ...setup, seed });
+    this.gymInProgress = true;
+    this.status.set('battle');
+  }
+
+  /**
+   * Settle fights the player walked away from (the screen was left mid-battle): a gym
+   * battle or a gauntlet fight counts as lost. Call when the Arena screen opens.
+   */
+  settleAbandonedMatch(): void {
+    if (this.status() === 'battle' && this.gymInProgress) {
+      this.finish({ playerWon: false, playerFinalHp: [] });
+      return;
+    }
+    if (this.status() === 'gauntlet' && this.gauntlet.settleAbandoned()) {
+      this.status.set('hub');
+    }
   }
 
   finish(outcome: MatchOutcome): void {
+    this.gymInProgress = false;
     const leader = this.activeLeader();
     if (!leader) {
       this.status.set('hub');
@@ -207,7 +255,15 @@ export class ArenaService {
     this.status.set('hub');
   }
 
+  /**
+   * Back to the hub. Leaving a gym battle that is already running counts as a loss (the
+   * reward screen shows the defeat) — there are no free retries.
+   */
   abandon(): void {
+    if (this.status() === 'battle' && this.gymInProgress) {
+      this.finish({ playerWon: false, playerFinalHp: [] });
+      return;
+    }
     this.setup.set(null);
     this.intro.set(null);
     this.activeLeader.set(null);
@@ -222,6 +278,9 @@ export class ArenaService {
 
   /* --------------------------------------------------------- the gauntlet */
 
+  /** Stage (1-based) of a gauntlet run that can be continued, or null. */
+  readonly gauntletResumable = this.gauntlet.resumableStage;
+
   async startGauntlet(): Promise<void> {
     if (!this.gauntletOpen()) return;
     this.status.set('loading');
@@ -235,18 +294,52 @@ export class ArenaService {
     }
   }
 
+  /** Continue a saved / interrupted gauntlet (a fight left mid-battle counts as lost). */
+  async resumeGauntlet(): Promise<void> {
+    this.status.set('loading');
+    this.error.set(null);
+    try {
+      const step = await this.gauntlet.resume();
+      this.status.set(step === 'ready' ? 'gauntlet' : 'hub');
+    } catch (err) {
+      this.error.set(err instanceof Error ? err.message : 'Could not load the next challenger.');
+      this.status.set('error');
+    }
+  }
+
   async finishGauntletMatch(outcome: MatchOutcome): Promise<void> {
     if (this.gauntlet.advance(outcome) === 'over') {
       this.status.set('hub');
       return;
     }
-    this.status.set('loading');
-    await this.gauntlet.loadMatch();
-    this.status.set('gauntlet');
+    await this.loadGauntletStage();
+  }
+
+  /** Load the current stage again after a failed load (HP and progress are kept). */
+  retryGauntletMatch(): Promise<void> {
+    return this.loadGauntletStage();
+  }
+
+  /** True when the error screen belongs to a gauntlet run that can retry its stage. */
+  canRetryGauntlet(): boolean {
+    return this.gauntlet.hasRun() && this.gauntletSetup() === null;
   }
 
   abandonGauntlet(): void {
-    this.gauntlet.end();
+    this.gauntlet.forfeit();
+    this.error.set(null);
     this.status.set('hub');
+  }
+
+  private async loadGauntletStage(): Promise<void> {
+    this.status.set('loading');
+    this.error.set(null);
+    try {
+      await this.gauntlet.loadMatch();
+      this.status.set('gauntlet');
+    } catch (err) {
+      this.error.set(err instanceof Error ? err.message : 'Could not load the next challenger.');
+      this.status.set('error');
+    }
   }
 }

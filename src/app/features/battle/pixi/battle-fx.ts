@@ -9,6 +9,14 @@ import {
 import type { Application, Container, Graphics } from 'pixi.js';
 import type { PokemonType } from '../../../core/utils/type-chart';
 import type { SideIndex } from '../../../game/engine';
+import { HeavyAssetPolicy } from '../../../core/update/heavy-assets';
+
+/** Live particles (sparks, rings, rays, bolts) never exceed this many. */
+export const MAX_PARTICLES = 140;
+/** Dead Graphics kept for reuse instead of being destroyed and re-allocated. */
+const POOL_MAX = 160;
+/** Neutral tint of residual / self-inflicted damage (burn, poison, hazards, recoil). */
+const INDIRECT_HEX = 0xc9b8ff;
 
 /** Official type colours as Pixi-friendly hex numbers (mirror of theme.scss). */
 const TYPE_HEX: Record<PokemonType, number> = {
@@ -90,9 +98,13 @@ const ANCHOR: Record<SideIndex, { x: number; y: number }> = {
  * A lazily-loaded PixiJS overlay that paints GPU-accelerated combat effects
  * (impact bursts, crit flashes, charge swirls) over the CSS battle arena.
  *
- * It degrades gracefully: if WebGL is unavailable or the user prefers reduced
- * motion, the canvas is simply never created and every effect call is a no-op,
- * so the battle still plays out perfectly with its CSS animations alone.
+ * It degrades gracefully: if WebGL is unavailable or the shared
+ * {@link HeavyAssetPolicy} says no (reduced motion, Data Saver, 2G, low memory),
+ * PixiJS is never even downloaded and every effect call is a no-op, so the
+ * battle still plays out perfectly with its CSS animations alone.
+ *
+ * Particles are capped ({@link MAX_PARTICLES}), their Graphics are pooled, nothing
+ * spawns while the tab is hidden, and {@link setTimeScale} follows the battle speed.
  */
 @Component({
   selector: 'pv-battle-fx',
@@ -112,15 +124,23 @@ const ANCHOR: Record<SideIndex, { x: number; y: number }> = {
 })
 export class BattleFxComponent implements OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly policy = inject(HeavyAssetPolicy);
 
   private app: Application | null = null;
   private layer: Container | null = null;
   private pixi: typeof import('pixi.js') | null = null;
   private readonly particles: Particle[] = [];
+  /** Hidden, cleared Graphics waiting to be reused (still children of the layer). */
+  private readonly pool: Graphics[] = [];
   private ready = false;
   private destroyed = false;
-  private readonly reduceMotion =
-    typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Playback speed multiplier (the presenter's 1×/2×/3×): particle lifetimes shrink with it. */
+  private timeScale = 1;
+  private readonly onVisibility = (): void => {
+    if (!this.app) return;
+    if (document.hidden) this.app.ticker.stop();
+    else if (this.particles.length) this.app.ticker.start();
+  };
 
   constructor() {
     afterNextRender(() => void this.init());
@@ -130,6 +150,9 @@ export class BattleFxComponent implements OnDestroy {
     this.destroyed = true;
     this.ready = false;
     this.particles.length = 0;
+    this.pool.length = 0;
+    if (typeof document !== 'undefined')
+      document.removeEventListener('visibilitychange', this.onVisibility);
     if (this.app) {
       const gl = (this.app.renderer as unknown as { gl?: WebGLRenderingContext }).gl;
       this.app.destroy({ removeView: true }, { children: true });
@@ -138,9 +161,19 @@ export class BattleFxComponent implements OnDestroy {
     }
   }
 
+  /** Follow the battle speed: at 3× every particle lives a third as long. */
+  setTimeScale(scale: number): void {
+    this.timeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  }
+
+  /** Whether effects may spawn right now (ready, and the tab is visible). */
+  private canSpawn(): boolean {
+    return this.ready && !!this.app && !document.hidden;
+  }
+
   /** Impact burst on the side that just took damage. */
   impact(side: SideIndex, type: PokemonType, crit = false): void {
-    if (!this.ready || !this.app) return;
+    if (!this.canSpawn()) return;
     const { x, y } = this.point(side);
     const color = TYPE_HEX[type] ?? 0xffffff;
     this.ring(x, y, color);
@@ -153,7 +186,7 @@ export class BattleFxComponent implements OnDestroy {
 
   /** A brief charge swirl at the attacker before the strike lands. */
   cast(side: SideIndex, type: PokemonType): void {
-    if (!this.ready || !this.app) return;
+    if (!this.canSpawn()) return;
     const { x, y } = this.point(side);
     const color = TYPE_HEX[type] ?? 0xffffff;
     for (let i = 0; i < 10; i++) {
@@ -169,7 +202,56 @@ export class BattleFxComponent implements OnDestroy {
     }
   }
 
+  /**
+   * A small, neutral puff for indirect damage (burn, poison, hazards, recoil, Substitute):
+   * no type colour and no ring, so it never reads as the last move hitting again.
+   */
+  chip(side: SideIndex): void {
+    if (!this.canSpawn()) return;
+    const { x, y } = this.point(side);
+    for (let i = 0; i < 6; i++)
+      this.spark(x, y, INDIRECT_HEX, undefined, -0.6 - Math.random() * 1.2, 0.5, {
+        shape: 'circle',
+        size: 1.6 + Math.random() * 1.6,
+        grav: -0.02,
+        ttl: 26,
+        drag: 0.95,
+      });
+  }
+
   /* --------------------------------------------------------------- internals */
+
+  /** Room for one more particle under the cap. */
+  private hasRoom(): boolean {
+    return !!this.pixi && !!this.layer && this.particles.length < MAX_PARTICLES;
+  }
+
+  /** A clean Graphics: reused from the pool when possible, else a new one on the layer. */
+  private acquire(): Graphics {
+    const g = this.pool.pop();
+    if (g) {
+      g.clear();
+      g.visible = true;
+      g.alpha = 1;
+      g.rotation = 0;
+      g.scale.set(1);
+      return g;
+    }
+    const fresh = new this.pixi!.Graphics();
+    this.layer!.addChild(fresh);
+    return fresh;
+  }
+
+  /** A dead particle's Graphics goes back to the pool (or is destroyed when the pool is full). */
+  private release(g: Graphics): void {
+    if (this.pool.length >= POOL_MAX) {
+      g.destroy();
+      return;
+    }
+    g.clear();
+    g.visible = false;
+    this.pool.push(g);
+  }
 
   /** The type-specific part of an impact: embers rise, droplets fall, bolts fork, leaves spin … */
   private styled(n: number, style: Style, x: number, y: number, color: number): void {
@@ -293,9 +375,9 @@ export class BattleFxComponent implements OnDestroy {
 
   /** A forked lightning stroke that flickers out. */
   private bolt(x: number, y: number, color: number): void {
-    if (!this.pixi || !this.layer || this.particles.length >= 140) return;
+    if (!this.hasRoom()) return;
     this.wake();
-    const g = new this.pixi.Graphics();
+    const g = this.acquire();
     const a = Math.random() * Math.PI * 2;
     g.moveTo(0, 0);
     for (let i = 1; i <= 5; i++) {
@@ -313,7 +395,6 @@ export class BattleFxComponent implements OnDestroy {
       );
     g.stroke({ width: 1, color: 0xffffff, alpha: 1 });
     g.position.set(x, y);
-    this.layer.addChild(g);
     this.particles.push({
       gfx: g,
       kind: 'bolt',
@@ -330,16 +411,15 @@ export class BattleFxComponent implements OnDestroy {
 
   /** Radiating impact lines (they scale outward like a ring). */
   private rays(x: number, y: number, color: number, count: number): void {
-    if (!this.pixi || !this.layer) return;
+    if (!this.hasRoom()) return;
     this.wake();
-    const g = new this.pixi.Graphics();
+    const g = this.acquire();
     for (let i = 0; i < count; i++) {
       const a = (Math.PI * 2 * i) / count + Math.random() * 0.2;
       g.moveTo(Math.cos(a) * 8, Math.sin(a) * 8).lineTo(Math.cos(a) * 20, Math.sin(a) * 20);
     }
     g.stroke({ width: 2.5, color, alpha: 1 });
     g.position.set(x, y);
-    this.layer.addChild(g);
     this.particles.push({
       gfx: g,
       kind: 'ring',
@@ -355,7 +435,8 @@ export class BattleFxComponent implements OnDestroy {
   }
 
   private async init(): Promise<void> {
-    if (this.reduceMotion || this.destroyed) return;
+    // Decorative only: skip the ~750 kB PixiJS download entirely when the policy says no.
+    if (this.destroyed || !this.policy.heavyFx()) return;
     try {
       // CSP-safe shader sync (no new Function), so the policy needs no 'unsafe-eval'.
       await import('pixi.js/unsafe-eval');
@@ -383,6 +464,8 @@ export class BattleFxComponent implements OnDestroy {
       app.ticker.autoStart = false;
       app.ticker.stop();
       app.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+      // A hidden tab neither ticks nor spawns; the ticker resumes when it is shown again.
+      document.addEventListener('visibilitychange', this.onVisibility);
       this.pixi = pixi;
       this.app = app;
       this.layer = layer;
@@ -418,12 +501,11 @@ export class BattleFxComponent implements OnDestroy {
     speed = 1,
     o: SparkOpts = {},
   ): void {
-    if (!this.pixi || !this.layer || this.particles.length >= 140) return;
+    if (!this.hasRoom()) return;
     this.wake();
     const r = o.size ?? 2 + Math.random() * 3;
-    const g = this.shapeAt(new this.pixi.Graphics(), o.shape ?? 'circle', r, color);
+    const g = this.shapeAt(this.acquire(), o.shape ?? 'circle', r, color);
     g.position.set(x, y);
-    this.layer.addChild(g);
     const angle = Math.random() * Math.PI * 2;
     const mag = (2 + Math.random() * 4) * speed;
     this.particles.push({
@@ -441,11 +523,10 @@ export class BattleFxComponent implements OnDestroy {
   }
 
   private ring(x: number, y: number, color: number): void {
-    if (!this.pixi || !this.layer) return;
+    if (!this.hasRoom()) return;
     this.wake();
-    const g = new this.pixi.Graphics().circle(0, 0, 10).stroke({ color, width: 3, alpha: 1 });
+    const g = this.acquire().circle(0, 0, 10).stroke({ color, width: 3, alpha: 1 });
     g.position.set(x, y);
-    this.layer.addChild(g);
     this.particles.push({
       gfx: g,
       kind: 'ring',
@@ -469,12 +550,13 @@ export class BattleFxComponent implements OnDestroy {
       this.app?.ticker.stop();
       return;
     }
-    delta = Math.min(delta, 3);
+    // A long stall (tab switch, GC) must not teleport particles; then follow the battle speed.
+    delta = Math.min(delta, 3) * this.timeScale;
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i]!;
       p.life -= delta / p.ttl;
       if (p.life <= 0) {
-        p.gfx.destroy();
+        this.release(p.gfx);
         this.particles.splice(i, 1);
         continue;
       }

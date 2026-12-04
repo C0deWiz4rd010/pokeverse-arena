@@ -1,5 +1,8 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { SaveService } from '../../core/storage/save.service';
+import { AttemptCounter, attemptSeed } from '../../core/utils/rng';
 import { GAUNTLET, type EliteTrainer } from '../../game/arena/elite-four';
+import { parseGauntletRun, type GauntletRunSnapshot } from '../../game/arena/gauntlet-run';
 import { dummyMatch, playerTrainer } from '../../game/arena/match-setup';
 import type { Battler } from '../../game/engine';
 import {
@@ -14,6 +17,8 @@ import { ArenaTeams, GAUNTLET_TEAM_SIZE } from './arena-teams.service';
 const GAUNTLET_LEVEL = 75;
 const STAGE_COINS = 60;
 const CHAMPION_COINS = 300;
+/** Storage key of the resumable gauntlet run. */
+export const GAUNTLET_RUN_KEY = 'arena:gauntlet-run';
 
 interface GauntletRun {
   readonly trainers: readonly EliteTrainer[];
@@ -34,21 +39,40 @@ export type GauntletStep = 'next' | 'over';
 /**
  * The Champion Gauntlet: the Elite Four and the Champion back to back, HP carried between
  * fights. The Arena facade owns the screen status; this class owns the run.
+ *
+ * The run is snapshotted (`arena:gauntlet-run`) so it survives a reload, and every fight
+ * that is shown is marked in progress: leaving it unfinished counts as a loss when the
+ * player comes back (no free retries). Each attempt gets its own salted seed.
  */
 @Injectable({ providedIn: 'root' })
 export class ArenaGauntlet {
   private readonly teams = inject(ArenaTeams);
   private readonly progress = inject(ArenaProgressStore);
+  private readonly save = inject(SaveService);
 
   readonly setup = signal<PlayerMatchSetup | null>(null);
   readonly view = signal<GauntletView | null>(null);
   readonly result = signal<'won' | 'lost' | null>(null);
+  /** 1-based stage of a run that can be continued (null when there is none). */
+  /** 1-based stage of a saved run (same numbering as {@link persist}), or null. */
+  readonly resumableStage = signal<number | null>(this.savedStage());
 
   private run: GauntletRun | null = null;
   private playerTeam: Battler[] = [];
+  private runSalt = '';
+  private readonly attempts = new AttemptCounter();
+  private attemptCounts: Record<string, number> = {};
+  /** A fight is on screen and has not reported back yet. */
+  private inProgress = false;
+
+  /** True while a run exists (in memory). */
+  hasRun(): boolean {
+    return this.run !== null;
+  }
 
   /** Assemble the player's team and load the first fight. Throws a readable Error on failure. */
   async start(): Promise<void> {
+    this.end();
     this.result.set(null);
     this.playerTeam = this.teams.applyBadgeBoosts(
       // A full squad: the Elites bring four each and the Champion six (HP carries over).
@@ -56,7 +80,11 @@ export class ArenaGauntlet {
       this.progress.badges(),
     );
     if (!this.playerTeam.length) throw new Error('Assemble a team in the Team Builder first.');
+    this.runSalt = `gauntlet-${Math.floor(Math.random() * 1e9).toString(36)}`;
+    this.attempts.reset();
+    this.attemptCounts = {};
     this.run = { trainers: GAUNTLET, index: 0, playerHp: this.playerTeam.map((m) => m.stats.hp) };
+    this.persist();
     await this.loadMatch();
   }
 
@@ -64,12 +92,13 @@ export class ArenaGauntlet {
   advance(outcome: MatchOutcome): GauntletStep {
     const run = this.run;
     if (!run) return 'over';
+    this.inProgress = false;
     if (!outcome.playerWon) {
       this.result.set('lost');
       this.end();
       return 'over';
     }
-    run.playerHp = outcome.playerFinalHp;
+    run.playerHp = outcome.playerFinalHp.slice();
     run.index += 1;
     this.progress.addCoins(STAGE_COINS);
     if (run.index >= run.trainers.length) {
@@ -79,19 +108,78 @@ export class ArenaGauntlet {
       this.end();
       return 'over';
     }
+    // The finished fight leaves the screen; the next one appears once it has loaded.
+    this.setup.set(null);
+    this.persist();
     return 'next';
   }
 
+  /** Close the run (the saved snapshot goes with it). */
   end(): void {
     this.run = null;
+    this.inProgress = false;
     this.setup.set(null);
     this.view.set(null);
+    this.save.remove(GAUNTLET_RUN_KEY);
+    this.resumableStage.set(null);
+  }
+
+  /** Give up the run: it counts as lost. */
+  forfeit(): void {
+    if (this.run || this.resumableStage() !== null) this.result.set('lost');
+    this.end();
+  }
+
+  /**
+   * A fight that was on screen but never reported back (the player left the page) is
+   * settled as a loss. Returns true when that happened.
+   */
+  settleAbandoned(): boolean {
+    if (!this.run || !this.inProgress) return false;
+    this.advance({ playerWon: false, playerFinalHp: [] });
+    return true;
+  }
+
+  /**
+   * Continue the run in memory or from storage. A fight left mid-battle is a loss
+   * ('lost'); otherwise the current stage is loaded ('ready'). 'none' when nothing to resume.
+   * Throws when the next fight cannot be loaded (the run stays resumable).
+   */
+  async resume(): Promise<'lost' | 'ready' | 'none'> {
+    if (!this.run) {
+      const snap = this.readSaved();
+      if (!snap) {
+        this.resumableStage.set(null);
+        return 'none';
+      }
+      this.playerTeam = snap.playerTeam;
+      this.runSalt = snap.runSalt;
+      this.attempts.reset();
+      for (const [id, n] of Object.entries(snap.attempts)) {
+        for (let i = 0; i < n; i++) this.attempts.next(id);
+      }
+      this.attemptCounts = { ...snap.attempts };
+      this.run = { trainers: GAUNTLET, index: snap.index, playerHp: snap.playerHp.slice() };
+      this.inProgress = snap.inProgress;
+    }
+    this.result.set(null);
+    if (this.settleAbandoned()) return 'lost';
+    await this.loadMatch();
+    return 'ready';
   }
 
   async loadMatch(): Promise<void> {
-    const run = this.run!;
+    const run = this.run;
+    if (!run) throw new Error('There is no gauntlet run to continue.');
     const trainer = run.trainers[run.index]!;
     const foeTeam = await this.teams.buildEliteTeam(trainer);
+    // Never fight an empty side (an offline load returns no Pokémon): fail loudly instead.
+    if (!foeTeam.length) {
+      throw new Error('Could not load the next challenger. Check your connection and retry.');
+    }
+    const id = `gauntlet-${trainer.id}`;
+    const attempt = this.attempts.next(id);
+    this.attemptCounts = { ...this.attemptCounts, [id]: attempt + 1 };
     const player = playerTrainer(this.playerTeam, true);
     const foe: Trainer = {
       id: trainer.id,
@@ -101,7 +189,7 @@ export class ArenaGauntlet {
       team: foeTeam,
     };
     this.setup.set({
-      match: dummyMatch(`gauntlet-${trainer.id}`, player, foe),
+      match: dummyMatch(id, player, foe),
       round: 'final',
       player,
       foe,
@@ -109,6 +197,7 @@ export class ArenaGauntlet {
       foeTeam,
       aiTier: 'elite',
       playerStartHp: run.playerHp.slice(),
+      seed: attemptSeed(id, attempt, this.runSalt),
     });
     this.view.set({
       stageLabel: trainer.champion ? 'Champion' : `Elite ${run.index + 1}`,
@@ -116,5 +205,34 @@ export class ArenaGauntlet {
       total: run.trainers.length,
       foeName: `${trainer.name}, ${trainer.title}`,
     });
+    // The fight is on screen now: leaving it unfinished counts as a loss.
+    this.inProgress = true;
+    this.persist();
+  }
+
+  private persist(): void {
+    const run = this.run;
+    if (!run) return;
+    const snap: GauntletRunSnapshot = {
+      index: run.index,
+      playerHp: run.playerHp,
+      playerTeam: this.playerTeam,
+      runSalt: this.runSalt,
+      inProgress: this.inProgress,
+      attempts: this.attemptCounts,
+    };
+    this.save.write(GAUNTLET_RUN_KEY, snap);
+    this.resumableStage.set(run.index + 1);
+  }
+
+  private savedStage(): number | null {
+    const saved = this.readSaved();
+    return saved ? saved.index + 1 : null;
+  }
+
+  private readSaved(): GauntletRunSnapshot | null {
+    return this.save.read<GauntletRunSnapshot | null>(GAUNTLET_RUN_KEY, null, (v) =>
+      parseGauntletRun(v),
+    );
   }
 }

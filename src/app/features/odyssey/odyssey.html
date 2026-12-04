@@ -6,10 +6,28 @@
   />
 
   @if (svc.toast(); as t) {
-    <p class="toast" role="status">{{ t }}</p>
+    <p class="toast" role="status">{{ t | t: svc.toastParams() }}</p>
   }
   @if (svc.error(); as e) {
-    <p class="err" role="alert">{{ e }}</p>
+    <p class="err" role="alert">{{ e | t }}</p>
+  }
+  @if (svc.itemChoice(); as ic) {
+    <section class="item-choice glass" [attr.aria-label]="'Choose a holder' | t">
+      <h3>{{ 'Who should hold {0}?' | t: [(ic.name | t)] }}</h3>
+      <p class="hint">{{ 'Everyone already holds an item — the old one is swapped out.' | t }}</p>
+      <div class="holders">
+        @for (m of svc.partyMembers(); track $index; let i = $index) {
+          <button class="holder" type="button" (click)="svc.chooseItemHolder(i)">
+            <img decoding="async" [src]="m.sprite" alt="" loading="lazy" />
+            <span class="h-name">{{ titleCase(m.name) }}</span>
+            <span class="h-item">{{ itemName(m.item) | t }}</span>
+          </button>
+        }
+      </div>
+      <button class="btn ghost" type="button" (click)="svc.sellPendingItem()">
+        {{ 'Keep current items (sell it)' | t }}
+      </button>
+    </section>
   }
 
   @switch (svc.phase()) {
@@ -46,18 +64,28 @@
               <pv-icon name="map-pin" /> {{ 'Continue run (wave {0})' | t: [run.wave] }}
             </button>
           }
-          <button class="btn btn-primary" type="button" (click)="svc.startNewRun(false)">
+          <button class="btn btn-primary" type="button" (click)="begin(false)">
             <pv-icon name="map-pin" /> {{ 'Begin an Odyssey' | t }}
           </button>
           <button
             class="btn"
             type="button"
-            (click)="svc.startNewRun(true)"
-            [attr.title]="'Same seed for everyone today' | t"
+            [disabled]="!svc.dailyAvailable()"
+            (click)="begin(true)"
+            [attr.title]="'Same seed and starter for everyone today — one counted attempt' | t"
           >
-            <pv-icon name="sun" /> {{ 'Daily march' | t }}
+            <pv-icon name="sun" />
+            {{ svc.dailyAvailable() ? ('Daily march' | t) : ('Daily done — back tomorrow' | t) }}
           </button>
         </div>
+        @if (svc.daily().key) {
+          <p class="hint daily-line">
+            {{
+              'Last daily: wave {0} · best wave {1} · {2} days played'
+                | t: [svc.daily().result, svc.daily().best, svc.daily().days]
+            }}
+          </p>
+        }
       </div>
     }
 
@@ -97,6 +125,11 @@
         <div class="wave glass" [style.--tint]="s.biome.tint">
           <header class="wave-head">
             <span class="wave-no">{{ 'Wave {0}' | t: [s.wave] }}</span>
+            @if (s.loop > 0) {
+              <span class="wave-loop" [title]="'Foes gain stats and gear every loop' | t">{{
+                'Loop {0}' | t: [s.loop + 1]
+              }}</span>
+            }
             <h3>{{ s.biome.name | t }}</h3>
             <span
               class="wave-kind"
@@ -134,7 +167,7 @@
           >
             <pv-icon name="swords" /> {{ svc.busy() ? ('Scouting…' | t) : ('Engage!' | t) }}
           </button>
-          <button class="btn ghost" type="button" (click)="svc.abandon()">
+          <button class="btn ghost" type="button" (click)="abandon()">
             {{ 'Abandon run' | t }}
           </button>
         </div>
@@ -145,6 +178,10 @@
     @case ('battle') {
       @if (svc.setup(); as setup) {
         <pv-tournament-match [setup]="setup" (finished)="svc.onBattleFinished($event)" />
+      } @else {
+        <div class="state">
+          <pv-spinner [label]="'Your team is growing stronger…' | t" />
+        </div>
       }
     }
 
@@ -162,8 +199,8 @@
           />
           <p class="hint">
             {{
-              'Catch chance {0}% · {1} ball{2} left'
-                | t: [pct(d.chance), svc.balls(), svc.balls() === 1 ? '' : 's']
+              (svc.balls() === 1 ? 'Catch chance {0}% · {1} ball left' : 'Catch chance {0}% · {1} balls left')
+                | t: [pct(d.chance), svc.balls()]
             }}
           </p>
           <div class="catch-actions">
@@ -193,7 +230,7 @@
       <div class="reward glass">
         <h3>{{ 'The road provides' | t }}</h3>
         <div class="reward-cards">
-          @for (r of svc.rewards(); track r.label) {
+          @for (r of svc.rewards(); track $index) {
             <button
               class="reward-card"
               type="button"
@@ -223,7 +260,7 @@
             <button
               class="shop-item"
               type="button"
-              [disabled]="svc.coins() < e.cost"
+              [disabled]="svc.coins() < e.cost || !!svc.itemChoice()"
               (click)="svc.buy(e)"
             >
               <span class="si-body"
@@ -234,7 +271,12 @@
             </button>
           }
         </div>
-        <button class="btn btn-primary" type="button" (click)="svc.leaveShop()">
+        <button
+          class="btn btn-primary"
+          type="button"
+          [disabled]="!!svc.itemChoice()"
+          (click)="svc.leaveShop()"
+        >
           {{ 'Leave & continue' | t }}
         </button>
       </div>
@@ -244,7 +286,7 @@
     @case ('lost') {
       <div class="lost glass">
         <h3>{{ 'The march ends at wave {0}' | t: [svc.wave()] }}</h3>
-        @if (svc.wave() >= svc.meta().bestWave && svc.wave() > 0) {
+        @if (svc.newBest()) {
           <p class="pb">{{ '🏅 New personal best!' | t }}</p>
         }
         @if (svc.runUnlocks().length) {
@@ -276,7 +318,7 @@
       <span class="party-coins" [attr.title]="'Coins' | t"
         ><pv-icon name="gem" /> {{ svc.coins() }}</span
       >
-      @for (p of svc.partyView(); track p.mon.id + '-' + $index) {
+      @for (p of svc.partyView(); track $index) {
         <div
           class="pm"
           [class.down]="p.hpPct <= 0"
@@ -293,7 +335,7 @@
     @if (svc.relicList().length) {
       <div class="relics glass" [attr.aria-label]="'Relics held' | t">
         @for (r of svc.relicList(); track r.id) {
-          <span class="relic-chip" [title]="r.name + ' — ' + r.blurb"
+          <span class="relic-chip" [title]="'{0} — {1}' | t: [(r.name | t), (r.blurb | t)]"
             ><pv-icon [name]="r.icon" /> {{ r.name | t }}</span
           >
         }

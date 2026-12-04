@@ -74,11 +74,19 @@ export class FusionService {
   readonly loading = computed(() => this.pending() > 0);
   readonly error = signal<string | null>(null);
 
+  /**
+   * The fusion of the two loaded donors — only while the loaded Pokémon match the chosen
+   * ids. While a donor is still loading (or after a failed load) there is no fusion, so it
+   * can never be saved or shared with mismatched ids.
+   */
   readonly fusion = computed<FusionResult | null>(() => {
     const h = this.head();
     const b = this.body();
-    return h && b ? fusePokemon(h, b) : null;
+    if (!h || !b || h.id !== this.headId() || b.id !== this.bodyId()) return null;
+    return fusePokemon(h, b);
   });
+  /** A complete, consistent fusion that can be registered and shared right now. */
+  readonly ready = computed(() => !this.loading() && this.fusion() !== null);
 
   readonly dex = signal<readonly SavedFusion[]>(this.loadDex());
   readonly isSaved = computed(() => {
@@ -94,11 +102,16 @@ export class FusionService {
     return this.save.read<SavedFusion[]>(DEX_KEY, [], asSavedFusionList);
   }
 
-  /** Load one donor slot; stale responses (user re-picked fast) are dropped. */
+  /**
+   * Load one donor slot; stale responses (user re-picked fast) are dropped. A failed load
+   * restores the previous donor (id and Pokémon together), so the pair never mismatches.
+   */
   async setSlot(slot: 'head' | 'body', id: number): Promise<void> {
     const idSig = slot === 'head' ? this.headId : this.bodyId;
     const monSig = slot === 'head' ? this.head : this.body;
     if (idSig() === id) return;
+    const prevMon = monSig();
+    const prevId = prevMon && prevMon.id === idSig() ? idSig() : null;
     idSig.set(id);
     this.pending.update((n) => n + 1);
     this.error.set(null);
@@ -107,7 +120,8 @@ export class FusionService {
       if (idSig() === id) monSig.set(mon);
     } catch {
       if (idSig() === id) {
-        idSig.set(null);
+        idSig.set(prevId);
+        monSig.set(prevId === null ? null : prevMon);
         this.error.set('Could not load that Pokémon — check your connection and retry.');
       }
     } finally {
@@ -141,7 +155,7 @@ export class FusionService {
     const f = this.fusion();
     const h = this.headId();
     const b = this.bodyId();
-    if (!f || !h || !b) return;
+    if (!f || !h || !b || !this.ready()) return;
     const next = this.dex().some((s) => s.code === f.code)
       ? this.dex().filter((s) => s.code !== f.code)
       : [

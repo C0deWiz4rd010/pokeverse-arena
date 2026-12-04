@@ -13,3 +13,5 @@ export * from './pickem';
 export * from './trainers';
 export * from './match-runner';
 export * from './league';
+export * from './pools';
+export * from './tournament-run';

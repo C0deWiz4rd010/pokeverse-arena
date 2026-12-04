@@ -55,6 +55,28 @@ describe('scoutMatchup', () => {
   });
 });
 
+describe('scouting with mode rules', () => {
+  it('flips advantage and threat on the inverse chart', () => {
+    const normal = scoutMatchup([mon(['water'])], [mon(['fire'])]);
+    const inverse = scoutMatchup([mon(['water'])], [mon(['fire'])], { inverse: true });
+    expect(normal).toMatchObject({ advantage: 1, threat: 0 });
+    expect(inverse).toMatchObject({ advantage: 0, threat: 1 });
+  });
+
+  it('recommends the lead that is right under the inverse chart', () => {
+    const team = [named('Vaporeon', ['water']), named('Leafeon', ['grass'])];
+    expect(bestLead(team, [mon(['fire'])])?.name).toBe('Vaporeon');
+    expect(bestLead(team, [mon(['fire'])], { inverse: true })?.name).toBe('Leafeon');
+  });
+
+  it('counts a weather-boosted super-effective hit (and never a neutral one)', () => {
+    const boosted = scoutMatchup([mon(['water'])], [mon(['normal'])], {
+      weatherBoostType: 'water',
+    });
+    expect(boosted.advantage).toBe(0); // 1.5× neutral is still not super-effective
+  });
+});
+
 describe('bestLead', () => {
   it('returns null for an empty team', () => {
     expect(bestLead([], [mon(['fire'])])).toBeNull();

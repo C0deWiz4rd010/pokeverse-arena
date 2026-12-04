@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { BattlerFactory } from '../../core/battle/battler-factory';
+import { CollectionService } from '../../core/collection/collection.service';
 import type { EvolutionChainDto } from '../../core/dto/pokeapi.dto';
 import type { Battler } from '../../game/engine';
 import {
@@ -251,7 +252,45 @@ describe('OdysseyService battle flow', () => {
       await vi.waitFor(() => expect(svc.phase()).toBe('catch'));
       expect(buildBattler).toHaveBeenCalledWith('charmeleon', 16);
       expect(svc.partyView()[0]!.mon.name).toBe('charmeleon');
-      expect(svc.toast()).toContain('evolved into charmeleon');
+      // Evolutions are announced together in one summary toast.
+      expect(svc.toast()).toContain('Evolved');
+      expect(String(svc.toastParams()[0])).toContain('charmander → charmeleon');
+    });
+
+    it('a fainted member stays fainted until a heal revives it', async () => {
+      const svc = await started();
+      svc.daze.set(daze(10, 1));
+      svc.throwBall();
+      await vi.waitFor(() => expect(svc.phase()).toBe('reward'));
+      await svc.chooseReward(reward('coins', 0));
+      await svc.fight();
+      svc.onBattleFinished({ playerWon: true, playerFinalHp: [0, 50] });
+      await vi.waitFor(() => expect(svc.phase()).toBe('catch'));
+      svc.skipCatch();
+      await svc.chooseReward(reward('coins', 0));
+      await svc.fight();
+      expect(svc.setup()!.playerStartHp![0]).toBe(0);
+      svc.onBattleFinished({ playerWon: true, playerFinalHp: [0, 50] });
+      await vi.waitFor(() => expect(svc.phase()).toBe('catch'));
+      svc.skipCatch();
+      await svc.chooseReward(reward('heal', 0.4));
+      expect(svc.partyView()[0]!.hpPct).toBe(40);
+    });
+
+    it('registers catches in the collection and resumes on the reward after a won wave', async () => {
+      const svc = await started();
+      svc.daze.set(daze(10, 1));
+      svc.throwBall();
+      await vi.waitFor(() => expect(svc.phase()).toBe('reward'));
+      expect(TestBed.inject(CollectionService).isCaught(10)).toBe(true);
+
+      await svc.chooseReward(reward('coins', 0));
+      await svc.fight();
+      svc.onBattleFinished({ playerWon: true, playerFinalHp: [100, 100] });
+      await vi.waitFor(() => expect(svc.phase()).toBe('catch'));
+      expect(svc.savedRun()!.stage).toBe('reward');
+      svc.resumeRun();
+      expect(svc.phase()).toBe('reward');
     });
 
     it('keeps the held item through a rebuild and the old build when rebuilding fails', async () => {

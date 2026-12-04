@@ -93,12 +93,17 @@ describe('SpireService', () => {
     expect(stock.length).toBeGreaterThan(0);
 
     const first = stock[0]!;
-    svc.buy(first); // no coins yet
+    void svc.buy(first); // no coins yet
     expect(svc.shop()).toHaveLength(stock.length);
 
     svc.coins.set(10_000);
-    for (const entry of stock.filter((e) => e.kind !== 'mon')) svc.buy(entry);
+    for (const entry of stock.filter((e) => e.kind !== 'mon')) {
+      void svc.buy(entry);
+      // A third held item for a party of two waits for its holder: sell it on.
+      if (svc.itemChoice()) svc.sellPendingItem();
+    }
     expect(svc.coins()).toBeLessThan(10_000);
+    expect(svc.shop()).toHaveLength(0);
 
     svc.leaveShop();
     expect(svc.phase()).toBe('map');
@@ -110,24 +115,22 @@ describe('SpireService', () => {
     const reward = (r: Partial<RewardOption> & Pick<RewardOption, 'kind' | 'payload'>) =>
       ({ label: '', icon: 'gem', blurb: '', ...r }) as RewardOption;
 
-    svc.chooseReward(reward({ kind: 'coins', payload: 50 }));
+    await svc.chooseReward(reward({ kind: 'coins', payload: 50 }));
     expect(svc.coins()).toBe(50);
-    svc.chooseReward(reward({ kind: 'relic', payload: 'lucky-coin' }));
+    await svc.chooseReward(reward({ kind: 'relic', payload: 'lucky-coin' }));
     expect(svc.relics()).toEqual(['lucky-coin']);
-    svc.chooseReward(reward({ kind: 'relic', payload: 'lucky-coin' })); // duplicate → refund
+    await svc.chooseReward(reward({ kind: 'relic', payload: 'lucky-coin' })); // duplicate → refund
     expect(svc.relics()).toEqual(['lucky-coin']);
-    svc.chooseReward(reward({ kind: 'item', payload: 'leftovers' }));
+    await svc.chooseReward(reward({ kind: 'item', payload: 'leftovers' }));
     expect(svc.partyView()[0]!.mon.item).toBe('leftovers');
-    svc.chooseReward(reward({ kind: 'heal', payload: 0.5 }));
+    await svc.chooseReward(reward({ kind: 'heal', payload: 0.5 }));
     svc.skipReward();
     expect(svc.floor()).toBe(7);
   });
 
   it('recruits a mon when there is room and converts it to coins when full', async () => {
     const svc = await startedRun([mon(1)]);
-    svc.chooseReward({ kind: 'mon', label: '', icon: 'gem', blurb: '', payload: 25 });
-    await Promise.resolve();
-    await Promise.resolve();
+    await svc.chooseReward({ kind: 'mon', label: '', icon: 'gem', blurb: '', payload: 25 });
     expect(svc.partyView().length).toBe(2);
   });
 

@@ -7,8 +7,8 @@
  * Pure logic + data — the feature service orchestrates, this module decides.
  */
 import { SeededRng } from '../../core/utils/rng';
-import type { ItemId, Terrain, Weather } from '../engine';
-import type { RelicId } from '../spire/relics';
+import { HELD_ITEMS, type ItemId, type Terrain, type Weather } from '../engine';
+import { relicById, type RelicId } from '../spire/relics';
 import { appStore } from '../../core/storage/envelope-store';
 
 export type WaveKind = 'wild' | 'elite' | 'boss';
@@ -121,20 +121,57 @@ export function waveKind(wave: number): WaveKind {
   return 'wild';
 }
 
-/** Foe level curve: brisk early, then steady; loops add a hard +15 each. */
-export function foeLevel(wave: number): number {
-  return Math.min(100, 12 + Math.floor(wave * 1.6) + loopForWave(wave) * 15);
+/** No Pokémon in the Odyssey — foe or team member — ever exceeds this level. */
+export const LEVEL_CAP = 100;
+
+/** Level bonus of an elite / boss wave on top of the curve. */
+function kindBonus(kind: WaveKind): number {
+  return kind === 'elite' ? 2 : kind === 'boss' ? 4 : 0;
+}
+
+/**
+ * The uncapped foe level: brisk early, then steady; every completed loop of the biomes
+ * adds a hard +15. Past {@link LEVEL_CAP} the surplus turns into stat boosts instead.
+ */
+export function rawFoeLevel(wave: number, kind: WaveKind = 'wild'): number {
+  return 12 + Math.floor(wave * 1.6) + loopForWave(wave) * 15 + kindBonus(kind);
+}
+
+/** Foe level curve, capped at {@link LEVEL_CAP} after the elite/boss bonus. */
+export function foeLevel(wave: number, kind: WaveKind = 'wild'): number {
+  return Math.min(LEVEL_CAP, rawFoeLevel(wave, kind));
+}
+
+/**
+ * Stat multiplier that keeps the march scaling once foes hit the level cap (around wave
+ * 55): +1% per level above the cap, plus +10% per completed loop.
+ */
+export function foeStatBoost(wave: number, kind: WaveKind = 'wild'): number {
+  const surplus = Math.max(0, rawFoeLevel(wave, kind) - LEVEL_CAP);
+  return 1 + surplus * 0.01 + loopForWave(wave) * 0.1;
+}
+
+/** Foe team size: 1 wild / 2 elite / 2 boss, +1 per loop (at most 4). */
+export function foeTeamSize(wave: number, kind: WaveKind): number {
+  const base = kind === 'wild' ? 1 : 2;
+  return Math.min(4, base + loopForWave(wave));
 }
 
 export interface WaveSpec {
   readonly wave: number;
   readonly kind: WaveKind;
   readonly biome: BiomeDef;
-  /** Dex ids of the foe team (1 wild, 2 elite, 2 boss with the guardian last). */
+  /** Dex ids of the foe team (distinct; the guardian last on boss waves). */
   readonly species: readonly number[];
   readonly level: number;
   /** Chance (0–1) a thrown ball keeps the dazed lead foe after victory. */
   readonly catchChance: number;
+  /** Completed loops of the biome cycle (0 on the first lap). */
+  readonly loop: number;
+  /** Stat multiplier past the level cap (1 = none). */
+  readonly statBoost: number;
+  /** Held items for the first foes (from the second loop on). */
+  readonly items: readonly ItemId[];
 }
 
 /** The fully deterministic spec for a wave of a seeded run. */
@@ -142,13 +179,35 @@ export function waveSpec(wave: number, seed: string): WaveSpec {
   const rng = new SeededRng(`${seed}-w${wave}`);
   const biome = biomeForWave(wave);
   const kind = waveKind(wave);
-  const level = foeLevel(wave) + (kind === 'elite' ? 2 : kind === 'boss' ? 4 : 0);
+  const loop = loopForWave(wave);
+  const level = foeLevel(wave, kind);
+  const size = foeTeamSize(wave, kind);
+  const pool = rng.shuffle([...biome.pool]);
   let species: number[];
-  if (kind === 'boss') species = [rng.pick(biome.pool), biome.boss];
-  else if (kind === 'elite') species = [rng.pick(biome.pool), rng.pick(biome.pool)];
-  else species = [rng.pick(biome.pool)];
+  if (kind === 'boss') {
+    species = [...pool.filter((id) => id !== biome.boss).slice(0, size - 1), biome.boss];
+  } else {
+    species = pool.slice(0, size);
+  }
+  const items =
+    loop > 0 ? rng.shuffle([...ITEM_POOL]).slice(0, Math.min(species.length, loop + 1)) : [];
   const catchChance = kind === 'wild' ? 0.65 : kind === 'elite' ? 0.45 : 0.25;
-  return { wave, kind, biome, species, level, catchChance };
+  return {
+    wave,
+    kind,
+    biome,
+    species,
+    level,
+    catchChance,
+    loop,
+    statBoost: foeStatBoost(wave, kind),
+    items,
+  };
+}
+
+/** A daily march starts with the same starter for everyone (seeded from the day). */
+export function dailyStarter(seed: string): number {
+  return new SeededRng(`${seed}-starter`).pick([...BASE_STARTERS]);
 }
 
 /** Levels the whole team gains for clearing a wave of `kind`. */
@@ -183,10 +242,16 @@ const ITEM_POOL: readonly ItemId[] = [
   'choice-scarf',
 ];
 
-/** Three distinct reward choices after a cleared wave (seeded). */
+/** Display name of a held item. */
+export function heldItemName(id: string): string {
+  return HELD_ITEMS.find((i) => i.id === id)?.name ?? id;
+}
+
+/** Three distinct reward choices after a cleared wave (seeded); every one names its payload. */
 export function generateOdysseyRewards(wave: number, seed: string): OdysseyReward[] {
   const rng = new SeededRng(`${seed}-reward-${wave}`);
   const purse = 40 + wave * 4;
+  const gear = rng.pick([...ITEM_POOL]);
   const all: OdysseyReward[] = [
     {
       kind: 'heal',
@@ -203,9 +268,9 @@ export function generateOdysseyRewards(wave: number, seed: string): OdysseyRewar
     },
     {
       kind: 'item',
-      label: 'Found gear',
-      desc: 'A held item for a bare-handed member.',
-      payload: rng.pick([...ITEM_POOL]),
+      label: heldItemName(gear),
+      desc: 'Found gear — choose who carries it.',
+      payload: gear,
     },
     {
       kind: 'coins',
@@ -245,11 +310,23 @@ export interface OdysseyShopEntry {
  * The wandering trader who appears after every guardian falls. Stock and
  * prices are seeded per wave; prices climb slowly with depth.
  */
-export function generateOdysseyShop(wave: number, seed: string): OdysseyShopEntry[] {
+export function generateOdysseyShop(
+  wave: number,
+  seed: string,
+  owned: readonly RelicId[] = [],
+): OdysseyShopEntry[] {
   const rng = new SeededRng(`${seed}-shop-${wave}`);
   const up = Math.floor(wave * 1.5);
-  const relic = rng.pick([...ODYSSEY_RELIC_POOL]);
-  const relic2 = rng.pick(ODYSSEY_RELIC_POOL.filter((r) => r !== relic));
+  // Never sell a relic the player already owns; name the relic and the gear on the label.
+  const relics = rng.shuffle(ODYSSEY_RELIC_POOL.filter((r) => !owned.includes(r))).slice(0, 2);
+  const gear = rng.pick([...ITEM_POOL]);
+  const relicEntries: OdysseyShopEntry[] = relics.map((id) => ({
+    kind: 'relic',
+    label: relicById(id)?.name ?? 'Relic',
+    desc: relicById(id)?.blurb ?? 'A run-long boon.',
+    cost: 150 + up * 2,
+    payload: id,
+  }));
   return [
     {
       kind: 'balls',
@@ -265,20 +342,13 @@ export function generateOdysseyShop(wave: number, seed: string): OdysseyShopEntr
       cost: 70 + up,
       payload: 0.6,
     },
-    { kind: 'relic', label: 'Relic', desc: 'A run-long boon.', cost: 150 + up * 2, payload: relic },
-    {
-      kind: 'relic',
-      label: 'Relic',
-      desc: 'A run-long boon.',
-      cost: 150 + up * 2,
-      payload: relic2,
-    },
+    ...relicEntries,
     {
       kind: 'item',
-      label: 'Held gear',
-      desc: 'Equipment for a bare-handed member.',
+      label: heldItemName(gear),
+      desc: 'Held gear — choose who carries it.',
       cost: 95 + up,
-      payload: rng.pick([...ITEM_POOL]),
+      payload: gear,
     },
   ];
 }

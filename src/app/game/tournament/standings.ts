@@ -17,6 +17,8 @@ export interface Standing {
   /** Own Pokémon knocked out across all matches. */
   koAgainst: number;
   readonly isPlayer: boolean;
+  /** Ids of every opponent faced so far (for the Buchholz tie-break). */
+  opponents?: readonly string[];
 }
 
 export const POINTS_PER_WIN = 3;
@@ -41,7 +43,17 @@ export function initStandings(trainers: readonly Trainer[]): Standing[] {
     koFor: 0,
     koAgainst: 0,
     isPlayer: !!t.isPlayer,
+    opponents: [],
   }));
+}
+
+/**
+ * Buchholz score: the sum of the match points of every opponent a trainer has faced — the
+ * classic Swiss tie-break (a win over strong opposition counts for more).
+ */
+export function buchholz(s: Standing, all: readonly Standing[]): number {
+  const points = new Map(all.map((x) => [x.trainerId, matchPoints(x)]));
+  return (s.opponents ?? []).reduce((sum, id) => sum + (points.get(id) ?? 0), 0);
 }
 
 /**
@@ -66,6 +78,7 @@ export function applyMatch(
         losses: s.losses + (result.winner === 1 ? 1 : 0),
         koFor: s.koFor + koOnB,
         koAgainst: s.koAgainst + koOnA,
+        opponents: [...(s.opponents ?? []), bId],
       };
     }
     if (s.trainerId === bId) {
@@ -76,19 +89,26 @@ export function applyMatch(
         losses: s.losses + (result.winner === 0 ? 1 : 0),
         koFor: s.koFor + koOnA,
         koAgainst: s.koAgainst + koOnB,
+        opponents: [...(s.opponents ?? []), aId],
       };
     }
     return s;
   });
 }
 
-/** Rank by points, then KO differential, then KOs for, then fewer played. */
+/**
+ * Rank by points, then Buchholz (strength of the opposition faced), then KO differential,
+ * then KOs for, then fewer matches played, then name.
+ */
 export function rankStandings(standings: readonly Standing[]): Standing[] {
+  const bh = new Map(standings.map((s) => [s.trainerId, buchholz(s, standings)]));
   return [...standings].sort(
     (a, b) =>
       matchPoints(b) - matchPoints(a) ||
+      (bh.get(b.trainerId) ?? 0) - (bh.get(a.trainerId) ?? 0) ||
       koDiff(b) - koDiff(a) ||
       b.koFor - a.koFor ||
+      a.played - b.played ||
       a.name.localeCompare(b.name),
   );
 }

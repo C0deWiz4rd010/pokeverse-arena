@@ -164,8 +164,70 @@ export class FusionComponent {
 
   /* ------------------------------------------------------------- pickers */
 
+  /** Suggestions per slot, computed once per query change (not per change detection). */
+  protected readonly headSuggestions = computed(() => this.match(this.headQuery()));
+  protected readonly bodySuggestions = computed(() => this.match(this.bodyQuery()));
+  /** Keyboard-highlighted option per slot (-1 = none) for the combobox pattern. */
+  protected readonly headActive = signal(-1);
+  protected readonly bodyActive = signal(-1);
+
   protected suggestions(slot: Slot): PokedexEntry[] {
-    const q = (slot === 'head' ? this.headQuery() : this.bodyQuery()).trim().toLowerCase();
+    return slot === 'head' ? this.headSuggestions() : this.bodySuggestions();
+  }
+
+  protected activeIndex(slot: Slot): number {
+    return slot === 'head' ? this.headActive() : this.bodyActive();
+  }
+
+  /** Whether a slot's listbox is open (drives `aria-expanded`). */
+  protected expanded(slot: Slot): boolean {
+    return this.activeSlot() === slot && this.suggestions(slot).length > 0;
+  }
+
+  /** The id of the highlighted option (for `aria-activedescendant`). */
+  protected activeOptionId(slot: Slot): string | null {
+    const i = this.activeIndex(slot);
+    return this.expanded(slot) && i >= 0 ? `${slot}-option-${i}` : null;
+  }
+
+  /**
+   * Combobox keys: ↓/↑ move through the suggestions (wrapping), Enter picks the highlighted
+   * one (or the first), Escape closes the list.
+   */
+  protected onKeydown(slot: Slot, event: KeyboardEvent): void {
+    const list = this.suggestions(slot);
+    const active = slot === 'head' ? this.headActive : this.bodyActive;
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp': {
+        if (!list.length) return;
+        event.preventDefault();
+        this.activeSlot.set(slot);
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        const cur = active();
+        const next = cur < 0 ? (step > 0 ? 0 : list.length - 1) : cur + step;
+        active.set((next + list.length) % list.length);
+        break;
+      }
+      case 'Enter': {
+        if (!list.length || this.activeSlot() !== slot) return;
+        event.preventDefault();
+        const entry = list[Math.max(0, active())] ?? list[0]!;
+        this.pick(slot, entry);
+        break;
+      }
+      case 'Escape':
+        if (this.activeSlot() === slot) {
+          event.preventDefault();
+          this.activeSlot.set(null);
+          active.set(-1);
+        }
+        break;
+    }
+  }
+
+  private match(query: string): PokedexEntry[] {
+    const q = query.trim().toLowerCase();
     if (q.length < 1) return [];
     const num = Number(q.replace(/^#/, ''));
     const starts: PokedexEntry[] = [];
@@ -187,11 +249,13 @@ export class FusionComponent {
   protected onQuery(slot: Slot, event: Event): void {
     const value = (event.target as HTMLInputElement).value;
     (slot === 'head' ? this.headQuery : this.bodyQuery).set(value);
+    (slot === 'head' ? this.headActive : this.bodyActive).set(-1);
     this.activeSlot.set(slot);
   }
 
   protected pick(slot: Slot, entry: PokedexEntry): void {
     (slot === 'head' ? this.headQuery : this.bodyQuery).set(titleCase(entry.name));
+    (slot === 'head' ? this.headActive : this.bodyActive).set(-1);
     this.activeSlot.set(null);
     void this.lab.setSlot(slot, entry.id);
   }
@@ -236,7 +300,8 @@ export class FusionComponent {
 
   protected async share(): Promise<void> {
     const f = this.fusion();
-    if (!f) return;
+    // Never share while a donor is loading or after a failed load (the ids could mismatch).
+    if (!f || !this.lab.ready()) return;
     const tree = this.router.createUrlTree(['/fusion'], {
       queryParams: { head: this.lab.headId(), body: this.lab.bodyId() },
     });
@@ -257,6 +322,7 @@ export class FusionComponent {
   }
 
   protected toggleSave(): void {
+    if (!this.lab.ready()) return;
     const wasSaved = this.lab.isSaved();
     this.lab.toggleSaved();
     const f = this.fusion();

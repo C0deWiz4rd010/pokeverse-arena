@@ -168,7 +168,7 @@ describe('SpireService battle flow', () => {
       expect(svc.rewards()[0]!.kind).toBe('chimera');
       expect(svc.coins()).toBeGreaterThan(25 + 6 + 80); // bonus 60 included
 
-      svc.chooseReward(svc.rewards()[0]!);
+      await svc.chooseReward(svc.rewards()[0]!);
       expect(svc.partyView()).toHaveLength(3);
       expect(svc.partyView()[2]!.hpPct).toBe(100);
       expect(svc.toast()).toContain('was tamed');
@@ -177,7 +177,7 @@ describe('SpireService battle flow', () => {
     it('a full party turns the chimera into coins', async () => {
       const svc = await started([mon(1), mon(2), mon(3)]);
       for (const id of [20, 21, 22]) {
-        svc.chooseReward(reward('mon', id));
+        await svc.chooseReward(reward('mon', id));
         await vi.waitFor(() => expect(svc.partyView().length).toBe(3 + (id - 19)));
       }
       expect(svc.partyView()).toHaveLength(6);
@@ -185,7 +185,7 @@ describe('SpireService battle flow', () => {
       await svc.chooseNode(battleNode('boss', { fusion: { head: 6, body: 150 } }));
       svc.onBattleFinished({ playerWon: true, playerFinalHp: [100, 100, 100, 100, 100, 100] });
       const coins = svc.coins();
-      svc.chooseReward(svc.rewards()[0]!);
+      await svc.chooseReward(svc.rewards()[0]!);
       expect(svc.partyView()).toHaveLength(6);
       expect(svc.coins()).toBe(coins + 90);
       expect(svc.toast()).toContain('dissolves into coins');
@@ -196,24 +196,47 @@ describe('SpireService battle flow', () => {
     it('a recruit at a full party becomes coins', async () => {
       const svc = await started([mon(1), mon(2), mon(3)]);
       for (const id of [20, 21, 22]) {
-        svc.chooseReward(reward('mon', id));
+        await svc.chooseReward(reward('mon', id));
         await vi.waitFor(() => expect(svc.partyView().length).toBe(3 + (id - 19)));
       }
       const coins = svc.coins();
-      svc.chooseReward(reward('mon', 30));
-      await Promise.resolve();
+      await svc.chooseReward(reward('mon', 30));
       expect(svc.partyView()).toHaveLength(6);
       expect(svc.coins()).toBe(coins + 60);
       expect(svc.toast()).toContain('converted to coins');
     });
 
-    it('a recruit that cannot be built is dropped silently', async () => {
+    it('a recruit that cannot be built turns into coins with a message', async () => {
       const svc = await started();
       buildBattler.mockRejectedValue(new Error('offline'));
-      svc.chooseReward(reward('mon', 30));
-      await Promise.resolve();
-      await Promise.resolve();
+      const coins = svc.coins();
+      await svc.chooseReward(reward('mon', 30));
       expect(svc.partyView()).toHaveLength(2);
+      expect(svc.coins()).toBe(coins + 60);
+      expect(svc.toast()).toContain('lost on the way');
+      expect(svc.busy()).toBe(false);
+    });
+
+    it('a recruit is in the party (and the save) before the next floor starts', async () => {
+      const svc = await started();
+      await svc.chooseNode(battleNode('battle'));
+      svc.onBattleFinished({ playerWon: true, playerFinalHp: [50, 50] });
+      await svc.chooseReward(reward('mon', 25));
+      expect(svc.floor()).toBe(2);
+      expect(svc.savedRun()!.party.map((m) => m.id)).toContain(25);
+      expect(svc.savedRun()!.hpFraction).toEqual([0.5, 0.5, 1]);
+    });
+
+    it('a failed shop recruit refunds its price', async () => {
+      const svc = await started();
+      await svc.chooseNode({ id: 's', type: 'shop', label: '', icon: 'gem', blurb: '' });
+      svc.coins.set(500);
+      buildBattler.mockRejectedValue(new Error('offline'));
+      const entry = { kind: 'mon', label: '', icon: 'gem', cost: 50, payload: 25 } as const;
+      svc.shop.set([entry]);
+      await svc.buy(entry);
+      expect(svc.coins()).toBe(500);
+      expect(svc.toast()).toContain('refunded');
     });
 
     it('a shop recruit joins the party and is removed from stock', async () => {
@@ -222,7 +245,7 @@ describe('SpireService battle flow', () => {
       svc.coins.set(10_000);
       const entry = { kind: 'mon', label: '', icon: 'gem', cost: 50, payload: 25 } as const;
       svc.shop.set([entry]);
-      svc.buy(entry);
+      await svc.buy(entry);
       await vi.waitFor(() => expect(svc.partyView()).toHaveLength(3));
       expect(svc.coins()).toBe(10_000 - 50);
       expect(svc.shop()).toEqual([]);
@@ -267,6 +290,129 @@ describe('SpireService battle flow', () => {
     });
   });
 
+  describe('carried damage, items and resume', () => {
+    it('a fainted member stays fainted until healed', async () => {
+      const svc = await started();
+      await svc.chooseNode(battleNode('battle'));
+      svc.onBattleFinished({ playerWon: true, playerFinalHp: [0, 40] });
+      svc.skipReward();
+      await svc.chooseNode(battleNode('battle'));
+      expect(svc.setup()!.playerStartHp).toEqual([0, 40]);
+      svc.onBattleFinished({ playerWon: true, playerFinalHp: [0, 40] });
+      svc.skipReward();
+      await svc.chooseNode({ id: 'r', type: 'rest', label: '', icon: 'heart', blurb: '' });
+      expect(svc.partyView().map((p) => p.hpPct)).toEqual([50, 90]); // the rest revives
+    });
+
+    it('elite foes carry their held items', async () => {
+      const svc = await started();
+      await svc.chooseNode(battleNode('elite', { items: ['life-orb', 'leftovers'], elite: true }));
+      const team = svc.setup()!.foeTeam;
+      expect(team[0]!.item).toBe('life-orb');
+      expect(team[1]!.item).toBe('leftovers');
+      expect(svc.setup()!.foe.title).toBe('Elite Climber');
+    });
+
+    it('an elite win always offers a relic', async () => {
+      const svc = await started();
+      await svc.chooseNode(battleNode('elite', { elite: true }));
+      svc.onBattleFinished({ playerWon: true, playerFinalHp: [100, 100] });
+      expect(svc.rewards().some((r) => r.kind === 'relic')).toBe(true);
+    });
+
+    it('a full party picks who holds a new item (swap, not overwrite) or sells it', async () => {
+      const svc = await started([
+        { ...mon(1), item: 'leftovers' },
+        { ...mon(4), item: 'life-orb' },
+      ]);
+      await svc.chooseReward(reward('item', 'choice-scarf'));
+      expect(svc.itemChoice()?.item).toBe('choice-scarf');
+      expect(svc.floor()).toBe(1); // waits for the choice
+      svc.chooseItemHolder(1);
+      expect(svc.partyMembers()[1]!.item).toBe('choice-scarf');
+      expect(svc.partyMembers()[0]!.item).toBe('leftovers');
+      expect(svc.toast()).toContain('swapped');
+      expect(svc.floor()).toBe(2);
+
+      const coins = svc.coins();
+      await svc.chooseReward(reward('item', 'sitrus-berry'));
+      svc.sellPendingItem();
+      expect(svc.coins()).toBeGreaterThan(coins);
+      expect(svc.floor()).toBe(3);
+    });
+
+    it('a reload mid-fight counts the fight as lost — no free retry', async () => {
+      const svc = await started();
+      await svc.chooseNode(battleNode('battle'));
+      expect(svc.savedRun()!.stage).toBe('battle');
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: BattlerFactory, useValue: { buildBattler } }],
+      });
+      const again = TestBed.inject(SpireService);
+      again.resumeRun();
+      expect(again.phase()).toBe('lost');
+      expect(again.savedRun()).toBeNull();
+      expect(again.meta().runs).toBe(1);
+    });
+
+    it('leaving the screen mid-fight in the same session is a loss too', async () => {
+      const svc = await started();
+      await svc.chooseNode(battleNode('battle'));
+      svc.settleAbandonedFight();
+      expect(svc.phase()).toBe('lost');
+    });
+
+    it('a reload on the reward screen resumes the same reward draft', async () => {
+      const svc = await started();
+      await svc.chooseNode(battleNode('battle'));
+      svc.onBattleFinished({ playerWon: true, playerFinalHp: [100, 100] });
+      const kinds = svc.rewards().map((r) => r.kind);
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: BattlerFactory, useValue: { buildBattler } }],
+      });
+      const again = TestBed.inject(SpireService);
+      again.resumeRun();
+      expect(again.phase()).toBe('reward');
+      expect(again.rewards().map((r) => r.kind)).toEqual(kinds);
+      expect(again.coins()).toBe(svc.coins());
+    });
+
+    it('a new run records the saved one as a loss', async () => {
+      const svc = await started();
+      expect(svc.savedRun()).not.toBeNull();
+      svc.abandonSavedRun();
+      expect(svc.savedRun()).toBeNull();
+      expect(svc.meta().runs).toBe(1);
+    });
+  });
+
+  describe('daily climb', () => {
+    it('allows one counted attempt per day with its own record', async () => {
+      TestBed.configureTestingModule({
+        providers: [{ provide: BattlerFactory, useValue: { buildBattler } }],
+      });
+      const svc = TestBed.inject(SpireService);
+      expect(svc.dailyAvailable()).toBe(true);
+      await svc.newRun(true);
+      expect(svc.isDaily()).toBe(true);
+      expect(svc.ascension()).toBe(0);
+      // Drafting alone does not spend the day's attempt — starting the climb does.
+      expect(svc.dailyAvailable()).toBe(true);
+      svc.confirmStarters([mon(1), mon(4)]);
+      expect(svc.dailyAvailable()).toBe(false);
+      await svc.chooseNode(battleNode('battle'));
+      svc.onBattleFinished({ playerWon: false, playerFinalHp: [0, 0] });
+      expect(svc.daily()).toMatchObject({ result: 1, finished: true, best: 1, days: 1 });
+
+      await svc.newRun(true); // a second daily the same day is refused
+      expect(svc.error()).toContain('come back tomorrow');
+    });
+  });
+
   describe('abandoning and ending', () => {
     it('abandoning from the shop or reward screen ends the run', async () => {
       const svc = await started();
@@ -278,9 +424,9 @@ describe('SpireService battle flow', () => {
 
     it('a duplicate relic reward refunds coins', async () => {
       const svc = await started();
-      svc.chooseReward(reward('relic', 'lucky-coin'));
+      await svc.chooseReward(reward('relic', 'lucky-coin'));
       const coins = svc.coins();
-      svc.chooseReward(reward('relic', 'lucky-coin'));
+      await svc.chooseReward(reward('relic', 'lucky-coin'));
       expect(svc.relics()).toEqual(['lucky-coin']);
       expect(svc.coins()).toBeGreaterThan(coins);
     });

@@ -138,8 +138,10 @@
 }
 .mv-stats {
   display: flex;
-  gap: 0.55rem;
-  flex: none;
+  flex-wrap: wrap; /* power · accuracy · PP fit a narrow phone button */
+  gap: 0.15rem 0.55rem;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 .stat {
   display: inline-flex;
@@ -149,6 +151,16 @@
   color: var(--text-dim);
   font-weight: 600;
   white-space: nowrap;
+}
+/* remaining PP: warns at a quarter, red when empty */
+.stat.pp {
+  font-variant-numeric: tabular-nums;
+}
+.stat.pp[data-pp='low'] {
+  color: var(--warning, #ffb347);
+}
+.stat.pp[data-pp='empty'] {
+  color: var(--danger);
 }
 
 /* effectiveness badge — part of the head row, right before the category chip */

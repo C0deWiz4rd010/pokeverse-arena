@@ -3,8 +3,11 @@ import {
   Component,
   ElementRef,
   HostListener,
+  Injector,
+  afterNextRender,
   computed,
   effect,
+  inject,
   input,
   output,
   signal,
@@ -45,6 +48,9 @@ interface TrayMon {
   readonly fainted: boolean;
   readonly index: number;
   readonly switchable: boolean;
+  /** Accessible name of the tray ball (English pattern + its parameters). */
+  readonly label: string;
+  readonly labelParams: readonly (string | number)[];
 }
 interface MoveSlot {
   readonly move: BattleMove;
@@ -58,7 +64,13 @@ interface MoveSlot {
  * Interactive 3-v-3 match on the party-aware {@link TeamBattle} engine: the
  * player chooses a move **or a switch** each turn, the field (weather/terrain/
  * hazards) persists across switches, and a forced switch is requested when the
- * active Pokémon faints. Reused by Arena, Tournaments and the Spire.
+ * active Pokémon faints. A pivot move (U-turn, Volt Switch, Flip Turn) asks for
+ * its replacement up front, so the switch happens right after the hit. Reused by
+ * Arena, Tournaments, the Spire and the Odyssey.
+ *
+ * Keyboard: 1–4 fire moves; with the switch tray open the digits pick the party
+ * slot shown on each ball, Escape (or S) closes it; T arms Tera; Space / Enter
+ * skip a turn that is playing.
  */
 @Component({
   selector: 'pv-tournament-match',
@@ -92,9 +104,19 @@ export class TournamentMatchComponent extends BattlePresenterBase {
   protected readonly pivoting = signal(false);
   /** Whether the switch tray is open (manual switch chooser). */
   protected readonly switchOpen = signal(false);
+  /** A pivot move (by index) waiting for the player to pick who comes in after its hit. */
+  protected readonly pivotMove = signal<number | null>(null);
+  protected readonly pivotMoveName = computed(() => {
+    const i = this.pivotMove();
+    return i === null ? null : (this.playerActive()?.moves[i]?.name ?? null);
+  });
 
   protected readonly foeQuip = signal<string | null>(null);
   private foeAceShown = false;
+  /** "Turn N" dividers keep long party matches readable. */
+  protected override showTurnSeparators = true;
+  protected override scaleVisualTimers = true;
+  private readonly injector = inject(Injector);
 
   /** Bumped after every engine mutation so tray/move computeds refresh. */
   private readonly version = signal(0);
@@ -165,10 +187,19 @@ export class TournamentMatchComponent extends BattlePresenterBase {
   protected readonly rules = computed(() => this.setup().rules);
   protected readonly foeTypes = computed(() => this.foeActive()?.types);
 
+  /** Read out by a polite live region: the replacement prompt and the final result. */
+  protected readonly announcement = computed(() => {
+    if (this.done()) return this.playerWon() ? 'Victory!' : 'Defeated';
+    if (this.awaitingSwitch())
+      return this.pivoting() ? 'Choose who takes over!' : 'Choose your next Pokémon!';
+    return '';
+  });
+
   private tb: TeamBattle | null = null;
   private started = false;
   protected readonly fx = viewChild(BattleFxComponent);
   private readonly logEl = viewChild<ElementRef<HTMLElement>>('logEl');
+  private readonly trayEl = viewChild<ElementRef<HTMLElement>>('trayEl');
 
   constructor() {
     super();
@@ -188,17 +219,30 @@ export class TournamentMatchComponent extends BattlePresenterBase {
 
   /* ----------------------------------------------------------- actions */
 
-  /** Keyboard: 1–4 fire moves (or pick a replacement when switching), S toggles the switch tray. */
+  /**
+   * Keyboard: 1–4 fire moves, S toggles the switch tray, T arms Tera. While the tray is open
+   * the digits pick the party slot numbered on each ball (the tray order) and Escape closes it.
+   * Space / Enter skip a turn that is playing.
+   */
   @HostListener('document:keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
-    if (this.done() || this.busy() || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (this.done() || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (this.busy()) {
+      this.skipKey(event);
+      return;
+    }
     const key = event.key.toLowerCase();
-    if (this.awaitingSwitch()) {
-      const bench = this.tb?.benchedSwitches(0) ?? [];
-      const n = this.digitKey(event, bench.length);
-      if (n !== null) {
+    if (this.awaitingSwitch() || this.switchOpen()) {
+      if ((key === 'escape' || key === 's') && !this.awaitingSwitch()) {
         event.preventDefault();
-        void this.onTraySelect(0, bench[n - 1]!);
+        this.closeTray();
+        return;
+      }
+      const tray = this.playerTray();
+      const n = this.digitKey(event, tray.length);
+      if (n !== null && tray[n - 1]?.switchable) {
+        event.preventDefault();
+        void this.onTraySelect(0, n - 1);
       }
       return;
     }
@@ -226,12 +270,36 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     }
   }
 
+  /**
+   * Fire a move. A pivot move (U-turn…) with more than one possible replacement first opens
+   * the tray to pick who comes in; with exactly one, that one is sent. Either way the target
+   * goes to the engine as `pivotTo`, so the switch happens right after the hit.
+   */
   protected async useMove(index: number): Promise<void> {
-    if (!this.ready()) return;
+    const tb = this.tb;
+    if (!tb || !this.ready()) return;
+    this.pivotMove.set(null);
+    const move = tb.active(0).battler.moves[index];
+    const bench = tb.benchedSwitches(0);
+    if (move?.pivot && !this.struggling() && bench.length > 1) {
+      this.pivotMove.set(index);
+      this.switchOpen.set(true);
+      this.focusTray();
+      return;
+    }
+    await this.sendMove(index, move?.pivot && bench.length === 1 ? bench[0] : undefined);
+  }
+
+  private async sendMove(index: number, pivotTo?: number): Promise<void> {
     this.switchOpen.set(false);
+    this.pivotMove.set(null);
     const tera = this.teraArmed() && this.canTera();
     this.teraArmed.set(false);
-    await this.resolveTurn({ type: 'move', index, tera });
+    const action: TeamAction =
+      pivotTo === undefined
+        ? { type: 'move', index, tera }
+        : { type: 'move', index, tera, pivotTo };
+    await this.resolveTurn(action);
   }
 
   protected toggleTera(): void {
@@ -241,7 +309,19 @@ export class TournamentMatchComponent extends BattlePresenterBase {
 
   protected toggleSwitch(): void {
     if (this.busy() || this.done()) return;
-    this.switchOpen.update((v) => !v);
+    if (this.switchOpen()) {
+      this.closeTray();
+      return;
+    }
+    this.switchOpen.set(true);
+    this.focusTray();
+  }
+
+  /** Close a voluntary tray (manual switch or pivot target); a forced switch stays open. */
+  protected closeTray(): void {
+    if (this.awaitingSwitch()) return;
+    this.switchOpen.set(false);
+    this.pivotMove.set(null);
   }
 
   protected async onTraySelect(side: SideIndex, index: number): Promise<void> {
@@ -249,14 +329,34 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     if (!this.tb.benchedSwitches(0).includes(index)) return;
     if (this.awaitingSwitch()) {
       await this.doForcedSwitch(index);
-    } else if (this.ready()) {
-      this.switchOpen.set(false);
-      await this.resolveTurn({ type: 'switch', to: index });
+      return;
     }
+    // The balls stay focusable while the tray is closed: only an open tray switches.
+    if (!this.switchOpen() || !this.ready()) return;
+    const pivot = this.pivotMove();
+    if (pivot !== null) {
+      await this.sendMove(pivot, index);
+      return;
+    }
+    this.switchOpen.set(false);
+    await this.resolveTurn({ type: 'switch', to: index });
+  }
+
+  /** Move keyboard focus to the first ball that can be sent out (after the tray renders). */
+  private focusTray(): void {
+    if (this.isDisposed) return;
+    afterNextRender(
+      () => this.trayEl()?.nativeElement.querySelector<HTMLElement>('.ball.switchable')?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected continue(): void {
-    this.finished.emit({ playerWon: this.playerWon(), playerFinalHp: this.tb?.hp(0) ?? [] });
+    this.finished.emit({
+      playerWon: this.playerWon(),
+      playerFinalHp: this.tb?.hp(0) ?? [],
+      foeFinalHp: this.tb?.hp(1) ?? [],
+    });
   }
 
   private ready(): boolean {
@@ -267,7 +367,8 @@ export class TournamentMatchComponent extends BattlePresenterBase {
 
   private begin(s: PlayerMatchSetup): void {
     this.foeAceShown = false;
-    this.tb = new TeamBattle(s.playerTeam, s.foeTeam, s.match.id, {
+    // A per-attempt seed (from the host) keeps retries from replaying the same luck.
+    this.tb = new TeamBattle(s.playerTeam, s.foeTeam, s.seed ?? s.match.id, {
       rules: s.rules,
       aiTier: s.aiTier ?? 'strong',
       startHpA: s.playerStartHp,
@@ -289,6 +390,8 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     this.busy.set(true);
     const events = tb.takeTurn(playerAction, tb.chooseAction(1));
     await this.playEvents(events);
+    // Left mid-turn (route change): the screen is gone, so is the post-turn flow.
+    if (this.isDisposed) return;
     this.syncAll();
     await this.afterTurn();
   }
@@ -301,6 +404,7 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     if (tb.mustSwitch(1)) {
       await this.wait(350);
       await this.playEvents(tb.autoForceSwitch(1));
+      if (this.isDisposed) return;
       this.syncAll();
       if (tb.state.finished) return this.end();
     }
@@ -317,9 +421,11 @@ export class TournamentMatchComponent extends BattlePresenterBase {
   private askForSwitch(): void {
     const pivoting = (this.tb?.active(0).currentHp ?? 0) > 0;
     this.pivoting.set(pivoting);
+    this.pivotMove.set(null);
     this.awaitingSwitch.set(true);
     this.switchOpen.set(true);
     this.append(pivoting ? 'Choose who takes over!' : 'Choose your next Pokémon!');
+    this.focusTray();
   }
 
   private async doForcedSwitch(index: number): Promise<void> {
@@ -328,6 +434,7 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     this.switchOpen.set(false);
     this.busy.set(true);
     await this.playEvents(tb.forceSwitch(0, index));
+    if (this.isDisposed) return;
     this.syncAll();
     // A hazard could KO the incoming Pokémon → ask again, or end the match.
     if (tb.state.finished) return this.end();
@@ -371,7 +478,8 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     this.foeAceShown = true;
     this.foeQuip.set(s.foeAce);
     this.append(s.foeAce);
-    setTimeout(() => this.foeQuip.set(null), 3200);
+    // Reading time, so not scaled by the battle speed — but cancelled when the match is left.
+    this.later(() => this.foeQuip.set(null), 3200);
   }
 
   /** The ace gets its quip the moment it walks on stage. */
@@ -400,14 +508,31 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     const tb = this.tb;
     if (!tb) return [];
     const benched = side === 0 ? tb.benchedSwitches(0) : [];
-    return tb.state.parties[side].map((s, i) => ({
-      mon: s.battler,
-      hp: s.currentHp,
-      maxHp: s.maxHp,
-      active: i === tb.state.active[side],
-      fainted: s.currentHp <= 0,
-      index: i,
-      switchable: side === 0 && benched.includes(i) && (this.switchOpen() || this.awaitingSwitch()),
-    }));
+    const picking = this.switchOpen() || this.awaitingSwitch();
+    return tb.state.parties[side].map((s, i) => {
+      const active = i === tb.state.active[side];
+      const fainted = s.currentHp <= 0;
+      const switchable = side === 0 && benched.includes(i) && picking;
+      const name = titleCase(s.battler.name);
+      const hp = Math.max(0, s.currentHp);
+      const [label, labelParams] = fainted
+        ? (['{0} — fainted', [name]] as const)
+        : active
+          ? (['{0} — in battle, {1}/{2} HP', [name, hp, s.maxHp]] as const)
+          : switchable
+            ? (['Send out {0} — {1}/{2} HP', [name, hp, s.maxHp]] as const)
+            : (['{0} — {1}/{2} HP', [name, hp, s.maxHp]] as const);
+      return {
+        mon: s.battler,
+        hp: s.currentHp,
+        maxHp: s.maxHp,
+        active,
+        fainted,
+        index: i,
+        switchable,
+        label,
+        labelParams,
+      };
+    });
   }
 }

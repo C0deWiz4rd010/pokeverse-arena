@@ -19,11 +19,12 @@
   @case ('ready') {
     <!-- Rank + ribbon case -->
     <div class="rank-bar">
-      <span class="rank-pill"><pv-icon name="star" /> {{ svc.rankLabel() | t }}</span>
+      <span class="rank-pill"><pv-icon name="star" /> {{ '{0} · {1}' | t: [(info(svc.category()).label | t), (svc.rankLabel() | t)] }}</span>
       <div class="ribbon-case" [attr.aria-label]="'Ribbons earned' | t">
         @for (c of categories; track c.key) {
-          <span class="ribbon" [class.earned]="svc.hasRibbon(c.key)" [style.--accent]="c.accent" [title]="svc.hasRibbon(c.key) ? ('{0} ribbon earned' | t: [(c.label | t)]) : ('{0} — not yet won' | t: [(c.label | t)])">
+          <span class="ribbon" [class.earned]="svc.hasRibbon(c.key)" [style.--accent]="c.accent" [title]="'{0}: {1} of 4 ribbons · {2}' | t: [(c.label | t), (svc.ribbonCount(c.key)), (rankLabelOf(c.key) | t)]">
             <pv-icon [name]="c.icon" />
+            @if (svc.ribbonCount(c.key) > 1) { <span class="ribbon-n">{{ svc.ribbonCount(c.key) }}</span> }
           </span>
         }
       </div>
@@ -41,6 +42,16 @@
                 <img decoding="async" [src]="p.sprite" [alt]="p.name" width="120" height="120" />
                 <div class="who"><strong>{{ p.name }}</strong><span class="dex">#{{ p.dex }}</span></div>
               </div>
+              @if (strongCategories().length) {
+                <p class="affinity">
+                  {{ 'Shines in:' | t }}
+                  @for (c of strongCategories(); track c.key) {
+                    <span class="aff-chip" [style.--accent]="c.accent"><pv-icon [name]="c.icon" /> {{ c.label | t }}</span>
+                  }
+                </p>
+              } @else {
+                <p class="affinity muted">{{ 'No category affinity — conditions alone carry the show.' | t }}</p>
+              }
             }
 
             <form class="swap" (submit)="$event.preventDefault(); search()">
@@ -89,11 +100,13 @@
               @if (svc.mix().length) { <button type="button" class="chip clear" (click)="svc.clearMix()">{{ 'Clear mix' | t }}</button> }
             </div>
             <p class="hint">{{ 'Highlighting' | t }} <strong>{{ flavorForCategory(svc.category()) | t }}</strong> {{ 'berries for' | t }} <strong>{{ info(svc.category()).label | t }}</strong>.</p>
+            <p class="hint">{{ 'Each performance uses up the mixed berries; a win pays them back and the pantry restocks every day.' | t }}</p>
             <ul class="berries">
               @for (b of svc.pantry(); track b.name) {
                 <li>
-                  <button type="button" class="berry" [class.picked]="svc.inMix(b)" [class.hot]="berryHighlight(b) > 0" [disabled]="!svc.inMix(b) && svc.mixFull()" (click)="svc.toggleBerry(b)">
+                  <button type="button" class="berry" [class.picked]="svc.inMix(b)" [class.hot]="berryHighlight(b) > 0" [disabled]="!svc.inMix(b) && (svc.mixFull() || svc.stock(b) === 0)" (click)="svc.toggleBerry(b)">
                     <span class="berry-name">{{ b.name }}</span>
+                    <span class="berry-stock" [attr.aria-label]="'{0} in stock' | t: [svc.stock(b)]">×{{ svc.stock(b) }}</span>
                     @if (berryHighlight(b) > 0) { <span class="berry-pot" [style.--accent]="info(svc.category()).accent">+{{ berryHighlight(b) }}</span> }
                   </button>
                 </li>
@@ -140,6 +153,7 @@
               <div class="breakdown">
                 <span>{{ 'Base {0}' | t: [(o.base)] }}</span>
                 @if (o.condition > 0) { <span class="plus">{{ '+{0} condition' | t: [(o.condition)] }}</span> }
+                @if (o.performer > 0) { <span class="plus">{{ '+{0} star power' | t: [(o.performer)] }}</span> }
                 @if (o.theme > 0) { <span class="plus">{{ '+{0} on-theme' | t: [(o.theme)] }}</span> }
                 @if (o.combo > 0) { <span class="plus combo">{{ '+{0} combo' | t: [(o.combo)] }}</span> }
                 @if (o.showmanship > 0) { <span class="plus">{{ '+{0} flair' | t: [(o.showmanship)] }}</span> }

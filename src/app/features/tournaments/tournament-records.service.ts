@@ -2,9 +2,12 @@ import { Injectable, signal } from '@angular/core';
 import {
   formatById,
   loadHistory,
+  loadLifetime,
   loadRival,
   prizeFor,
   pushHistory,
+  recordLifetimeMatchWin,
+  recordLifetimeRun,
   recordRivalMeeting,
   rivalLevelBoost,
   saveRival,
@@ -13,6 +16,7 @@ import {
   trainerAvatar,
   type BracketFormat,
   type RivalState,
+  type TournamentLifetime,
   type TournamentMode,
   type TournamentRecord,
   type Trainer,
@@ -36,6 +40,11 @@ export class TournamentRecords {
   readonly lastRun = signal<TournamentRecord | null>(null);
   /** Your persistent rival (identity + head-to-head record; survives resets). */
   readonly rival = signal<RivalState>(loadRival());
+  /**
+   * Lifetime totals (runs, titles, match wins, prizes, best finish). Monotonic and separate
+   * from the 30-entry history; the first read migrates them from that history once.
+   */
+  readonly lifetime = signal<TournamentLifetime>(loadLifetime());
 
   private logged = false;
 
@@ -43,6 +52,11 @@ export class TournamentRecords {
   resetRun(): void {
     this.logged = false;
     this.lastRun.set(null);
+  }
+
+  /** Count a player match win in the lifetime totals. */
+  recordMatchWin(): void {
+    this.lifetime.set(recordLifetimeMatchWin());
   }
 
   /** Persist a head-to-head result against the rival. */
@@ -119,6 +133,8 @@ export class TournamentRecords {
       ...(pickBonus > 0 ? { pickBonus } : {}),
     };
     this.lastRun.set(rec);
+    // Lifetime totals first: they are seeded from the history before this run joins it.
+    this.lifetime.set(recordLifetimeRun(rec));
     this.history.set(pushHistory(rec));
   }
 }

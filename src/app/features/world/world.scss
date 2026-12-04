@@ -535,6 +535,18 @@
   margin: 0.6rem 0 0;
   font-size: 0.86rem;
 }
+.exp-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.75rem;
+  color: var(--text-dim);
+}
+.ball.empty {
+  opacity: 0.55;
+}
+.ball-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
 .mon.caught::after {
   content: '✓';
   position: absolute;

@@ -8,7 +8,8 @@ import { TournamentMatchComponent } from '../tournaments/tournament-match/tourna
 import { PokedexService } from '../pokedex/pokedex.service';
 import { SPRITE_BASE } from '../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../core/ui/format';
-import { bestLead, scoutMatchup, winOdds } from '../../game/tournament';
+import { bestLead, oddsTier, oddsVerdict, scoutMatchup, winOdds } from '../../game/tournament';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import type { GymLeader } from '../../game/arena/gym-leaders';
 import type { MatchOutcome } from '../../game/tournament';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -36,12 +37,17 @@ interface ScoutMon {
 export class ArenaComponent {
   protected readonly svc = inject(ArenaService);
   private readonly dex = inject(PokedexService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly titleCase = titleCase;
 
   constructor() {
     // The Pokédex index (cache-first, one request) gives us species → artwork
     // for the scouting previews without any per-Pokémon fetches.
     void this.dex.ensureLoaded();
+    // Coins may have been earned in Spire or a cup since the hub was last shown.
+    this.svc.refreshWallet();
+    // A fight left mid-battle (the page was left) counts as a loss — no free retries.
+    this.svc.settleAbandonedMatch();
   }
 
   /** species name → lightweight pixel-sprite URL, from the cached Pokédex index. */
@@ -74,17 +80,7 @@ export class ArenaComponent {
     const odds = winOdds(g.playerTeam, g.foeTeam);
     const scout = scoutMatchup(g.playerTeam, g.foeTeam);
     const lead = bestLead(g.playerTeam, g.foeTeam);
-    const verdict =
-      odds >= 66
-        ? 'Favoured'
-        : odds >= 55
-          ? 'Slight edge'
-          : odds > 45
-            ? 'Even match'
-            : odds > 34
-              ? 'Underdog'
-              : 'Long shot';
-    return { odds, verdict, scout, lead, tier: odds >= 55 ? 'up' : odds > 45 ? 'even' : 'down' };
+    return { odds, verdict: oddsVerdict(odds), scout, lead, tier: oddsTier(odds) };
   });
 
   protected challenge(leader: GymLeader): void {
@@ -99,8 +95,50 @@ export class ArenaComponent {
     this.svc.beginBattle();
   }
 
-  protected startGauntlet(): void {
-    void this.svc.startGauntlet();
+  /** Leave a running gym battle — after confirming, it counts as a loss. */
+  protected async leaveGym(): Promise<void> {
+    const ok = await this.confirm.ask({
+      title: 'Leave the gym?',
+      text: 'This battle counts as a loss.',
+      confirm: 'Leave gym',
+      danger: true,
+    });
+    if (ok) this.svc.abandon();
+  }
+
+  /** Forfeit the gauntlet run (it counts as lost) after confirming. */
+  protected async forfeitGauntlet(): Promise<void> {
+    const ok = await this.confirm.ask({
+      title: 'Forfeit the gauntlet?',
+      text: 'The run ends and counts as lost.',
+      confirm: 'Forfeit',
+      danger: true,
+    });
+    if (ok) this.svc.abandonGauntlet();
+  }
+
+  /** Start a fresh gauntlet; an unfinished run is given up (after confirming) first. */
+  protected async startGauntlet(): Promise<void> {
+    if (this.svc.gauntletResumable() !== null) {
+      const ok = await this.confirm.ask({
+        title: 'Start a new gauntlet?',
+        text: 'Your unfinished run on stage {0} counts as lost.',
+        params: [this.svc.gauntletResumable() ?? 1],
+        confirm: 'Start over',
+        danger: true,
+      });
+      if (!ok) return;
+      this.svc.abandonGauntlet();
+    }
+    await this.svc.startGauntlet();
+  }
+
+  protected resumeGauntlet(): void {
+    void this.svc.resumeGauntlet();
+  }
+
+  protected retryGauntlet(): void {
+    void this.svc.retryGauntletMatch();
   }
 
   protected onGymFinished(outcome: MatchOutcome): void {

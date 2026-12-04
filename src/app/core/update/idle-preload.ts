@@ -1,18 +1,10 @@
 import { Injectable } from '@angular/core';
 import type { PreloadingStrategy, Route } from '@angular/router';
 import { EMPTY, Observable, from, switchMap, timer } from 'rxjs';
+import { shouldPreload, type NetworkInformationLike } from './heavy-assets';
 
-interface NetworkInformationLike {
-  saveData?: boolean;
-  effectiveType?: string;
-}
-
-/** Respect Data Saver and slow connections — never spend someone's data on guesses. */
-export function shouldPreload(conn: NetworkInformationLike | undefined): boolean {
-  if (!conn) return true;
-  if (conn.saveData) return false;
-  return !/(^|-)2g$/.test(conn.effectiveType ?? '');
-}
+/** The rule lives in the shared heavy-asset policy; re-exported for existing callers. */
+export { shouldPreload };
 
 /**
  * Preloads only routes flagged with `data: { preload: true }`, a moment after the

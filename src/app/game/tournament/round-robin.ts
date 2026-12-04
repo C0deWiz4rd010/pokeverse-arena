@@ -5,7 +5,7 @@
  * back in. Pure and deterministic.
  */
 import type { Standing } from './standings';
-import { matchPoints } from './standings';
+import { buchholz, matchPoints } from './standings';
 
 export interface Fixture {
   readonly aId: string;
@@ -50,22 +50,82 @@ export function pairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
+/** Step budget for the backtracking pairer (plenty for a 16-trainer field). */
+const PAIRING_BUDGET = 50_000;
+
 /**
- * Swiss pairing for one round: sort by current points (ties broken by name for
- * determinism), then greedily pair adjacent players, skipping a partner that has
- * already been played when an alternative exists.
+ * Swiss pairing for one round. Players are ordered by points, then Buchholz, then the
+ * given power seed (`seedOrder`, strongest first — round 1 is otherwise an all-zero table),
+ * then name. Within each score group the top half meets the bottom half (Dutch system),
+ * and a backtracking search finds a pairing with **no rematches**; only when none exists
+ * (tiny fields late in the event) does it fall back to the greedy order.
  */
 export function swissPairings(
   standings: readonly Standing[],
   played: ReadonlySet<string>,
+  seedOrder: readonly string[] = [],
 ): Fixture[] {
-  const pool = [...standings].sort(
-    (a, b) => matchPoints(b) - matchPoints(a) || a.name.localeCompare(b.name),
+  const seedRank = new Map(seedOrder.map((id, i) => [id, i]));
+  const bh = new Map(standings.map((s) => [s.trainerId, buchholz(s, standings)]));
+  const sorted = [...standings].sort(
+    (a, b) =>
+      matchPoints(b) - matchPoints(a) ||
+      (bh.get(b.trainerId) ?? 0) - (bh.get(a.trainerId) ?? 0) ||
+      (seedRank.get(a.trainerId) ?? 999) - (seedRank.get(b.trainerId) ?? 999) ||
+      a.name.localeCompare(b.name),
   );
-  const ids = pool.map((s) => s.trainerId);
+  const ids = dutchOrder(sorted);
+  let budget = PAIRING_BUDGET;
+
+  const pairUp = (pool: readonly string[]): Fixture[] | null => {
+    if (pool.length < 2) return [];
+    if (--budget < 0) return null;
+    const [a, ...rest] = pool as [string, ...string[]];
+    for (let j = 0; j < rest.length; j++) {
+      const b = rest[j]!;
+      if (played.has(pairKey(a, b))) continue;
+      const sub = pairUp(rest.filter((_, k) => k !== j));
+      if (sub) return [{ aId: a, bId: b }, ...sub];
+    }
+    return null;
+  };
+
+  // An odd field gives the lowest-ranked player who can be left out a bye.
+  if (ids.length % 2 === 1) {
+    for (let k = ids.length - 1; k >= 0; k--) {
+      const res = pairUp(ids.filter((_, i) => i !== k));
+      if (res) return res;
+    }
+  } else {
+    const res = pairUp(ids);
+    if (res) return res;
+  }
+  return greedyPairings(ids, played);
+}
+
+/** Interleave each score group so its top half faces its bottom half (1 v 5, 2 v 6, …). */
+function dutchOrder(sorted: readonly Standing[]): string[] {
+  const out: string[] = [];
+  let i = 0;
+  while (i < sorted.length) {
+    const pts = matchPoints(sorted[i]!);
+    let j = i;
+    while (j < sorted.length && matchPoints(sorted[j]!) === pts) j++;
+    const group = sorted.slice(i, j).map((s) => s.trainerId);
+    const half = Math.ceil(group.length / 2);
+    for (let k = 0; k < half; k++) {
+      out.push(group[k]!);
+      if (k + half < group.length) out.push(group[k + half]!);
+    }
+    i = j;
+  }
+  return out;
+}
+
+/** Last-resort greedy pairing (may rematch) when no rematch-free pairing exists. */
+function greedyPairings(ids: readonly string[], played: ReadonlySet<string>): Fixture[] {
   const used = new Set<string>();
   const fixtures: Fixture[] = [];
-
   for (let i = 0; i < ids.length; i++) {
     const a = ids[i]!;
     if (used.has(a)) continue;

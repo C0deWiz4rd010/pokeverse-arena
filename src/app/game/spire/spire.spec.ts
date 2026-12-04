@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOSS_FLOORS,
+  ELITE_LEVEL_BONUS,
+  LEVEL_CAP,
   TOTAL_FLOORS,
   chimeraChance,
   foeLevel,
@@ -9,8 +11,10 @@ import {
   generateRewards,
   generateShop,
   isBossFloor,
+  tougherTier,
 } from './spire';
 import {
+  RELICS,
   applyRelicsToTeam,
   coinMultiplier,
   relicById,
@@ -62,6 +66,49 @@ describe('spire generation', () => {
     expect(foeLevel(10, false)).toBeGreaterThan(foeLevel(1, false));
     expect(foeLevel(5, true)).toBeGreaterThan(foeLevel(5, false));
     expect(generateFoe(15, 's', true).aiTier).toBe('elite');
+  });
+
+  it('centres the foe curve on the party and caps it at 100', () => {
+    expect(foeLevel(1, false, 0, 65)).toBeGreaterThan(50);
+    expect(foeLevel(1, false, 0, 65)).toBeLessThan(65);
+    expect(foeLevel(1, false, 0, 80)).toBeGreaterThan(foeLevel(1, false, 0, 65));
+    for (let f = 1; f <= TOTAL_FLOORS; f++) {
+      expect(foeLevel(f, true, 10, 100)).toBeLessThanOrEqual(LEVEL_CAP);
+    }
+  });
+
+  it('makes elite foes really tougher: more levels, a sharper AI and held items', () => {
+    const normal = generateFoe(4, 'e', false, 0);
+    const elite = generateFoe(4, 'e', false, 0, { elite: true });
+    expect(elite.level).toBe(normal.level + ELITE_LEVEL_BONUS);
+    expect(elite.aiTier).toBe(tougherTier(normal.aiTier));
+    expect(elite.items).toHaveLength(2);
+    expect(elite.elite).toBe(true);
+    expect(new Set(elite.species).size).toBe(elite.species.length);
+  });
+
+  it('never offers two nodes of the same type (unique node ids)', () => {
+    for (let i = 0; i < 60; i++) {
+      const choices = generateFloorChoices(3, `dup-${i}`);
+      expect(new Set(choices.map((c) => c.id)).size).toBe(choices.length);
+    }
+  });
+
+  it('names reward payloads and never offers an owned relic', () => {
+    const owned = RELICS.slice(0, RELICS.length - 1).map((r) => r.id);
+    for (let i = 0; i < 20; i++) {
+      for (const r of generateRewards(4, `n${i}`, owned)) {
+        if (r.kind === 'relic') {
+          expect(owned).not.toContain(r.payload);
+          expect(r.label).toBe(relicById(r.payload as RelicId)!.name);
+        }
+        if (r.kind === 'item') expect(r.label).not.toBe('Held Item');
+      }
+    }
+    expect(generateRewards(4, 's', [], { guaranteeRelic: true })[0]!.kind).toBe('relic');
+    const all = RELICS.map((r) => r.id);
+    expect(generateRewards(4, 's', all).some((r) => r.kind === 'relic')).toBe(false);
+    expect(generateShop(3, 's', all).some((e) => e.kind === 'relic')).toBe(false);
   });
 
   it('builds rewards, extended by the Type Lens relic', () => {

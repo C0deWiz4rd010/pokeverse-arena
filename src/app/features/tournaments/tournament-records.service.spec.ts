@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { appStore } from '../../core/storage/envelope-store';
 import type { Battler } from '../../game/engine';
 import { TOURNAMENT_MODES, makeTrainer, type Trainer } from '../../game/tournament';
 import { TournamentRecords } from './tournament-records.service';
@@ -95,6 +96,46 @@ describe('TournamentRecords', () => {
     rec.log({ ...base, placement: 2, champion: null, pick: null });
     expect(rec.history()).toHaveLength(2);
     expect(rec.lastRun()!.champion).toBe('—');
+  });
+
+  it('migrates lifetime totals from the existing history once, then never shrinks them', () => {
+    const old = Array.from({ length: 30 }, (_, i) => ({
+      date: '2026-01-01',
+      modeName: 'Classic Cup',
+      formatName: 'Single Elimination',
+      field: 16,
+      placement: i % 3 === 0 ? 1 : 9,
+      champion: 'x',
+      playerWon: i % 3 === 0,
+      prize: 10,
+    }));
+    appStore.write('tournaments:history', old);
+    const rec = create();
+    expect(rec.lifetime()).toMatchObject({ runs: 30, titles: 10, prizes: 300, bestPlacement: 1 });
+
+    // A 31st run pushes one old entry out of the capped history — the totals still grow.
+    rec.log({
+      placement: 9,
+      field: 16,
+      champion: cpu(1, 100),
+      mode: null,
+      format: 'single-elim',
+      pick: null,
+    });
+    expect(rec.history()).toHaveLength(30);
+    expect(rec.lifetime().runs).toBe(31);
+    expect(rec.lifetime().titles).toBe(10);
+    expect(rec.lifetime().prizes).toBe(315);
+
+    TestBed.resetTestingModule();
+    expect(create().lifetime().runs).toBe(31);
+  });
+
+  it('counts match wins in the lifetime totals', () => {
+    const rec = create();
+    rec.recordMatchWin();
+    rec.recordMatchWin();
+    expect(rec.lifetime().matchWins).toBe(2);
   });
 
   it('records rival meetings and persists them', () => {

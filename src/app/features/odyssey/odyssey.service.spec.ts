@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import type { Battler } from '../../game/engine';
 import {
+  BASE_STARTERS,
   WAVES_PER_BIOME,
   waveSpec,
   type OdysseyReward,
@@ -64,15 +65,87 @@ describe('OdysseyService', () => {
     const svc = TestBed.inject(OdysseyService);
     expect(svc.phase()).toBe('hub');
     expect(svc.starters().length).toBeGreaterThan(0);
-    svc.startNewRun(true);
+    svc.startNewRun(false);
     expect(svc.phase()).toBe('starter');
-    expect(svc.isDaily()).toBe(true);
+    expect(svc.isDaily()).toBe(false);
     await svc.pickStarter(25);
     expect(svc.phase()).toBe('wave');
     expect(svc.wave()).toBe(1);
     expect(svc.balls()).toBe(5);
     expect(svc.partyView()).toHaveLength(1);
     expect(svc.spec()?.kind).toBe('wild');
+  });
+
+  it('a daily march starts with the seeded starter and allows one attempt per day', async () => {
+    const svc = TestBed.inject(OdysseyService);
+    expect(svc.dailyAvailable()).toBe(true);
+    svc.startNewRun(true);
+    expect(svc.isDaily()).toBe(true);
+    await vi.waitFor(() => expect(svc.phase()).toBe('wave'));
+    expect(BASE_STARTERS).toContain(svc.partyView()[0]!.mon.id);
+    expect(svc.dailyAvailable()).toBe(false);
+    svc.abandon();
+    expect(svc.daily()).toMatchObject({ result: 1, finished: true, days: 1 });
+
+    svc.backToHub();
+    svc.startNewRun(true); // used up for today
+    expect(svc.phase()).toBe('hub');
+    expect(svc.error()).toContain('come back tomorrow');
+  });
+
+  it('"new personal best" only on a real record, not on a tie', async () => {
+    const svc = await startedRun();
+    svc.wave.set(4);
+    svc.abandon();
+    expect(svc.newBest()).toBe(true);
+    svc.backToHub();
+    svc.startNewRun(false);
+    await svc.pickStarter(25);
+    svc.wave.set(4);
+    svc.abandon();
+    expect(svc.newBest()).toBe(false);
+  });
+
+  it('a new run records the saved one first', async () => {
+    const svc = await startedRun();
+    svc.wave.set(3);
+    svc.abandon();
+    const runs = svc.meta().runs;
+    svc.backToHub();
+    svc.startNewRun(false);
+    await svc.pickStarter(25);
+    svc.abandonSavedRun();
+    expect(svc.meta().runs).toBe(runs + 1);
+    expect(svc.savedRun()).toBeNull();
+  });
+
+  it('a reload mid-fight counts the fight as lost', async () => {
+    const svc = await startedRun();
+    await svc.fight();
+    expect(svc.savedRun()!.stage).toBe('battle');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: BattlerFactory,
+          useValue: { buildBattler: (id: number) => Promise.resolve(mon(id)) },
+        },
+      ],
+    });
+    const again = TestBed.inject(OdysseyService);
+    again.resumeRun();
+    expect(again.phase()).toBe('lost');
+    expect(again.savedRun()).toBeNull();
+  });
+
+  it('a full team picks the holder of a new item instead of losing one silently', async () => {
+    const svc = await startedRun();
+    await svc.chooseReward(reward('item', 'leftovers'));
+    await svc.chooseReward(reward('item', 'life-orb'));
+    expect(svc.itemChoice()?.item).toBe('life-orb');
+    svc.chooseItemHolder(0);
+    expect(svc.partyView()[0]!.mon.item).toBe('life-orb');
+    expect(svc.toast()).toContain('swapped');
   });
 
   it('goes back to the starter screen when the starter cannot be built', async () => {

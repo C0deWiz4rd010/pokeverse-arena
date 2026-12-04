@@ -75,6 +75,12 @@
 }
 
 /* ------------------------------------------------------- champion gauntlet */
+.g-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .gauntlet-panel {
   display: flex;
   flex-wrap: wrap;

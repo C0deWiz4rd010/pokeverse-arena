@@ -4,6 +4,8 @@
   [class.themed]="!!setup().accent"
   [style.--match-accent]="setup().accent"
 >
+  <p class="sr-only" role="status">{{ announcement() | t }}</p>
+
   @if (ruleBanner(); as banner) {
     <p class="rule-banner">{{ banner | t }}</p>
   }
@@ -37,6 +39,17 @@
     >
       {{ speed() }}×
     </button>
+    @if (busy() && !done()) {
+      <button
+        class="speed-chip skip-chip"
+        type="button"
+        (click)="skipTurn()"
+        [attr.title]="'Skip this turn (Space)' | t"
+        [attr.aria-label]="'Skip this turn' | t"
+      >
+        <span aria-hidden="true">⏭</span>
+      </button>
+    }
 
     <div class="field-overlay">
       <pv-field-banner
@@ -74,10 +87,11 @@
           <div
             class="hpbar"
             role="progressbar"
-            [attr.aria-label]="'HP' | t"
+            [attr.aria-label]="'{0} HP' | t: [titleCase(foe.name)]"
             aria-valuemin="0"
             aria-valuemax="100"
             [attr.aria-valuenow]="fHpPct()"
+            [attr.aria-valuetext]="'{0} of {1} HP' | t: [fHp(), fMax()]"
           >
             <span
               class="fill"
@@ -169,10 +183,11 @@
           <div
             class="hpbar"
             role="progressbar"
-            [attr.aria-label]="'HP' | t"
+            [attr.aria-label]="'{0} HP' | t: [titleCase(me.name)]"
             aria-valuemin="0"
             aria-valuemax="100"
             [attr.aria-valuenow]="pHpPct()"
+            [attr.aria-valuetext]="'{0} of {1} HP' | t: [pHp(), pMax()]"
           >
             <span
               class="fill"
@@ -209,36 +224,40 @@
 
   <!-- Team trays -->
   <div class="trays">
-    <div class="tray" [class.picking]="switchOpen() || awaitingSwitch()">
+    <!-- Balls stay focusable (aria-disabled, not disabled) so every member's HP can be read;
+         onTraySelect ignores the ones that cannot be sent out. -->
+    <div class="tray" [class.picking]="switchOpen() || awaitingSwitch()" #trayEl>
       <span class="tray-label">{{ 'You' | t }}</span>
-      @for (m of playerTray(); track m.mon.id) {
+      @for (m of playerTray(); track $index) {
         <button
           type="button"
           class="ball"
           [class.active]="m.active"
           [class.fainted]="m.fainted"
           [class.switchable]="m.switchable"
-          [disabled]="!m.switchable"
-          [title]="
-            m.switchable ? ('Send out {0}' | t: [titleCase(m.mon.name)]) : titleCase(m.mon.name)
-          "
+          [attr.aria-disabled]="!m.switchable"
+          [attr.aria-label]="m.label | t: m.labelParams"
+          [title]="m.label | t: m.labelParams"
           (click)="onTraySelect(0, m.index)"
         >
           <img
             decoding="async"
             [src]="m.mon.sprite"
-            [alt]="m.mon.name"
+            alt=""
             [style.filter]="m.mon.hue ? 'hue-rotate(' + m.mon.hue + 'deg)' : null"
           />
-          <span class="ball-hp"
+          <span class="ball-hp" aria-hidden="true"
             ><span class="bh" [style.width.%]="(m.hp / m.maxHp) * 100"></span
           ></span>
+          @if (m.switchable) {
+            <kbd class="ball-key" aria-hidden="true">{{ m.index + 1 }}</kbd>
+          }
         </button>
       }
     </div>
     <div class="tray foe-tray">
       <span class="tray-label">{{ setup().foe.name }}</span>
-      @for (m of foeTray(); track m.mon.id) {
+      @for (m of foeTray(); track $index) {
         <img
           decoding="async"
           class="ball"
@@ -265,9 +284,19 @@
         }
       </p>
     } @else {
-      <div class="controls" [class.dim]="switchOpen() || busy()">
+      @if (pivotMoveName(); as pivotName) {
+        <p class="switch-prompt pivot-prompt">
+          {{ 'Who comes in after {0}? Pick from your team above.' | t: [titleCase(pivotName)] }}
+          <button class="link-btn" type="button" (click)="closeTray()">
+            {{ 'Cancel' | t }} <kbd aria-hidden="true">{{ 'Esc' | t }}</kbd>
+          </button>
+        </p>
+      }
+      <!-- While a turn plays the moves only look disabled (useMove ignores them), so the
+           move the player just pressed keeps keyboard focus. -->
+      <div class="controls" [class.dim]="switchOpen() || busy()" [attr.aria-busy]="busy()">
         @if (struggling()) {
-          <button class="btn struggle" type="button" [disabled]="busy()" (click)="useMove(0)">
+          <button class="btn struggle" type="button" (click)="useMove(0)">
             {{ 'Struggle' | t }}
           </button>
         } @else {
@@ -277,15 +306,11 @@
                 [move]="slot.move"
                 [defenderTypes]="foeTypes()"
                 [rules]="rules()"
-                [disabled]="busy() || slot.pp <= 0 || slot.locked"
+                [disabled]="slot.pp <= 0 || slot.locked"
+                [ppLeft]="slot.maxPp !== null ? slot.pp : null"
                 [hotkey]="i + 1"
                 (picked)="useMove(i)"
               />
-              @if (slot.maxPp !== null) {
-                <span class="pp" [class.empty]="slot.pp <= 0">{{
-                  'PP {0}/{1}' | t: [slot.pp, slot.maxPp]
-                }}</span>
-              }
             </div>
           }
         }
@@ -327,7 +352,7 @@
 
   <ul class="log" aria-live="polite" #logEl>
     @for (line of log(); track $index) {
-      <li [attr.data-tone]="line.tone">{{ line.text | t }}</li>
+      <li [attr.data-tone]="line.tone">{{ line.text | t: line.params }}</li>
     }
   </ul>
 </div>

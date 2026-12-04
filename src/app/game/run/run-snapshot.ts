@@ -17,16 +17,44 @@ export interface RunCore {
   readonly hpFraction: number[];
 }
 
+/**
+ * Where a saved Spire run stands on its floor: choosing a node, inside a fight (resuming
+ * counts that fight as lost — no free retries) or picking the reward of a won fight.
+ */
+export type SpireStage = 'map' | 'battle' | 'reward';
+
 export interface SpireRunSnapshot extends RunCore {
   readonly floor: number;
   readonly choices: SpireNode[];
+  /** Absent in older saves (treated as 'map'). */
+  readonly stage?: SpireStage;
+  /** The node type of the fight that was won (to rebuild its reward draft on resume). */
+  readonly rewardFor?: 'battle' | 'elite' | 'boss';
+  /** A daily climb (fixed seed, ascension 0, one counted attempt). */
+  readonly isDaily?: boolean;
+  /** Day key of the daily climb. */
+  readonly dailyKey?: string;
+  /** Ascension tier the run is played at. */
+  readonly ascension?: number;
 }
+
+/**
+ * Where a saved Odyssey run stands on its wave: before the fight, inside it (resuming counts
+ * it as lost — no free retries), on the reward draft after a win, or at the trader.
+ */
+export type OdysseyStage = 'wave' | 'battle' | 'reward' | 'shop';
 
 export interface OdysseyRunSnapshot extends RunCore {
   readonly wave: number;
   readonly balls: number;
   readonly isDaily: boolean;
   readonly runUnlocks: number[];
+  /** Absent in older saves (treated as 'wave'). */
+  readonly stage?: OdysseyStage;
+  /** Remaining trader stock when saved in the shop (payload ids, re-validated on resume). */
+  readonly shopStock?: unknown[];
+  /** Day key of a daily march. */
+  readonly dailyKey?: string;
 }
 
 const MAX_PARTY = 6;
@@ -85,19 +113,40 @@ export function parseSpireRun(raw: unknown): SpireRunSnapshot | null {
     (c) => isRecord(c) && typeof c['id'] === 'string' && typeof c['type'] === 'string',
   );
   if (!valid) return null;
-  return { ...core, floor, choices: choices as SpireNode[] };
+  const stage: SpireStage =
+    raw['stage'] === 'battle' || raw['stage'] === 'reward' ? raw['stage'] : 'map';
+  const rewardFor = raw['rewardFor'];
+  const ascension = raw['ascension'];
+  const dailyKey = raw['dailyKey'];
+  return {
+    ...core,
+    floor,
+    choices: choices as SpireNode[],
+    stage,
+    ...(rewardFor === 'battle' || rewardFor === 'elite' || rewardFor === 'boss'
+      ? { rewardFor }
+      : {}),
+    isDaily: raw['isDaily'] === true,
+    ...(typeof dailyKey === 'string' ? { dailyKey } : {}),
+    ...(isCount(ascension) ? { ascension: Math.min(10, Math.floor(ascension)) } : {}),
+  };
 }
 
 export function parseOdysseyRun(raw: unknown): OdysseyRunSnapshot | null {
   const core = parseRunCore(raw);
   if (!core || !isRecord(raw)) return null;
-  const { wave, balls, isDaily, runUnlocks } = raw;
+  const { wave, balls, isDaily, runUnlocks, stage, shopStock, dailyKey } = raw;
   if (!isCount(wave) || wave < 1 || !isCount(balls)) return null;
+  const validStage: OdysseyStage =
+    stage === 'battle' || stage === 'reward' || stage === 'shop' ? stage : 'wave';
   return {
     ...core,
     wave,
     balls,
     isDaily: isDaily === true,
     runUnlocks: Array.isArray(runUnlocks) ? runUnlocks.filter(isCount) : [],
+    stage: validStage,
+    ...(Array.isArray(shopStock) ? { shopStock: shopStock as unknown[] } : {}),
+    ...(typeof dailyKey === 'string' ? { dailyKey } : {}),
   };
 }

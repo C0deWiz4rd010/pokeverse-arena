@@ -18,6 +18,8 @@ export const PERFORMANCE_ROUNDS = 4;
 export const APPEAL_BASE = 24;
 const BOREDOM_STEP = 8;
 const THEME_BONUS = 10;
+/** Stage presence per full point of performer affinity above neutral (+6 per matching type). */
+const PERFORMER_BONUS = 24;
 
 export interface AppealMove {
   readonly category: ContestCategory;
@@ -62,6 +64,8 @@ export interface RoundOutcome {
   readonly combo: number;
   readonly boredom: number;
   readonly showmanship: number;
+  /** Stage presence of the performer in this category (0 when it has no affinity). */
+  readonly performer: number;
   readonly jam: boolean;
   /** Hearts the player earned this round (≥ 1). */
   readonly total: number;
@@ -114,7 +118,9 @@ export function startPerformance(_rank: ContestRank, seed: number | string): Per
 
 /**
  * Resolve one appeal. Returns a fresh state (immutable-friendly for signals).
- * `theme` is the contest's category — appealing on-theme earns a small bonus.
+ * `theme` is the contest's category — appealing on-theme earns a small bonus. `affinity`
+ * (from {@link performerAffinity}) is how well the performer suits each category: it scales
+ * the condition and adds stage presence, so the Pokémon on stage matters.
  */
 export function appeal(
   state: PerformanceState,
@@ -123,18 +129,24 @@ export function appeal(
   theme: ContestCategory,
   rank: ContestRank,
   seed: number | string,
+  affinity: Partial<Record<ContestCategory, number>> = {},
 ): PerformanceState {
   if (state.finished) return state;
   const move = APPEAL_MOVES[category];
   const rng = new SeededRng(`${seed}-r${state.round}`);
 
+  const fit = Math.max(1, affinity[category] ?? 1);
   const base = move.appeal;
-  const condition = Math.round(conditions[category] * 0.6);
+  const condition = Math.round(conditions[category] * 0.6 * fit);
+  const performer = Math.round((fit - 1) * PERFORMER_BONUS);
   const themeBonus = category === theme ? THEME_BONUS : 0;
   const combo = state.lastCategory === move.comboAfter ? base : 0;
   const boredom = state.counts[category] * BOREDOM_STEP;
   const showmanship = rng.int(0, 10);
-  const total = Math.max(1, base + condition + themeBonus + combo - boredom + showmanship);
+  const total = Math.max(
+    1,
+    base + condition + performer + themeBonus + combo - boredom + showmanship,
+  );
 
   const [lo, hi] = rankInfo(rank).rivalBand;
   const rivalAppeals = state.rivals.map(() => {
@@ -153,6 +165,7 @@ export function appeal(
     combo,
     boredom,
     showmanship,
+    performer,
     jam: move.jam,
     total,
     rivalAppeals,

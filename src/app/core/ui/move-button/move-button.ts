@@ -76,6 +76,11 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
           <span class="stat" [attr.title]="'Accuracy' | t"
             ><pv-icon name="target" /> {{ accLabel() }}</span
           >
+          @if (ppLeftLabel(); as pp) {
+            <span class="stat pp" [attr.data-pp]="ppState()" [attr.title]="'PP left' | t">{{
+              'PP {0}' | t: [pp]
+            }}</span>
+          }
         </span>
       </span>
     </button>
@@ -121,9 +126,14 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
           ><i>{{ 'Accuracy' | t }}</i
           ><b>{{ accLabel() }}</b></span
         >
-        @if (ppLabel()) {
+        @if (ppLeftLabel(); as left) {
           <span class="cell"
-            ><i>{{ 'PP' | t }}</i
+            ><i>{{ 'PP left' | t }}</i
+            ><b>{{ left }}</b></span
+          >
+        } @else if (ppLabel()) {
+          <span class="cell"
+            ><i>{{ 'Max PP' | t }}</i
             ><b>{{ ppLabel() }}</b></span
           >
         }
@@ -159,6 +169,8 @@ export class MoveButtonComponent {
   readonly disabled = input(false);
   /** Optional 1–4 hotkey shown as a keycap (battle keyboard control). */
   readonly hotkey = input<number | null>(null);
+  /** PP the move has left in this battle (null: not tracked, only the maximum is shown). */
+  readonly ppLeft = input<number | null>(null);
 
   readonly picked = output<void>();
 
@@ -182,10 +194,27 @@ export class MoveButtonComponent {
     return a > 0 ? `${a}%` : '—';
   });
 
-  /** Remaining-PP label, only when the move tracks PP. */
+  /** Maximum PP of the move (from the move data), only when the move tracks PP. */
   protected readonly ppLabel = computed(() => {
     const pp = this.move().pp;
     return pp !== undefined && Number.isFinite(pp) ? `${pp}` : null;
+  });
+
+  /** "left/max" (e.g. "3/10") when the battle supplies the remaining PP. */
+  protected readonly ppLeftLabel = computed(() => {
+    const left = this.ppLeft();
+    const max = this.ppLabel();
+    if (left === null || !Number.isFinite(left)) return null;
+    return max === null ? `${Math.max(0, left)}` : `${Math.max(0, left)}/${max}`;
+  });
+
+  /** 'empty' at 0 PP, 'low' at a quarter or less, else null (styles the PP chip). */
+  protected readonly ppState = computed<'empty' | 'low' | null>(() => {
+    const left = this.ppLeft();
+    const max = this.move().pp;
+    if (left === null || !Number.isFinite(left)) return null;
+    if (left <= 0) return 'empty';
+    return max !== undefined && Number.isFinite(max) && left <= max / 4 ? 'low' : null;
   });
 
   /** Signed priority bracket label, only when non-zero. */
@@ -240,7 +269,13 @@ export class MoveButtonComponent {
       t(titleCase(mv.type)),
       mv.power || t('none'),
     ]);
-    return e && e.tier !== 'neutral' ? `${base}, ${t(e.label)}` : base;
+    const withEff = e && e.tier !== 'neutral' ? `${base}, ${t(e.label)}` : base;
+    const left = this.ppLeft();
+    const max = mv.pp;
+    if (left === null || !Number.isFinite(left)) return withEff;
+    return max !== undefined && Number.isFinite(max)
+      ? `${withEff}, ${t('{0} of {1} PP left', [Math.max(0, left), max])}`
+      : withEff;
   });
 
   protected effShort(mult: number): string {

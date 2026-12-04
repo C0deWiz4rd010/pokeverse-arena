@@ -111,6 +111,33 @@ describe('FusionService', () => {
     expect(svc.loading()).toBe(false);
   });
 
+  it('has no fusion (and cannot register) while a donor is still loading', async () => {
+    const svc = create();
+    await svc.setPair(6, 150);
+    let resolve!: (d: PokemonDto) => void;
+    api.pokemon.mockImplementation(() => new Promise<PokemonDto>((res) => (resolve = res)));
+    const pending = svc.setSlot('head', 25);
+    expect(svc.fusion()).toBeNull(); // the old head no longer matches the chosen id
+    expect(svc.ready()).toBe(false);
+    svc.toggleSaved();
+    expect(svc.dex()).toHaveLength(0);
+    resolve(dto(25, 'pikachu', 'electric'));
+    await pending;
+    expect(svc.fusion()).not.toBeNull();
+    expect(svc.ready()).toBe(true);
+  });
+
+  it('a failed load restores the previous donor instead of leaving a mismatched pair', async () => {
+    const svc = create();
+    await svc.setPair(6, 150);
+    const code = svc.fusion()!.code;
+    await svc.setSlot('head', 999);
+    expect(svc.error()).toBeTruthy();
+    expect(svc.headId()).toBe(6);
+    expect(svc.head()!.id).toBe(6);
+    expect(svc.fusion()!.code).toBe(code);
+  });
+
   it('swap() exchanges donors and yields a different fusion', async () => {
     const svc = create();
     await svc.setPair(6, 150);

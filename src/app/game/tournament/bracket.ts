@@ -101,6 +101,39 @@ export function reportResult(bracket: Bracket, matchId: string, winner: 0 | 1): 
   return next;
 }
 
+/** Placement for losing in each round of a 16-trainer knockout. */
+const PLACEMENT_FOR_LOSS: Record<RoundId, number> = { final: 2, sf: 3, qf: 5, r16: 9 };
+
+/**
+ * The player's real finishing place in a knockout bracket: 1 for the champion, otherwise
+ * the place of the round they were knocked out in (final → 2, semis → 3, quarters → 5,
+ * round of 16 → 9). Returns 0 while the player is still in the running (or not in the field).
+ */
+export function playerPlacement(bracket: Bracket): number {
+  if (bracket.champion?.isPlayer) return 1;
+  for (const r of ROUND_ORDER) {
+    for (const m of bracket.rounds[r]) {
+      if (!m.played || m.winner === null) continue;
+      const loser = m.winner === 0 ? m.b : m.a;
+      if (loser?.isPlayer) return PLACEMENT_FOR_LOSS[r];
+    }
+  }
+  return 0;
+}
+
+/** Ids of every trainer already knocked out of the bracket. */
+export function eliminatedIds(bracket: Bracket): Set<string> {
+  const out = new Set<string>();
+  for (const r of ROUND_ORDER) {
+    for (const m of bracket.rounds[r]) {
+      if (!m.played || m.winner === null) continue;
+      const loser = m.winner === 0 ? m.b : m.a;
+      if (loser) out.add(loser.id);
+    }
+  }
+  return out;
+}
+
 /** Locate the player's pending match (if they are still in the running). */
 export function playerMatch(bracket: Bracket): BracketMatch | null {
   for (const r of ROUND_ORDER) {

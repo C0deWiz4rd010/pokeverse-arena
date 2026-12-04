@@ -1,18 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
-  APPEAL_ROUNDS,
   CONTEST_CATEGORIES,
   CONTEST_RANKS,
-  appealScore,
+  PANTRY_FLOOR,
+  PANTRY_START,
   categoryForFlavor,
+  consumeMix,
   flavorForCategory,
   mixConditions,
   nextRank,
-  runAppealContest,
-  runContest,
+  parseBerryStock,
+  parseCategoryRanks,
+  performerAffinity,
+  restockPantry,
+  rewardMix,
+  ribbonId,
+  ribbonsIn,
+  stockOf,
+  uniformRanks,
   type Berry,
 } from './contest';
-import { SeededRng } from '../../core/utils/rng';
 
 function berry(name: string, flavors: Partial<Berry['flavors']>): Berry {
   return {
@@ -43,49 +50,55 @@ describe('contest', () => {
     expect(cond.beauty).toBe(0);
   });
 
-  it('rewards higher conditions with a higher appeal score', () => {
-    const low = mixConditions([berry('Cheri', { spicy: 10 })]);
-    const high = mixConditions([berry('Cheri', { spicy: 40 }), berry('Tamato', { spicy: 40 })]);
-    const lowScore = appealScore(low, 'cool', 1, new SeededRng('x'));
-    const highScore = appealScore(high, 'cool', 2, new SeededRng('x'));
-    expect(highScore).toBeGreaterThan(lowScore);
-  });
-
-  it('runs a deterministic, fully-ranked contest', () => {
-    const cond = mixConditions([berry('A', { spicy: 50 }), berry('B', { spicy: 50 })]);
-    const a = runContest('Star', cond, 'cool', 2, 'seed-1');
-    const b = runContest('Star', cond, 'cool', 2, 'seed-1');
-    expect(a).toEqual(b);
-    expect(a.ranking).toHaveLength(4);
-    expect(a.ranking[0]!.score).toBeGreaterThanOrEqual(a.ranking[3]!.score);
-    expect(a.playerRank).toBeGreaterThanOrEqual(1);
+  it('gives a performer affinity for the categories its types shine in', () => {
+    const fire = performerAffinity(['fire']);
+    expect(fire.cool).toBe(1.25);
+    expect(fire.cute).toBe(1);
+    const steelFighter = performerAffinity(['fighting', 'steel']);
+    expect(steelFighter.tough).toBe(1.5);
   });
 });
 
-describe('multi-round appeals', () => {
-  const cond = mixConditions([berry('A', { spicy: 50 }), berry('B', { spicy: 50 })]);
+describe('berry pantry', () => {
+  const a = berry('Cheri', { spicy: 10 });
+  const b = berry('Pecha', { sweet: 10 });
 
-  it('runs four appeal rounds for a full field, deterministically', () => {
-    const a = runAppealContest('Star', cond, 'cool', 2, 'normal', 'seed');
-    const b = runAppealContest('Star', cond, 'cool', 2, 'normal', 'seed');
-    expect(a).toEqual(b);
-    expect(a.rounds).toHaveLength(APPEAL_ROUNDS);
-    expect(a.rounds[0]!.lines).toHaveLength(4);
-    expect(a.ranking).toHaveLength(4);
-    expect(a.playerRank).toBeGreaterThanOrEqual(1);
+  it('spends a berry per use and pays one back on a win', () => {
+    expect(stockOf({}, 'Cheri')).toBe(PANTRY_START);
+    let stock = consumeMix({}, [a, b]);
+    expect(stock['Cheri']).toBe(PANTRY_START - 1);
+    stock = consumeMix(stock, [a]);
+    expect(stock['Cheri']).toBe(PANTRY_START - 2);
+    stock = rewardMix(stock, [a]);
+    expect(stock['Cheri']).toBe(PANTRY_START - 1);
   });
 
-  it('accumulates running totals across rounds', () => {
-    const r = runAppealContest('Star', cond, 'cool', 2, 'normal', 's2');
-    const playerLines = r.rounds.map((rd) => rd.lines.find((l) => l.isPlayer)!);
-    expect(playerLines[3]!.total).toBeGreaterThan(playerLines[0]!.total);
+  it('restocks once a day up to the floor and validates stored stock', () => {
+    expect(restockPantry({ Cheri: 0, Pecha: 5 })).toEqual({ Cheri: PANTRY_FLOOR, Pecha: 5 });
+    expect(parseBerryStock({ Cheri: 2, Bad: -1, Odd: 'x' })).toEqual({ Cheri: 2 });
+    expect(parseBerryStock(null)).toEqual({});
   });
+});
 
-  it('only promotes on a win below Master rank', () => {
+describe('ranks and ribbons per category', () => {
+  it('climbs a rank ladder per category', () => {
     expect(nextRank('master')).toBeNull();
     expect(nextRank('normal')).toBe('super');
-    const master = runAppealContest('Star', cond, 'cool', 2, 'master', 's3');
-    expect(master.promoted).toBe(false); // never promote past master
     expect(CONTEST_RANKS).toHaveLength(4);
+    expect(uniformRanks().cool).toBe('normal');
+  });
+
+  it('migrates a single global rank to every category and validates stored ranks', () => {
+    expect(parseCategoryRanks(null, 'hyper')).toEqual(uniformRanks('hyper'));
+    const parsed = parseCategoryRanks({ cool: 'master', cute: 'bogus' }, 'super');
+    expect(parsed.cool).toBe('master');
+    expect(parsed.cute).toBe('super');
+  });
+
+  it('counts ribbons per category, including old bare-category ribbons', () => {
+    const ribbons = new Set([ribbonId('cool', 'normal'), ribbonId('cool', 'super'), 'beauty']);
+    expect(ribbonsIn(ribbons, 'cool')).toBe(2);
+    expect(ribbonsIn(ribbons, 'beauty')).toBe(1);
+    expect(ribbonsIn(ribbons, 'tough')).toBe(0);
   });
 });

@@ -56,8 +56,10 @@ const asRpgPeek: Guard<RpgPeek> = (v) =>
       }
     : undefined;
 import { loadOdysseyMeta } from '../../game/odyssey/odyssey';
+import { readWallet } from '../../game/run/wallet';
+import { CONTEST_CATEGORIES, ribbonsIn } from '../../game/contest/contest';
 import { loadMeta } from '../../game/spire';
-import { loadHistory, loadRival } from '../../game/tournament';
+import { loadLifetime, loadRival } from '../../game/tournament';
 
 /**
  * Aggregates progression from every system (arena badges/champion/coins, spire
@@ -111,13 +113,15 @@ export class ProfileService {
   private readState(): ProfileState {
     const badges = this.save.read<string[]>('arena:badges', [], asStringList).length;
     const arenaChampion = this.save.read<boolean>('arena:champion', false, asBoolean);
-    const arenaCoins = this.save.read<number>('arena:coins', 0, asCount);
 
     const meta = loadMeta();
-    const history = loadHistory();
-    const tournamentWins = history.filter((h) => h.playerWon).length;
-    const tournamentPrizes = history.reduce((sum, h) => sum + (h.prize ?? 0), 0);
-    const pickemHits = history.filter((h) => (h.pickBonus ?? 0) > 0).length;
+    // Lifetime totals live in their own monotonic store (the history keeps only 30 runs),
+    // so cups won, prizes and the rank they feed never go down.
+    const lifetime = loadLifetime();
+    const tournamentWins = lifetime.titles;
+    const pickemHits = lifetime.pickemHits;
+    // One wallet: Arena rewards + Spire banking + tournament prizes.
+    const wallet = readWallet(this.save);
 
     // Adventure (RPG), World Explorer, Contest Hall and the tournament rival. The RPG save is
     // only peeked at here (its owner validates it fully), so only list lengths are read.
@@ -129,7 +133,10 @@ export class ProfileService {
       .reduce((best, g) => Math.max(best, g?.badges ?? 0), 0);
     const worldCaught = this.save.read<number[]>('world:caught', [], asIdList).length;
     const shinyCaught = this.save.read<number[]>('world:shiny', [], asIdList).length;
-    const contestRibbons = this.save.read<string[]>('contest:ribbons', [], asStringList).length;
+    // Ribbons are won per category and rank now (5 × 4); the profile counts the categories
+    // with at least one ribbon, matching its "x / 5" mastery and the ribbon achievements.
+    const ribbonSet = new Set(this.save.read<string[]>('contest:ribbons', [], asStringList));
+    const contestRibbons = CONTEST_CATEGORIES.filter((c) => ribbonsIn(ribbonSet, c.key) > 0).length;
     const rival = loadRival();
     const daily = this.save.read<DailyRecord>('daily:record', EMPTY_DAILY, asDailyRecord);
     const odyssey = loadOdysseyMeta();
@@ -156,8 +163,8 @@ export class ProfileService {
       spireClears: meta.clears,
       ascension: meta.ascension,
       tournamentWins,
-      tournamentRuns: history.length,
-      coins: arenaCoins + meta.bankedCoins + tournamentPrizes,
+      tournamentRuns: lifetime.runs,
+      coins: wallet.total,
       adventureBadges: rpg?.badges ?? 0,
       adventureCaught: rpg?.caught ?? 0,
       worldCaught,

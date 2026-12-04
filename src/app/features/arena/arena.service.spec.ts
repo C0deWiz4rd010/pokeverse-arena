@@ -249,6 +249,54 @@ describe('ArenaService', () => {
       expect(svc.gauntletSetup()).toBeNull();
     });
 
+    it('a failed load between fights shows an error with a retry that keeps the run', async () => {
+      unlock();
+      const svc = create();
+      await svc.startGauntlet();
+      fail = true; // offline: the next Elite team comes back empty
+      await svc.finishGauntletMatch({ playerWon: true, playerFinalHp: [5, 5, 5] });
+      expect(svc.status()).toBe('error');
+      expect(svc.error()).toContain('next challenger');
+      expect(svc.canRetryGauntlet()).toBe(true);
+
+      fail = false;
+      await svc.retryGauntletMatch();
+      expect(svc.status()).toBe('gauntlet');
+      expect(svc.gauntletView()!.index).toBe(2);
+    });
+
+    it('a gauntlet fight left mid-battle counts as lost', async () => {
+      unlock();
+      const svc = create();
+      await svc.startGauntlet();
+      await svc.finishGauntletMatch({ playerWon: true, playerFinalHp: [5, 5, 5] });
+      fail = true;
+      svc.settleAbandonedMatch(); // stage 2 was on screen → lost
+      expect(svc.status()).toBe('hub');
+      expect(svc.gauntletResult()).toBe('lost');
+    });
+
+    it('a gym battle left mid-fight counts as a loss', async () => {
+      const svc = create();
+      await svc.challenge(first);
+      svc.beginBattle();
+      svc.settleAbandonedMatch();
+      expect(svc.status()).toBe('reward');
+      expect(svc.reward()!.won).toBe(false);
+    });
+
+    it('every gym attempt gets a fresh seed', async () => {
+      const svc = create();
+      await svc.challenge(first);
+      svc.beginBattle();
+      const firstSeed = svc.setup()!.seed;
+      svc.finish({ playerWon: false, playerFinalHp: [0] });
+      await svc.challenge(first);
+      svc.beginBattle();
+      expect(svc.setup()!.seed).not.toBe(firstSeed);
+      expect(svc.setup()!.seed).toContain(`gym-${first.type}#1`);
+    });
+
     it('reports a start failure', async () => {
       unlock();
       fail = true;

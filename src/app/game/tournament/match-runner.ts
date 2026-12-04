@@ -3,13 +3,37 @@
  * pending match and the CPU auto-resolver. The Angular facade only holds the signals.
  */
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
-import { SeededRng } from '../../core/utils/rng';
+import { SeededRng, attemptSeed } from '../../core/utils/rng';
 import type { Battler, BattleRules } from '../engine';
 import { nextReadyMatch, playerMatch, reportResult } from './bracket';
 import { levelForRound, type TournamentMode } from './modes';
 import { simulateMatch } from './simulate';
 import { scaleStats } from './trainers';
-import type { Bracket, PlayerMatchSetup, RoundId, Trainer } from './types';
+import {
+  ROUND_ORDER,
+  type Bracket,
+  type PlayerMatchSetup,
+  type RoundId,
+  type Trainer,
+} from './types';
+
+/**
+ * Prefix a per-match key with the run's salt, so two runs of the same mode roll different
+ * weather and CPU luck while one run stays reproducible.
+ */
+export function saltedKey(key: string, runSalt?: string): string {
+  return runSalt ? `${runSalt}:${key}` : key;
+}
+
+/**
+ * The bracket round a league matchday maps to (for Boss Ascent scaling): the season is cut
+ * into four equal stretches, R16 → QF → SF → Final.
+ */
+export function leagueRoundId(roundIndex: number, totalRounds: number): RoundId {
+  if (totalRounds <= 1) return 'r16';
+  const step = Math.min(3, Math.max(0, Math.floor((roundIndex * 4) / totalRounds)));
+  return ROUND_ORDER[step]!;
+}
 
 /** Mode-imposed battle rules (inverse chart / type-boosting weather) for a match keyed by `seedKey`. */
 export function rulesForMode(
@@ -45,6 +69,7 @@ export function bracketMatchSetup(
   b: Bracket | null,
   mode: TournamentMode | null,
   carry: ReadonlyMap<string, number[]>,
+  runSalt?: string,
 ): PlayerMatchSetup | null {
   if (!b || !mode) return null;
   const pm = playerMatch(b);
@@ -59,7 +84,7 @@ export function bracketMatchSetup(
     foe,
     playerTeam: player.team,
     foeTeam: teamForRound(mode, foe, pm.round),
-    rules: rulesForMode(mode, pm.id),
+    rules: rulesForMode(mode, saltedKey(pm.id, runSalt)),
     playerStartHp: mode.hpCarry ? carry.get(player.id) : undefined,
     foeStartHp: mode.hpCarry ? carry.get(foe.id) : undefined,
   };
@@ -67,12 +92,14 @@ export function bracketMatchSetup(
 
 /**
  * Auto-resolve every CPU match up to the player's next match (or the champion).
- * Survival HP is written into `carry`. Returns the advanced bracket.
+ * Survival HP is written into `carry`. Returns the advanced bracket. `runSalt` makes the
+ * simulation and weather seeds differ between runs.
  */
 export function runAiMatches(
   bracket: Bracket,
   mode: TournamentMode,
   carry: Map<string, number[]>,
+  runSalt?: string,
 ): Bracket {
   let b = bracket;
   let m = nextReadyMatch(b);
@@ -81,9 +108,9 @@ export function runAiMatches(
     const res = simulateMatch(
       teamForRound(mode, m.a as Trainer, m.round),
       teamForRound(mode, m.b as Trainer, m.round),
-      `sim-${m.id}`,
+      attemptSeed(`sim-${m.id}`, 0, runSalt),
       {
-        rules: rulesForMode(mode, m.id),
+        rules: rulesForMode(mode, saltedKey(m.id, runSalt)),
         startHpA: mode.hpCarry ? carry.get((m.a as Trainer).id) : undefined,
         startHpB: mode.hpCarry ? carry.get((m.b as Trainer).id) : undefined,
       },

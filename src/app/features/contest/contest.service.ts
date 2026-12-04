@@ -3,15 +3,26 @@ import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { officialArtwork } from '../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../core/ui/format';
 import { SaveService } from '../../core/storage/save.service';
-import { asOneOf, asStringList } from '../../core/storage/guards';
+import { asStringList } from '../../core/storage/guards';
+import { dailyKey } from '../../game/daily/daily';
 import {
-  CONTEST_RANKS,
   FLAVORS,
   MAX_MIX,
+  consumeMix,
   mixConditions,
   nextRank,
+  parseBerryStock,
+  parseCategoryRanks,
+  performerAffinity,
   rankInfo,
+  restockPantry,
+  rewardMix,
+  ribbonId,
+  ribbonsIn,
+  stockOf,
   type Berry,
+  type BerryStock,
+  type CategoryRanks,
   type ContestCategory,
   type ContestEntrant,
   type ContestRank,
@@ -37,7 +48,18 @@ export interface Performer {
   readonly dex: number;
   readonly name: string;
   readonly sprite: string;
+  /** Its types — they decide which categories it shines in. */
+  readonly types: readonly string[];
 }
+
+/** Stored pantry: berries in stock and the day of the last restock. */
+interface StoredPantry {
+  readonly stock: BerryStock;
+  readonly day: string;
+}
+
+const PANTRY_KEY = 'contest:pantry';
+const RANKS_KEY = 'contest:ranks';
 
 export interface ContestResult {
   readonly category: ContestCategory;
@@ -53,6 +75,11 @@ const DEFAULT_DEX = 133; // Eevee — a contest darling.
 /**
  * Contest Hall state: a berry pantry (loaded from PokéAPI), the Poffin mix the
  * player assembles, the performer on stage, and the seeded contest outcome.
+ *
+ * Choices carry weight: berries are a limited stock (a performance spends the mixed ones,
+ * a win pays them back, the pantry restocks once a day), the performer's types decide
+ * which categories it shines in, and every category climbs its own rank ladder (5 × 4
+ * ribbons, like the games).
  */
 @Injectable({ providedIn: 'root' })
 export class ContestService {
@@ -61,15 +88,25 @@ export class ContestService {
 
   readonly status = signal<Status>('loading');
   readonly error = signal<string | null>(null);
-  readonly rank = signal<ContestRank>(
-    this.save.read<ContestRank>('contest:rank', 'normal', asOneOf(CONTEST_RANKS.map((r) => r.key))),
+  /** Rank per category (an old single rank is migrated to every category). */
+  readonly ranks = signal<CategoryRanks>(
+    parseCategoryRanks(
+      this.save.read<unknown>(RANKS_KEY, null),
+      this.save.read<unknown>('contest:rank', null),
+    ),
   );
-  readonly rankLabel = computed(() => rankInfo(this.rank()).label);
+  /** Berries in stock (by berry name). */
+  readonly berryStock = signal<BerryStock>(this.loadStock());
 
   readonly pantry = signal<readonly Berry[]>([]);
   readonly mix = signal<readonly Berry[]>([]);
   readonly category = signal<ContestCategory>('cute');
+  /** The rank of the selected category (each category climbs on its own). */
+  readonly rank = computed<ContestRank>(() => this.ranks()[this.category()]);
+  readonly rankLabel = computed(() => rankInfo(this.rank()).label);
   readonly performer = signal<Performer | null>(null);
+  /** How well the performer suits each category (1 = neutral). */
+  readonly affinity = computed(() => performerAffinity(this.performer()?.types ?? []));
   readonly result = signal<ContestResult | null>(null);
   readonly searchError = signal<string | null>(null);
 
@@ -88,7 +125,22 @@ export class ContestService {
 
   readonly conditions = computed(() => mixConditions(this.mix()));
   readonly mixFull = computed(() => this.mix().length >= MAX_MIX);
-  readonly canEnter = computed(() => this.mix().length > 0 && this.performer() !== null);
+  readonly canEnter = computed(
+    () =>
+      this.mix().length > 0 &&
+      this.performer() !== null &&
+      this.mix().every((b) => this.stock(b) > 0),
+  );
+
+  /** Berries of a kind left in the pantry. */
+  stock(berry: Berry): number {
+    return stockOf(this.berryStock(), berry.name);
+  }
+
+  /** Ribbons won in a category (one per rank). */
+  ribbonCount(category: ContestCategory): number {
+    return ribbonsIn(this.ribbons(), category);
+  }
   /** Hearts the player has racked up so far this performance. */
   readonly playerHearts = computed(() => this.performance()?.playerTotal ?? 0);
   readonly topRivalHearts = computed(() => {
@@ -102,7 +154,7 @@ export class ContestService {
   }
 
   hasRibbon(category: ContestCategory): boolean {
-    return this.ribbons().has(category);
+    return this.ribbonCount(category) > 0;
   }
 
   constructor() {
@@ -132,7 +184,7 @@ export class ContestService {
     const has = current.some((b) => b.name === berry.name);
     if (has) {
       this.mix.set(current.filter((b) => b.name !== berry.name));
-    } else if (current.length < MAX_MIX) {
+    } else if (current.length < MAX_MIX && this.stock(berry) > 0) {
       this.mix.set([...current, berry]);
     }
     this.toPrep();
@@ -165,10 +217,12 @@ export class ContestService {
     }
   }
 
-  /** Take the stage: start an interactive performance. */
+  /** Take the stage: start an interactive performance (the mixed berries are used up). */
   beginPerformance(): void {
     const performer = this.performer();
-    if (!performer || !this.mix().length) return;
+    if (!performer || !this.canEnter()) return;
+    this.restockIfNewDay();
+    this.setStock(consumeMix(this.berryStock(), this.mix()));
     this.attempt += 1;
     this.seed = `${performer.name}-${this.category()}-${this.rank()}-${this.mix()
       .map((b) => b.name)
@@ -190,6 +244,7 @@ export class ContestService {
       this.category(),
       this.rank(),
       this.seed,
+      this.affinity(),
     );
     this.performance.set(next);
     this.lastOutcome.set(next.history[next.history.length - 1] ?? null);
@@ -211,19 +266,47 @@ export class ContestService {
     this.phase.set('result');
 
     if (outcome.won) {
-      // Award the category ribbon and (below Master) promote a rank.
-      if (!this.ribbons().has(category)) {
+      // Award this category's ribbon for this rank and (below Master) promote the category.
+      const id = ribbonId(category, rank);
+      if (!this.ribbons().has(id)) {
         const next = new Set(this.ribbons());
-        next.add(category);
+        next.add(id);
         this.ribbons.set(next);
         this.save.write('contest:ribbons', [...next]);
       }
       const up = nextRank(rank);
       if (up) {
-        this.rank.set(up);
-        this.save.write('contest:rank', up);
+        const ranks = { ...this.ranks(), [category]: up };
+        this.ranks.set(ranks);
+        this.save.write(RANKS_KEY, ranks);
       }
+      // The prize basket: the berries used come back.
+      this.setStock(rewardMix(this.berryStock(), this.mix()));
     }
+  }
+
+  private loadStock(): BerryStock {
+    const raw = this.save.read<unknown>(PANTRY_KEY, null);
+    const rec = raw && typeof raw === 'object' ? (raw as Partial<StoredPantry>) : null;
+    const stock = parseBerryStock(rec?.stock);
+    return rec?.day === dailyKey() ? stock : this.persistStock(restockPantry(stock));
+  }
+
+  /** The pantry restocks once per UTC day. */
+  private restockIfNewDay(): void {
+    const raw = this.save.read<unknown>(PANTRY_KEY, null);
+    const day = raw && typeof raw === 'object' ? (raw as Partial<StoredPantry>).day : undefined;
+    if (day !== dailyKey()) this.setStock(restockPantry(this.berryStock()));
+  }
+
+  private setStock(stock: BerryStock): void {
+    this.berryStock.set(this.persistStock(stock));
+  }
+
+  private persistStock(stock: BerryStock): BerryStock {
+    const stored: StoredPantry = { stock, day: dailyKey() };
+    this.save.write(PANTRY_KEY, stored);
+    return stock;
   }
 
   private toPrep(): void {
@@ -240,6 +323,7 @@ export class ContestService {
       dex: dto.id,
       name: titleCase(dto.name),
       sprite: art ?? officialArtwork(dto.id),
+      types: (dto.types ?? []).map((t) => t.type.name),
     });
   }
 

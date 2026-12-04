@@ -1,10 +1,12 @@
 /**
  * Pre-match scouting — a quick type-matchup read of the player's team against a
  * foe team, shown before a tournament battle. Pure and framework-free (only the
- * static type chart) so it stays deterministic and unit-testable.
+ * type chart plus the match's mode rules) so it stays deterministic and unit-testable.
+ * Pass the match's {@link BattleRules} so an Inverse Cup reads the inverted chart and a
+ * Weather Cup counts its boosted type as an extra edge.
  */
-import type { Battler } from '../engine';
-import { effectiveness, type PokemonType } from '../../core/utils/type-chart';
+import { effectivenessRuled, weatherBoost, type Battler, type BattleRules } from '../engine';
+import type { PokemonType } from '../../core/utils/type-chart';
 
 export interface ScoutReport {
   /** Foe members some attacker on your team hits super-effectively (≥2×). */
@@ -15,12 +17,19 @@ export interface ScoutReport {
   readonly total: number;
 }
 
-/** Best offensive multiplier any attacker's STAB type lands on `defenders`. */
-function bestStab(team: readonly Battler[], defenders: readonly PokemonType[]): number {
+/**
+ * Best offensive multiplier any attacker's STAB type lands on `defenders`, read with the
+ * match rules (inverse chart, weather-boosted type ×1.5).
+ */
+function bestStab(
+  team: readonly Battler[],
+  defenders: readonly PokemonType[],
+  rules?: BattleRules,
+): number {
   let best = 0;
   for (const m of team) {
     for (const ty of m.types) {
-      const mult = effectiveness(ty, defenders);
+      const mult = effectivenessRuled(ty, defenders, rules) * weatherBoost(ty, rules);
       if (mult > best) best = mult;
     }
   }
@@ -34,9 +43,10 @@ function bestStab(team: readonly Battler[], defenders: readonly PokemonType[]): 
 export function scoutMatchup(
   playerTeam: readonly Battler[],
   foeTeam: readonly Battler[],
+  rules?: BattleRules,
 ): ScoutReport {
-  const advantage = foeTeam.filter((f) => bestStab(playerTeam, f.types) >= 2).length;
-  const threat = playerTeam.filter((p) => bestStab(foeTeam, p.types) >= 2).length;
+  const advantage = foeTeam.filter((f) => bestStab(playerTeam, f.types, rules) >= 2).length;
+  const threat = playerTeam.filter((p) => bestStab(foeTeam, p.types, rules) >= 2).length;
   return { advantage, threat, total: foeTeam.length };
 }
 
@@ -58,12 +68,13 @@ export interface LeadPick {
 export function bestLead(
   playerTeam: readonly Battler[],
   foeTeam: readonly Battler[],
+  rules?: BattleRules,
 ): LeadPick | null {
   let pick: LeadPick | null = null;
   let bestScore = -Infinity;
   for (const mon of playerTeam) {
-    const offense = foeTeam.filter((f) => bestStab([mon], f.types) >= 2).length;
-    const risk = foeTeam.filter((f) => bestStab([f], mon.types) >= 2).length;
+    const offense = foeTeam.filter((f) => bestStab([mon], f.types, rules) >= 2).length;
+    const risk = foeTeam.filter((f) => bestStab([f], mon.types, rules) >= 2).length;
     const score = offense - risk;
     if (
       score > bestScore ||

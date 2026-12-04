@@ -155,6 +155,50 @@ describe('FusionComponent', () => {
     expect(input.value).toBe('Mon25');
   });
 
+  it('drives the suggestions from the keyboard (combobox: ↓ ↑ Enter Escape)', async () => {
+    await mount();
+    const input = root().querySelector<HTMLInputElement>('#body-input')!;
+    expect(input.getAttribute('role')).toBe('combobox');
+    input.value = 'm';
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    const count = root().querySelectorAll('.suggest li').length;
+    expect(count).toBeGreaterThan(0);
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    expect(input.getAttribute('aria-controls')).toBe('body-listbox');
+
+    const key = (k: string) =>
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: k, cancelable: true }));
+    key('ArrowDown');
+    await flush();
+    expect(input.getAttribute('aria-activedescendant')).toBe('body-option-0');
+    expect(root().querySelector('#body-option-0')!.getAttribute('aria-selected')).toBe('true');
+    key('ArrowUp'); // wraps to the last option
+    await flush();
+    expect(input.getAttribute('aria-activedescendant')).toBe(`body-option-${count - 1}`);
+
+    key('Escape');
+    await flush();
+    expect(root().querySelector('.suggest')).toBeNull();
+
+    input.value = 'pika';
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    key('Enter'); // no highlight yet: picks the first suggestion
+    await vi.waitFor(() => expect(lab.bodyId()).toBe(25));
+  });
+
+  it('cannot share or register while a donor is still loading', async () => {
+    await mount('/?head=6&body=150');
+    await vi.waitFor(() => expect(lab.ready()).toBe(true));
+    await flush();
+    expect(byText('Register')!.disabled).toBe(false);
+    lab.headId.set(25); // a new head was picked and is loading
+    await flush();
+    expect(lab.ready()).toBe(false);
+    expect(root().querySelector('.fused-name')).toBeNull();
+  });
+
   it('suggests by dex number and ranks prefix matches before substrings', async () => {
     await mount();
     const input = root().querySelector<HTMLInputElement>('#body-input')!;

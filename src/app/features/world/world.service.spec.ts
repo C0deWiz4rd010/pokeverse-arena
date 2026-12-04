@@ -4,8 +4,9 @@ import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { SaveService } from '../../core/storage/save.service';
 import { CryService } from '../../core/audio/cry.service';
 import type { GenerationDto, PokemonDto } from '../../core/dto/pokeapi.dto';
+import { CollectionService } from '../../core/collection/collection.service';
 import { REGIONS } from '../../game/world/regions';
-import { WorldService } from './world.service';
+import { THROW_MS, WorldService } from './world.service';
 
 const KANTO = REGIONS[0]!;
 const JOHTO = REGIONS[1]!;
@@ -186,16 +187,81 @@ describe('WorldService', () => {
       expect(enc.dex).toBeLessThanOrEqual(KANTO.dexEnd);
       expect(enc.shiny).toBe(false);
       expect(enc.caught).toBe(false);
-      expect(enc.chancePct).toBe(Math.round(Math.min(0.95, enc.catchRate) * 100));
+      expect(svc.catchPct()).toBe(Math.round(Math.min(0.95, enc.catchRate) * 100));
       expect(svc.expeditionToast()).toBeNull();
       expect(cry.play).toHaveBeenCalledWith(enc.dex, 0.35);
 
+      // The shown chance follows the selected ball — no re-roll needed.
       svc.setBall('ultra');
       expect(svc.ball()).toBe('ultra');
+      expect(svc.catchPct()).toBe(Math.round(Math.min(0.95, enc.catchRate * 2) * 100));
+    });
+
+    it('a late throw result never brings back a cleared or replaced encounter', async () => {
+      vi.useFakeTimers();
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+      const svc = create();
+      await svc.select(KANTO);
       svc.roam();
-      expect(svc.encounter()!.chancePct).toBe(
-        Math.round(Math.min(0.95, svc.encounter()!.catchRate * 2) * 100),
-      );
+      random.mockReturnValue(0); // the throw would succeed
+      svc.throwBall();
+      svc.back(); // leave mid-wobble
+      vi.advanceTimersByTime(1000);
+      expect(svc.encounter()).toBeNull();
+      expect(svc.worldCaught()).toBe(0);
+      expect(svc.throwing()).toBe(false);
+
+      await svc.select(KANTO);
+      random.mockReturnValue(0.5);
+      svc.roam();
+      const first = svc.encounter();
+      random.mockReturnValue(0);
+      svc.throwBall();
+      random.mockReturnValue(0.5);
+      svc.roam(); // roam on mid-wobble
+      vi.advanceTimersByTime(1000);
+      expect(svc.encounter()).not.toBe(first);
+      expect(svc.encounter()!.caught).toBe(false);
+      expect(svc.worldCaught()).toBe(0);
+    });
+
+    it('balls are limited: a throw uses one, an empty pouch refuses, catches earn more', async () => {
+      vi.useFakeTimers();
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+      const svc = create();
+      await svc.select(KANTO);
+      expect(svc.ballsLeft('ultra')).toBe(1);
+      svc.setBall('ultra');
+      svc.roam();
+      random.mockReturnValue(0.999); // miss, no flee
+      svc.throwBall();
+      vi.advanceTimersByTime(THROW_MS);
+      expect(svc.ballsLeft('ultra')).toBe(0);
+
+      svc.throwBall(); // none left
+      expect(svc.throwing()).toBe(false);
+      expect(svc.expeditionToast()).toContain('left');
+
+      svc.setBall('poke');
+      const poke = svc.ballsLeft('poke');
+      random.mockReturnValue(0); // catch a new species
+      svc.throwBall();
+      vi.advanceTimersByTime(THROW_MS);
+      expect(svc.encounter()!.caught).toBe(true);
+      expect(svc.ballsLeft('poke')).toBe(poke); // one spent, one earned for a new species
+    });
+
+    it('registers catches in the shared collection with their source', async () => {
+      vi.useFakeTimers();
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+      const svc = create();
+      await svc.select(KANTO);
+      svc.roam();
+      const dex = svc.encounter()!.dex;
+      random.mockReturnValue(0);
+      svc.throwBall();
+      vi.advanceTimersByTime(THROW_MS);
+      expect(TestBed.inject(CollectionService).isCaught(dex)).toBe(true);
     });
 
     it('roam() announces a shiny with the shiny sprite', async () => {

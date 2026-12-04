@@ -14,6 +14,8 @@ import {
   SHOWDOWN_STATS,
   type ShowdownMon,
   type ShowdownStat,
+  decisiveStat,
+  distinctIds,
   isCorrect,
   shareText,
   statValue,
@@ -191,9 +193,13 @@ export class ShowdownComponent {
     return titleCase(name.replace(/-/g, ' '));
   }
 
+  /** The best streak when this run started (for the end-of-run "new best" banner). */
+  private runStartBest = 0;
+
   protected async start(): Promise<void> {
     this.streak.set(0);
     this.newBest.set(false);
+    this.runStartBest = this.best();
     this.haptics.fire('select');
     await this.loadRound();
   }
@@ -226,15 +232,15 @@ export class ShowdownComponent {
     if (correct) {
       this.haptics.fire('success');
       this.streak.update((s) => s + 1);
+      // Save a record the moment it is set — leaving or a network error must not lose it.
+      if (this.streak() > this.best()) {
+        this.best.set(this.streak());
+        this.save.write('showdown-best', this.streak());
+      }
       this.timer = setTimeout(() => void this.loadRound(), 1150);
     } else {
       this.haptics.fire('error');
-      const isRecord = this.streak() > this.best();
-      if (isRecord) {
-        this.best.set(this.streak());
-        this.save.write('showdown-best', this.streak());
-        this.newBest.set(true);
-      }
+      this.newBest.set(this.streak() > this.runStartBest);
       this.timer = setTimeout(() => this.phase.set('over'), 900);
     }
   }
@@ -259,16 +265,16 @@ export class ShowdownComponent {
     this.picked.set(null);
     this.left.set(null);
     this.right.set(null);
-    this.stat.set(SHOWDOWN_STATS[Math.floor(Math.random() * SHOWDOWN_STATS.length)]!);
+    const preferred = SHOWDOWN_STATS[Math.floor(Math.random() * SHOWDOWN_STATS.length)]!;
 
     let a: ShowdownMon;
     let second: ShowdownMon;
     try {
-      const [first, b] = await Promise.all([this.fetchMon(), this.fetchMon()]);
-      a = first;
-      second = b;
-      let guard = 0;
-      while (second.id === a.id && guard++ < 5) second = await this.fetchMon();
+      // Two different species from the start; each side retries without ever landing on
+      // the other one (offline fallbacks are two different Pokémon, too).
+      const [idA, idB] = distinctIds(MAX_ID);
+      a = await this.fetchMon(idA, 25, null);
+      second = await this.fetchMon(idB, 133, a.id);
     } catch {
       // Offline with nothing cached: surface a retry instead of hanging on the spinner.
       if (run === this.token) this.phase.set('error');
@@ -276,23 +282,41 @@ export class ShowdownComponent {
     }
 
     if (run !== this.token) return; // a newer round superseded this one
+    // Never a Pokémon against itself, and never a dead-even stat (a tie would be a free point).
+    const stat = a.id === second.id ? null : decisiveStat(a, second, preferred);
+    if (!stat) {
+      this.phase.set('error');
+      return;
+    }
+    this.stat.set(stat);
     this.left.set(a);
     this.right.set(second);
     this.phase.set('playing');
   }
 
-  private async fetchMon(): Promise<ShowdownMon> {
+  /**
+   * Fetch a fighter: the wanted id first, then random others (never `exclude`), then a fixed
+   * fallback id. Throws when nothing can be loaded.
+   */
+  private async fetchMon(
+    wanted: number,
+    fallback: number,
+    exclude: number | null,
+  ): Promise<ShowdownMon> {
+    let id = wanted;
     for (let attempt = 0; attempt < 6; attempt++) {
-      const id = 1 + Math.floor(Math.random() * MAX_ID);
-      try {
-        const dto = await this.api.get<PokemonDto>(endpoints.pokemon(id));
-        return this.toMon(dto);
-      } catch {
-        /* transient miss — try another id */
+      if (id !== exclude) {
+        try {
+          const dto = await this.api.get<PokemonDto>(endpoints.pokemon(id));
+          return this.toMon(dto);
+        } catch {
+          /* transient miss — try another id */
+        }
       }
+      id = 1 + Math.floor(Math.random() * MAX_ID);
     }
-    // Deterministic fallback so a round can always start.
-    const dto = await this.api.get<PokemonDto>(endpoints.pokemon(25));
+    const last = fallback === exclude ? (fallback === 25 ? 133 : 25) : fallback;
+    const dto = await this.api.get<PokemonDto>(endpoints.pokemon(last));
     return this.toMon(dto);
   }
 

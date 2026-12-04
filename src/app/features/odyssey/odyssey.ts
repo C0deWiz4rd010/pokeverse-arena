@@ -8,6 +8,8 @@ import { TournamentMatchComponent } from '../tournaments/tournament-match/tourna
 import { SPRITE_BASE } from '../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../core/ui/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
+import { heldItemName } from '../../game/odyssey/odyssey';
 
 /**
  * Odyssey — the endless biome-march roguelike. Thin shell over
@@ -31,7 +33,47 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 })
 export class OdysseyComponent {
   protected readonly svc = inject(OdysseyService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly titleCase = titleCase;
+
+  constructor() {
+    // A fight left mid-battle (the page was left) counts as a loss — no free retries.
+    this.svc.settleAbandonedFight();
+  }
+
+  /** Start a march; a saved run is only replaced after confirming and is then recorded. */
+  protected async begin(daily: boolean): Promise<void> {
+    const saved = this.svc.savedRun();
+    if (saved) {
+      const ok = await this.confirm.ask({
+        title: 'Abandon your saved march?',
+        text: 'Your run at wave {0} will be recorded and replaced.',
+        params: [saved.wave],
+        confirm: 'Start a new march',
+        danger: true,
+      });
+      if (!ok) return;
+      this.svc.abandonSavedRun();
+    }
+    this.svc.startNewRun(daily);
+  }
+
+  /** Abandon the running march after confirming (it is recorded). */
+  protected async abandon(): Promise<void> {
+    const ok = await this.confirm.ask({
+      title: 'Abandon this march?',
+      text: 'The run ends at wave {0} and is recorded.',
+      params: [this.svc.wave()],
+      confirm: 'Abandon run',
+      danger: true,
+    });
+    if (ok) this.svc.abandon();
+  }
+
+  /** Display name of a held item (for the holder picker). */
+  protected itemName(id: string | undefined): string {
+    return id ? heldItemName(id) : '';
+  }
 
   protected sprite(dexId: number): string {
     return `${SPRITE_BASE}/pokemon/${dexId}.png`;

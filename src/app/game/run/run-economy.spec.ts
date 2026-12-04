@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Battler } from '../engine';
-import { DUPLICATE_RELIC_REFUND, coinsEarned, equipFirstFree, grantRelic } from './run-economy';
+import {
+  DUPLICATE_RELIC_REFUND,
+  coinsEarned,
+  equipFirstFree,
+  firstFreeHolder,
+  giveItem,
+  grantRelic,
+  unownedRelics,
+} from './run-economy';
 
 const mon = (name: string, item?: Battler['item']): Battler =>
   ({ id: 1, name, level: 5, types: ['normal'], stats: {}, moves: [], item }) as unknown as Battler;
@@ -35,5 +43,19 @@ describe('run economy', () => {
     const full = equipFirstFree([mon('a', 'leftovers'), mon('b', 'leftovers')], 'life-orb');
     expect(full.index).toBe(0);
     expect(full.party[0]!.item).toBe('life-orb');
+  });
+
+  it('finds a free hand and swaps items, reporting what left the party', () => {
+    expect(firstFreeHolder([mon('a', 'leftovers'), mon('b')])).toBe(1);
+    expect(firstFreeHolder([mon('a', 'leftovers')])).toBe(-1);
+    const swap = giveItem([mon('a', 'leftovers'), mon('b', 'life-orb')], 1, 'choice-scarf');
+    expect(swap.replaced).toBe('life-orb');
+    expect(swap.party[1]!.item).toBe('choice-scarf');
+    expect(swap.party[0]!.item).toBe('leftovers');
+  });
+
+  it('lists only relics that are not owned yet', () => {
+    const all = [{ id: 'lucky-coin' as const }, { id: 'type-lens' as const }];
+    expect(unownedRelics(all, ['lucky-coin'])).toEqual([{ id: 'type-lens' }]);
   });
 });

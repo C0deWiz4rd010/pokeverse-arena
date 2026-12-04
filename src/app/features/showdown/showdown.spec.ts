@@ -175,17 +175,22 @@ describe('ShowdownComponent', () => {
     expect(TestBed.inject(SaveService).read('showdown-best', 0)).toBe(9);
   });
 
-  it('ties make both cards glow and count as correct', async () => {
+  it('a pair that ties on every stat is never played (no free point)', async () => {
     get.mockImplementation((url: string) => {
       const flat = dto(Number(url.split('/').filter(Boolean).pop()));
       flat.stats.forEach((st) => (st.base_stat = 80));
       return Promise.resolve(flat);
     });
     await startRound(LOW, HIGH);
-    cards()[0]!.click();
-    fixture.detectChanges();
-    expect(cards().every((c) => c.classList.contains('win'))).toBe(true);
-    expect(root().querySelector('.hud .chip strong')!.textContent).toBe('1');
+    expect(cards()).toHaveLength(0);
+    expect(text()).toContain('Could not load the next round');
+  });
+
+  it('saves a record the moment it is set, even if the player leaves mid-run', async () => {
+    await startRound(LOW, HIGH);
+    cards()[1]!.click(); // correct → streak 1, a new record
+    fixture.destroy();
+    expect(TestBed.inject(SaveService).read('showdown-best', 0)).toBe(1);
   });
 
   it('arrow keys pick a side while playing and are ignored otherwise', async () => {
@@ -237,16 +242,29 @@ describe('ShowdownComponent', () => {
     expect(get.mock.calls.length).toBeGreaterThan(2);
   });
 
-  it('falls back to Pikachu when every random id fails', async () => {
+  it('falls back to two different Pokémon when every random id fails — never a mirror match', async () => {
     get.mockImplementation((url: string) =>
-      url.endsWith('/25') ? Promise.resolve(dto(25)) : Promise.reject(new Error('x')),
+      url.endsWith('/25') || url.endsWith('/133')
+        ? Promise.resolve(dto(Number(url.split('/').filter(Boolean).pop())))
+        : Promise.reject(new Error('x')),
     );
     byText('Start Showdown')!.click();
     await tick();
     await tick();
     expect(cards()).toHaveLength(2);
     expect(cards()[0]!.textContent).toContain('Mon 25');
-    expect(cards()[1]!.textContent).toContain('Mon 25');
+    expect(cards()[1]!.textContent).toContain('Mon 133');
+  });
+
+  it('shows the error state instead of pairing a Pokémon with itself', async () => {
+    get.mockImplementation((url: string) =>
+      url.endsWith('/25') ? Promise.resolve(dto(25)) : Promise.reject(new Error('x')),
+    );
+    byText('Start Showdown')!.click();
+    await tick();
+    await tick();
+    expect(cards()).toHaveLength(0);
+    expect(text()).toContain('Could not load the next round');
   });
 
   describe('share', () => {

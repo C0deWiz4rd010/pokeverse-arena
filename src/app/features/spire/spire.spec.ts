@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { SaveService } from '../../core/storage/save.service';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import type { Battler } from '../../game/engine';
 import { TOTAL_FLOORS, type ShopEntry, type SpireNode } from '../../game/spire';
 import type { MatchOutcome, PlayerMatchSetup } from '../../game/tournament';
@@ -176,12 +177,24 @@ describe('SpireComponent', () => {
     expect(all('.party-mon')).toHaveLength(3);
   });
 
-  it('a daily run drafts from the daily seed', async () => {
+  it('a daily run drafts from the daily seed and allows one attempt per day', async () => {
     await mount();
     byText('Daily Run')!.click();
     await vi.waitFor(() => expect(svc.draftPool().length).toBe(6));
     const first = svc.draftPool().map((m) => m.id);
+    // Starting the climb (not merely drafting) books the day's attempt.
+    svc.confirmStarters(svc.draftPool().slice(0, 3));
 
+    TestBed.resetTestingModule();
+    configure();
+    await mount();
+    // Today's attempt is used up.
+    expect(byText('Daily Run')).toBeUndefined();
+    expect(byText('Daily done')!.disabled).toBe(true);
+
+    // Another trainer (fresh daily record, no saved climb) drafts the very same pool.
+    localStorage.removeItem('pv:spire:daily');
+    localStorage.removeItem('pv:spire:run');
     TestBed.resetTestingModule();
     configure();
     await mount();
@@ -238,9 +251,21 @@ describe('SpireComponent', () => {
     expect(text()).toContain(`${svc.coins()} ₽`);
 
     rewards[0]!.click();
+    await vi.waitFor(() => expect(svc.floor()).toBe(2));
     await flush();
-    expect(svc.floor()).toBe(2);
     expect(text()).toContain('Choose your path');
+  });
+
+  it('a fight left by navigating away counts as a loss when the spire opens again', async () => {
+    await mount();
+    await beginRun();
+    all('.node')[0]!.click();
+    await vi.waitFor(() => expect(svc.phase()).toBe('battle'));
+    fixture.destroy();
+    fixture = TestBed.createComponent(SpireComponent);
+    await flush();
+    expect(svc.phase()).toBe('lost');
+    expect(text()).toContain('counts as a loss');
   });
 
   it('skipping the reward also advances', async () => {
@@ -339,6 +364,27 @@ describe('SpireComponent', () => {
 
     byText('Abandon')!.click();
     await flush();
+    TestBed.inject(ConfirmService).answer(true);
+    await flush();
     expect(text()).toContain('You fell on floor 1');
+  });
+
+  it('a new run asks before replacing a saved one and records it', async () => {
+    await mount();
+    await beginRun();
+    svc.backToHub();
+    await flush();
+    byText('New Run')!.click();
+    await flush();
+    TestBed.inject(ConfirmService).answer(false);
+    await flush();
+    expect(svc.savedRun()).not.toBeNull();
+
+    byText('New Run')!.click();
+    await flush();
+    TestBed.inject(ConfirmService).answer(true);
+    await vi.waitFor(() => expect(svc.draftPool().length).toBe(6));
+    expect(svc.savedRun()).toBeNull();
+    expect(svc.meta().runs).toBe(1);
   });
 });

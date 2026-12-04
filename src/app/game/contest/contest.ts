@@ -1,4 +1,3 @@
-import { SeededRng } from '../../core/utils/rng';
 import type { IconName } from '../../core/ui/icon/icons.data';
 
 /**
@@ -73,67 +72,84 @@ export function mixConditions(berries: readonly Berry[]): Conditions {
 /** Berries past the fourth clash and reduce sheen; mirrors the games' feel. */
 export const MAX_MIX = 4;
 
-/**
- * A Pokémon's appeal in a single category. Built from its condition in that
- * category, a flat stage-presence base, a small smoothness bonus for a tidy mix,
- * and a seeded sparkle of showmanship for drama.
- */
-export function appealScore(
-  conditions: Conditions,
-  category: ContestCategory,
-  mixSize: number,
-  rng: SeededRng,
-): number {
-  const condition = conditions[category];
-  const base = 20;
-  const smoothness = mixSize > 0 ? Math.max(0, MAX_MIX - mixSize) * 2 : 0;
-  const showmanship = rng.int(0, 14);
-  return Math.round(base + condition * 2 + smoothness + showmanship);
-}
-
 export interface ContestEntrant {
   readonly name: string;
   readonly score: number;
   readonly isPlayer: boolean;
 }
 
-const RIVAL_NAMES = [
-  'Coordinator Lila',
-  'Maestro Bram',
-  'Starlet Posy',
-  'Dazzle Kit',
-  'Vivi the Vain',
-  'Sir Pomp',
-];
+/* ================================ performer =============================== */
+
+/** The types that shine in each category (a performer's stage affinity). */
+const CATEGORY_TYPES: Record<ContestCategory, readonly string[]> = {
+  cool: ['fire', 'dragon', 'electric', 'fighting', 'dark'],
+  beauty: ['water', 'ice', 'flying', 'fairy'],
+  cute: ['normal', 'fairy', 'bug', 'grass'],
+  smart: ['psychic', 'ghost', 'steel', 'dark'],
+  tough: ['rock', 'ground', 'fighting', 'poison', 'steel'],
+};
 
 /**
- * Run a contest: score the player, generate three seeded rivals, and return the
- * full field ranked by appeal (highest first).
+ * How well a performer suits each category: 1 (neutral), +0.25 for each of its types that
+ * shines there. The performance scales the condition by it and adds a stage-presence bonus,
+ * so the Pokémon on stage actually matters.
  */
-export function runContest(
-  playerName: string,
-  conditions: Conditions,
-  category: ContestCategory,
-  mixSize: number,
-  seed: number | string,
-): { ranking: ContestEntrant[]; playerRank: number; won: boolean } {
-  const rng = new SeededRng(seed);
-  const playerScore = appealScore(conditions, category, mixSize, rng);
+export function performerAffinity(types: readonly string[]): Record<ContestCategory, number> {
+  const out = {} as Record<ContestCategory, number>;
+  for (const c of CONTEST_CATEGORIES) {
+    const hits = types.filter((t) => CATEGORY_TYPES[c.key].includes(t)).length;
+    out[c.key] = 1 + 0.25 * Math.min(2, hits);
+  }
+  return out;
+}
 
-  const names = rng.shuffle(RIVAL_NAMES).slice(0, 3);
-  const rivals: ContestEntrant[] = names.map((name) => ({
-    name,
-    score: rng.int(34, 78),
-    isPlayer: false,
-  }));
+/* ================================== pantry ================================= */
 
-  const field: ContestEntrant[] = [
-    { name: playerName, score: playerScore, isPlayer: true },
-    ...rivals,
-  ];
-  const ranking = field.slice().sort((a, b) => b.score - a.score || (a.isPlayer ? -1 : 1));
-  const playerRank = ranking.findIndex((e) => e.isPlayer) + 1;
-  return { ranking, playerRank, won: playerRank === 1 };
+/** Berries in stock per berry name. Using a berry in a Poffin mix spends one. */
+export type BerryStock = Readonly<Record<string, number>>;
+
+/** Every berry starts with this many in the pantry. */
+export const PANTRY_START = 3;
+/** The daily restock tops every berry up to this floor. */
+export const PANTRY_FLOOR = 2;
+const PANTRY_CAP = 9;
+
+/** Stock of one berry (berries never seen before start at {@link PANTRY_START}). */
+export function stockOf(stock: BerryStock, name: string): number {
+  return stock[name] ?? PANTRY_START;
+}
+
+/** Spend one of every berry in the mix. */
+export function consumeMix(stock: BerryStock, mix: readonly Berry[]): BerryStock {
+  const out: Record<string, number> = { ...stock };
+  for (const b of mix) out[b.name] = Math.max(0, stockOf(stock, b.name) - 1);
+  return out;
+}
+
+/** A won contest pays back one of each berry used (the prize basket). */
+export function rewardMix(stock: BerryStock, mix: readonly Berry[]): BerryStock {
+  const out: Record<string, number> = { ...stock };
+  for (const b of mix) out[b.name] = Math.min(PANTRY_CAP, stockOf(stock, b.name) + 1);
+  return out;
+}
+
+/** The once-a-day restock: every known berry is topped up to {@link PANTRY_FLOOR}. */
+export function restockPantry(stock: BerryStock): BerryStock {
+  const out: Record<string, number> = {};
+  for (const [name, n] of Object.entries(stock)) out[name] = Math.max(n, PANTRY_FLOOR);
+  return out;
+}
+
+/** Shape guard for a stored pantry. */
+export function parseBerryStock(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [name, n] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof n === 'number' && Number.isInteger(n) && n >= 0) {
+      out[name] = Math.min(PANTRY_CAP, n);
+    }
+  }
+  return out;
 }
 
 /* ============================ multi-round appeals =========================== */
@@ -163,85 +179,45 @@ export function nextRank(rank: ContestRank): ContestRank | null {
   return i >= 0 && i < CONTEST_RANKS.length - 1 ? CONTEST_RANKS[i + 1]!.key : null;
 }
 
-/** Number of appeal turns in a performance. */
-export const APPEAL_ROUNDS = 4;
-
-export interface RoundLine {
-  readonly name: string;
-  readonly isPlayer: boolean;
-  /** Appeal gained this round (after combo + jamming). */
-  readonly appeal: number;
-  /** Running total after this round. */
-  readonly total: number;
-  /** True when a combo bonus carried into this round. */
-  readonly combo: boolean;
-  /** True when this performer was jammed (frontrunner penalty) this round. */
-  readonly jammed: boolean;
-}
-
-export interface AppealRound {
-  readonly turn: number;
-  readonly lines: RoundLine[];
-}
-
-export interface AppealContestResult {
-  readonly rounds: AppealRound[];
-  readonly ranking: ContestEntrant[];
-  readonly playerRank: number;
-  readonly won: boolean;
-  readonly promoted: boolean;
-}
+/* ========================= per-category ranks & ribbons ===================== */
 
 /**
- * A full multi-round contest performance. Each of {@link APPEAL_ROUNDS} turns
- * every performer makes an appeal; the previous round's top performer carries a
- * **combo** bonus into the next, and the current leader gets **jammed** (a small
- * penalty) so the field can mount a comeback. Rivals scale with the contest rank.
- * Winning at a non-Master rank promotes the player.
+ * Each category climbs its own rank ladder (like the games: Normal → Super → Hyper →
+ * Master for Cool, Beauty, Cute, Smart and Tough), so there are 5 × 4 ribbons to win.
  */
-export function runAppealContest(
-  playerName: string,
-  conditions: Conditions,
-  category: ContestCategory,
-  mixSize: number,
-  rank: ContestRank,
-  seed: number | string,
-): AppealContestResult {
-  const rng = new SeededRng(seed);
-  const rivals = rng.shuffle(RIVAL_NAMES).slice(0, 3);
-  const names = [playerName, ...rivals];
-  const isPlayer = names.map((_, i) => i === 0);
-  const [lo, hi] = rankInfo(rank).rivalBand;
+export type CategoryRanks = Readonly<Record<ContestCategory, ContestRank>>;
 
-  const totals = names.map(() => 0);
-  let comboIndex = -1;
-  const rounds: AppealRound[] = [];
+export function uniformRanks(rank: ContestRank = 'normal'): CategoryRanks {
+  return { cool: rank, beauty: rank, cute: rank, smart: rank, tough: rank };
+}
 
-  for (let t = 0; t < APPEAL_ROUNDS; t++) {
-    const leader = totals.indexOf(Math.max(...totals));
-    const lines: RoundLine[] = [];
-    const roundAppeal: number[] = [];
+const RANK_KEYS = CONTEST_RANKS.map((r) => r.key) as readonly string[];
+const isRank = (v: unknown): v is ContestRank => typeof v === 'string' && RANK_KEYS.includes(v);
 
-    names.forEach((name, idx) => {
-      let appeal = idx === 0 ? appealScore(conditions, category, mixSize, rng) : rng.int(lo, hi);
-      const combo = idx === comboIndex;
-      if (combo) appeal += rng.int(5, 12);
-      const jammed = t > 0 && idx === leader;
-      if (jammed) appeal = Math.max(1, appeal - rng.int(3, 10));
-      totals[idx]! += appeal;
-      roundAppeal.push(appeal);
-      lines.push({ name, isPlayer: isPlayer[idx]!, appeal, total: totals[idx]!, combo, jammed });
-    });
-
-    // The round's top appeal earns the combo carry into the next turn.
-    comboIndex = roundAppeal.indexOf(Math.max(...roundAppeal));
-    rounds.push({ turn: t + 1, lines });
+/**
+ * Stored per-category ranks; an older save with a single global rank seeds every category
+ * with it (so nobody drops a rank in the migration).
+ */
+export function parseCategoryRanks(v: unknown, legacy?: unknown): CategoryRanks {
+  const base = uniformRanks(isRank(legacy) ? legacy : 'normal');
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return base;
+  const r = v as Record<string, unknown>;
+  const out = { ...base };
+  for (const c of CONTEST_CATEGORIES) {
+    const value = r[c.key];
+    if (isRank(value)) out[c.key] = value;
   }
+  return out;
+}
 
-  const ranking = names
-    .map((name, i) => ({ name, score: totals[i]!, isPlayer: isPlayer[i]! }))
-    .sort((a, b) => b.score - a.score || (a.isPlayer ? -1 : 1));
-  const playerRank = ranking.findIndex((e) => e.isPlayer) + 1;
-  const won = playerRank === 1;
-  return { rounds, ranking, playerRank, won, promoted: won && nextRank(rank) !== null };
+/** The ribbon id for winning a category at a rank (e.g. `cool:super`). */
+export function ribbonId(category: ContestCategory, rank: ContestRank): string {
+  return `${category}:${rank}`;
+}
+
+/** Ribbons won in a category (old saves stored a bare category for its first ribbon). */
+export function ribbonsIn(ribbons: ReadonlySet<string>, category: ContestCategory): number {
+  return CONTEST_RANKS.filter(
+    (r) => ribbons.has(ribbonId(category, r.key)) || (r.key === 'normal' && ribbons.has(category)),
+  ).length;
 }

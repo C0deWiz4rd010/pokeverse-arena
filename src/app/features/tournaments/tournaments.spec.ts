@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import type { PokemonDto } from '../../core/dto/pokeapi.dto';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import type { Battler } from '../../game/engine';
 import {
   makeTrainer,
@@ -253,15 +254,79 @@ describe('TournamentsComponent', () => {
     expect(svc().currentMatchSetup()!.playerTeam).toHaveLength(3);
   });
 
-  it('Quit abandons a running bracket and returns to the mode list', async () => {
+  it('Quit asks first, then records the run as lost and returns to the mode list', async () => {
     await startClassic();
-    const quit = Array.from(el().querySelectorAll<HTMLButtonElement>('button.ghost')).find((b) =>
-      b.textContent?.includes('Quit'),
-    )!;
-    quit.click();
-    fixture.detectChanges();
+    const quit = () =>
+      Array.from(el().querySelectorAll<HTMLButtonElement>('button.ghost')).find((b) =>
+        b.textContent?.includes('Quit'),
+      )!;
+    quit().click();
+    await flush();
+    TestBed.inject(ConfirmService).answer(false);
+    await flush();
+    expect(svc().status()).toBe('ready');
+
+    quit().click();
+    await flush();
+    TestBed.inject(ConfirmService).answer(true);
+    await flush();
     expect(svc().status()).toBe('idle');
+    expect(svc().history()).toHaveLength(1);
+    expect(svc().history()[0]!.playerWon).toBe(false);
     expect(el().querySelectorAll('.mode-card')).toHaveLength(10);
+  });
+
+  it('a match left mid-battle counts as a loss when the screen opens again', async () => {
+    await startClassic();
+    click('.btn.battle');
+    fixture.detectChanges();
+    expect(svc().matchInProgress()).toBe(true);
+    fixture.destroy();
+
+    const again = TestBed.createComponent(TournamentsComponent);
+    again.detectChanges();
+    expect(svc().matchInProgress()).toBe(false);
+    expect(svc().status()).toBe('done');
+    expect(svc().lastRun()!.placement).toBe(9);
+    again.destroy();
+  });
+
+  it('offers to continue a saved cup and asks before replacing it', async () => {
+    await startClassic();
+    // A reload: fresh services read the snapshot back.
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: PokeApiClient,
+          useValue: {
+            pokemon: (id: number) => Promise.resolve(dto(id)),
+            type: () => Promise.resolve({ pokemon: [] }),
+          },
+        },
+        {
+          provide: BattlerFactory,
+          useValue: {
+            totalBaseStats: (d: PokemonDto) => d.stats.reduce((s, x) => s + x.base_stat, 0),
+            buildBattlerFromDto: (d: PokemonDto, level: number) => Promise.resolve(built(d, level)),
+            battleSprite: () => 'sprite.png',
+          },
+        },
+      ],
+    });
+    TestBed.overrideComponent(TournamentsComponent, {
+      remove: { imports: [TournamentMatchComponent] },
+      add: { imports: [StubMatch] },
+    });
+    fixture = TestBed.createComponent(TournamentsComponent);
+    fixture.detectChanges();
+    expect(el().querySelector('.saved-run')).not.toBeNull();
+
+    click('.saved-run .btn');
+    fixture.detectChanges();
+    expect(svc().status()).toBe('ready');
+    expect(svc().currentMatchSetup()!.round).toBe('r16');
+    expect(svc().fieldList()).toHaveLength(16);
   });
 
   it('a league run uses the standings layout instead of the tree', async () => {

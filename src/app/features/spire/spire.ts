@@ -7,7 +7,8 @@ import { IconComponent } from '../../core/ui/icon/icon';
 import { TournamentMatchComponent } from '../tournaments/tournament-match/tournament-match';
 import type { MatchOutcome } from '../../game/tournament';
 import { titleCase } from '../../core/ui/format';
-import type { Battler } from '../../game/engine';
+import { HELD_ITEMS, type Battler, type ItemId } from '../../game/engine';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { isBossFloor, type RewardOption, type ShopEntry, type SpireNode } from '../../game/spire';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -27,6 +28,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 })
 export class SpireComponent {
   protected readonly svc = inject(SpireService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly titleCase = titleCase;
 
   protected readonly picks = signal<Battler[]>([]);
@@ -41,14 +43,51 @@ export class SpireComponent {
     });
   });
 
+  constructor() {
+    // A fight left mid-battle (the page was left) counts as a loss — no free retries.
+    this.svc.settleAbandonedFight();
+  }
+
   protected newRun(): void {
-    this.picks.set([]);
-    void this.svc.newRun(false);
+    void this.startRun(false);
   }
 
   protected newDaily(): void {
+    void this.startRun(true);
+  }
+
+  private async startRun(daily: boolean): Promise<void> {
+    // Without a saved run nothing is asked, so the draft starts loading at once.
+    if (this.svc.savedRun() && !(await this.replaceSavedRun())) return;
     this.picks.set([]);
-    void this.svc.newRun(true);
+    await this.svc.newRun(daily);
+  }
+
+  /** A saved run is only replaced after confirming; it is then recorded as a loss. */
+  private async replaceSavedRun(): Promise<boolean> {
+    const saved = this.svc.savedRun();
+    if (!saved) return true;
+    const ok = await this.confirm.ask({
+      title: 'Abandon your saved climb?',
+      text: 'Your run on floor {0} will be recorded as a loss.',
+      params: [saved.floor],
+      confirm: 'Start a new climb',
+      danger: true,
+    });
+    if (ok) this.svc.abandonSavedRun();
+    return ok;
+  }
+
+  /** Abandon the running climb after confirming (it is recorded as a loss). */
+  protected async abandon(): Promise<void> {
+    const ok = await this.confirm.ask({
+      title: 'Abandon this climb?',
+      text: 'Your run on floor {0} will be recorded as a loss.',
+      params: [this.svc.floor()],
+      confirm: 'Abandon',
+      danger: true,
+    });
+    if (ok) this.svc.abandon();
   }
 
   protected togglePick(mon: Battler): void {
@@ -77,10 +116,15 @@ export class SpireComponent {
   }
 
   protected chooseReward(option: RewardOption): void {
-    this.svc.chooseReward(option);
+    void this.svc.chooseReward(option);
   }
 
   protected buy(entry: ShopEntry): void {
-    this.svc.buy(entry);
+    void this.svc.buy(entry);
+  }
+
+  /** Display name of a held item (for the holder picker). */
+  protected itemName(id: ItemId | undefined): string {
+    return id ? (HELD_ITEMS.find((i) => i.id === id)?.name ?? id) : '';
   }
 }

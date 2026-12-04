@@ -5,10 +5,23 @@
  * crit/faint/send-in pulses, floating numbers) and the paced {@link playEvents}
  * walker over engine {@link BattleEvent}s; hook methods let each UI add its
  * flavour (cries, hit-stop, ace quips) without forking the pipeline.
+ *
+ * Lifecycle: every beat and visual timer is tracked and cancelled when the host
+ * component is destroyed, so no sound, vibration or FX outlives the battle screen.
+ * The player can skip the rest of a turn ({@link BattlePresenterBase.skipTurn}),
+ * and the 1×/2×/3× speed scales every beat, pulse, float and Pixi particle.
  */
-import { computed, inject, signal, type Signal } from '@angular/core';
-import { SfxService } from '../../core/audio/sfx.service';
-import { HapticsService } from '../../core/haptics/haptics.service';
+import {
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  type Signal,
+} from '@angular/core';
+import { SfxService, type SfxName } from '../../core/audio/sfx.service';
+import { HapticsService, type HapticPattern } from '../../core/haptics/haptics.service';
 import {
   freshField,
   freshStages,
@@ -28,11 +41,15 @@ import type { BattleFxComponent } from './pixi/battle-fx';
 import { fieldChips, stageChips, volatileChips } from './battle-view';
 import { safeGet, safeSet } from '../../core/storage/safe-storage';
 
-export type LogTone = 'crit' | 'super' | 'resist' | 'faint' | 'win' | 'switch';
+export type LogTone = 'crit' | 'super' | 'resist' | 'faint' | 'win' | 'switch' | 'turn';
 export interface LogLine {
+  /** English source text (translated by the template's `t` pipe). */
   readonly text: string;
   readonly tone?: LogTone;
+  /** Values for `{0}`, `{1}` … in `text` (e.g. the turn number of a separator). */
+  readonly params?: readonly (string | number)[];
 }
+type DamageEvent = Extract<BattleEvent, { kind: 'damage' }>;
 /** A floating damage/heal number drifting over a fighter. */
 export interface FloatNum {
   readonly id: number;
@@ -61,6 +78,28 @@ export function effectivenessNote(mult: number): string | null {
   if (mult >= 2) return "It's super effective!";
   if (mult > 0 && mult < 1) return "It's not very effective…";
   return null;
+}
+
+/** Current HP as a whole percentage, clamped to 0–100 (a valid `aria-valuenow`). */
+export function hpPercent(hp: number, max: number): number {
+  if (!(max > 0)) return 0;
+  return Math.min(100, Math.max(0, Math.round((hp / max) * 100)));
+}
+
+/**
+ * Whether a damage event is indirect (burn, poison, weather, hazards, recoil, Life Orb,
+ * Substitute, a confusion self-hit) rather than the resolving move's hit. The engine marks
+ * neither, so the presenter reads the event order: a hit lands on the side opposite the move
+ * that is resolving (`hitFrom`), while indirect damage happens with no move resolving (end of
+ * turn, a switch-in), to the mover itself, or is explained by the very next event.
+ */
+export function isIndirectDamage(
+  ev: DamageEvent,
+  hitFrom: SideIndex | null,
+  next: BattleEvent | undefined,
+): boolean {
+  if (hitFrom === null || ev.side === hitFrom) return true;
+  return next?.kind === 'status' || next?.kind === 'substitute';
 }
 
 /** Per-event pacing (ms); components may override to re-pace their UI. */
@@ -116,11 +155,31 @@ export abstract class BattlePresenterBase {
   /** Screens, Tailwind and Trick Room currently up. */
   protected readonly fieldChips = computed(() => fieldChips(this.fieldState()));
 
-  protected readonly pHpPct = computed(() => (this.pHp() / this.pMax()) * 100);
-  protected readonly fHpPct = computed(() => (this.fHp() / this.fMax()) * 100);
+  /** HP as a whole percentage 0–100 (bar width and `aria-valuenow`). */
+  protected readonly pHpPct = computed(() => hpPercent(this.pHp(), this.pMax()));
+  protected readonly fHpPct = computed(() => hpPercent(this.fHp(), this.fMax()));
 
   protected readonly sfx = inject(SfxService);
   protected readonly haptics = inject(HapticsService);
+  private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  /** Set once the host component is destroyed: no more beats, sounds, vibrations or FX. */
+  private disposed = false;
+  /** Every pending visual timer (pulses, floats, quips) — cleared on destroy. */
+  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  /** Resolvers of the beats currently awaited by {@link wait} (flushed by skip / destroy). */
+  private readonly pendingBeats = new Set<() => void>();
+  /** The rest of the current turn plays instantly and silently (Skip button / Space). */
+  protected readonly skipping = signal(false);
+  /** Party UIs show a "Turn N" divider in the log for the engine's `turn` events. */
+  protected showTurnSeparators = false;
+  /**
+   * Pulse/float clean-up timers follow the speed setting. Opt-in: only UIs whose CSS also
+   * divides its animation durations by --battle-speed (Quick Battle, party matches) set it.
+   */
+  protected scaleVisualTimers = false;
+  /** The side whose move is resolving: a damage event on the other side is that move's hit. */
+  private hitFrom: SideIndex | null = null;
 
   /** The type of the move currently resolving (drives the impact burst). */
   protected pendingType: PokemonType | null = null;
@@ -143,6 +202,97 @@ export abstract class BattlePresenterBase {
   /** Playback speed (1×/2×/3×) — divides every pacing beat; persisted app-wide. */
   protected readonly speed = signal<BattleSpeed>(readSpeed());
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.dispose());
+    // CSS animations (send-in, faint, floats) read --battle-speed; Pixi particles follow too.
+    effect(() => this.applySpeed());
+  }
+
+  private applySpeed(): void {
+    const speed = this.speed();
+    this.hostEl.style.setProperty('--battle-speed', String(speed));
+    this.fx()?.setTimeScale(speed);
+  }
+
+  /** Stop everything this presenter scheduled; awaited beats resolve so loops can exit. */
+  private dispose(): void {
+    this.disposed = true;
+    for (const id of this.timers) clearTimeout(id);
+    this.timers.clear();
+    this.flushBeats();
+  }
+
+  private flushBeats(): void {
+    for (const done of [...this.pendingBeats]) done();
+  }
+
+  /** Effects, floats, sounds and vibrations run (not skipping, not destroyed). */
+  protected lively(): boolean {
+    return !this.disposed && !this.skipping();
+  }
+
+  private visualSpeed(): number {
+    return this.scaleVisualTimers ? this.speed() : 1;
+  }
+
+  /** A tracked, destroy-safe `setTimeout` for visual clean-ups. */
+  protected later(fn: () => void, ms: number): void {
+    if (this.disposed) return;
+    const id = setTimeout(() => {
+      this.timers.delete(id);
+      if (!this.disposed) fn();
+    }, ms);
+    this.timers.add(id);
+  }
+
+  /** Play a battle sound unless the turn is being skipped or the screen is gone. */
+  protected sound(name: SfxName): void {
+    if (this.lively()) this.sfx.play(name);
+  }
+
+  /** Vibrate unless the turn is being skipped or the screen is gone. */
+  protected buzz(pattern: HapticPattern): void {
+    if (this.lively()) this.haptics.fire(pattern);
+  }
+
+  /**
+   * Skip the rest of the turn that is playing: the remaining beats resolve at once, FX and
+   * sounds stay quiet, while HP, log and state updates still happen. Ends with the batch.
+   */
+  protected skipTurn(): void {
+    if (!this.busy() || this.disposed) return;
+    this.skipping.set(true);
+    this.floats.set([]);
+    this.shakeSide.set(null);
+    this.flashSide.set(null);
+    this.critSide.set(null);
+    this.flushBeats();
+  }
+
+  /**
+   * Space / Enter while a turn plays skips it (not while typing in a field).
+   * Returns true when the key was used.
+   */
+  protected skipKey(event: KeyboardEvent): boolean {
+    if (!this.busy() || (event.key !== ' ' && event.key !== 'Enter')) return false;
+    const target = event.target;
+    if (target instanceof HTMLElement) {
+      if (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+        return false;
+      // Only inside the battle (or with nothing focused): Space/Enter on a header link, the
+      // palette or any other control keeps doing what it does.
+      if (target !== document.body && !this.hostEl.contains(target)) return false;
+    }
+    event.preventDefault();
+    this.skipTurn();
+    return true;
+  }
+
+  /** True once the host component was destroyed (post-turn flows must stop). */
+  protected get isDisposed(): boolean {
+    return this.disposed;
+  }
+
   protected cycleSpeed(): void {
     const next = SPEEDS[(SPEEDS.indexOf(this.speed()) + 1) % SPEEDS.length]!;
     this.speed.set(next);
@@ -153,9 +303,23 @@ export abstract class BattlePresenterBase {
     }
   }
 
-  /** Speed-aware pause — use instead of `sleep` for anything the player waits on. */
+  /**
+   * Speed-aware pause — use instead of `sleep` for anything the player waits on. Resolves at
+   * once while skipping, and early when the turn is skipped or the component is destroyed.
+   */
   protected wait(ms: number): Promise<void> {
-    return sleep(ms / this.speed());
+    if (this.disposed || this.skipping()) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(id);
+        this.timers.delete(id);
+        this.pendingBeats.delete(done);
+        resolve();
+      };
+      const id = setTimeout(done, ms / this.speed());
+      this.timers.add(id);
+      this.pendingBeats.add(done);
+    });
   }
 
   /**
@@ -210,113 +374,157 @@ export abstract class BattlePresenterBase {
   /* -------------------------------------------------------- the pipeline */
 
   protected async playEvents(events: BattleEvent[]): Promise<void> {
-    const t = this.times;
-    for (const ev of events) {
-      switch (ev.kind) {
-        case 'switch':
-          this.syncSide(ev.side);
-          this.pulseEnter(ev.side);
-          this.onSwitched(ev.side);
-          this.append(ev.text, 'switch');
-          await this.wait(t.switch);
-          break;
-        case 'move':
-          this.append(`${titleCase(ev.attacker)} used ${titleCase(ev.move)}!`);
-          this.pendingType = this.moveType(ev.side, ev.move);
-          this.fx()?.cast(ev.side, this.pendingType);
-          this.sfx.play('whoosh');
-          await this.wait(t.move);
-          break;
-        case 'miss':
-          this.append(`${titleCase(ev.attacker)}'s attack missed!`);
-          this.pendingType = null;
-          await this.wait(t.miss);
-          break;
-        case 'damage': {
-          this.flashSide.set(ev.side);
-          this.shakeSide.set(ev.side);
-          if (this.pendingType) this.fx()?.impact(ev.side, this.pendingType, ev.crit);
-          this.sfx.play(ev.crit ? 'crit' : ev.effectiveness >= 2 ? 'super' : 'hit');
-          this.haptics.fire(ev.crit || ev.effectiveness >= 2 ? 'heavy' : 'impact');
-          await this.onImpact(ev.side, ev.crit);
-          const before = ev.side === 0 ? this.pHp() : this.fHp();
-          const dealt = Math.max(0, before - ev.remainingHp);
-          if (dealt > 0)
-            this.spawnFloat(ev.side, `-${dealt}`, this.dmgClass(ev.crit, ev.effectiveness));
-          this.setHp(ev.side, ev.remainingHp);
-          if (ev.crit) {
-            this.critSide.set(ev.side);
-            this.append('A critical hit!', 'crit');
-          }
-          const note = effectivenessNote(ev.effectiveness);
-          if (note) this.append(note, ev.effectiveness >= 2 ? 'super' : 'resist');
-          await this.wait(t.damage);
-          this.shakeSide.set(null);
-          this.flashSide.set(null);
-          this.critSide.set(null);
-          break;
-        }
-        case 'heal': {
-          const before = ev.side === 0 ? this.pHp() : this.fHp();
-          const gained = Math.max(0, ev.remainingHp - before);
-          if (gained > 0) this.spawnFloat(ev.side, `+${gained}`, 'heal');
-          if (gained > 0) this.sfx.play('heal');
-          this.setHp(ev.side, ev.remainingHp);
-          if (ev.text) this.append(ev.text);
-          await this.wait(t.heal);
-          break;
-        }
-        case 'status-set':
-          this.sfx.play('status');
-          if (ev.text) this.append(ev.text);
-          await this.wait(t.note);
-          break;
-        case 'tera':
-          this.sfx.play('up');
-          this.append(ev.text);
-          await this.wait(t.move);
-          break;
-        case 'cure':
-        case 'weather':
-        case 'terrain':
-        case 'hazard':
-        case 'ability':
-        case 'item':
-        case 'flinch':
-        case 'field':
-        case 'substitute':
-        case 'status':
-          if (ev.text) this.append(ev.text);
-          await this.wait(t.note);
-          break;
-        case 'stage-change':
-          this.sfx.play(ev.delta > 0 ? 'up' : 'down');
-          if (ev.text) this.append(ev.text);
-          await this.wait(t.stage);
-          break;
-        case 'faint':
-          this.append(`${titleCase(ev.name)} fainted!`, 'faint');
-          this.sfx.play('faint');
-          this.haptics.fire('heavy');
-          this.onFainted(ev.side);
-          this.faintSide.set(ev.side);
-          await this.wait(t.faint);
-          if (this.clearFaintAfterBeat) this.faintSide.set(null);
-          break;
-        case 'end':
-          this.onEnd(ev.winner);
-          await this.wait(t.end);
-          break;
-        default:
-          break;
+    try {
+      for (let i = 0; i < events.length; i++) {
+        if (this.disposed) return;
+        await this.present(events[i]!, events[i + 1]);
       }
+    } finally {
+      // A skip covers the batch that was playing; the next turn animates normally again.
+      this.skipping.set(false);
     }
+  }
+
+  /** One engine event → log line, HP, FX, sound and its pacing beat. */
+  private async present(ev: BattleEvent, next: BattleEvent | undefined): Promise<void> {
+    const t = this.times;
+    switch (ev.kind) {
+      case 'turn':
+        this.hitFrom = null;
+        if (this.showTurnSeparators) this.append('Turn {0}', 'turn', [ev.turn]);
+        break;
+      case 'switch':
+        this.hitFrom = null;
+        this.syncSide(ev.side);
+        if (this.lively()) this.pulseEnter(ev.side);
+        this.onSwitched(ev.side);
+        this.append(ev.text, 'switch');
+        await this.wait(t.switch);
+        break;
+      case 'move':
+        this.append(`${titleCase(ev.attacker)} used ${titleCase(ev.move)}!`);
+        this.hitFrom = ev.side;
+        this.pendingType = this.moveType(ev.side, ev.move);
+        if (this.lively()) this.fx()?.cast(ev.side, this.pendingType);
+        this.sound('whoosh');
+        await this.wait(t.move);
+        break;
+      case 'miss':
+        this.append(`${titleCase(ev.attacker)}'s attack missed!`);
+        this.hitFrom = null;
+        this.pendingType = null;
+        await this.wait(t.miss);
+        break;
+      case 'damage':
+        if (isIndirectDamage(ev, this.hitFrom, next)) await this.presentIndirect(ev);
+        else await this.presentHit(ev);
+        break;
+      case 'heal': {
+        const before = ev.side === 0 ? this.pHp() : this.fHp();
+        const gained = Math.max(0, ev.remainingHp - before);
+        if (gained > 0 && this.lively()) this.spawnFloat(ev.side, `+${gained}`, 'heal');
+        if (gained > 0) this.sound('heal');
+        this.setHp(ev.side, ev.remainingHp);
+        if (ev.text) this.append(ev.text);
+        await this.wait(t.heal);
+        break;
+      }
+      case 'status-set':
+        this.sound('status');
+        if (ev.text) this.append(ev.text);
+        await this.wait(t.note);
+        break;
+      case 'tera':
+        this.sound('up');
+        this.append(ev.text);
+        await this.wait(t.move);
+        break;
+      case 'cure':
+      case 'weather':
+      case 'terrain':
+      case 'hazard':
+      case 'ability':
+      case 'item':
+      case 'flinch':
+      case 'field':
+      case 'substitute':
+      case 'status':
+        if (ev.text) this.append(ev.text);
+        await this.wait(t.note);
+        break;
+      case 'stage-change':
+        this.sound(ev.delta > 0 ? 'up' : 'down');
+        if (ev.text) this.append(ev.text);
+        await this.wait(t.stage);
+        break;
+      case 'faint':
+        this.hitFrom = null;
+        this.append(`${titleCase(ev.name)} fainted!`, 'faint');
+        this.sound('faint');
+        this.buzz('heavy');
+        this.onFainted(ev.side);
+        this.faintSide.set(ev.side);
+        await this.wait(t.faint);
+        if (this.clearFaintAfterBeat) this.faintSide.set(null);
+        break;
+      case 'end':
+        this.onEnd(ev.winner);
+        await this.wait(t.end);
+        break;
+    }
+  }
+
+  /** A move connecting: type-coloured impact, hit sound, shake, float and effectiveness note. */
+  private async presentHit(ev: DamageEvent): Promise<void> {
+    const lively = this.lively();
+    if (lively) {
+      this.flashSide.set(ev.side);
+      this.shakeSide.set(ev.side);
+      if (this.pendingType) this.fx()?.impact(ev.side, this.pendingType, ev.crit);
+    }
+    this.sound(ev.crit ? 'crit' : ev.effectiveness >= 2 ? 'super' : 'hit');
+    this.buzz(ev.crit || ev.effectiveness >= 2 ? 'heavy' : 'impact');
+    if (lively) await this.onImpact(ev.side, ev.crit);
+    const before = ev.side === 0 ? this.pHp() : this.fHp();
+    const dealt = Math.max(0, before - ev.remainingHp);
+    if (dealt > 0 && this.lively())
+      this.spawnFloat(ev.side, `-${dealt}`, this.dmgClass(ev.crit, ev.effectiveness));
+    this.setHp(ev.side, ev.remainingHp);
+    if (ev.crit) {
+      if (this.lively()) this.critSide.set(ev.side);
+      this.append('A critical hit!', 'crit');
+    }
+    const note = effectivenessNote(ev.effectiveness);
+    if (note) this.append(note, ev.effectiveness >= 2 ? 'super' : 'resist');
+    await this.wait(this.times.damage);
+    this.shakeSide.set(null);
+    this.flashSide.set(null);
+    this.critSide.set(null);
+  }
+
+  /**
+   * Burn, poison, weather, hazards, recoil, Substitute and confusion: a soft neutral puff and a
+   * light sound instead of the last move's impact. The explaining line follows as its own event.
+   */
+  private async presentIndirect(ev: DamageEvent): Promise<void> {
+    const before = ev.side === 0 ? this.pHp() : this.fHp();
+    const lost = Math.max(0, before - ev.remainingHp);
+    if (this.lively()) {
+      this.fx()?.chip(ev.side);
+      if (lost > 0) this.spawnFloat(ev.side, `-${lost}`, 'indirect');
+    }
+    if (lost > 0) {
+      this.sound('down');
+      this.buzz('tap');
+    }
+    this.setHp(ev.side, ev.remainingHp);
+    await this.wait(Math.round(this.times.damage * 0.6));
   }
 
   /* --------------------------------------------------------------- atoms */
 
-  protected append(text: string, tone?: LogTone): void {
-    this.log.update((l) => [...l, { text, tone }]);
+  protected append(text: string, tone?: LogTone, params?: readonly (string | number)[]): void {
+    this.log.update((l) => [...l, params ? { text, tone, params } : { text, tone }]);
   }
 
   protected setHp(side: SideIndex, hp: number): void {
@@ -330,8 +538,9 @@ export abstract class BattlePresenterBase {
     sig.set(false);
     // Next microtask so the class is removed→added and the animation replays.
     queueMicrotask(() => {
+      if (this.disposed) return;
       sig.set(true);
-      setTimeout(() => sig.set(false), 520);
+      this.later(() => sig.set(false), 520 / this.visualSpeed());
     });
   }
 
@@ -339,7 +548,10 @@ export abstract class BattlePresenterBase {
   protected spawnFloat(side: SideIndex, text: string, cls: string): void {
     const id = ++this.floatId;
     this.floats.update((f) => [...f, { id, side, text, cls }]);
-    setTimeout(() => this.floats.update((f) => f.filter((x) => x.id !== id)), 1100);
+    this.later(
+      () => this.floats.update((f) => f.filter((x) => x.id !== id)),
+      1100 / this.visualSpeed(),
+    );
   }
 
   protected dmgClass(crit: boolean, effectiveness: number): string {

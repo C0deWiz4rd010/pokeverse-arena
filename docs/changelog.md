@@ -4,6 +4,57 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.1.3 — 2026-12-04
+
+⚔️🗺️ **Battle screens that respect you, game modes that keep score honestly** (phases Q6 and Q7 of the
+[master plan v3.1](improvement-plan-v3.1.md)).
+
+### Fixed — battle UI (Q6)
+
+- Leaving a battle mid-turn no longer keeps playing sounds, vibrations or effects on the next page, and the post-turn flow stops.
+- Burn, poison, weather, hazards, recoil, Life Orb, Substitute and confusion damage get their own soft effect instead of the last
+  move's colour and hit sound.
+- The speed setting (1×/2×/3×) covers every animation in Quick Battle and party matches (send-in, faint, damage numbers, particles).
+- Switch hotkeys follow the tray order and each ball shows its number; digits no longer fire moves while the tray is open.
+- Space/Enter only skip a turn when the focus is inside the battle (header links and other controls keep working).
+- The move buttons' power/accuracy/PP row wraps instead of being cut off on narrow phones.
+
+### Changed — battle UI (Q6)
+
+- U-turn, Volt Switch and Flip Turn: you pick who comes in with the move (automatic with one option) and the switch happens right
+  after the hit.
+- Skip a turn's animation with the ⏭ button or Space/Enter; "Turn N" dividers in the log; remaining PP on each move.
+- HP bars announce name and real HP, results and the replacement prompt are announced, focus moves to the team tray when needed,
+  Escape closes the switch tray.
+- Lighter battle effects (particle cap and pooling, nothing renders while hidden) and one heavy-asset policy (Data Saver, 2G,
+  reduced motion, low memory) for the PixiJS effects and the 3D home hero.
+
+### Fixed — game modes (Q7)
+
+- Tournaments: real placement and prize when you lose in a knockout; Round Robin / Swiss keep the cup's rules for your matches;
+  Swiss never forces a rematch and breaks ties by Buchholz; real KO counts in league standings; no repeated species (also not between
+  your draft board and the CPU field); real Legendary / Little Cup / Mono-Type pools; pick'em payouts and scouting odds fixed.
+- Career stats, coins and rank no longer drop when old runs leave the 30-run history.
+- Champion Gauntlet: a failed load shows *Retry match* instead of a fight against an empty team.
+- Spire: recruits survive a reload; fainted Pokémon stay fainted (Spire and Odyssey); rewards and shops name what they give and never
+  offer an owned relic; a new held item asks who gets it.
+- Odyssey: no empty page while leveling up; "New personal best!" only on a real record; the snapshot is saved after the catch window.
+- World: a late throw cannot bring back an old encounter; the catch % follows the chosen ball.
+- Stat Showdown never pairs a Pokémon with itself and saves the record at once; Fusion Lab can't save or share a half-loaded fusion.
+- Daily Challenge: the day rolls over at midnight; an abandoned first attempt counts — but only once the battle really started (opening
+  Home or a failed download never spends the day's attempt).
+
+### Changed — game modes (Q7)
+
+- Tournament and Champion Gauntlet runs survive a reload; leaving a running match counts as a loss everywhere (no free retries);
+  quitting or replacing a saved run asks first and records it. Every retry gets its own battle seed.
+- Spire difficulty follows your party's level (capped at 100) and Elite floors are tougher; Odyssey keeps scaling after wave 55
+  ("Loop N"); daily Spire climbs and Odyssey marches allow one counted attempt per day with their own record.
+- World balls are a limited pouch that restocks daily; fixed rarity per area; rare Pokémon may flee. Contest: the performer's types
+  matter, berries are limited, every category has its own rank ladder.
+- Catches and recruits from World, Odyssey and the Spire count toward your collection; Arena, Spire and tournament coins form one wallet
+  (shown in the Arena and the Profile); Fusion donor suggestions work from the keyboard.
+
 ## v3.1.2 — 2026-12-04
 
 🎨⚔️📘 **Design system, a correct battle engine, smarter AI and a deeper Pokédex / Team Builder** (phases Q3, Q4, Q5 and Q8

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { buildBracket, nextReadyMatch, playerMatch, reportResult, findMatch } from './bracket';
+import {
+  buildBracket,
+  eliminatedIds,
+  nextReadyMatch,
+  playerMatch,
+  playerPlacement,
+  reportResult,
+  findMatch,
+} from './bracket';
 import type { Trainer } from './types';
 
 function trainers(count = 16): Trainer[] {
@@ -24,6 +32,32 @@ describe('bracket', () => {
     expect(b.rounds.r16[0]!.b?.id).toBe('t1');
     expect(b.rounds.qf[0]!.a).toBeNull();
     expect(b.champion).toBeNull();
+  });
+
+  it('places the player by the round they were knocked out in', () => {
+    /** Play the bracket out; the player (t0, side a of every match) loses in `loseIn`. */
+    const play = (loseIn: string | null) => {
+      let b = buildBracket(trainers());
+      let m = nextReadyMatch(b);
+      while (m) {
+        const playerIn = m.a?.isPlayer || m.b?.isPlayer;
+        const winner: 0 | 1 = playerIn ? (m.round === loseIn ? 1 : 0) : 0;
+        b = reportResult(b, m.id, winner);
+        m = nextReadyMatch(b);
+      }
+      return playerPlacement(b);
+    };
+    expect(play(null)).toBe(1);
+    expect(play('final')).toBe(2);
+    expect(play('sf')).toBe(3);
+    expect(play('qf')).toBe(5);
+    expect(play('r16')).toBe(9);
+    expect(playerPlacement(buildBracket(trainers()))).toBe(0); // still in the running
+  });
+
+  it('lists the knocked-out trainers', () => {
+    const b = reportResult(buildBracket(trainers()), 'r16-0', 0);
+    expect([...eliminatedIds(b)]).toEqual(['t1']);
   });
 
   it('rejects brackets that are not 16 trainers', () => {

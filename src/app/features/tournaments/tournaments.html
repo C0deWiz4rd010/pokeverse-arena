@@ -2,10 +2,7 @@
   <pv-page-header
     icon="trophy"
     [title]="'Tournaments' | t"
-    [subtitle]="
-      'Pick a format, then climb a 16-trainer bracket to the final. You play your matches — the rest of the field resolves itself.'
-        | t
-    "
+    [subtitle]="subtitle() | t"
   />
 
   @switch (svc.status()) {
@@ -13,6 +10,22 @@
     @case ('idle') {
       @if (svc.error(); as err) {
         <p class="error" role="alert">{{ err | t }}</p>
+      }
+
+      @if (svc.savedRun(); as saved) {
+        <section class="saved-run" [attr.aria-label]="'Saved cup' | t">
+          <p class="saved-head">
+            <pv-icon name="trophy" />
+            {{ 'A cup is still running' | t }}
+          </p>
+          <p class="saved-sub">
+            {{ 'Continue where you left off. A match you left mid-battle counts as a loss.' | t }}
+          </p>
+          <button class="btn" type="button" (click)="resume()">
+            {{ 'Continue cup ›' | t }}
+          </button>
+          <span class="saved-meta">{{ saved.field.length }} {{ 'trainers' | t }}</span>
+        </section>
       }
 
       <div class="format-picker" role="radiogroup" [attr.aria-label]="'Tournament format' | t">
@@ -44,7 +57,7 @@
         }
       </div>
 
-      @if (svc.history().length) {
+      @if (svc.history().length || career()) {
         <section class="history">
           @if (career(); as c) {
             <div class="career" [attr.aria-label]="'Career stats' | t">
@@ -55,6 +68,10 @@
               <div class="career-stat">
                 <span class="cs-v">{{ c.wins }}</span
                 ><span class="cs-k">{{ 'Titles' | t }}</span>
+              </div>
+              <div class="career-stat">
+                <span class="cs-v">{{ c.matchWins }}</span
+                ><span class="cs-k">{{ 'Match wins' | t }}</span>
               </div>
               <div class="career-stat">
                 <span class="cs-v">#{{ c.best }}</span
@@ -127,7 +144,7 @@
           [disabled]="!canConfirmDraft()"
           (click)="confirmDraft()"
         >
-          {{ 'Enter the bracket ›' | t }}
+          {{ (isLeague() ? 'Enter the league ›' : 'Enter the bracket ›') | t }}
         </button>
       </div>
     }
@@ -143,7 +160,7 @@
         @if (svc.monoType(); as mt) {
           <pv-type-badge [type]="mt" />
         }
-        <button class="ghost" type="button" (click)="restart()">{{ 'Quit' | t }}</button>
+        <button class="ghost" type="button" (click)="quit()">{{ 'Quit' | t }}</button>
       </div>
 
       <!-- Active match / call-to-action / finale -->
@@ -164,7 +181,7 @@
             {{
               championIsPlayer()
                 ? ('You are the Champion!' | t)
-                : champ.name + (' lifts the trophy' | t)
+                : ('{0} lifts the trophy' | t: [champ.name])
             }}
           </p>
           @if (!championIsPlayer()) {
@@ -194,7 +211,7 @@
                 <span class="fs-item" [class.pk-hit]="pr.hit" [class.pk-miss]="!pr.hit">
                   <span class="fs-k">{{ 'Crystal ball' | t }}</span>
                   <span class="fs-v">{{
-                    pr.hit ? '+' + pr.payout + ' ₽' : ('missed — ' | t) + pr.name
+                    pr.hit ? '+' + pr.payout + ' ₽' : ('Missed — {0}' | t: [pr.name])
                   }}</span>
                 </span>
               }
@@ -229,7 +246,7 @@
             <p class="rival-taunt">“{{ line | t }}”</p>
           }
           <div class="cta-team">
-            @for (mon of setup.foeTeam; track mon.id) {
+            @for (mon of setup.foeTeam; track $index) {
               <img
                 decoding="async"
                 [src]="mon.sprite"
@@ -239,10 +256,7 @@
               />
             }
           </div>
-          <div
-            class="cta-odds"
-            [attr.data-tier]="matchOdds() >= 55 ? 'up' : matchOdds() > 45 ? 'even' : 'down'"
-          >
+          <div class="cta-odds" [attr.data-tier]="oddsTier()">
             <span class="odds-head"
               ><span class="odds-verdict">{{ oddsVerdict() | t }}</span>
               {{ '· win chance' | t }}</span
@@ -270,7 +284,7 @@
                   >🛡 {{ sc.threat }}</span
                 >
                 @if (lead(); as ld) {
-                  <span class="scout-chip lead" [title]="'Recommended lead vs this team'"
+                  <span class="scout-chip lead" [title]="'Recommended lead vs this team' | t"
                     >★ {{ ld.name | t }}</span
                   >
                 }

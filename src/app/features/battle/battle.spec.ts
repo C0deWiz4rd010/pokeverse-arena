@@ -15,6 +15,8 @@ import { BattleFxComponent } from './pixi/battle-fx';
 class StubFx {
   cast(): void {}
   impact(): void {}
+  chip(): void {}
+  setTimeScale(): void {}
 }
 
 const tackle: BattleMove = {
@@ -58,7 +60,9 @@ type Internals = {
   error: () => string | null;
   busy: () => boolean;
   winner: () => 0 | 1 | null;
-  log: () => { text: string; tone?: string }[];
+  log: () => { text: string; tone?: string; params?: readonly (string | number)[] }[];
+  skipping: () => boolean;
+  resultAnnouncement: () => string;
   playerInput: () => string;
   playerHp: () => number;
   oppHp: () => number;
@@ -82,11 +86,13 @@ describe('BattleComponent', () => {
   let build: Mock<(id: string | number, level?: number) => Promise<Battler>>;
   let roster: (id: number) => Battler;
   let toast: ReturnType<typeof vi.fn>;
+  let play: Mock<(name: string) => void>;
   let randomIds: number[];
 
   beforeEach(() => {
     localStorage.clear();
     vi.useFakeTimers();
+    play = vi.fn<(name: string) => void>();
     randomIds = [11, 22, 33, 44];
     roster = (id) => (id % 2 === 0 ? wall(id) : bruiser(id));
     build = vi.fn((id: string | number) => {
@@ -97,7 +103,7 @@ describe('BattleComponent', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SfxService, useValue: { play: () => {} } },
+        { provide: SfxService, useValue: { play } },
         { provide: HapticsService, useValue: { fire: () => {} } },
         { provide: ToastService, useValue: { show: toast } },
         {
@@ -291,6 +297,68 @@ describe('BattleComponent', () => {
     expect(logText(c).filter((t) => t.includes('Bruiser 11 used')).length).toBeGreaterThanOrEqual(
       2,
     );
+  });
+
+  it('shows the remaining PP on each move and keeps the pressed move focusable', async () => {
+    const fivePp: BattleMove = { ...tackle, pp: 5 };
+    roster = (id) => (id === 11 ? bruiser(id, [fivePp]) : wall(id));
+    const c = mount();
+    await c.start();
+    fixture.detectChanges();
+    const pp = () => el().querySelector('pv-move-button .stat.pp')!.textContent;
+    expect(pp()).toContain('PP 5/5');
+    press('1');
+    fixture.detectChanges();
+    expect(c.busy()).toBe(true);
+    // Busy only dims the moves; the button is not disabled, so focus is not lost.
+    expect(el().querySelector<HTMLButtonElement>('pv-move-button button.mv')!.disabled).toBe(false);
+    expect(el().querySelector('.moves')!.getAttribute('aria-busy')).toBe('true');
+    await settle();
+    expect(pp()).toContain('PP 4/5');
+  });
+
+  it('Space skips the turn that is playing; the Skip chip appears only meanwhile', async () => {
+    roster = (id) => (id === 11 ? bruiser(id) : wall(id));
+    const c = mount();
+    await c.start();
+    fixture.detectChanges();
+    expect(el().querySelector('.skip-chip')).toBeNull();
+    const before = c.oppHp();
+    press('1');
+    fixture.detectChanges();
+    expect(el().querySelector('.skip-chip')).not.toBeNull();
+    play.mockClear();
+    press(' ');
+    await settle();
+    expect(c.busy()).toBe(false);
+    expect(c.skipping()).toBe(false);
+    expect(c.oppHp()).toBeLessThan(before);
+    expect(play).not.toHaveBeenCalled();
+    expect(el().querySelector('.skip-chip')).toBeNull();
+  });
+
+  it('marks each turn in the log and names the HP meters', async () => {
+    roster = (id) => (id === 11 ? bruiser(id) : wall(id));
+    const c = mount();
+    await c.start();
+    press('1');
+    await settle();
+    expect(c.log().some((l) => l.tone === 'turn' && l.params?.[0] === 1)).toBe(true);
+    expect(el().querySelector('.log-lines [data-tone=turn]')!.textContent).toContain('Turn 1');
+    const bars = [...el().querySelectorAll('.hpbar[role=progressbar]')];
+    expect(bars[0]!.getAttribute('aria-label')).toBe('Wall 22 HP');
+    expect(bars[0]!.getAttribute('aria-valuetext')).toMatch(/^\d+ of 2000 HP$/);
+    expect(Number.isInteger(Number(bars[0]!.getAttribute('aria-valuenow')))).toBe(true);
+  });
+
+  it('announces the outcome in a live region', async () => {
+    roster = (id) => (id === 11 ? bruiser(id) : frail(id));
+    const c = mount();
+    await c.start();
+    expect(c.resultAnnouncement()).toBe('');
+    await fightToTheEnd(c);
+    expect(c.resultAnnouncement()).toBe('Victory!');
+    expect(el().querySelector('.sr-only[role=status]')!.textContent).toContain('Victory!');
   });
 
   it('cycles and persists the playback speed', () => {

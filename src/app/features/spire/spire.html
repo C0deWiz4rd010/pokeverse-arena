@@ -75,10 +75,25 @@
             <button class="btn" type="button" (click)="newRun()">
               <pv-icon name="dices" /> {{ 'New Run' | t }}
             </button>
-            <button class="btn ghost" type="button" (click)="newDaily()">
-              <pv-icon name="sparkles" /> {{ 'Daily Run' | t }}
+            <button
+              class="btn ghost"
+              type="button"
+              [disabled]="!svc.dailyAvailable()"
+              (click)="newDaily()"
+            >
+              <pv-icon name="sparkles" />
+              {{ svc.dailyAvailable() ? ('Daily Run' | t) : ('Daily done — back tomorrow' | t) }}
             </button>
           </div>
+          <p class="daily-line muted">
+            {{ 'Daily climb: one counted attempt per day, same seed for everyone, ascension 0.' | t }}
+            @if (svc.daily().key) {
+              {{
+                'Last daily: floor {0} · best floor {1} · {2} days played'
+                  | t: [svc.daily().result, svc.daily().best, svc.daily().days]
+              }}
+            }
+          </p>
         </div>
       }
     }
@@ -111,6 +126,9 @@
       <div class="finale loss">
         <span class="crown"><pv-icon name="heart-crack" /></span>
         <h2>{{ 'You fell on floor {0}' | t: [svc.floor()] }}</h2>
+        @if (svc.toast(); as t) {
+          <p class="toast" role="status">{{ t | t: svc.toastParams() }}</p>
+        }
         <p class="muted">
           {{ 'The climb ends here — but your records stand. Try a new run.' | t }}
         </p>
@@ -126,7 +144,10 @@
           {{ 'Floor {0} / {1}' | t: [svc.floor(), svc.totalFloors] }}</span
         >
         <span class="hud-coins"><pv-icon name="gem" /> {{ svc.coins() }} ₽</span>
-        <button class="ghost small" type="button" (click)="svc.abandon()">
+        @if (svc.isDaily()) {
+          <span class="hud-daily">{{ 'Daily' | t }}</span>
+        }
+        <button class="ghost small" type="button" (click)="abandon()">
           {{ 'Abandon' | t }}
         </button>
       </div>
@@ -148,7 +169,7 @@
       </div>
 
       <div class="party-bar">
-        @for (p of svc.partyView(); track p.mon.id; let i = $index) {
+        @for (p of svc.partyView(); track $index) {
           <div class="party-mon" [class.fainted]="p.hpPct <= 0">
             <img
               decoding="async"
@@ -174,7 +195,7 @@
       @if (svc.relicList().length) {
         <div class="relic-bar">
           @for (r of svc.relicList(); track r!.id) {
-            <span class="relic" [title]="r!.blurb"
+            <span class="relic" [title]="r!.blurb | t"
               ><pv-icon [name]="r!.icon" /> {{ r!.name | t }}</span
             >
           }
@@ -182,7 +203,26 @@
       }
 
       @if (svc.toast(); as t) {
-        <p class="toast">{{ t }}</p>
+        <p class="toast" role="status">{{ t | t: svc.toastParams() }}</p>
+      }
+
+      @if (svc.itemChoice(); as ic) {
+        <section class="item-choice" [attr.aria-label]="'Choose a holder' | t">
+          <h3 class="h">{{ 'Who should hold {0}?' | t: [(ic.name | t)] }}</h3>
+          <p class="muted">{{ 'Everyone already holds an item — the old one is swapped out.' | t }}</p>
+          <div class="holders">
+            @for (m of svc.partyMembers(); track $index; let i = $index) {
+              <button class="holder" type="button" (click)="svc.chooseItemHolder(i)">
+                <img decoding="async" [src]="m.sprite" alt="" loading="lazy" />
+                <span class="h-name">{{ titleCase(m.name) }}</span>
+                <span class="h-item">{{ itemName(m.item) | t }}</span>
+              </button>
+            }
+          </div>
+          <button class="ghost" type="button" (click)="svc.sellPendingItem()">
+            {{ 'Keep current items (sell it)' | t }}
+          </button>
+        </section>
       }
 
       @switch (svc.phase()) {
@@ -215,16 +255,23 @@
           <h3 class="h">{{ 'Pick a reward' | t }}</h3>
           <div class="rewards">
             @for (r of svc.rewards(); track $index) {
-              <button class="reward" type="button" (click)="chooseReward(r)">
+              <button
+                class="reward"
+                type="button"
+                [disabled]="svc.busy()"
+                (click)="chooseReward(r)"
+              >
                 <span class="r-icon"><pv-icon [name]="r.icon" /></span>
                 <span class="r-label">{{ r.label | t }}</span>
                 <span class="r-blurb">{{ r.blurb | t }}</span>
               </button>
             }
           </div>
-          <button class="ghost" type="button" (click)="svc.skipReward()">
-            {{ 'Skip reward' | t }}
-          </button>
+          @if (svc.rewards().length) {
+            <button class="ghost" type="button" [disabled]="svc.busy()" (click)="svc.skipReward()">
+              {{ 'Skip reward' | t }}
+            </button>
+          }
         }
 
         @case ('shop') {
@@ -234,7 +281,7 @@
               <button
                 class="shop-item"
                 type="button"
-                [disabled]="svc.coins() < e.cost"
+                [disabled]="svc.coins() < e.cost || svc.busy() || !!svc.itemChoice()"
                 (click)="buy(e)"
               >
                 <span class="s-icon"><pv-icon [name]="e.icon" /></span>
@@ -243,7 +290,12 @@
               </button>
             }
           </div>
-          <button class="btn" type="button" (click)="svc.leaveShop()">
+          <button
+            class="btn"
+            type="button"
+            [disabled]="svc.busy() || !!svc.itemChoice()"
+            (click)="svc.leaveShop()"
+          >
             {{ 'Leave shop ›' | t }}
           </button>
         }
