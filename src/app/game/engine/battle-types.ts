@@ -22,24 +22,48 @@ export type DamageClass = 'physical' | 'special' | 'status';
 
 export type MoveTarget = 'opponent' | 'self';
 
-/** A move's on-hit chance-based rider (status, stat change, or flinch). */
+/** A move's on-hit chance-based rider on the target (status, stat change, or flinch). */
 export interface SecondaryEffect {
   /** Probability 0–100 the secondary fires after a damaging hit. */
   readonly chance: number;
   readonly status?: StatusCondition;
   readonly boosts?: Partial<Record<BoostableStat, number>>;
-  /** Whose stats the boosts target (default: the defender). */
+  /**
+   * Whose stats the boosts target (default: the defender). Legacy: converted moves put the
+   * user's own stat changes into {@link BattleMove.selfEffect} instead.
+   */
   readonly boostTarget?: MoveTarget;
   readonly flinch?: boolean;
   /** Confuses the defender. */
   readonly confusion?: boolean;
 }
 
+/**
+ * Stat changes a damaging move applies to its *user* (Close Combat's drops, Flame Charge's
+ * boost). They land whenever the move connected — also on a KO or into a Substitute.
+ */
+export interface SelfEffect {
+  /** Probability 0–100 (100 for drawbacks such as Draco Meteor). */
+  readonly chance: number;
+  readonly boosts: Partial<Record<BoostableStat, number>>;
+}
+
+/** Base power that depends on the battlers (Low Kick, Gyro Ball, Flail, Eruption …). */
+export type VariablePower =
+  | 'target-weight'
+  | 'weight-ratio'
+  | 'gyro-ball'
+  | 'electro-ball'
+  | 'low-hp'
+  | 'high-hp';
+
 export interface MoveFlags {
   readonly contact?: boolean;
   readonly sound?: boolean;
   readonly punch?: boolean;
   readonly bite?: boolean;
+  /** Powder and spore moves: Grass types are immune. */
+  readonly powder?: boolean;
 }
 
 export interface BattleMove {
@@ -107,6 +131,20 @@ export interface BattleMove {
   charge?: { skipWeather?: Weather };
   /** Switches the user out after hitting (U-turn, Volt Switch). */
   pivot?: boolean;
+  /** Typeless (Struggle): no STAB, no type matchup, no type-based boosts. */
+  typeless?: boolean;
+  /** Recoil as a fraction of the user's max HP, taken whenever the move connects (Struggle). */
+  recoilMaxHp?: number;
+  /** The user faints after using it (Explosion, Self-Destruct, Misty Explosion). */
+  selfKo?: boolean;
+  /** Stat changes on the user itself (drawbacks and self-boosts of damaging moves). */
+  selfEffect?: SelfEffect;
+  /** A status the user puts on itself (Rest: sleeps two turns and heals fully). */
+  selfStatus?: StatusCondition;
+  /** One-hit KO move (Fissure, Sheer Cold …): 30 % + level difference, fails on higher levels. */
+  ohko?: boolean;
+  /** Base power derived from weight, Speed or HP; `power` is then only a nominal value. */
+  powerFn?: VariablePower;
 }
 
 export interface Battler {
@@ -123,6 +161,10 @@ export interface Battler {
   item?: ItemId;
   /** The type this Pokémon becomes when it Terastallizes (defaults to its first type). */
   teraType?: PokemonType;
+  /** True when the species can still evolve (Eviolite only works then). */
+  canEvolve?: boolean;
+  /** Weight in kilograms (weight-based moves such as Low Kick and Heavy Slam). */
+  weight?: number;
   /** Sprite/artwork URL — used by the UI, ignored by the engine. */
   sprite?: string;
   /** Palette hue-rotation in degrees for fused chimeras — UI only. */
@@ -194,7 +236,7 @@ export interface BattleSide {
   itemUsed: boolean;
   /** Set once the holder Terastallized: its defensive typing is this single type. */
   terastallized?: PokemonType;
-  /** True once Speed Boost / per-turn entry abilities have fired this switch. */
+  /** Set while the Pokémon entered during the current turn (Speed Boost waits a turn). */
   switchedThisTurn?: boolean;
 }
 
@@ -212,6 +254,10 @@ export interface Field {
   tailwind: [number, number];
   /** Trick Room turns left (0 = off). */
   trickRoom: number;
+  /** A permanent weather (gym field) that returns once a timed weather runs out. */
+  baseWeather?: Weather;
+  /** A permanent terrain (gym field) that returns once a timed terrain runs out. */
+  baseTerrain?: Terrain;
 }
 
 /** A clear field with no hazards. */

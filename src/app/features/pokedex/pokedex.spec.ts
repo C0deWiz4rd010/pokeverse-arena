@@ -1,10 +1,18 @@
 import { Component, input, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import {
+  ActivatedRoute,
+  Router,
+  convertToParamMap,
+  provideRouter,
+  type ParamMap,
+} from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { CryService } from '../../core/audio/cry.service';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
+import { ShortcutsService } from '../../core/ui/keyboard';
 import { PokedexComponent } from './pokedex';
 import { PokedexService } from './pokedex.service';
 import { WhosThatComponent } from './whos-that';
@@ -33,6 +41,10 @@ interface Options {
   pendingList?: boolean;
   query?: Record<string, string>;
   preload?: boolean;
+  /** Pre-seed the root store (state left over from an earlier visit). */
+  seed?: (store: PokedexService) => void;
+  /** Make the type lists fail (offline). */
+  failTypes?: boolean;
 }
 
 async function setup(opts: Options = {}) {
@@ -63,6 +75,7 @@ async function setup(opts: Options = {}) {
       });
     }),
     type: vi.fn((t: string) => {
+      if (opts.failTypes) return Promise.reject(new Error('offline'));
       const members: Record<string, string[]> = {
         grass: ['bulbasaur', 'chikorita'],
         poison: ['bulbasaur'],
@@ -130,6 +143,8 @@ async function setup(opts: Options = {}) {
     toggleMute: vi.fn(() => muted.update((m) => !m)),
     play: vi.fn(),
   };
+  // A live query string: tests push new params like Back or the command palette would.
+  const params$ = new BehaviorSubject<ParamMap>(convertToParamMap(opts.query ?? {}));
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -137,14 +152,23 @@ async function setup(opts: Options = {}) {
       { provide: CryService, useValue: cry },
       {
         provide: ActivatedRoute,
-        useValue: { snapshot: { queryParamMap: convertToParamMap(opts.query ?? {}) } },
+        useValue: {
+          queryParamMap: params$,
+          snapshot: {
+            get queryParamMap() {
+              return params$.value;
+            },
+          },
+        },
       },
     ],
   });
+  // Overrides must come before the first inject() (TestBed instantiates the module then).
   TestBed.overrideComponent(PokedexComponent, {
     remove: { imports: [WhosThatComponent] },
     add: { imports: [WhosThatStub] },
   });
+  if (opts.seed) opts.seed(TestBed.inject(PokedexService));
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   const store = TestBed.inject(PokedexService);
   if (opts.preload) {
@@ -179,7 +203,27 @@ async function setup(opts: Options = {}) {
     return ev;
   };
   const names = () => qa('.grid .card .name').map((n) => n.textContent);
-  return { fixture, el, q, qa, store, api, cry, navigate, settle, enriched, type, key, names };
+  /** Simulate a navigation to new query params (Back button, palette action). */
+  const goTo = (query: Record<string, string>) => {
+    params$.next(convertToParamMap(query));
+    fixture.detectChanges();
+  };
+  return {
+    fixture,
+    el,
+    q,
+    qa,
+    store,
+    api,
+    cry,
+    navigate,
+    settle,
+    enriched,
+    type,
+    key,
+    names,
+    goTo,
+  };
 }
 
 describe('PokedexComponent', () => {
@@ -278,10 +322,36 @@ describe('PokedexComponent', () => {
       expect(q('.btn.clear')).toBeNull();
     });
 
-    it('disables type chips and the generation select before enrichment', async () => {
+    it('disables type chips before enrichment; generations work right away', async () => {
       const { qa, q } = await setup({ pendingList: true });
       expect(qa('.type-chip').every((c) => (c as HTMLButtonElement).disabled)).toBe(true);
-      expect((q('select.gen') as HTMLSelectElement).disabled).toBe(true);
+      // The generation follows from the dex number, so it needs no extra data.
+      expect((q('select.gen') as HTMLSelectElement).disabled).toBe(false);
+    });
+
+    it('offers a retry when the type data fails to load', async () => {
+      const { q, settle, store, api, fixture } = await setup({ failTypes: true });
+      await settle();
+      await vi.waitFor(() => expect(store.enrichError()).toBe(true));
+      fixture.detectChanges();
+      expect(q('.hint.warn')?.textContent).toContain('Type data is unavailable');
+      api.type.mockImplementation(() => Promise.resolve({ pokemon: [] }));
+      (q('.hint.warn .retry') as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(store.enriched()).toBe(true));
+      fixture.detectChanges();
+      expect(q('.hint')).toBeNull();
+    });
+
+    it('labels the view switcher and marks the active view', async () => {
+      const { qa, settle } = await setup();
+      await settle();
+      const views = qa('.views .view-btn');
+      expect(views.map((v) => v.getAttribute('aria-label'))).toEqual([
+        'Gallery',
+        'Compact',
+        'List',
+      ]);
+      expect(views.map((v) => v.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
     });
 
     it('filters by generation via the select and the HUD pips', async () => {
@@ -444,6 +514,8 @@ describe('PokedexComponent', () => {
       qa('.card .compare-btn')[0]!.click();
       fixture.detectChanges();
       expect(q('.compare-tray')).not.toBeNull();
+      // marks itself as a bottom dock so the shell lifts back-to-top and toasts above it
+      expect(q('.compare-tray')!.hasAttribute('data-dock')).toBe(true);
       expect(qa('.tray-mon')).toHaveLength(1);
       const open = q('.tray-actions .btn') as HTMLButtonElement;
       expect(open.disabled).toBe(true);
@@ -545,21 +617,15 @@ describe('PokedexComponent', () => {
   });
 
   describe('scroll', () => {
-    it('shows a back-to-top button after scrolling and scrolls up', async () => {
-      const scrollTo = vi.fn();
-      vi.stubGlobal('scrollTo', scrollTo);
+    it('leaves back-to-top to the app shell (no duplicate button)', async () => {
       const { q, settle, fixture } = await setup();
       await settle();
-      expect(q('.top-fab')).toBeNull();
       Object.defineProperty(window, 'scrollY', { value: 1200, configurable: true });
       window.dispatchEvent(new Event('scroll'));
       fixture.detectChanges();
-      q('.top-fab')!.click();
-      expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
-      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
-      window.dispatchEvent(new Event('scroll'));
-      fixture.detectChanges();
       expect(q('.top-fab')).toBeNull();
+      expect(q('[aria-label="Back to top"]')).toBeNull();
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
     });
   });
 
@@ -586,11 +652,35 @@ describe('PokedexComponent', () => {
       expect(store.shiny()).toBe(false);
     });
 
+    it('leaves the arrows alone outside the grid (page scrolling)', async () => {
+      const { settle, key } = await setup();
+      await settle();
+      expect(key('ArrowDown').defaultPrevented).toBe(false);
+      expect(key('ArrowRight').defaultPrevented).toBe(false);
+    });
+
+    it('ignores shortcuts while a dialog is open or when they are switched off', async () => {
+      const { settle, key, store } = await setup();
+      await settle();
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      document.body.append(dialog);
+      key('s');
+      expect(store.shiny()).toBe(false);
+      dialog.remove();
+      TestBed.inject(ShortcutsService).setEnabled(false);
+      key('s');
+      expect(store.shiny()).toBe(false);
+    });
+
     it('moves focus between cards with the arrow keys and favourites with "f"', async () => {
       const { qa, settle, key, store } = await setup();
       await settle();
       const cards = () => qa('.grid .card');
-      key('ArrowRight'); // nothing focused -> first
+      cards()[0]!.focus();
+      key('ArrowRight', {}, cards()[0]!);
+      expect(document.activeElement).toBe(cards()[1]);
+      key('ArrowLeft', {}, cards()[1]!);
       expect(document.activeElement).toBe(cards()[0]);
       key('ArrowRight');
       expect(document.activeElement).toBe(cards()[1]);
@@ -644,24 +734,52 @@ describe('PokedexComponent', () => {
       fixture.detectChanges();
     });
 
+    it('keeps deep-linked filters when the store still holds them (Back button)', async () => {
+      const { store, settle, enriched } = await setup({
+        query: { types: 'fire', fav: '1' },
+        seed: (s) => {
+          s.setTypes(['fire']);
+          s.setFavOnly(true);
+        },
+      });
+      await settle();
+      await enriched();
+      expect([...store.typeFilters()]).toEqual(['fire']);
+      expect(store.favOnly()).toBe(true);
+    });
+
+    it('applies in-page query changes such as the palette "Show my favorites"', async () => {
+      const { store, settle, goTo } = await setup({ query: { q: 'pika' } });
+      await settle();
+      expect(store.query()).toBe('pika');
+      goTo({ fav: '1' });
+      expect(store.favOnly()).toBe(true);
+      expect(store.query()).toBe('');
+      goTo({ gen: 'abc' });
+      expect(store.generationFilter()).toBeNull();
+      expect(store.favOnly()).toBe(false);
+    });
+
+    it('shows a loading state, not "no matches", for deep-linked type filters', async () => {
+      const { q, settle, fixture, store } = await setup({
+        query: { types: 'fire' },
+        failTypes: true,
+      });
+      await settle();
+      // Before the type lists arrive or fail: loading, never the empty state with "Clear filters".
+      expect(store.typeFilters().has('fire')).toBe(true);
+      await vi.waitFor(() => expect(store.enrichError()).toBe(true));
+      fixture.detectChanges();
+      expect(q('pv-state')?.getAttribute('kind')).toBe('error');
+      expect(q('pv-state')?.textContent).toContain('Try again');
+    });
+
     it('writes the live state back to the URL (and omits defaults)', async () => {
       const { navigate, settle, store, fixture } = await setup();
       await settle();
       await fixture.whenStable();
-      expect(navigate).toHaveBeenCalled();
-      expect(navigate.mock.calls.at(-1)![1]).toMatchObject({
-        replaceUrl: true,
-        queryParams: {
-          q: null,
-          types: null,
-          mode: null,
-          gen: null,
-          sort: null,
-          view: null,
-          shiny: null,
-          fav: null,
-        },
-      });
+      // Nothing to write while the URL already matches the (default) state.
+      expect(navigate).not.toHaveBeenCalled();
       store.setQuery('pika');
       store.toggleType('electric');
       store.setTypeMode('and');

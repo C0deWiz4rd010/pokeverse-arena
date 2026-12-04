@@ -41,11 +41,18 @@ describe('PokemonCardComponent', () => {
     expect(el.querySelector('.types')).toBeNull();
   });
 
-  it('switches to the shiny artwork and layout classes', async () => {
-    const { el, card } = await setup({ shiny: true, layout: 'list', favorite: true });
+  it('switches to the shiny artwork', async () => {
+    const { el } = await setup({ shiny: true });
     expect(el.querySelector('img.still')?.getAttribute('src')).toContain(
       'official-artwork/shiny/6.png',
     );
+  });
+
+  it('uses the small sprite in the list layout (no 475 px artwork for 64 px rows)', async () => {
+    const { el, card } = await setup({ shiny: true, layout: 'list', favorite: true });
+    const src = el.querySelector('img.still')?.getAttribute('src') ?? '';
+    expect(src).toMatch(/\/pokemon\/shiny\/6\.png$/);
+    expect(src).not.toContain('official-artwork');
     expect(card.classList.contains('shiny')).toBe(true);
     expect(card.classList.contains('list')).toBe(true);
     expect(card.classList.contains('fav')).toBe(true);
@@ -126,13 +133,21 @@ describe('PokemonCardComponent', () => {
     card.getBoundingClientRect = () =>
       ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100 }) as DOMRect;
     card.dispatchEvent(new PointerEvent('pointermove', { clientX: 90, clientY: 10 }));
-    fixture.detectChanges();
     expect(card.style.getPropertyValue('--mx')).toBe('90%');
     expect(card.style.getPropertyValue('--my')).toBe('10%');
-    expect(card.style.transform).toContain('rotateY(4.8');
+    // Tilt via CSS variables only — no inline transform, no signal writes per move.
+    expect(card.style.getPropertyValue('--ry')).toBe('4.80deg');
+    expect(card.style.getPropertyValue('--rx')).toBe('4.80deg');
+    expect(card.style.transform).toBe('');
     card.dispatchEvent(new Event('pointerleave'));
     fixture.detectChanges();
-    expect(card.style.transform).toContain('rotateX(0deg) rotateY(0deg)');
+    expect(card.style.getPropertyValue('--rx')).toBe('0deg');
+    expect(card.style.getPropertyValue('--ry')).toBe('0deg');
+  });
+
+  it('labels the caught marker for every mode', async () => {
+    const { el } = await setup({ caught: true });
+    expect(el.querySelector('.dot.caught')?.getAttribute('aria-label')).toBe('Caught');
   });
 
   it('derives the type colour variables', async () => {

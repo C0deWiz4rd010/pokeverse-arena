@@ -3,7 +3,7 @@ import { Title } from '@angular/platform-browser';
 import { RouterStateSnapshot, TitleStrategy } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nService } from './i18n.service';
-import { TranslatedTitleStrategy } from './translated-title.strategy';
+import { PageTitleService, TranslatedTitleStrategy } from './translated-title.strategy';
 
 describe('TranslatedTitleStrategy', () => {
   let strategy: TranslatedTitleStrategy;
@@ -33,6 +33,18 @@ describe('TranslatedTitleStrategy', () => {
     vi.spyOn(strategy, 'buildTitle').mockReturnValue(undefined);
     strategy.updateTitle(snapshot);
     expect(title.getTitle()).toBe('initial');
+  });
+
+  it('puts a page subject (the Pokémon name) in front of the route title', () => {
+    vi.spyOn(strategy, 'buildTitle').mockReturnValue('Pokémon · PokéVerse Arena');
+    strategy.updateTitle(snapshot);
+    const page = TestBed.inject(PageTitleService);
+    page.setSubject('Pikachu');
+    TestBed.tick();
+    expect(title.getTitle()).toBe('Pikachu · Pokémon · PokéVerse Arena');
+    page.setSubject('  ');
+    TestBed.tick();
+    expect(title.getTitle()).toBe('Pokémon · PokéVerse Arena');
   });
 
   it('re-translates the current title on a language switch', async () => {

@@ -4,7 +4,13 @@
  */
 import type { MoveDto } from '../../core/dto/pokeapi.dto';
 import { isPokemonType, type PokemonType } from '../../core/utils/type-chart';
-import type { BattleMove, DamageClass, MoveFlags, SecondaryEffect } from './battle-types';
+import type {
+  BattleMove,
+  DamageClass,
+  MoveFlags,
+  SecondaryEffect,
+  VariablePower,
+} from './battle-types';
 import type { ScreenKind } from './field-effects';
 import type { HazardKind } from './hazards';
 import type { BoostableStat } from './stat-stages';
@@ -89,8 +95,50 @@ const HAZARD: Record<string, HazardKind> = {
   'toxic-spikes': 'toxic-spikes',
 };
 
-/** Damaging moves whose stat change hits the *user* (drops after the hit, or a self-boost). */
+/** Moves that inflict *bad* poison (PokéAPI only knows the generic "poison" ailment). */
+const BADLY_POISONS = new Set(['toxic', 'poison-fang', 'malignant-chain']);
+/** The user faints after using these. */
+const SELF_KO = new Set(['explosion', 'self-destruct', 'misty-explosion']);
+/** Powder and spore moves (Grass types are immune). */
+const POWDER = new Set([
+  'spore',
+  'sleep-powder',
+  'stun-spore',
+  'poison-powder',
+  'rage-powder',
+  'cotton-spore',
+  'magic-powder',
+  'powder',
+]);
+/** One-hit KO moves. */
+const OHKO = new Set(['fissure', 'sheer-cold', 'horn-drill', 'guillotine']);
+/** Moves whose base power depends on weight, Speed or HP, with the nominal power used for ranking. */
+const VARIABLE_POWER: Record<string, { fn: VariablePower; nominal: number }> = {
+  'low-kick': { fn: 'target-weight', nominal: 60 },
+  'grass-knot': { fn: 'target-weight', nominal: 60 },
+  'heavy-slam': { fn: 'weight-ratio', nominal: 60 },
+  'heat-crash': { fn: 'weight-ratio', nominal: 60 },
+  'gyro-ball': { fn: 'gyro-ball', nominal: 60 },
+  'electro-ball': { fn: 'electro-ball', nominal: 60 },
+  flail: { fn: 'low-hp', nominal: 40 },
+  reversal: { fn: 'low-hp', nominal: 40 },
+  eruption: { fn: 'high-hp', nominal: 150 },
+  'water-spout': { fn: 'high-hp', nominal: 150 },
+  'dragon-energy': { fn: 'high-hp', nominal: 150 },
+};
+
+/**
+ * Overrides for damaging moves whose stat change hits the *user* (drops after the hit, or a
+ * self-boost). Most are recognised from PokéAPI's `meta.category` ("damage+raise" = the user's
+ * stats change); this list covers moves the API files differently.
+ */
 const SELF_STAT_MOVES = new Set([
+  'ice-hammer',
+  'hyperspace-fury',
+  'aqua-step',
+  'torch-song',
+  'esper-wing',
+  'mystical-power',
   'close-combat',
   'superpower',
   'overheat',
@@ -189,7 +237,8 @@ const SOUND = new Set([
 ]);
 
 function flagsFor(name: string, damageClass: DamageClass): MoveFlags | undefined {
-  const flags: { contact?: boolean; sound?: boolean; punch?: boolean; bite?: boolean } = {};
+  const flags: { -readonly [K in keyof MoveFlags]: MoveFlags[K] } = {};
+  if (POWDER.has(name)) flags.powder = true;
   if (damageClass === 'physical' && !NON_CONTACT.has(name)) flags.contact = true;
   if (
     name.endsWith('-punch') ||
@@ -218,19 +267,31 @@ function targetsUser(dto: MoveDto): boolean {
   return t === 'user' || t === 'user-or-ally' || t === 'users-field' || t === 'user-and-allies';
 }
 
+/** PokéAPI's move-meta category ("damage+raise", "ohko" …), which the DTO type does not list. */
+function metaCategory(dto: MoveDto): string | undefined {
+  const meta: unknown = dto.meta;
+  if (!meta || typeof meta !== 'object' || !('category' in meta)) return undefined;
+  const category: unknown = meta.category;
+  if (!category || typeof category !== 'object' || !('name' in category)) return undefined;
+  return typeof category.name === 'string' ? category.name : undefined;
+}
+
 export function convertMove(dto: MoveDto): BattleMove {
   const rawType = dto.type.name;
   const type: PokemonType = isPokemonType(rawType) ? rawType : 'normal';
   const damageClass = (dto.damage_class?.name ?? 'physical') as DamageClass;
   const meta = dto.meta;
   const name = dto.name;
-  const power = dto.power ?? 0;
+  const variable = VARIABLE_POWER[name];
+  const power = variable && !dto.power ? variable.nominal : (dto.power ?? 0);
   const fixed = FIXED_DAMAGE[name];
   const fraction = FRACTION_DAMAGE[name];
-  const isFlat = fixed !== undefined || fraction !== undefined;
+  const ohko = OHKO.has(name) || metaCategory(dto) === 'ohko';
+  const isFlat = fixed !== undefined || fraction !== undefined || ohko;
   // Seismic Toss & co. have no listed power; give them a placeholder so they count as attacks.
   const isStatusMove = !isFlat && (damageClass === 'status' || power <= 0);
-  const status = meta ? AILMENT[meta.ailment?.name ?? ''] : undefined;
+  const ailment = meta ? AILMENT[meta.ailment?.name ?? ''] : undefined;
+  const status = ailment === 'poison' && BADLY_POISONS.has(name) ? 'toxic' : ailment;
   const confuses = meta?.ailment?.name === 'confusion';
   const boosts = boostsOf(dto);
 
@@ -250,6 +311,13 @@ export function convertMove(dto: MoveDto): BattleMove {
     if (boosts) {
       move.boosts = boosts;
       move.target = targetsUser(dto) ? 'self' : 'opponent';
+    }
+    if (name === 'rest') {
+      // Rest puts the *user* to sleep for two turns and restores all of its HP.
+      move.healing = 1;
+      move.selfStatus = 'sleep';
+      move.target = 'self';
+      return move;
     }
     // A status move's ailment is guaranteed (ailment_chance 0 means "always" there).
     if (status) move.inflictStatus = status;
@@ -295,9 +363,14 @@ export function convertMove(dto: MoveDto): BattleMove {
     secondary.flinch = true;
   }
   if (boosts) {
-    secondary.chance = secondary.chance || meta?.stat_chance || 100;
-    secondary.boosts = boosts;
-    secondary.boostTarget = SELF_STAT_MOVES.has(name) ? 'self' : 'opponent';
+    // "damage+raise" means the user's stats change (up or down); everything else hits the target.
+    if (SELF_STAT_MOVES.has(name) || metaCategory(dto) === 'damage+raise') {
+      move.selfEffect = { chance: meta?.stat_chance || 100, boosts };
+    } else {
+      secondary.chance = secondary.chance || meta?.stat_chance || 100;
+      secondary.boosts = boosts;
+      secondary.boostTarget = 'opponent';
+    }
   }
   if (secondary.chance > 0) move.secondary = secondary;
 
@@ -312,6 +385,9 @@ export function convertMove(dto: MoveDto): BattleMove {
   if (RECHARGE.has(name)) move.recharge = true;
   if (CHARGE[name]) move.charge = CHARGE[name];
   if (PIVOT.has(name)) move.pivot = true;
+  if (SELF_KO.has(name)) move.selfKo = true;
+  if (ohko) move.ohko = true;
+  if (variable) move.powerFn = variable.fn;
   return move;
 }
 

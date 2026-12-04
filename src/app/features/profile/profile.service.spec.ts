@@ -112,6 +112,25 @@ describe('ProfileService', () => {
     expect(svc.progress().pct).toBeGreaterThanOrEqual(0);
   });
 
+  it('reads favourites, the team roster and the mini-game bests', () => {
+    save.write('pokedex:favorites', [1, 4, 7]);
+    save.write('team-builder:roster', [{ id: 1 }, { id: 4 }]);
+    save.write('showdown-best', 12);
+    save.write('whos-that:best', 4);
+    const svc = create();
+    expect(svc.state()).toMatchObject({
+      favorites: 3,
+      teamSize: 2,
+      showdownBest: 12,
+      whosThatBest: 4,
+    });
+    expect(svc.achievements().find((a) => a.achievement.id === 'showdown-10')!.unlocked).toBe(true);
+    expect(svc.achievements().find((a) => a.achievement.id === 'full-squad')!.progress).toEqual({
+      cur: 2,
+      target: 6,
+    });
+  });
+
   it('tolerates malformed stored values', () => {
     save.write('arena:badges', 'nope');
     save.write('arena:coins', null);

@@ -1,25 +1,29 @@
 import { Injectable, inject } from '@angular/core';
 import { PokeApiClient } from '../api/pokeapi.client';
-import { officialArtwork } from '../api/pokeapi-endpoints';
-import type { MoveDto, PokemonDto } from '../dto/pokeapi.dto';
+import { idFromUrl, officialArtwork } from '../api/pokeapi-endpoints';
+import type { ChainLinkDto, MoveDto, PokemonDto } from '../dto/pokeapi.dto';
 import { isPokemonType } from '../utils/type-chart';
 import { quickStats, type StatKey } from '../utils/stat-calculator';
-import { isAbilityId, type AbilityId, type Battler, type BattleMove } from '../../game/engine';
-import { convertMove, isUsefulStatusMove } from '../../game/engine/move-convert';
+import {
+  isAbilityId,
+  pickMoveset,
+  pickTeraType,
+  type AbilityId,
+  type Battler,
+  type BattleMove,
+} from '../../game/engine';
+import { STRUGGLE } from '../../game/engine/battle-core';
+import { convertMove } from '../../game/engine/move-convert';
 
-/** Number of distinct level-up moves to consider before filtering to damaging ones. */
-const MOVE_CANDIDATES = 14;
+/** Level mode (RPG): the most recently learned moves considered before filtering. */
+const LEVEL_MOVE_CANDIDATES = 14;
+/**
+ * Default mode: the level-up learnset, latest-learned first, capped to bound the move requests
+ * (late moves are the strong ones; 24 covers every role the picker fills).
+ */
+const LEARNSET_CAP = 24;
 const MOVE_SLOTS = 4;
 const HIGHEST_DEX_ID = 1025;
-
-/** A guaranteed fallback so every battler can always act. */
-const STRUGGLE: BattleMove = {
-  name: 'struggle',
-  type: 'normal',
-  power: 50,
-  accuracy: 0,
-  damageClass: 'physical',
-};
 
 /** Base stats of a PokéAPI Pokémon keyed by stat name. */
 export function baseStatsOf(dto: PokemonDto): Record<StatKey, number> {
@@ -28,13 +32,44 @@ export function baseStatsOf(dto: PokemonDto): Record<StatKey, number> {
   return stats;
 }
 
+/** First ability slot (non-hidden preferred) the engine actually models. */
+export function pickAbility(dto: Pick<PokemonDto, 'abilities'>): AbilityId | undefined {
+  const slots = [...(dto.abilities ?? [])].sort(
+    (a, b) => Number(a.is_hidden) - Number(b.is_hidden) || a.slot - b.slot,
+  );
+  for (const s of slots) if (isAbilityId(s.ability.name)) return s.ability.name;
+  return undefined;
+}
+
+/** Typing and level-50 stats of a DTO — what the moveset picker needs to know. */
+function ownerOf(dto: PokemonDto): Pick<Battler, 'types' | 'stats'> {
+  const types = [...dto.types]
+    .sort((a, b) => a.slot - b.slot)
+    .map((t) => t.type.name)
+    .filter(isPokemonType);
+  return { types: types.length ? types : ['normal'], stats: quickStats(baseStatsOf(dto), 50) };
+}
+
+/** The chain link of a species inside its evolution chain (depth-first). */
+function findLink(link: ChainLinkDto, species: string): ChainLinkDto | undefined {
+  if (link.species.name === species) return link;
+  for (const next of link.evolves_to) {
+    const hit = findLink(next, species);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
 /**
  * Turns PokéAPI Pokémon into engine-ready {@link Battler}s (stats, types, ability, sprite,
- * and a sensible four-move set). Shared by Battle, Arena, Tournaments, Spire and Odyssey.
+ * Tera type, weight, whether it can still evolve, and a role-based four-move set). Shared by
+ * Battle, Arena, Tournaments, Spire and Odyssey.
  */
 @Injectable({ providedIn: 'root' })
 export class BattlerFactory {
   private readonly api = inject(PokeApiClient);
+  /** Default (role-based) move sets per species — level-independent, so computed once per session. */
+  private readonly defaultSets = new Map<number, Promise<BattleMove[]>>();
 
   /** A random valid dex id, optionally excluding one (so foe ≠ player). */
   randomId(exclude?: number): number {
@@ -64,31 +99,54 @@ export class BattlerFactory {
     opts?: { levelMoves?: boolean },
   ): Promise<Battler> {
     const stats = quickStats(baseStatsOf(dto), level);
-    const types = dto.types
+    const sorted = dto.types
       .slice()
       .sort((a, b) => a.slot - b.slot)
       .map((t) => t.type.name)
       .filter(isPokemonType);
-    const moves = await this.pickMoves(dto, opts?.levelMoves ? level : undefined);
-    return {
+    const types = sorted.length ? sorted : (['normal'] as Battler['types']);
+    const levelMode = opts?.levelMoves === true;
+    const [moves, canEvolve] = await Promise.all([
+      levelMode
+        ? this.pickMoves(dto, level, { types, stats })
+        : // copies: a battler may get its moves tweaked (relics, loadouts) without touching the cache
+          this.defaultSet(dto).then((set) => set.map((m) => ({ ...m }))),
+      this.canEvolve(dto),
+    ]);
+    const battler: Battler = {
       id: dto.id,
       name: dto.name,
       level,
-      types: types.length ? types : ['normal'],
+      types,
       stats,
       moves,
-      ability: this.pickAbility(dto),
+      ability: pickAbility(dto),
       sprite: this.battleSprite(dto, 'front'),
     };
+    // PokéAPI weights are in hectograms.
+    if (dto.weight > 0) battler.weight = dto.weight / 10;
+    if (canEvolve !== undefined) battler.canEvolve = canEvolve;
+    // Level-mode (RPG) Pokémon stay Tera-less; everyone else gets a Tera type that fits its set.
+    if (!levelMode) battler.teraType = pickTeraType(battler, moves);
+    return battler;
   }
 
   /** First ability slot (non-hidden preferred) the engine actually models. */
-  private pickAbility(dto: PokemonDto): AbilityId | undefined {
-    const slots = [...dto.abilities].sort(
-      (a, b) => Number(a.is_hidden) - Number(b.is_hidden) || a.slot - b.slot,
-    );
-    for (const s of slots) if (isAbilityId(s.ability.name)) return s.ability.name;
-    return undefined;
+  pickAbility(dto: PokemonDto): AbilityId | undefined {
+    return pickAbility(dto);
+  }
+
+  /** Whether the species still has an evolution (Eviolite); undefined when unknown. */
+  private async canEvolve(dto: PokemonDto): Promise<boolean | undefined> {
+    try {
+      const speciesName = dto.species?.name ?? dto.name;
+      const species = await this.api.species(speciesName);
+      const chain = await this.api.evolutionChain(idFromUrl(species.evolution_chain.url));
+      const link = findLink(chain.chain, species.name);
+      return link ? link.evolves_to.length > 0 : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** Base-stat total (BST) — used to gauge a Pokémon's raw power tier. */
@@ -111,12 +169,16 @@ export class BattlerFactory {
   /* ------------------------------------------------------------- internals */
 
   /**
-   * Pick up to four damaging moves. Default: the species' strongest level-up
-   * moves (fair level-50 fights). When `atLevel` is given (RPG mode): the moves
-   * known at that level, most-recently-learned first — so movesets scale as a
-   * Pokémon levels up.
+   * Pick up to four moves. Default: a role-based set from the species' whole level-up learnset
+   * (best attacks with type coverage plus one utility move, see {@link pickMoveset}). When
+   * `atLevel` is given (RPG mode): the moves known at that level, most-recently-learned first —
+   * so movesets scale as a Pokémon levels up. A Pokémon left with nothing usable gets Struggle.
    */
-  private async pickMoves(dto: PokemonDto, atLevel?: number): Promise<BattleMove[]> {
+  private async pickMoves(
+    dto: PokemonDto,
+    atLevel?: number,
+    owner: Pick<Battler, 'types' | 'stats'> = ownerOf(dto),
+  ): Promise<BattleMove[]> {
     let names: string[];
     if (atLevel !== undefined) {
       // Earliest level-up level per move, capped at the current level.
@@ -132,38 +194,121 @@ export class BattlerFactory {
       }
       names = [...byMove.entries()]
         .sort((a, b) => b[1] - a[1]) // most recently learned first
-        .slice(0, MOVE_CANDIDATES)
+        .slice(0, LEVEL_MOVE_CANDIDATES)
         .map(([name]) => name);
     } else {
-      names = [
-        ...new Set(
-          dto.moves
-            .filter((m) =>
-              m.version_group_details.some((d) => d.move_learn_method.name === 'level-up'),
-            )
-            .map((m) => m.move.name),
-        ),
-      ].slice(0, MOVE_CANDIDATES);
+      // The whole level-up learnset (not just the first entries in API order), latest first.
+      const learnedAt = new Map<string, number>();
+      for (const m of dto.moves) {
+        for (const d of m.version_group_details) {
+          if (d.move_learn_method.name !== 'level-up') continue;
+          learnedAt.set(m.move.name, Math.max(learnedAt.get(m.move.name) ?? 0, d.level_learned_at));
+        }
+      }
+      names = [...learnedAt.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, LEARNSET_CAP)
+        .map(([name]) => name);
     }
 
     const details = await Promise.all(
       names.map((n) => this.api.move(n).catch(() => null as MoveDto | null)),
     );
-
     const all = details.filter((d): d is MoveDto => !!d).map((d) => convertMove(d));
-    const damaging = all.filter((m) => m.damageClass !== 'status' && m.power > 0);
-    const utility = all.filter(isUsefulStatusMove);
 
-    // Level mode keeps recency order (already sorted); default takes the strongest.
-    const ranked = atLevel !== undefined ? damaging : damaging.sort((a, b) => b.power - a.power);
-    // Every set keeps one utility move (setup, status, recovery, field) when the species has one,
-    // so fights are more than a damage race; the rest of the slots stay damaging.
-    const chosen =
-      utility.length && ranked.length > 1
-        ? [...ranked.slice(0, MOVE_SLOTS - 1), utility[0]!]
-        : ranked.slice(0, MOVE_SLOTS);
-    if (!chosen.length && utility.length) chosen.push(...utility.slice(0, MOVE_SLOTS));
-
+    let chosen: BattleMove[];
+    if (atLevel !== undefined) {
+      // Level mode keeps recency order; one utility move joins when there are two attacks.
+      const damaging = all.filter((m) => m.damageClass !== 'status' && m.power > 0);
+      const utility = pickMoveset(
+        all.filter((m) => m.damageClass === 'status'),
+        owner,
+      );
+      chosen =
+        utility.length && damaging.length > 1
+          ? [...damaging.slice(0, MOVE_SLOTS - 1), utility[0]!]
+          : damaging.slice(0, MOVE_SLOTS);
+      if (!chosen.length) chosen = utility.slice(0, MOVE_SLOTS);
+    } else {
+      chosen = pickMoveset(all, owner, MOVE_SLOTS);
+    }
     return chosen.length ? chosen : [STRUGGLE];
+  }
+
+  /* --------------------------------------------- trainer loadouts (Team Builder, v3.1.7) */
+
+  /**
+   * Build a battler from a trainer's saved loadout (Team Builder member): the chosen moves,
+   * ability, nature and nickname are applied. `level` overrides the loadout's own level when a
+   * mode dictates one (Arena, Gauntlet). Invalid or status-only move choices fall back to the
+   * default set, an unmodelled ability to the default ability. Resolve the nature with
+   * `resolveLoadout` from `./loadout`.
+   */
+  async fromLoadout(
+    loadout: {
+      readonly id: number | string;
+      readonly nickname?: string;
+      readonly ability?: string;
+      readonly moves?: readonly string[];
+      readonly level?: number;
+      readonly nature?: { readonly increased: StatKey | null; readonly decreased: StatKey | null };
+    },
+    level?: number,
+  ): Promise<Battler> {
+    const dto = await this.api.pokemon(String(loadout.id).toLowerCase());
+    const lvl = level ?? loadout.level ?? 50;
+    // The regular build supplies types, sprite, weight, evolution flag and the default set.
+    const [base, chosen] = await Promise.all([
+      this.buildBattlerFromDto(dto, lvl),
+      this.loadoutMoves(loadout.moves ?? []),
+    ]);
+    const canFight = chosen.some((m) => m.damageClass !== 'status' && m.power > 0);
+    const moves = canFight ? chosen : base.moves;
+    const ability =
+      loadout.ability && isAbilityId(loadout.ability) ? loadout.ability : base.ability;
+    const nickname = loadout.nickname?.trim();
+    const battler: Battler = {
+      ...base,
+      name: nickname || base.name,
+      stats: quickStats(baseStatsOf(dto), lvl, loadout.nature),
+      moves,
+      ability,
+    };
+    // The Tera type follows the moves the trainer actually picked.
+    if (canFight && base.teraType !== undefined) battler.teraType = pickTeraType(battler, moves);
+    return battler;
+  }
+
+  /** The default move set's names (the engine's own pick), for new loadouts. */
+  async defaultMoveNames(dto: PokemonDto): Promise<string[]> {
+    const moves = await this.defaultSet(dto);
+    return moves.filter((m) => m !== STRUGGLE && m.name !== STRUGGLE.name).map((m) => m.name);
+  }
+
+  /** The cached role-based set of a species (picked against its level-50 stats). */
+  private defaultSet(dto: PokemonDto): Promise<BattleMove[]> {
+    let set = this.defaultSets.get(dto.id);
+    if (!set) {
+      set = this.pickMoves(dto);
+      this.defaultSets.set(dto.id, set);
+      // A failed pick (offline) must not stick for the whole session.
+      set.catch(() => this.defaultSets.delete(dto.id));
+    }
+    return set;
+  }
+
+  /** Engine moves for the chosen move names (unknown or unreachable ones are skipped). */
+  private async loadoutMoves(names: readonly string[]): Promise<BattleMove[]> {
+    const unique = [...new Set(names)].slice(0, MOVE_SLOTS);
+    const moves = await Promise.all(
+      unique.map(async (name): Promise<BattleMove | null> => {
+        try {
+          return convertMove(await this.api.move(name));
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return moves.filter((m): m is BattleMove => m !== null);
   }
 }

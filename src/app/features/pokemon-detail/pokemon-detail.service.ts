@@ -29,22 +29,34 @@ export class PokemonDetailService {
   readonly state = signal<DetailState | null>(null);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  /** Request token: only the newest load may write (rapid prev/next, key repeat, swipes). */
+  private seq = 0;
 
-  async load(idOrName: string | number): Promise<void> {
+  /**
+   * Load everything for one Pokémon. The previous Pokémon stays in `state` while the next one
+   * loads (no page flash); a slower, older request never overwrites a newer one.
+   * Resolves to true when this load's data is now shown.
+   */
+  async load(idOrName: string | number): Promise<boolean> {
+    const run = ++this.seq;
     this.loading.set(true);
     this.error.set(null);
-    this.state.set(null);
     try {
       const pokemon = mapPokemon(await this.api.pokemon(idOrName));
       const speciesDto = await this.api.species(pokemon.speciesId);
       const species = mapSpecies(speciesDto);
       const evolution = mapEvolutionChain(await this.api.evolutionChain(species.evolutionChainId));
+      if (run !== this.seq) return false;
       this.state.set({ pokemon, species, evolution });
       this.recent.record(pokemon.id, pokemon.name);
+      return true;
     } catch {
+      if (run !== this.seq) return false;
+      this.state.set(null);
       this.error.set('Could not load this Pokémon. It may not exist — try another.');
+      return false;
     } finally {
-      this.loading.set(false);
+      if (run === this.seq) this.loading.set(false);
     }
   }
 

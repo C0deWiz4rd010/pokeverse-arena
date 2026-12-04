@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleMove } from '../../game/engine';
 import { HapticsService } from '../haptics/haptics.service';
@@ -255,6 +255,80 @@ describe('MoveButtonComponent', () => {
     expect(picked).toHaveBeenCalledTimes(1);
   });
 
+  it('renders the tooltip outside the clipping button and the badge beside the category icon', () => {
+    const { el, btn } = render(move(), { defenderTypes: ['grass'] as PokemonType[] });
+    const tip = el.querySelector('[role="tooltip"]')!;
+    expect(btn.contains(tip)).toBe(false);
+    const head = el.querySelector('.mv-head')!;
+    const eff = head.querySelector('.mv-eff')!;
+    expect(eff).not.toBeNull();
+    // the badge comes before the category chip in the row instead of overlapping it
+    expect(eff.nextElementSibling?.classList.contains('mv-cat')).toBe(true);
+  });
+
+  it('toggles the details with the info button (touch) and closes on outside tap or Escape', () => {
+    const { f, el } = render(move());
+    document.body.appendChild(el);
+    const info = el.querySelector('button.mv-info') as HTMLButtonElement;
+    const tip = el.querySelector('.tip')!;
+    expect(info.getAttribute('aria-label')).toBe('Move details');
+    expect(info.getAttribute('aria-controls')).toBe(tip.id);
+    expect(info.getAttribute('aria-expanded')).toBe('false');
+
+    info.click();
+    f.detectChanges();
+    expect(info.getAttribute('aria-expanded')).toBe('true');
+    expect(tip.classList.contains('open')).toBe(true);
+
+    // a tap inside the component keeps it open, a tap elsewhere closes it
+    tip.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    f.detectChanges();
+    expect(tip.classList.contains('open')).toBe(true);
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    f.detectChanges();
+    expect(tip.classList.contains('open')).toBe(false);
+
+    info.click();
+    f.detectChanges();
+    info.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(tip.classList.contains('open')).toBe(false);
+    el.remove();
+  });
+
+  it('closes a pinned tooltip when the move is picked', () => {
+    const { f, el, btn } = render(move());
+    (el.querySelector('button.mv-info') as HTMLButtonElement).click();
+    f.detectChanges();
+    btn.click();
+    f.detectChanges();
+    expect(el.querySelector('.tip')!.classList.contains('open')).toBe(false);
+  });
+
+  it('nudges the tooltip back inside the viewport near the screen edge', () => {
+    const { f, el } = render(move());
+    const host = el;
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      width: 120,
+      top: 0,
+      right: 120,
+      bottom: 60,
+      height: 60,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    vi.stubGlobal('innerWidth', 360);
+    host.dispatchEvent(new Event('mouseenter'));
+    f.detectChanges();
+    // centre 60px, tooltip 248px wide → starts at -64px; clamped to 8px → +72px
+    expect((el.querySelector('.tip') as HTMLElement).style.getPropertyValue('--tip-shift')).toBe(
+      '72px',
+    );
+    vi.unstubAllGlobals();
+  });
+
   it('describes accuracy risk and priority in the blurb', () => {
     const risky = render(move({ accuracy: 70, priority: 1 }));
     const text = risky.el.querySelector('.tip-desc')!.textContent!;
@@ -359,6 +433,61 @@ describe('BottomNavComponent', () => {
     (el.querySelector('a.bslot') as HTMLElement).click();
     await f.whenStable();
     expect(fire).toHaveBeenCalledWith('select');
+  });
+
+  it('marks the current tab with aria-current and lights More for sheet-only pages', async () => {
+    const { f, el, more } = setup();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/pokedex');
+    f.detectChanges();
+    await f.whenStable();
+    const dex = el.querySelector('a.bslot[href="/pokedex"]')!;
+    expect(dex.getAttribute('aria-current')).toBe('page');
+    expect(more().classList.contains('active')).toBe(false);
+
+    await router.navigateByUrl('/spire?floor=3');
+    f.detectChanges();
+    await f.whenStable();
+    expect(dex.hasAttribute('aria-current')).toBe(false);
+    expect(more().classList.contains('active')).toBe(true);
+    expect(more().getAttribute('aria-label')).toBe('More (current section)');
+
+    more().click();
+    f.detectChanges();
+    // RouterLinkActive marks freshly rendered links in its own follow-up pass.
+    await f.whenStable();
+    f.detectChanges();
+    const spire = el.querySelector('#pv-more-sheet a.sheet-item[href="/spire"]')!;
+    expect(spire.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('closes the sheet when any navigation starts (e.g. browser Back)', async () => {
+    const { f, el, more } = setup();
+    more().click();
+    f.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/world');
+    f.detectChanges();
+    expect(el.querySelector('#pv-more-sheet')).toBeNull();
+  });
+
+  it('closes the sheet when the viewport grows past the phone breakpoint', () => {
+    const listeners: ((e: { matches: boolean }) => void)[] = [];
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: false,
+      media: q,
+      addEventListener: (_: string, cb: (e: { matches: boolean }) => void) => listeners.push(cb),
+      removeEventListener: vi.fn(),
+    }));
+    const { f, el, more } = setup();
+    more().click();
+    f.detectChanges();
+    expect(el.querySelector('#pv-more-sheet')).not.toBeNull();
+    expect(document.body.style.overflow).toBe('hidden');
+    for (const cb of listeners) cb({ matches: true });
+    f.detectChanges();
+    expect(el.querySelector('#pv-more-sheet')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+    vi.unstubAllGlobals();
   });
 });
 
@@ -499,6 +628,18 @@ describe('InstallPromptComponent', () => {
     expect(banner.textContent).toContain('Add to Home Screen');
     expect(banner.querySelector('button.go')).toBeNull();
     expect(banner.querySelector('button.x')).not.toBeNull();
+  });
+
+  it('treats iPadOS (desktop Mac UA with touch) like iOS and docks the banner', () => {
+    setUa('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15');
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5, configurable: true });
+    const { f, el } = create();
+    vi.advanceTimersByTime(2700);
+    f.detectChanges();
+    const banner = el.querySelector('.install')!;
+    expect(banner.textContent).toContain('Add to Home Screen');
+    expect(banner.hasAttribute('data-dock-phone')).toBe(true);
+    Reflect.deleteProperty(navigator, 'maxTouchPoints');
   });
 
   it('never shows when already installed (standalone display mode)', () => {

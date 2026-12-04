@@ -32,12 +32,30 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
         <div class="branches">
           @for (child of node().children; track child.id) {
             <div class="branch">
-              <div class="arrow" aria-hidden="true">
-                @if (child.trigger) {
+              <!-- The condition is real text (not aria-hidden), so screen readers hear it too. -->
+              <div class="arrow">
+                <span class="sr-only">{{ 'Evolves into {0}' | t: [titleCase(child.name)] }}:</span>
+                @if (child.methods?.length) {
+                  <span class="trigger">
+                    @for (method of child.methods; track $index; let lastMethod = $last) {
+                      <span class="method">
+                        @for (p of method; track $index; let lastPart = $last) {
+                          {{ p.text | t: p.params }}
+                          @if (!lastPart) {
+                            <span aria-hidden="true">·</span>
+                          }
+                        }
+                      </span>
+                      @if (!lastMethod) {
+                        <span class="or">{{ 'or' | t }}</span>
+                      }
+                    }
+                  </span>
+                } @else if (child.trigger) {
                   <span class="trigger">{{ child.trigger | t }}</span>
                 }
-                <span class="line"></span>
-                <span class="tip">▸</span>
+                <span class="line" aria-hidden="true"></span>
+                <span class="tip" aria-hidden="true">▸</span>
               </div>
               <pv-evolution-tree [node]="child" [currentId]="currentId()" />
             </div>
@@ -132,9 +150,17 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
         background: linear-gradient(90deg, var(--glass-border), var(--accent, #6ce0ff));
       }
       .trigger {
+        display: grid;
+        justify-items: center;
+        max-width: 9rem;
         font-size: 0.68rem;
+        line-height: 1.25;
+        text-align: center;
         color: var(--accent-3);
-        white-space: nowrap;
+      }
+      .or {
+        color: var(--text-faint);
+        font-style: italic;
       }
       .tip {
         color: var(--accent);
@@ -172,6 +198,7 @@ export class EvolutionTreeComponent {
   readonly node = input.required<EvolutionNode>();
   readonly currentId = input<number>(0);
 
+  protected readonly titleCase = titleCase;
   name = () => titleCase(this.node().name);
 
   protected onError(event: Event): void {

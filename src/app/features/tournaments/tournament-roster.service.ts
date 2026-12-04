@@ -1,11 +1,11 @@
 import { Injectable, inject } from '@angular/core';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import type { PokemonDto } from '../../core/dto/pokeapi.dto';
-import { BattlerFactory, baseStatsOf } from '../../core/battle/battler-factory';
+import { BattlerFactory, baseStatsOf, pickAbility } from '../../core/battle/battler-factory';
 import { quickStats } from '../../core/utils/stat-calculator';
 import { isPokemonType, type PokemonType } from '../../core/utils/type-chart';
 import type { Battler } from '../../game/engine';
-import { makeTrainer, synthMoves, type TournamentMode, type Trainer } from '../../game/tournament';
+import { cpuLoadout, makeTrainer, type TournamentMode, type Trainer } from '../../game/tournament';
 
 const DEX_MAX = 1025;
 
@@ -100,6 +100,10 @@ export class TournamentRoster {
     );
   }
 
+  /**
+   * A CPU Pokémon without any move requests: real moves in the class of its stronger attacking
+   * stat (with PP), its modelled ability, a role item and a Tera type.
+   */
   private buildLight(dto: PokemonDto, level: number): Battler {
     const types = dto.types
       .slice()
@@ -107,15 +111,22 @@ export class TournamentRoster {
       .map((t) => t.type.name)
       .filter(isPokemonType);
     const t = types.length ? types : (['normal'] as PokemonType[]);
-    return {
+    const stats = quickStats(baseStatsOf(dto), level);
+    const loadout = cpuLoadout(t, stats);
+    const battler: Battler = {
       id: dto.id,
       name: dto.name,
       level,
       types: t,
-      stats: quickStats(baseStatsOf(dto), level),
-      moves: synthMoves(t),
+      stats,
+      moves: loadout.moves,
+      ability: pickAbility(dto),
+      item: loadout.item,
+      teraType: loadout.teraType,
       sprite: this.battle.battleSprite(dto, 'front'),
     };
+    if (dto.weight > 0) battler.weight = dto.weight / 10;
+    return battler;
   }
 
   private async sampleTypeIds(type: PokemonType, n: number): Promise<number[]> {

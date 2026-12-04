@@ -147,6 +147,20 @@ export interface EvolutionDetailDto {
   time_of_day: string;
   known_move: NamedApiResource | null;
   location: NamedApiResource | null;
+  /* Further conditions PokéAPI reports (optional: older cached responses and fixtures). */
+  held_item?: NamedApiResource | null;
+  /** 1 = female, 2 = male. */
+  gender?: number | null;
+  min_affection?: number | null;
+  min_beauty?: number | null;
+  known_move_type?: NamedApiResource | null;
+  needs_overworld_rain?: boolean;
+  party_species?: NamedApiResource | null;
+  party_type?: NamedApiResource | null;
+  /** 1 = Attack > Defense, -1 = Attack < Defense, 0 = equal. */
+  relative_physical_stats?: number | null;
+  trade_species?: NamedApiResource | null;
+  turn_upside_down?: boolean;
 }
 
 export interface ChainLinkDto {

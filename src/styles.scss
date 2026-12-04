@@ -18,9 +18,30 @@ body {
    end stop) sits underneath so nothing flashes white below the fixed layer —
    on overscroll, very long pages, or in full-page screenshots. */
 html {
-  background-color: #05060f;
-  background-image: var(--bg);
+  background-color: var(--bg-deep);
+  background-image: var(--bg-gradient);
   background-attachment: fixed;
+  /* Reserve the scrollbar's width even while a modal locks scrolling (body
+     overflow: hidden), so the page never jumps sideways when a dialog opens. */
+  scrollbar-gutter: stable;
+}
+
+/* A docked bottom bar (e.g. the Pokédex compare tray, marked [data-dock]) lifts
+   the shell's back-to-top button and the toast stack above it. */
+html:has([data-dock]) {
+  --dock-h: 4.5rem;
+}
+/* The install banner spans the full width only on phones; there it docks too. */
+@media (max-width: 767.98px) {
+  html:has([data-dock-phone]) {
+    --dock-h: 4.5rem;
+  }
+}
+
+/* Route changes move focus to the page heading (RouteFocusService) — a reading
+   anchor, not a control, so it gets no focus ring. */
+main h1[tabindex='-1']:focus {
+  outline: none;
 }
 
 body {
@@ -135,4 +156,34 @@ img {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Windows High Contrast / forced colours: backgrounds, gradients and glows are
+   replaced by system colours, so state must come from outlines and borders. */
+@media (forced-colors: active) {
+  .btn,
+  .speed-chip,
+  .toast,
+  .glass {
+    border: 1px solid ButtonText;
+  }
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
+    border-color: GrayText;
+    color: GrayText;
+    opacity: 1;
+  }
+  /* the current page in every nav: a system-colour frame plus underline */
+  [aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+  .aurora {
+    display: none;
+  }
 }

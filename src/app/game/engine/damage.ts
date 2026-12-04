@@ -1,10 +1,12 @@
 /**
- * Pure damage calculation following a simplified main-series (Gen V+) formula.
+ * Pure damage calculation following the main-series Gen V+ formula, including its step-wise
+ * rounding (floor after the crit and the random roll, "pokeRound" for STAB and the modifier
+ * chain, floor after the type multiplier) and the 16 discrete damage rolls (85 %–100 %).
  *
- * Every source of randomness (the 0.85–1.0 roll, critical hits) is passed in as
- * an explicit argument, so {@link computeDamage} is fully deterministic and easy
- * to unit-test. The {@link Battle} class is responsible for rolling those values
- * from the seeded RNG.
+ * Every source of randomness (the damage roll, critical hits) is passed in as an explicit
+ * argument, so {@link computeDamage} is fully deterministic and easy to unit-test. The battle
+ * engines roll those values from the seeded RNG; {@link DAMAGE_ROLLS} and
+ * {@link moveDamageRange} expose all 16 outcomes for damage calculators.
  */
 import { effectiveness, type PokemonType } from '../../core/utils/type-chart';
 import type { Battler, BattleMove, BattleSide, Field } from './battle-types';
@@ -20,9 +22,13 @@ export const CRIT_MULTIPLIER = 1.5;
 export const STAB_MULTIPLIER = 1.5;
 /** Base critical-hit probability (Gen VI+ stage 0). */
 export const CRIT_CHANCE = 1 / 24;
-/** Inclusive damage-roll range as integer percentages. */
+/** Lowest and highest damage roll (as fractions of 1; there are 16 steps in between, inclusive). */
 export const MIN_ROLL = 0.85;
 export const MAX_ROLL = 1;
+/** The 16 equally likely damage rolls: 0.85, 0.86 … 1.00. */
+export const DAMAGE_ROLLS: readonly number[] = Array.from({ length: 16 }, (_, i) => (85 + i) / 100);
+/** Tera Blast-style floor: Tera-type moves below this base power hit with it (Gen 9). */
+export const TERA_POWER_FLOOR = 60;
 
 export interface DamageInput {
   level: number;
@@ -31,14 +37,16 @@ export interface DamageInput {
   attack: number;
   /** Defender's relevant defensive stat (Def or SpD). */
   defense: number;
-  /** 1.5 when the move shares a type with the attacker, else 1. */
+  /** 1.5 when the move shares a type with the attacker, else 1 (2 / 2.25 with Tera/Adaptability). */
   stab: number;
   /** Combined type multiplier vs. the defender (0, 0.25, 0.5, 1, 2, 4). */
   typeEffectiveness: number;
   crit: boolean;
-  /** Random factor in [0.85, 1]. */
+  /** Damage roll, one of {@link DAMAGE_ROLLS} (other values are snapped to the nearest step). */
   roll: number;
-  /** Combined final multiplier (weather, terrain, items, abilities). Default 1. */
+  /** Sun / rain factor, applied before the crit as in the games. Default 1. */
+  weather?: number;
+  /** Combined final multiplier (terrain, items, abilities, screens). Default 1. */
   modifier?: number;
 }
 
@@ -49,24 +57,43 @@ export interface DamageResult {
   stab: number;
 }
 
+/** Round half down, as the games do for their 4096-based multipliers. */
+export function pokeRound(value: number): number {
+  return value - Math.floor(value) > 0.5 ? Math.ceil(value) : Math.floor(value);
+}
+
+/** The roll as an integer percentage 85…100. */
+function rollPercent(roll: number): number {
+  return Math.min(100, Math.max(85, Math.round(roll * 100)));
+}
+
 /** Deterministic damage given all inputs (including the random roll). */
 export function computeDamage(input: DamageInput): DamageResult {
   const { level, power, attack, defense, stab, typeEffectiveness, crit, roll } = input;
   if (power <= 0 || typeEffectiveness === 0) {
     return { damage: 0, effectiveness: typeEffectiveness, crit, stab };
   }
-  const base =
+  let damage =
     Math.floor(Math.floor((Math.floor((2 * level) / 5) + 2) * power * attack) / defense / 50) + 2;
-  const critMult = crit ? CRIT_MULTIPLIER : 1;
+  const weather = input.weather ?? 1;
+  if (weather !== 1) damage = pokeRound(damage * weather);
+  if (crit) damage = Math.floor(damage * CRIT_MULTIPLIER);
+  damage = Math.floor((damage * rollPercent(roll)) / 100);
+  if (stab !== 1) damage = pokeRound(damage * stab);
+  damage = Math.floor(damage * typeEffectiveness);
   const modifier = input.modifier ?? 1;
-  const modified = base * stab * typeEffectiveness * critMult * roll * modifier;
-  const damage = Math.max(1, Math.floor(modified));
-  return { damage, effectiveness: typeEffectiveness, crit, stab };
+  if (modifier !== 1) damage = pokeRound((damage * Math.round(modifier * 4096)) / 4096);
+  return { damage: Math.max(1, damage), effectiveness: typeEffectiveness, crit, stab };
 }
 
-/** 1.5 if the move's type is one of the attacker's types, else 1. */
+/** All 16 possible damage values for these inputs, lowest roll first. */
+export function damageRange(input: Omit<DamageInput, 'roll'>): number[] {
+  return DAMAGE_ROLLS.map((roll) => computeDamage({ ...input, roll }).damage);
+}
+
+/** 1.5 if the move's type is one of the attacker's types, else 1 (typeless moves: 1). */
 export function stabFor(attacker: Battler, move: BattleMove): number {
-  return attacker.types.includes(move.type) ? STAB_MULTIPLIER : 1;
+  return !move.typeless && attacker.types.includes(move.type) ? STAB_MULTIPLIER : 1;
 }
 
 /** A side's current defensive typing: a single Tera type once Terastallized. */
@@ -76,24 +103,103 @@ export function sideTypes(side: BattleSide): readonly PokemonType[] {
 
 /**
  * STAB for a live side. Terastallizing keeps the original-type STAB, adds STAB for the Tera type
- * and doubles it where the Tera type matches an original type.
+ * and doubles it where the Tera type matches an original type. Adaptability turns 1.5 into 2 and
+ * a doubled Tera STAB into 2.25 (Gen 9).
  */
 export function stabForSide(side: BattleSide, move: BattleMove): number {
+  if (move.typeless) return 1;
+  const adaptability = abilityById(side.battler.ability)?.adaptability === true;
   const original = side.battler.types.includes(move.type);
   const tera = side.terastallized;
-  if (tera && move.type === tera) return original ? 2 : STAB_MULTIPLIER;
-  return original ? STAB_MULTIPLIER : 1;
+  if (tera && move.type === tera) {
+    if (original) return adaptability ? 2.25 : 2;
+    return adaptability ? 2 : STAB_MULTIPLIER;
+  }
+  if (!original) return 1;
+  return adaptability ? 2 : STAB_MULTIPLIER;
 }
 
-/** Type multiplier of a move against a defender's typing (rule-aware). */
+/** Type multiplier of a move against a defender's typing (rule-aware; typeless moves hit 1×). */
 export function moveEffectiveness(
   move: BattleMove,
   defenderTypes: readonly PokemonType[],
   rules?: BattleRules,
 ): number {
+  if (move.typeless) return 1;
   return rules
     ? effectivenessRuled(move.type, defenderTypes, rules)
     : effectiveness(move.type, defenderTypes);
+}
+
+/** Average number of strikes of a multi-hit move (2–5 hits: 3.1 in Gen 5+). */
+export function expectedHits(move: BattleMove): number {
+  if (!move.multiHit) return 1;
+  const [min, max] = move.multiHit;
+  if (min === 2 && max === 5) return 3.1;
+  return (min + max) / 2;
+}
+
+/** Base power of a move against a target, resolving weight-, Speed- and HP-based moves. */
+export function basePowerOf(move: BattleMove, attacker: BattleSide, defender: BattleSide): number {
+  const fn = move.powerFn;
+  if (!fn) return move.power;
+  const userWeight = attacker.battler.weight;
+  const targetWeight = defender.battler.weight;
+  const speed = (s: BattleSide) =>
+    Math.max(1, s.battler.stats.speed * stageMultiplier('speed', s.stages.speed));
+  switch (fn) {
+    case 'target-weight': {
+      if (targetWeight === undefined) return move.power;
+      const steps: readonly [number, number][] = [
+        [10, 20],
+        [25, 40],
+        [50, 60],
+        [100, 80],
+        [200, 100],
+      ];
+      return steps.find(([limit]) => targetWeight < limit)?.[1] ?? 120;
+    }
+    case 'weight-ratio': {
+      if (userWeight === undefined || !targetWeight) return move.power;
+      const ratio = userWeight / targetWeight;
+      if (ratio >= 5) return 120;
+      if (ratio >= 4) return 100;
+      if (ratio >= 3) return 80;
+      if (ratio >= 2) return 60;
+      return 40;
+    }
+    case 'gyro-ball':
+      return Math.min(150, Math.floor((25 * speed(defender)) / speed(attacker)) + 1);
+    case 'electro-ball': {
+      const ratio = speed(attacker) / speed(defender);
+      if (ratio >= 4) return 150;
+      if (ratio >= 3) return 120;
+      if (ratio >= 2) return 80;
+      if (ratio >= 1) return 60;
+      return 40;
+    }
+    case 'low-hp': {
+      const p = Math.floor((48 * attacker.currentHp) / Math.max(1, attacker.maxHp));
+      if (p <= 1) return 200;
+      if (p <= 4) return 150;
+      if (p <= 9) return 100;
+      if (p <= 16) return 80;
+      if (p <= 32) return 40;
+      return 20;
+    }
+    case 'high-hp':
+      return Math.max(1, Math.floor((150 * attacker.currentHp) / Math.max(1, attacker.maxHp)));
+  }
+}
+
+/**
+ * Sheer Force trades a move's *secondary* effects for power: chance riders on the target and
+ * self-boosts — but not drawbacks such as Close Combat's or Draco Meteor's drops.
+ */
+export function sheerForceApplies(move: BattleMove): boolean {
+  if (move.secondary) return true;
+  const boosts = move.selfEffect ? Object.values(move.selfEffect.boosts) : [];
+  return boosts.length > 0 && boosts.every((v) => (v ?? 0) > 0);
 }
 
 /** Pick the correct offensive/defensive stats for a move's damage class. */
@@ -105,34 +211,6 @@ export function defensiveStat(defender: Battler, move: BattleMove): number {
   return move.damageClass === 'special'
     ? defender.stats['special-defense']
     : defender.stats.defense;
-}
-
-/**
- * Convenience wrapper that derives STAB, type effectiveness and the right stats
- * from two battlers, then defers to {@link computeDamage}.
- */
-export function resolveDamage(
-  attacker: Battler,
-  defender: Battler,
-  move: BattleMove,
-  crit: boolean,
-  roll: number,
-  rules?: BattleRules,
-): DamageResult {
-  const typeEffectiveness = moveEffectiveness(move, defender.types, rules);
-  const boosted = typeEffectiveness * weatherBoost(move.type, rules);
-  const result = computeDamage({
-    level: attacker.level,
-    power: move.power,
-    attack: offensiveStat(attacker, move),
-    defense: defensiveStat(defender, move),
-    stab: stabFor(attacker, move),
-    typeEffectiveness: boosted,
-    crit,
-    roll,
-  });
-  // Report the true type effectiveness (without the weather boost) for the log.
-  return { ...result, effectiveness: typeEffectiveness };
 }
 
 /** Whether a battler is grounded (Flying / Levitate float). */
@@ -170,10 +248,11 @@ export function computeMoveDamage(ctx: MoveDamageContext): DamageResult {
   const special = move.damageClass === 'special';
 
   const typeEff = moveEffectiveness(move, sideTypes(defender), rules);
-  let stab = stabForSide(attacker, move);
+  const stab = stabForSide(attacker, move);
   if (move.power <= 0 || typeEff === 0) {
     return { damage: 0, effectiveness: typeEff, crit, stab };
   }
+  const typed = !move.typeless;
 
   const atkAbility = abilityById(atk.ability);
   // Mold Breaker ignores the target's ability.
@@ -182,8 +261,18 @@ export function computeMoveDamage(ctx: MoveDamageContext): DamageResult {
   const defItem = itemById(def.item);
 
   // ---- Power modifiers ----
-  let power = move.power;
-  if (atkAbility?.sheerForce && move.secondary) power *= 1.3;
+  let power = basePowerOf(move, attacker, defender);
+  // Gen 9: weak Tera-type moves are raised to 60 (not priority or multi-hit moves).
+  if (
+    typed &&
+    attacker.terastallized === move.type &&
+    power < TERA_POWER_FLOOR &&
+    (move.priority ?? 0) <= 0 &&
+    !move.multiHit
+  ) {
+    power = TERA_POWER_FLOOR;
+  }
+  if (atkAbility?.sheerForce && sheerForceApplies(move)) power *= 1.3;
   if (move.knockOff && def.item && !defender.itemUsed) power *= 1.5;
   if (atkAbility?.technician && power <= 60) power *= 1.5;
   if (
@@ -201,7 +290,7 @@ export function computeMoveDamage(ctx: MoveDamageContext): DamageResult {
   if (crit && atkStage < 0) atkStage = 0; // crit ignores the attacker's drops
   if (defAbility?.unaware) atkStage = 0; // Unaware defender ignores the boosts
   let A = atk.stats[atkKey] * stageMultiplier(atkKey, atkStage);
-  if (atkAbility?.attackMultiplier) A *= atkAbility.attackMultiplier;
+  if (!special && atkAbility?.attackMultiplier) A *= atkAbility.attackMultiplier; // Huge Power: Attack only
   if (atkItem?.statMultiplier?.stat === atkKey) A *= atkItem.statMultiplier.factor;
   if (attacker.status !== 'none' && atkAbility?.guts) A *= 1.5;
   else if (!special && attacker.status === 'burn') A *= 0.5; // burn halves physical
@@ -213,30 +302,31 @@ export function computeMoveDamage(ctx: MoveDamageContext): DamageResult {
   if (crit && defStage > 0) defStage = 0; // crit ignores the defender's boosts
   if (atkAbility?.unaware) defStage = 0; // Unaware attacker ignores the boosts
   let D = def.stats[defKey] * stageMultiplier(defKey, defStage);
-  if (defItem?.eviolite) D *= 1.5;
+  if (defItem?.eviolite && def.canEvolve === true) D *= 1.5; // only the not-fully-evolved
   if (special && defItem?.statMultiplier?.stat === 'special-defense')
     D *= defItem.statMultiplier.factor;
   D *= weatherDefenseFactor(field.weather, sideTypes(defender), special);
   D = Math.max(1, Math.floor(D));
 
-  // ---- Final multiplier chain ----
+  // ---- Final multiplier chain (weather is applied earlier, before the crit) ----
+  const weather = typed ? weatherDamageFactor(field.weather, move.type) : 1;
   let mod = 1;
-  if (stab > 1 && atkAbility?.adaptability) stab = 2;
-  mod *= weatherDamageFactor(field.weather, move.type);
-  mod *= weatherBoost(move.type, rules); // tournament "Weather Wars" boost
-  mod *= terrainDamageFactor(
-    field.terrain,
-    move.type,
-    battlerGrounded(attacker),
-    battlerGrounded(defender),
-  );
-  if (ctx.flashFire && move.type === 'fire') mod *= 1.5;
+  if (typed) {
+    mod *= weatherBoost(move.type, rules); // tournament "Weather Wars" boost
+    mod *= terrainDamageFactor(
+      field.terrain,
+      move.type,
+      battlerGrounded(attacker),
+      battlerGrounded(defender),
+    );
+    if (ctx.flashFire && move.type === 'fire') mod *= 1.5;
+    if (atkItem?.typeBoost && atkItem.typeBoost.type === move.type) mod *= atkItem.typeBoost.factor;
+    if (defAbility?.thickFat && (move.type === 'fire' || move.type === 'ice')) mod *= 0.5;
+  }
   if (atkItem?.damageMultiplier) mod *= atkItem.damageMultiplier;
   if (atkItem?.expertBelt && typeEff > 1) mod *= atkItem.expertBelt;
   if (atkItem?.classBoost && atkItem.classBoost.special === special)
     mod *= atkItem.classBoost.factor;
-  if (atkItem?.typeBoost && atkItem.typeBoost.type === move.type) mod *= atkItem.typeBoost.factor;
-  if (defAbility?.thickFat && (move.type === 'fire' || move.type === 'ice')) mod *= 0.5;
   if (defAbility?.multiscale && defender.currentHp >= defender.maxHp) mod *= 0.5;
   if (atkAbility?.toughClaws && move.flags?.contact) mod *= 1.3;
   if (ctx.defenderScreens) mod *= screenDamageFactor(ctx.defenderScreens, special, crit);
@@ -250,7 +340,13 @@ export function computeMoveDamage(ctx: MoveDamageContext): DamageResult {
     typeEffectiveness: typeEff,
     crit,
     roll,
+    weather,
     modifier: mod,
   });
   return { ...result, effectiveness: typeEff, stab };
+}
+
+/** All 16 damage values a move can roll in this exact situation (lowest first). */
+export function moveDamageRange(ctx: Omit<MoveDamageContext, 'roll'>): number[] {
+  return DAMAGE_ROLLS.map((roll) => computeMoveDamage({ ...ctx, roll }).damage);
 }

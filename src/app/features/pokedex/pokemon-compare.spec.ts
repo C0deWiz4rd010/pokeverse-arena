@@ -41,6 +41,8 @@ const DB: Record<number, QuickDetail> = {
 };
 
 async function setup(ids: number[], inputs: Record<string, unknown> = {}) {
+  // The assertions read English text: never inherit a language another spec file switched to.
+  localStorage.removeItem('pv:locale');
   const load = vi.fn((id: number) =>
     DB[id] ? Promise.resolve(DB[id]!) : Promise.reject(new Error('missing')),
   );
@@ -103,9 +105,24 @@ describe('PokemonCompareComponent', () => {
     );
   });
 
-  it('skips Pokémon that fail to load', async () => {
+  it('skips Pokémon that fail to load and says so', async () => {
     const { el } = await setup([6, 999]);
     expect(el.querySelectorAll('.mon-head')).toHaveLength(1);
+    expect(el.querySelector('.partial')?.textContent).toContain('could not be loaded');
+  });
+
+  it('shows an error with a retry instead of loading forever when everything fails', async () => {
+    const { el, load, fixture } = await setup([998, 999]);
+    expect(el.querySelector('pv-state')?.textContent).toContain('Could not load these Pokémon');
+    expect(el.querySelector('.loading')).toBeNull();
+    DB[998] = DB[6]!;
+    el.querySelector<HTMLButtonElement>('pv-state button')!.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(el.querySelectorAll('.mon-head')).toHaveLength(1);
+    });
+    expect(load).toHaveBeenCalledTimes(4);
+    delete DB[998];
   });
 
   it('emits removeId and close', async () => {

@@ -8,7 +8,7 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--z-modal);
   background: rgba(4, 6, 16, 0.35);
   backdrop-filter: blur(2px);
   animation: qv-fade 0.18s ease;
@@ -16,7 +16,7 @@
 
 .panel {
   position: fixed;
-  z-index: 61;
+  z-index: calc(var(--z-modal) + 1);
   width: 300px;
   max-height: min(calc(var(--dvh) * 86), 360px);
   overflow-y: auto;
@@ -29,7 +29,7 @@
       color-mix(in srgb, var(--t1) 26%, transparent),
       transparent 65%
     ),
-    var(--surface, #12132a);
+    var(--surface-solid);
   box-shadow:
     0 24px 60px rgba(0, 0, 0, 0.5),
     0 0 28px color-mix(in srgb, var(--t1) 22%, transparent);

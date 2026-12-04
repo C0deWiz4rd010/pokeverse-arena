@@ -1,23 +1,52 @@
-import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { titleCase, typeColorVar } from '../../core/ui/format';
 import {
   POKEMON_TYPES,
-  analyzeTeamTypes,
   defensiveProfile,
   effectiveness,
   effectivenessLabel,
-  offensiveCoverage,
   offensiveProfile,
   singleEffectiveness,
   type PokemonType,
-  type TeamMemberTyping,
 } from '../../core/utils/type-chart';
+import {
+  analyzeRatedTeam,
+  rateTeam,
+  teamCoverage,
+  type RatedMember,
+} from '../../game/team/team-rating';
+import { TeamBuilderService } from '../team-builder/team-builder.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
 type Tab = 'matrix' | 'calculator' | 'defender' | 'team';
+
+const TABS: readonly {
+  id: Tab;
+  label: string;
+  icon: 'table' | 'calculator' | 'shield' | 'wrench';
+}[] = [
+  { id: 'matrix', label: 'Chart', icon: 'table' },
+  { id: 'calculator', label: 'Calculator', icon: 'calculator' },
+  { id: 'defender', label: 'Defender', icon: 'shield' },
+  { id: 'team', label: 'Team', icon: 'wrench' },
+];
+
+/** Matrix keyboard position: row/column -1 are the headers. */
+interface MatrixPos {
+  readonly r: number;
+  readonly c: number;
+}
 
 interface TeamDefenseRow {
   readonly type: PokemonType;
@@ -40,11 +69,21 @@ interface ProfileBucket {
   styleUrl: './type-lab.scss',
 })
 export class TypeLabComponent {
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   protected readonly types = POKEMON_TYPES;
   protected readonly titleCase = titleCase;
   protected readonly typeColorVar = typeColorVar;
+  protected readonly tabs = TABS;
 
   protected readonly tab = signal<Tab>('matrix');
+
+  /** Roving focus inside the matrix (one tab stop; arrows move, Enter/Space pin). */
+  protected readonly matrixPos = signal<MatrixPos>({ r: 0, c: 0 });
+  /** Message after "Load my team" (empty roster …). */
+  protected readonly loadNote = signal<string | null>(null);
+  protected readonly loadingTeam = signal(false);
 
   /** Matrix interaction: highlighted (hover) and pinned (click) row / column. */
   protected readonly hoverAttacker = signal<PokemonType | null>(null);
@@ -95,7 +134,7 @@ export class TypeLabComponent {
   );
 
   /* ----- team coverage analyzer ----- */
-  protected readonly teamMembers = signal<TeamMemberTyping[]>([
+  protected readonly teamMembers = signal<RatedMember[]>([
     { name: '', types: ['fire'] },
     { name: '', types: ['water'] },
     { name: '', types: ['grass'] },
@@ -103,8 +142,10 @@ export class TypeLabComponent {
   /** The 1–2 types currently being assembled into a new member. */
   protected readonly build = signal<PokemonType[]>([]);
 
-  protected readonly teamAnalysis = computed(() => analyzeTeamTypes(this.teamMembers()));
-  protected readonly teamOffense = computed(() => offensiveCoverage(this.teamMembers()));
+  /** Same analysis, coverage and rating as the Team Builder (one formula, one gap logic). */
+  protected readonly teamAnalysis = computed(() => analyzeRatedTeam(this.teamMembers()));
+  protected readonly teamOffense = computed(() => teamCoverage(this.teamMembers()));
+  protected readonly rating = computed(() => rateTeam(this.teamMembers()));
 
   /** Per-attacking-type defensive tally for the team heatmap. */
   protected readonly teamDefense = computed<TeamDefenseRow[]>(() => {
@@ -118,12 +159,13 @@ export class TypeLabComponent {
   });
 
   protected readonly teamScore = computed(() => {
-    const uncovered = this.teamAnalysis().uncovered.length;
-    const gaps = this.teamOffense().gaps.length;
-    const score = Math.max(0, 100 - uncovered * 9 - gaps * 4);
-    const grade =
-      score >= 85 ? 'S' : score >= 70 ? 'A' : score >= 55 ? 'B' : score >= 40 ? 'C' : 'D';
-    return { score, grade, uncovered, gaps };
+    const r = this.rating();
+    return {
+      score: r.score,
+      grade: r.grade,
+      uncovered: this.teamAnalysis().uncovered.length,
+      gaps: r.coverageGaps.length,
+    };
   });
 
   /** Chart explorer — what the focused type does on offense, grouped by multiplier. */
@@ -163,6 +205,123 @@ export class TypeLabComponent {
 
   protected setTab(tab: Tab): void {
     this.tab.set(tab);
+  }
+
+  /** WAI-ARIA tabs: Left/Right/Home/End move (and activate) the selected tab. */
+  protected onTabKey(event: KeyboardEvent): void {
+    const i = TABS.findIndex((t) => t.id === this.tab());
+    let next: number;
+    switch (event.key) {
+      case 'ArrowRight':
+        next = (i + 1) % TABS.length;
+        break;
+      case 'ArrowLeft':
+        next = (i - 1 + TABS.length) % TABS.length;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = TABS.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const tab = TABS[next]!;
+    this.tab.set(tab.id);
+    this.host.nativeElement.querySelector<HTMLElement>(`#tl-tab-${tab.id}`)?.focus();
+  }
+
+  /* ----- matrix keyboard ----- */
+  protected cellTab(r: number, c: number): 0 | -1 {
+    const p = this.matrixPos();
+    return p.r === r && p.c === c ? 0 : -1;
+  }
+
+  /** Focus mirrors hover: the readout follows the keyboard too. */
+  protected onMatrixFocus(r: number, c: number): void {
+    this.matrixPos.set({ r, c });
+    this.hoverAttacker.set(r >= 0 ? (POKEMON_TYPES[r] ?? null) : null);
+    this.hoverDefender.set(c >= 0 ? (POKEMON_TYPES[c] ?? null) : null);
+  }
+
+  protected onMatrixBlur(): void {
+    this.hoverAttacker.set(null);
+    this.hoverDefender.set(null);
+  }
+
+  protected onMatrixKey(event: KeyboardEvent, r: number, c: number): void {
+    const max = POKEMON_TYPES.length - 1;
+    let nr = r;
+    let nc = c;
+    switch (event.key) {
+      case 'ArrowRight':
+        nc = Math.min(max, c + 1);
+        break;
+      case 'ArrowLeft':
+        nc = Math.max(-1, c - 1);
+        break;
+      case 'ArrowDown':
+        nr = Math.min(max, r + 1);
+        break;
+      case 'ArrowUp':
+        nr = Math.max(-1, r - 1);
+        break;
+      case 'Home':
+        nc = -1;
+        break;
+      case 'End':
+        nc = max;
+        break;
+      case 'Enter':
+      case ' ':
+        event.preventDefault();
+        this.activateCell(r, c);
+        return;
+      default:
+        return;
+    }
+    event.preventDefault();
+    // The empty corner cell is not a stop.
+    if (nr === -1 && nc === -1) {
+      if (event.key === 'ArrowUp') nr = r;
+      else nc = c;
+    }
+    this.matrixPos.set({ r: nr, c: nc });
+    this.host.nativeElement.querySelector<HTMLElement>(`[data-cell="${nr}:${nc}"]`)?.focus();
+  }
+
+  /** Click / Enter / Space on a header pins its row or column, on a cell both. */
+  protected activateCell(r: number, c: number): void {
+    const atk = POKEMON_TYPES[r];
+    const def = POKEMON_TYPES[c];
+    if (atk && def) this.pinCell(atk, def);
+    else if (atk) this.pinAttacker(atk);
+    else if (def) this.pinDefender(def);
+  }
+
+  /* ----- load the Team Builder roster ----- */
+  protected async loadRoster(): Promise<void> {
+    if (this.loadingTeam()) return;
+    this.loadingTeam.set(true);
+    this.loadNote.set(null);
+    try {
+      // Injected on demand: the Type Lab works offline and without a roster.
+      const roster = this.injector.get(TeamBuilderService);
+      await roster.ready;
+      // Move data feeds the attack types of the rating — make sure it is there first.
+      await roster.loadMoveInfo(roster.team().flatMap((m) => m.moves));
+      const members = roster.ratedTeam();
+      if (!members.length) {
+        this.loadNote.set('Your Team Builder roster is empty.');
+        return;
+      }
+      this.teamMembers.set(members.map((m) => ({ ...m, types: [...m.types] })));
+      this.build.set([]);
+    } finally {
+      this.loadingTeam.set(false);
+    }
   }
 
   protected setFocusType(type: PokemonType): void {

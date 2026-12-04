@@ -4,6 +4,7 @@ import { PokeApiClient } from '../api/pokeapi.client';
 import { officialArtwork } from '../api/pokeapi-endpoints';
 import type { MoveDto, PokemonDto } from '../dto/pokeapi.dto';
 import { quickStats } from '../utils/stat-calculator';
+import { STRUGGLE } from '../../game/engine/battle-core';
 import { BattlerFactory, baseStatsOf } from './battler-factory';
 
 const named = (name: string) => ({ name, url: '' });
@@ -323,20 +324,113 @@ describe('BattlerFactory', () => {
       expect(b.moves.map((m) => m.name)).toEqual(['ok']);
     });
 
-    it('gives Struggle to a Pokémon with nothing usable', async () => {
+    it('gives the engine’s one Struggle (typeless, 1/4 max-HP recoil) to a Pokémon with nothing usable', async () => {
       const b = await factory.buildBattlerFromDto(pokemonDto());
-      expect(b.moves).toEqual([
-        { name: 'struggle', type: 'normal', power: 50, accuracy: 0, damageClass: 'physical' },
-      ]);
+      expect(b.moves).toEqual([STRUGGLE]);
+      expect(b.moves[0]).toMatchObject({ typeless: true, recoilMaxHp: 0.25 });
     });
 
-    it('only considers the first fourteen candidates', async () => {
+    it('considers the whole level-up learnset, not just the first fourteen entries', async () => {
       const defs: [MoveDto, number][] = Array.from({ length: 16 }, (_, i) => [
         moveDto(`m${i}`, 20 + i),
         i + 1,
       ]);
-      await factory.buildBattlerFromDto(pokemonDto({ moves: learn(defs) }));
-      expect(api.move).toHaveBeenCalledTimes(14);
+      const b = await factory.buildBattlerFromDto(pokemonDto({ moves: learn(defs) }));
+      expect(api.move).toHaveBeenCalledTimes(16);
+      expect(b.moves[0]!.name).toBe('m15'); // the strongest one sits at the end of the list
+    });
+
+    it('ranks by role: STAB and coverage beat raw power, Explosion never leads', async () => {
+      const typed = (name: string, type: string, power: number, over: Partial<MoveDto> = {}) =>
+        moveDto(name, power, { type: named(type), ...over });
+      const entries = learn([
+        [typed('explosion', 'normal', 250), 1],
+        [typed('thunderbolt', 'electric', 90, { damage_class: named('special') }), 5],
+        [typed('discharge', 'electric', 80, { damage_class: named('special') }), 9],
+        [typed('surf', 'water', 90, { damage_class: named('special') }), 13],
+        [typed('body-slam', 'normal', 85), 17],
+      ]);
+      const b = await factory.buildBattlerFromDto(pokemonDto({ moves: entries }));
+      const names = b.moves.map((m) => m.name);
+      expect(names[0]).toBe('thunderbolt');
+      expect(names).toContain('surf');
+      expect(names[0]).not.toBe('explosion');
+      expect(b.moves.find((m) => m.name === 'explosion')?.selfKo ?? true).toBe(true);
+    });
+
+    it('keeps variable-power moves such as Low Kick', async () => {
+      const kick = moveDto('low-kick', null, { type: named('fighting') });
+      const b = await factory.buildBattlerFromDto(
+        pokemonDto({
+          moves: learn([
+            [kick, 1],
+            [moveDto('tackle', 40), 2],
+          ]),
+        }),
+      );
+      expect(b.moves.map((m) => m.name)).toContain('low-kick');
+      expect(b.moves.find((m) => m.name === 'low-kick')?.powerFn).toBe('target-weight');
+    });
+  });
+
+  describe('Tera type, weight and evolution', () => {
+    it('assigns a Tera type in the default mode but not in level (RPG) mode', async () => {
+      const entries = learn([
+        [moveDto('thunderbolt', 90, { type: named('electric') }), 1],
+        [moveDto('surf', 90, { type: named('water') }), 2],
+      ]);
+      const b = await factory.buildBattlerFromDto(pokemonDto({ moves: entries }));
+      expect(b.teraType).toBe('water');
+      const rpg = await factory.buildBattlerFromDto(pokemonDto({ moves: entries }), 20, {
+        levelMoves: true,
+      });
+      expect(rpg.teraType).toBeUndefined();
+    });
+
+    it('carries the weight in kilograms', async () => {
+      expect((await factory.buildBattlerFromDto(pokemonDto())).weight).toBe(6);
+    });
+
+    it('reads from the evolution chain whether the species can still evolve', async () => {
+      const chain = {
+        id: 10,
+        chain: {
+          is_baby: false,
+          species: named('pichu'),
+          evolution_details: [],
+          evolves_to: [
+            {
+              is_baby: false,
+              species: named('pikachu'),
+              evolution_details: [],
+              evolves_to: [
+                { is_baby: false, species: named('raichu'), evolution_details: [], evolves_to: [] },
+              ],
+            },
+          ],
+        },
+      };
+      const withChain = {
+        ...api,
+        species: vi.fn((name: string) =>
+          Promise.resolve({
+            name,
+            evolution_chain: { url: 'https://x/api/v2/evolution-chain/10/' },
+          }),
+        ),
+        evolutionChain: vi.fn(() => Promise.resolve(chain)),
+      };
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: PokeApiClient, useValue: withChain }],
+      });
+      const f = TestBed.inject(BattlerFactory);
+      expect((await f.buildBattlerFromDto(pokemonDto({ name: 'pikachu' }))).canEvolve).toBe(true);
+      expect((await f.buildBattlerFromDto(pokemonDto({ name: 'raichu' }))).canEvolve).toBe(false);
+      expect(withChain.evolutionChain).toHaveBeenCalledWith(10);
+      // Unknown when the lookup fails (Eviolite then stays inactive).
+      withChain.species.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+      expect((await f.buildBattlerFromDto(pokemonDto())).canEvolve).toBeUndefined();
     });
   });
 

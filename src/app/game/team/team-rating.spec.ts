@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rateTeam } from './team-rating';
+import { analyzeRatedTeam, rateTeam, teamCoverage } from './team-rating';
 
 describe('rateTeam', () => {
   it('returns a zero rating for an empty team', () => {
@@ -34,5 +34,42 @@ describe('rateTeam', () => {
     ]);
     const narrow = rateTeam([{ name: 'a', types: ['normal'] }]);
     expect(broad.score).toBeGreaterThan(narrow.score);
+  });
+
+  it('counts the types of chosen damaging moves instead of only STAB', () => {
+    const stab = rateTeam([{ name: 'gyarados', types: ['water', 'flying'] }]);
+    const withMoves = rateTeam([
+      {
+        name: 'gyarados',
+        types: ['water', 'flying'],
+        attackTypes: ['water', 'ground', 'ice'],
+      },
+    ]);
+    expect(stab.coverageGaps).toContain('electric');
+    expect(withMoves.coverageGaps).not.toContain('electric'); // Earthquake
+    expect(withMoves.coverageGaps).not.toContain('dragon'); // Ice Fang
+    expect(withMoves.offense).toBeGreaterThan(stab.offense);
+  });
+
+  it('falls back to STAB when no move types are known', () => {
+    const a = rateTeam([{ name: 'x', types: ['fire'], attackTypes: [] }]);
+    const b = rateTeam([{ name: 'x', types: ['fire'] }]);
+    expect(a.offense).toBe(b.offense);
+  });
+
+  it('counts immunity abilities as resistances', () => {
+    expect(
+      analyzeRatedTeam([{ name: 'gengar', types: ['ghost', 'poison'] }]).weaknesses.ground,
+    ).toBe(1);
+    const levitating = analyzeRatedTeam([
+      { name: 'gengar', types: ['ghost', 'poison'], ability: 'levitate' },
+    ]);
+    expect(levitating.weaknesses.ground).toBe(0);
+    expect(levitating.resistances.ground).toBe(1);
+  });
+
+  it('shares one gap logic with the coverage panel', () => {
+    const team = [{ name: 'x', types: ['fire'] as const, attackTypes: ['fire', 'rock'] as const }];
+    expect(rateTeam(team).coverageGaps).toEqual(teamCoverage(team).gaps);
   });
 });

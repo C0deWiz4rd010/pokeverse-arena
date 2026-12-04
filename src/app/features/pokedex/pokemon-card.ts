@@ -1,8 +1,12 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  ElementRef,
+  afterNextRender,
   computed,
   effect,
+  inject,
   input,
   output,
   signal,
@@ -10,6 +14,7 @@ import {
 import { RouterLink } from '@angular/router';
 import { padId, titleCase, typeColorVar } from '../../core/ui/format';
 import { animatedSprite, officialArtwork } from '../../core/api/pokeapi-endpoints';
+import { spriteUrl } from '../../core/utils/dex';
 import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { IconComponent } from '../../core/ui/icon/icon';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
@@ -41,11 +46,9 @@ export interface QuickviewRequest {
       [style.--t1]="t1()"
       [style.--t2]="t2()"
       [style.animation-delay]="delay()"
-      [style.transform]="transform()"
       [attr.data-id]="entry().id"
       [routerLink]="['/pokemon', entry().id]"
-      (pointermove)="onMove($event)"
-      (pointerleave)="onLeave()"
+      (pointerleave)="onLeave($event)"
       (pointerenter)="hovering.set(true)"
     >
       <span class="sheen" aria-hidden="true"></span>
@@ -55,7 +58,11 @@ export interface QuickviewRequest {
         <span class="num">{{ id() }}</span>
         <span class="badges">
           @if (caught()) {
-            <span class="dot caught" [attr.title]="'Caught in the World' | t"
+            <span
+              class="dot caught"
+              role="img"
+              [attr.title]="'Caught' | t"
+              [attr.aria-label]="'Caught' | t"
               ><pv-icon name="check"
             /></span>
           }
@@ -80,6 +87,8 @@ export interface QuickviewRequest {
           class="still"
           [src]="art()"
           [alt]="name()"
+          [attr.width]="layout() === 'list' ? 96 : 475"
+          [attr.height]="layout() === 'list' ? 96 : 475"
           loading="lazy"
           decoding="async"
           (load)="loaded.set(true)"
@@ -101,7 +110,7 @@ export interface QuickviewRequest {
       @if (entry().types.length) {
         <div class="types">
           @for (t of entry().types; track t) {
-            <pv-type-badge [type]="t" />
+            <pv-type-badge [type]="t" size="sm" />
           }
         </div>
       }
@@ -143,13 +152,16 @@ export class PokemonCardComponent {
   protected readonly loaded = signal(false);
   protected readonly hovering = signal(false);
   protected readonly animFail = signal(false);
-  private readonly tilt = signal<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected id = () => padId(this.entry().id);
   protected name = () => titleCase(this.entry().name);
-  protected art = computed(() =>
-    this.shiny() ? officialArtwork(this.entry().id, true) : this.entry().artwork,
-  );
+  /** The 64 px list rows get the small game sprite instead of the 475 px artwork. */
+  protected art = computed(() => {
+    const id = this.entry().id;
+    if (this.layout() === 'list') return spriteUrl(id, this.shiny());
+    return this.shiny() ? officialArtwork(id, true) : this.entry().artwork;
+  });
   protected animSrc = computed(() => animatedSprite(this.entry().id, this.shiny()));
   protected t1 = computed(() => typeColorVar(this.entry().types[0] ?? 'normal'));
   protected t2 = computed(() =>
@@ -157,39 +169,32 @@ export class PokemonCardComponent {
   );
   protected delay = computed(() => (REDUCED_MOTION ? '0ms' : `${(this.index() % 24) * 22}ms`));
 
-  protected transform = computed(() => {
-    if (REDUCED_MOTION) return '';
-    const { rx, ry } = this.tilt();
-    const lift = this.hovering() ? -6 : 0;
-    const scale = this.hovering() ? 1.035 : 1;
-    return `perspective(700px) rotateX(${rx}deg) rotateY(${ry}deg) translateY(${lift}px) scale(${scale})`;
-  });
-
   constructor() {
     // Re-test the animated sprite when shiny mode flips (a shiny GIF may differ).
     effect(() => {
       this.shiny();
       this.animFail.set(false);
     });
+    // The tilt is pure CSS (variables on the card). The pointer listener is native, outside the
+    // template, so moving the mouse never runs change detection.
+    if (!REDUCED_MOTION) {
+      afterNextRender(() => {
+        const card = this.host.nativeElement.querySelector<HTMLElement>('.card');
+        if (!card) return;
+        const move = (event: PointerEvent) => tiltCard(card, event);
+        card.addEventListener('pointermove', move, { passive: true });
+        this.destroyRef.onDestroy(() => card.removeEventListener('pointermove', move));
+      });
+    }
   }
 
-  protected onMove(event: PointerEvent): void {
-    if (REDUCED_MOTION) return;
-    const el = event.currentTarget as HTMLElement;
-    const r = el.getBoundingClientRect();
-    const px = (event.clientX - r.left) / r.width;
-    const py = (event.clientY - r.top) / r.height;
-    this.hovering.set(true);
-    this.tilt.set({ rx: (0.5 - py) * 12, ry: (px - 0.5) * 12 });
-    el.style.setProperty('--mx', `${px * 100}%`);
-    el.style.setProperty('--my', `${py * 100}%`);
-    // pointer angle drives the holo rainbow so it shifts as you sweep the card
-    el.style.setProperty('--ha', `${Math.round((px - 0.5) * 60 + (py - 0.5) * 40)}deg`);
-  }
+  private readonly destroyRef = inject(DestroyRef);
 
-  protected onLeave(): void {
+  protected onLeave(event: PointerEvent): void {
     this.hovering.set(false);
-    this.tilt.set({ rx: 0, ry: 0 });
+    const el = event.currentTarget as HTMLElement;
+    el.style.setProperty('--rx', '0deg');
+    el.style.setProperty('--ry', '0deg');
   }
 
   protected onInfo(event: Event): void {
@@ -217,4 +222,18 @@ export class PokemonCardComponent {
     if (img.src !== fallback) img.src = fallback;
     this.loaded.set(true);
   }
+}
+
+/** Write the tilt, sheen and holo angle for a pointer position as CSS variables. */
+export function tiltCard(el: HTMLElement, event: Pick<PointerEvent, 'clientX' | 'clientY'>): void {
+  const r = el.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const px = (event.clientX - r.left) / r.width;
+  const py = (event.clientY - r.top) / r.height;
+  el.style.setProperty('--rx', `${((0.5 - py) * 12).toFixed(2)}deg`);
+  el.style.setProperty('--ry', `${((px - 0.5) * 12).toFixed(2)}deg`);
+  el.style.setProperty('--mx', `${px * 100}%`);
+  el.style.setProperty('--my', `${py * 100}%`);
+  // pointer angle drives the holo rainbow so it shifts as you sweep the card
+  el.style.setProperty('--ha', `${Math.round((px - 0.5) * 60 + (py - 0.5) * 40)}deg`);
 }

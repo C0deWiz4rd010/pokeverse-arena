@@ -23,6 +23,7 @@ describe('route table', () => {
       'showdown',
       'profile',
       'adventure',
+      '**',
     ]);
   });
 
@@ -47,10 +48,12 @@ describe('route table', () => {
     expect(preloaded).toEqual(['pokedex', 'pokemon/:id', 'battle']);
   });
 
-  it('redirects unknown URLs to the home page', () => {
+  it('shows a not-found page for unknown URLs instead of redirecting home', () => {
     const wildcard = routes[routes.length - 1]!;
     expect(wildcard.path).toBe('**');
-    expect(wildcard.redirectTo).toBe('');
+    expect(wildcard.redirectTo).toBeUndefined();
+    expect(wildcard.title).toBe('Page not found · PokéVerse Arena');
+    expect(wildcard.loadComponent).toBeDefined();
   });
 
   it('keeps the wildcard last so it cannot shadow a page', () => {

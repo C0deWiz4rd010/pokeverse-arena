@@ -1,5 +1,14 @@
 @use '../../../styles/responsive' as *;
 
+/* Off-screen cards skip layout and paint, so a long scrolled list stays cheap. */
+:host {
+  display: block;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 230px;
+  /* Paint containment would clip the hover lift and glow; give them room. */
+  overflow-clip-margin: 48px;
+}
+
 .card {
   --t1: var(--accent);
   --t2: var(--accent-2);
@@ -32,6 +41,14 @@
 .card.hover {
   border-color: color-mix(in srgb, var(--t1) 70%, transparent);
   box-shadow: 0 16px 38px color-mix(in srgb, var(--t1) 28%, transparent);
+  /* Tilt from CSS variables written by a native pointer listener (no change detection). */
+  transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-6px)
+    scale(1.035);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card.hover {
+    transform: none;
+  }
 }
 .card.fav {
   border-color: color-mix(in srgb, #ff6b9d 45%, var(--glass-border));
@@ -301,10 +318,7 @@
   flex-wrap: wrap;
   justify-content: center;
 }
-.types ::ng-deep .badge {
-  padding: 0.12rem 0.45rem;
-  font-size: 0.64rem;
-}
+/* type badges use <pv-type-badge size="sm"> (no ::ng-deep override) */
 
 .info {
   position: absolute;
@@ -390,10 +404,6 @@
 }
 .card.compact .name {
   font-size: 0.8rem;
-}
-.card.compact .types ::ng-deep .badge {
-  padding: 0.08rem 0.36rem;
-  font-size: 0.58rem;
 }
 .card.compact .art {
   margin-top: 0.7rem;

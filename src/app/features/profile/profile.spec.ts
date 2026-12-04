@@ -9,6 +9,7 @@ import { SaveService } from '../../core/storage/save.service';
 import { ThemeService } from '../../core/theme/theme.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
+import { ShortcutsService } from '../../core/ui/keyboard';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { ProfileComponent } from './profile';
 import { ProfileService } from './profile.service';
@@ -105,7 +106,7 @@ describe('ProfileComponent', () => {
     expect(text()).toContain('Rising Challenger');
     expect(root().querySelector('.rank-badge')!.textContent).toContain('Rookie');
     expect(root().querySelector('.rank-next')!.textContent).toContain('to Adept');
-    expect(root().querySelectorAll('.record')).toHaveLength(21);
+    expect(root().querySelectorAll('.record')).toHaveLength(25);
     expect(text()).toContain(`2 / ${TestBed.inject(ProfileService).state().totalBadges}`);
     expect(root().querySelectorAll('.bar-row')).toHaveLength(6);
     expect(root().querySelectorAll('.ach')).toHaveLength(
@@ -114,6 +115,54 @@ describe('ProfileComponent', () => {
     // unlocked achievements sort first
     expect(root().querySelector('.ach')!.classList.contains('on')).toBe(true);
     expect(root().querySelector('.ring-label strong')!.textContent).toContain('%');
+  });
+
+  it('measures mastery against the real maxima (Spire 15 floors, ascension 10)', async () => {
+    TestBed.inject(SaveService).write('spire:meta', {
+      bestDepth: 12,
+      clears: 0,
+      bankedCoins: 0,
+      ascension: 5,
+      chimeraWins: 0,
+    });
+    await mount();
+    const bars = [...root().querySelectorAll<HTMLElement>('.bar-row .bar-fill')];
+    expect(bars[1]!.style.width).toBe('80%'); // floor 12 of 15
+    expect(bars[2]!.style.width).toBe('50%'); // tier 5 of 10
+    expect(text()).toContain('/1025');
+  });
+
+  it('shows progress on locked counter achievements', async () => {
+    TestBed.inject(SaveService).write('world:caught', [1, 2, 3]);
+    await mount();
+    const registrar = [...root().querySelectorAll('.ach')].find((a) =>
+      a.textContent!.includes('Registrar'),
+    )!;
+    const bar = registrar.querySelector('[role="progressbar"]')!;
+    expect(bar.getAttribute('aria-valuenow')).toBe('3');
+    expect(bar.getAttribute('aria-valuemax')).toBe('50');
+    expect(registrar.textContent).toContain('3 / 50');
+  });
+
+  it('switches the single-key shortcuts off and on', async () => {
+    await mount();
+    const row = byText('Single-key shortcuts')!;
+    expect(row.getAttribute('aria-checked')).toBe('true');
+    row.click();
+    await flush();
+    expect(row.getAttribute('aria-checked')).toBe('false');
+    expect(TestBed.inject(ShortcutsService).enabled()).toBe(false);
+  });
+
+  it('opens the save import from a real, focusable button', async () => {
+    await mount();
+    const btn = byText('Import save')!;
+    expect(btn.tagName).toBe('BUTTON');
+    const input = root().querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(input.hasAttribute('hidden')).toBe(false);
+    const click = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+    btn.click();
+    expect(click).toHaveBeenCalled();
   });
 
   it('shows the max rank message once the top tier is reached', async () => {
@@ -389,7 +438,9 @@ describe('ProfileComponent', () => {
 
     it('resets all progress only after confirmation and keeps settings', async () => {
       localStorage.setItem('pv:arena:coins', '{"v":1,"data":5}');
-      localStorage.setItem('pv:locale', 'de');
+      // A preference that survives the reset (not the locale: that would leak German into
+      // later spec files, which share one environment).
+      localStorage.setItem('sfx:volume', '0.3');
       await mount();
       const ask = answer(false);
       const reset = Array.from(root().querySelectorAll<HTMLButtonElement>('button')).find((b) =>
@@ -401,7 +452,8 @@ describe('ProfileComponent', () => {
       ask.mockResolvedValue(true);
       reset.click();
       await vi.waitFor(() => expect(localStorage.getItem('pv:arena:coins')).toBeNull());
-      expect(localStorage.getItem('pv:locale')).toBe('de');
+      expect(localStorage.getItem('sfx:volume')).toBe('0.3');
+      localStorage.removeItem('sfx:volume');
     });
   });
 });

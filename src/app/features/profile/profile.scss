@@ -494,6 +494,31 @@
   font-size: 0.78rem;
   color: var(--text-dim);
 }
+/* "37 / 50" on locked counter achievements. */
+.ach-text .ach-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.3rem;
+}
+.ach-text .ach-track {
+  flex: 1;
+  height: 5px;
+  min-width: 4rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.ach-text .ach-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+}
+.ach-text .ach-count-text {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .ach-check {
   margin-left: auto;
   color: var(--accent-3);

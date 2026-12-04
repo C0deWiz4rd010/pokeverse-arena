@@ -146,6 +146,24 @@ describe('TournamentRoster', () => {
     expect(trainers[2]!.team[0]!.types).toEqual(['normal']); // fallback typing
   });
 
+  it('gives CPU Pokémon real moves with PP, their modelled ability, an item and a Tera type', async () => {
+    const psychic = dto(5, 600, ['psychic']);
+    psychic.stats = psychic.stats.map((s) =>
+      s.stat.name === 'special-attack' ? { ...s, base_stat: 150 } : s,
+    );
+    psychic.abilities = [
+      { ability: { name: 'unmodelled', url: '' }, is_hidden: false, slot: 1 },
+      { ability: { name: 'levitate', url: '' }, is_hidden: true, slot: 3 },
+    ];
+    const [, cpu] = await roster().buildTrainers([[dto(1)], [psychic]], modeById('classic'), 0);
+    const mon = cpu!.team[0]!;
+    expect(mon.ability).toBe('levitate');
+    expect(mon.moves[0]).toMatchObject({ name: 'psychic', damageClass: 'special' });
+    expect(mon.moves.every((m) => typeof m.pp === 'number')).toBe(true);
+    expect(mon.item).toBeDefined();
+    expect(mon.teraType).toBeDefined();
+  });
+
   it('numbers CPU trainers from 1 when the player was drafted', () => {
     const cpu = roster().buildCpuTrainers([[dto(1)], [dto(2)]], modeById('draft'));
     expect(cpu.map((t) => t.id)).toEqual(['cpu-1', 'cpu-2']);

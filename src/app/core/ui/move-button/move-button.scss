@@ -103,11 +103,11 @@
   flex: none;
   display: grid;
   place-items: center;
-  min-width: 1.1rem;
-  height: 1.1rem;
+  min-width: 1.2rem;
+  height: 1.2rem;
   padding: 0 0.2rem;
   font:
-    700 0.66rem/1 'Segoe UI',
+    700 var(--fs-xs) / 1 'Segoe UI',
     system-ui,
     sans-serif;
   color: var(--text-dim);
@@ -151,14 +151,13 @@
   white-space: nowrap;
 }
 
-/* effectiveness corner badge */
+/* effectiveness badge — part of the head row, right before the category chip */
 .mv-eff {
-  position: absolute;
-  top: 0.4rem;
-  right: 0.45rem;
-  font-size: 0.66rem;
+  flex: none;
+  font-size: var(--fs-xs);
   font-weight: 800;
-  padding: 0.1rem 0.4rem;
+  line-height: 1.2;
+  padding: 0.05rem 0.4rem;
   border-radius: 999px;
   letter-spacing: 0.02em;
   border: 1px solid transparent;
@@ -181,15 +180,54 @@
   display: none;
 }
 
-/* ---- tooltip ---- */
+/* ---- touch: info toggle (hover devices use hover/focus instead) ---- */
+.mv-info {
+  display: none;
+}
+@media (hover: none) {
+  .mv-info {
+    position: absolute;
+    right: 0.3rem;
+    bottom: 0.3rem;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    padding: 0;
+    border: 1px solid var(--glass-border);
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.4);
+    color: var(--text-dim);
+    font-size: 0.95rem;
+    cursor: pointer;
+  }
+  /* finger-sized hit area around the small visible chip */
+  .mv-info::before {
+    content: '';
+    position: absolute;
+    inset: -0.55rem;
+  }
+  .mv-info[aria-expanded='true'] {
+    color: var(--text);
+    border-color: var(--c, var(--accent));
+  }
+  /* keep the stats clear of the toggle */
+  .mv-foot {
+    padding-right: 1.9rem;
+  }
+}
+
+/* ---- tooltip (a sibling of the button, so the button's overflow never clips it) ---- */
 .tip {
   position: absolute;
   left: 50%;
   bottom: calc(100% + 0.55rem);
-  translate: -50% 8px;
+  /* --tip-shift (set in code) keeps it inside the viewport near the screen edges */
+  translate: calc(-50% + var(--tip-shift, 0px)) 8px;
   z-index: 30;
   width: max-content;
-  max-width: 248px;
+  max-width: min(248px, calc(100vw - 1rem));
   display: grid;
   gap: 0.45rem;
   padding: 0.65rem 0.7rem 0.7rem;
@@ -218,20 +256,30 @@
   content: '';
   position: absolute;
   top: 100%;
-  left: 50%;
+  /* the arrow keeps pointing at the button centre when the bubble is nudged */
+  left: calc(50% - var(--tip-shift, 0px));
   translate: -50% -1px;
   border: 7px solid transparent;
   border-top-color: color-mix(in srgb, var(--c) 55%, var(--glass-border));
   filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.4));
 }
-.mv:hover .tip,
-.mv:focus-visible .tip {
+/* Shown on real hover only (no sticky :hover after a tap), on keyboard focus, or when
+   pinned open by the touch info toggle. */
+@include hover-capable {
+  :host(:hover) .tip {
+    opacity: 1;
+    visibility: visible;
+    translate: calc(-50% + var(--tip-shift, 0px)) 0;
+    scale: 1;
+  }
+}
+.mv:focus-visible ~ .tip,
+.tip.open {
   opacity: 1;
   visibility: visible;
-  translate: -50% 0;
+  translate: calc(-50% + var(--tip-shift, 0px)) 0;
   scale: 1;
 }
-
 .tip-head {
   display: flex;
   align-items: center;
@@ -263,7 +311,7 @@
   color: var(--text);
 }
 .tip-sub {
-  font-size: 0.66rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;

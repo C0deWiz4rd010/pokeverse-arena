@@ -12,11 +12,11 @@
   top: 0.5rem;
   left: 50%;
   transform: translate(-50%, -150%);
-  z-index: 1000;
+  z-index: var(--z-skip);
   padding: 0.55rem 1rem;
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: #0b0a1f;
+  color: var(--on-accent);
   font-weight: 700;
   text-decoration: none;
   transition: transform 0.18s ease;
@@ -32,28 +32,48 @@
   outline: none;
 }
 
-/* Animated aurora background blobs */
+/* Aurora background blobs, tinted by the accent palette (so Ember/Verdant recolour
+   them too). Static by default; a slow drift runs only when motion is welcome and on
+   a real pointer — and it animates transform alone (no repainting filter), so the
+   blurred glass surfaces above do not have to re-sample a changing backdrop. */
 .aurora {
   position: fixed;
   inset: 0;
   z-index: -1;
+  pointer-events: none;
   background:
-    radial-gradient(40rem 40rem at 80% -10%, rgba(196, 107, 255, 0.18), transparent 60%),
-    radial-gradient(36rem 36rem at -10% 30%, rgba(108, 224, 255, 0.16), transparent 60%),
-    radial-gradient(30rem 30rem at 50% 120%, rgba(255, 209, 102, 0.12), transparent 60%);
-  animation: drift 18s ease-in-out infinite alternate;
+    radial-gradient(
+      40rem 40rem at 80% -10%,
+      color-mix(in srgb, var(--accent-2) 18%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      36rem 36rem at -10% 30%,
+      color-mix(in srgb, var(--accent) 16%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      30rem 30rem at 50% 120%,
+      color-mix(in srgb, var(--accent-3) 12%, transparent),
+      transparent 60%
+    );
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .aurora {
+    will-change: transform;
+    animation: drift 18s ease-in-out infinite alternate;
+  }
 }
 @keyframes drift {
   to {
-    transform: translateY(12px);
-    filter: hue-rotate(28deg);
+    transform: translate3d(0, 12px, 0) scale(1.03);
   }
 }
 
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 50;
+  z-index: var(--z-header);
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -165,8 +185,12 @@
     #c46bff,
     #ff5d73
   );
-  box-shadow: 0 0 14px rgba(108, 224, 255, 0.7);
-  animation: spinball 6s linear infinite;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brand-ball {
+    animation: spinball 6s linear infinite;
+  }
 }
 @keyframes spinball {
   to {
@@ -206,17 +230,27 @@
   flex-direction: column;
   gap: 0.3rem;
   padding: 0.5rem;
+  /* opaque, so no backdrop blur needed; capped and scrollable on short screens */
+  max-height: calc(var(--dvh) * 100 - var(--header-h) - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: rgba(14, 12, 34, 0.97);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
-  backdrop-filter: blur(18px);
   box-shadow: var(--shadow);
   display: none;
 }
 .nav.open {
   display: flex;
 }
+/* Below md the bottom tab bar replaces the burger: never leave the dropdown open there. */
+@include below(md) {
+  .nav.open {
+    display: none;
+  }
+}
 .nav a {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -236,9 +270,22 @@
     background: rgba(255, 255, 255, 0.06);
   }
 }
+/* Current page: gradient fill PLUS a bold weight and an underline bar, so the state
+   does not rely on the background colour alone (and survives forced colours). */
 .nav a.active {
-  color: #0b0a1f;
+  color: var(--on-accent);
+  font-weight: 800;
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
+}
+.nav a.active::after {
+  content: '';
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
 }
 .nav-icon {
   font-size: 1rem;
@@ -272,14 +319,13 @@
   overflow-x: clip;
 }
 
-/* Phones show the bottom tab-bar instead of the burger dropdown. Reserve its
-   height (bar + safe-area) via --nav-h and retire the burger below md. */
+/* Phones show the bottom tab-bar instead of the burger dropdown. Its height
+   (bar + safe-area) is --nav-h, defined on :root in styles/theme.scss. */
 @include below(md) {
   /* Reserve the fixed bottom tab-bar's height on the whole shell so the footer
      (which lives outside .content) is pushed above the bar instead of hiding
      behind it — on both short and tall pages. */
   :host {
-    --nav-h: calc(4.6rem + env(safe-area-inset-bottom, 0px));
     padding-bottom: var(--nav-h);
   }
   .burger {
@@ -293,20 +339,19 @@
     position: relative; /* scrolls away instead of pinning ~60px of a 360px screen */
     min-height: var(--header-h);
   }
-  :host {
-    --nav-h: calc(3.3rem + env(safe-area-inset-bottom, 0px));
-  }
   .footer {
     padding-block: 0.75rem;
   }
 }
 
-/* Floating "back to top" — appears once the page is deep-scrolled. */
+/* Floating "back to top" — the only one in the app; appears once the page is
+   deep-scrolled. Sits above the tab bar / safe area and above a docked tray or the
+   phone install banner (--dock-h). */
 .to-top {
   position: fixed;
   right: max(1rem, var(--safe-right));
-  bottom: calc(1.1rem + var(--nav-h));
-  z-index: 40;
+  bottom: calc(1.1rem + var(--bottom-offset) + var(--dock-h));
+  z-index: var(--z-fab);
   display: grid;
   place-items: center;
   width: var(--tap);
@@ -408,13 +453,18 @@
     backdrop-filter: none;
     display: flex;
     gap: 0.15rem;
+    /* undo the dropdown-only sizing of the tablet menu */
+    max-height: none;
+    overflow: visible;
+    overscroll-behavior: auto;
+    box-shadow: none;
   }
   .nav a {
     font-size: 0.88rem;
     padding: 0.45rem 0.55rem;
     min-height: var(--tap);
   }
-  /* Thirteen labelled items don't fit one row below xxl: show icons (plus the
+  /* Fourteen labelled items don't fit one row below xxl: show icons (plus the
      current page's name) and keep every label available to screen readers + tooltips. */
   .nav a:not(.active) .nav-label {
     position: absolute;
@@ -442,7 +492,7 @@
 }
 
 /* Only very wide screens get the full "Search…" pill — below that the
-   11-item nav needs the room. */
+   14-item nav needs the room. */
 @include up(xxl) {
   .pb-label {
     display: inline-flex;

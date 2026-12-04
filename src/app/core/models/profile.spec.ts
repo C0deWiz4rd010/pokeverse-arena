@@ -32,11 +32,41 @@ const base: ProfileState = {
   fusionsRegistered: 0,
   nuzlockeBadges: 0,
   chimeraWins: 0,
+  favorites: 0,
+  showdownBest: 0,
+  whosThatBest: 0,
+  teamSize: 0,
 };
 
 describe('profile achievements', () => {
   it('unlocks nothing for a fresh trainer', () => {
     expect(unlockedCount(base)).toBe(0);
+  });
+
+  it('reports progress for counter achievements, capped at the target', () => {
+    const view = (s: Partial<typeof base>, id: string) =>
+      evaluateAchievements({ ...base, ...s }).find((a) => a.achievement.id === id)!;
+    expect(view({ worldCaught: 37 }, 'world-50').progress).toEqual({ cur: 37, target: 50 });
+    expect(view({ worldCaught: 80 }, 'world-50').progress).toEqual({ cur: 50, target: 50 });
+    expect(view({ badges: 4 }, 'all-badges').progress).toEqual({ cur: 4, target: 18 });
+    // Yes/no achievements have no counter.
+    expect(view({}, 'champion').progress).toBeUndefined();
+  });
+
+  it('covers the Pokédex, the Team Builder and the mini-games', () => {
+    const ids = (s: Partial<typeof base>) =>
+      evaluateAchievements({ ...base, ...s })
+        .filter((a) => a.unlocked)
+        .map((a) => a.achievement.id);
+    expect(ids({ favorites: 25 })).toContain('dex-collector');
+    expect(ids({ favorites: 24 })).not.toContain('dex-collector');
+    expect(ids({ teamSize: 6 })).toContain('full-squad');
+    expect(ids({ showdownBest: 10 })).toContain('showdown-10');
+    expect(ids({ whosThatBest: 10 })).toContain('whos-that-10');
+    expect(
+      evaluateAchievements({ ...base, teamSize: 4 }).find((a) => a.achievement.id === 'full-squad')!
+        .progress,
+    ).toEqual({ cur: 4, target: 6 });
   });
 
   it('unlocks odyssey milestones from wave depth and roster size', () => {

@@ -1,11 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BattlerFactory } from '../../core/battle/battler-factory';
+import type { BattlerLoadout, ResolvedLoadout } from '../../core/battle/loadout';
+import { ToastService } from '../../core/ui/toast/toast.service';
 import type { EliteTrainer } from '../../game/arena/elite-four';
 import { LEADER_LADDER, type GymLeader } from '../../game/arena/gym-leaders';
 import type { Battler } from '../../game/engine';
 import { TeamBuilderService } from '../team-builder/team-builder.service';
-import { ArenaTeams, TEAM_SIZE } from './arena-teams.service';
+import { ArenaTeams, GAUNTLET_TEAM_SIZE, TEAM_SIZE } from './arena-teams.service';
 
 const battler = (id: string | number, level: number): Battler => ({
   id: typeof id === 'number' ? id : 1,
@@ -25,14 +27,16 @@ const battler = (id: string | number, level: number): Battler => ({
 });
 
 describe('ArenaTeams', () => {
-  let saved: { id: number }[];
+  let saved: BattlerLoadout[];
   let broken: Set<string>;
   let requested: (string | number)[];
+  let loadouts: ResolvedLoadout[];
 
   beforeEach(() => {
     saved = [];
     broken = new Set();
     requested = [];
+    loadouts = [];
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
@@ -45,9 +49,18 @@ describe('ArenaTeams', () => {
                 ? Promise.reject(new Error('404'))
                 : Promise.resolve(battler(id, level));
             },
+            fromLoadout: (l: ResolvedLoadout, level: number) => {
+              loadouts.push(l);
+              return l.id === 666
+                ? Promise.reject(new Error('offline'))
+                : Promise.resolve(battler(l.id, level));
+            },
           },
         },
-        { provide: TeamBuilderService, useValue: { team: () => saved } },
+        {
+          provide: TeamBuilderService,
+          useValue: { team: () => saved, ready: Promise.resolve() },
+        },
       ],
     });
   });
@@ -104,17 +117,55 @@ describe('ArenaTeams', () => {
     expect(built[0]!.item).toBe('choice-band');
   });
 
-  it('uses the saved team-builder squad, capped at the team size', async () => {
-    saved = [{ id: 10 }, { id: 11 }, { id: 12 }, { id: 13 }];
+  it('uses the saved team-builder squad with its loadout, capped at the team size', async () => {
+    saved = [
+      { id: 10, nickname: 'Ten', moves: ['tackle'], ability: 'blaze', natureName: 'Jolly' },
+      { id: 11 },
+      { id: 12 },
+      { id: 13 },
+    ];
     const built = await teams().buildPlayerTeam(40);
-    expect(requested).toEqual([10, 11, 12]);
+    expect(loadouts.map((l) => l.id)).toEqual([10, 11, 12]);
+    expect(loadouts[0]).toMatchObject({ nickname: 'Ten', moves: ['tackle'], ability: 'blaze' });
+    expect(loadouts[0]!.nature).toMatchObject({ increased: 'speed', decreased: 'special-attack' });
+    expect(requested).toEqual([]);
     expect(built).toHaveLength(TEAM_SIZE);
     expect(built.every((b) => b.level === 40)).toBe(true);
+    expect(teams().lastPlayerTeam()).toEqual({ source: 'team-builder', fromRoster: 3, size: 3 });
   });
 
-  it('rolls a random trio of distinct mons when nothing is saved', async () => {
+  it('fields a full six for the gauntlet', async () => {
+    saved = [1, 2, 3, 4, 5, 6, 7].map((id) => ({ id }));
+    const built = await teams().buildPlayerTeam(75, GAUNTLET_TEAM_SIZE);
+    expect(built).toHaveLength(6);
+    expect(loadouts.map((l) => l.id)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('tops up a short roster with random mons instead of fighting short-handed', async () => {
+    saved = [{ id: 10 }];
+    const show = vi.spyOn(TestBed.inject(ToastService), 'show');
+    const built = await teams().buildPlayerTeam(40);
+    expect(built).toHaveLength(TEAM_SIZE);
+    expect(requested).toHaveLength(2);
+    expect(requested).not.toContain(10);
+    expect(teams().lastPlayerTeam()?.source).toBe('mixed');
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: 'Squad topped up' }));
+  });
+
+  it('rolls a random trio of distinct mons when nothing is saved and says so once', async () => {
+    const show = vi.spyOn(TestBed.inject(ToastService), 'show');
     const built = await teams().buildPlayerTeam(40);
     expect(built).toHaveLength(TEAM_SIZE);
     expect(new Set(requested).size).toBe(TEAM_SIZE);
+    expect(teams().lastPlayerTeam()?.source).toBe('random');
+    await teams().buildPlayerTeam(40);
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops roster members that fail to load and fills their slot', async () => {
+    saved = [{ id: 10 }, { id: 666 }];
+    const built = await teams().buildPlayerTeam(40);
+    expect(built).toHaveLength(TEAM_SIZE);
+    expect(teams().lastPlayerTeam()).toMatchObject({ source: 'mixed', fromRoster: 1 });
   });
 });

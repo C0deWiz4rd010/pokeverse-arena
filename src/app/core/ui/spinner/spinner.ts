@@ -36,7 +36,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
         border: 3px solid #14122f;
         overflow: hidden;
         animation: spin 1s linear infinite;
-        box-shadow: 0 0 22px rgba(108, 224, 255, 0.45);
+        box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 45%, transparent);
       }
       .top {
         position: absolute;

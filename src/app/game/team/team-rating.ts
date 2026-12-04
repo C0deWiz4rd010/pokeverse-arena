@@ -1,11 +1,75 @@
 import {
   POKEMON_TYPES,
-  singleEffectiveness,
-  analyzeTeamTypes,
+  defensiveProfile,
+  offensiveCoverage,
+  type OffensiveCoverage,
   type PokemonType,
   type TeamMemberTyping,
+  type TeamTypeAnalysis,
 } from '../../core/utils/type-chart';
 import { titleCase } from '../../core/ui/format';
+
+/**
+ * A member as the rating sees it: its typing plus, when known, the types of its chosen
+ * damaging moves and its ability.
+ */
+export interface RatedMember extends TeamMemberTyping {
+  /** Types of the member's damaging moves; omitted or empty = its STAB (own) types. */
+  readonly attackTypes?: readonly PokemonType[];
+  /** Ability slug; immunity abilities (Levitate, Flash Fire …) count as resistances. */
+  readonly ability?: string;
+}
+
+/** Abilities that make the holder immune to an attacking type. */
+export const IMMUNITY_ABILITIES: Readonly<Record<string, readonly PokemonType[]>> = {
+  levitate: ['ground'],
+  'earth-eater': ['ground'],
+  'flash-fire': ['fire'],
+  'well-baked-body': ['fire'],
+  'water-absorb': ['water'],
+  'storm-drain': ['water'],
+  'dry-skin': ['water'],
+  'volt-absorb': ['electric'],
+  'lightning-rod': ['electric'],
+  'motor-drive': ['electric'],
+  'sap-sipper': ['grass'],
+};
+
+/** The attacking types a member brings: its damaging moves, or its STAB when none are known. */
+export function attackTypesOf(member: RatedMember): readonly PokemonType[] {
+  return member.attackTypes?.length ? member.attackTypes : member.types;
+}
+
+/**
+ * Which defending types the team can hit super-effectively — the one gap logic shared by the
+ * rating, the Team Builder coverage panel and the Type Lab.
+ */
+export function teamCoverage(team: readonly RatedMember[]): OffensiveCoverage {
+  return offensiveCoverage(team.map((m) => ({ name: m.name, types: attackTypesOf(m) })));
+}
+
+/** Shared weaknesses / resistances of the team, counting immunity abilities. */
+export function analyzeRatedTeam(team: readonly RatedMember[]): TeamTypeAnalysis {
+  const weaknesses = {} as Record<PokemonType, number>;
+  const resistances = {} as Record<PokemonType, number>;
+  for (const attacker of POKEMON_TYPES) {
+    weaknesses[attacker] = 0;
+    resistances[attacker] = 0;
+  }
+  for (const member of team) {
+    const profile = defensiveProfile(member.types);
+    const immune = IMMUNITY_ABILITIES[member.ability ?? ''] ?? [];
+    for (const attacker of POKEMON_TYPES) {
+      const mult = immune.includes(attacker) ? 0 : profile[attacker];
+      if (mult > 1) weaknesses[attacker]++;
+      else if (mult < 1) resistances[attacker]++;
+    }
+  }
+  const uncovered = POKEMON_TYPES.filter(
+    (attacker) => weaknesses[attacker] > 0 && resistances[attacker] === 0,
+  );
+  return { weaknesses, resistances, uncovered };
+}
 
 export interface StackedWeakness {
   readonly type: PokemonType;
@@ -39,9 +103,10 @@ const TOTAL_TYPES = POKEMON_TYPES.length; // 18
 /**
  * Rates a roster on offensive coverage and defensive resilience using the static
  * type chart, then surfaces *why* — stacked shared weaknesses, offensive blind
- * spots and concrete suggestions. Deterministic and network-free.
+ * spots and concrete suggestions. Chosen moves and immunity abilities count when given.
+ * Deterministic and network-free.
  */
-export function rateTeam(team: readonly TeamMemberTyping[]): TeamRating {
+export function rateTeam(team: readonly RatedMember[]): TeamRating {
   if (!team.length) {
     return {
       score: 0,
@@ -55,20 +120,17 @@ export function rateTeam(team: readonly TeamMemberTyping[]): TeamRating {
     };
   }
 
-  const offense = POKEMON_TYPES.filter((defender) =>
-    team.some((m) => m.types.some((atk) => singleEffectiveness(atk, defender) >= 2)),
-  ).length;
+  const coverage = teamCoverage(team);
+  const offense = coverage.covered.length;
 
-  const { weaknesses, resistances } = analyzeTeamTypes(team);
+  const { weaknesses, resistances } = analyzeRatedTeam(team);
   const defense = POKEMON_TYPES.filter((atk) => resistances[atk] > 0).length;
 
   const stackedWeaknesses: StackedWeakness[] = POKEMON_TYPES.filter((atk) => weaknesses[atk] >= 2)
     .map((type) => ({ type, count: weaknesses[type], covered: resistances[type] > 0 }))
     .sort((a, b) => b.count - a.count);
 
-  const coverageGaps = POKEMON_TYPES.filter(
-    (defender) => !team.some((m) => m.types.some((atk) => singleEffectiveness(atk, defender) >= 2)),
-  );
+  const coverageGaps = coverage.gaps;
 
   const score = Math.round(((offense / TOTAL_TYPES) * 0.5 + (defense / TOTAL_TYPES) * 0.5) * 100);
   const grade: TeamRating['grade'] =

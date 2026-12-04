@@ -514,6 +514,12 @@
   grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
   gap: 0.7rem;
 }
+/* Repeated grid item: flat glass (no per-card backdrop blur). */
+.dex-card.glass {
+  background: var(--glass-solid);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 .dex-card {
   position: relative;
   display: flex;
@@ -553,10 +559,6 @@
 .dex-types {
   display: flex;
   gap: 0.25rem;
-  ::ng-deep .badge {
-    padding: 0.1rem 0.4rem;
-    font-size: 0.6rem;
-  }
 }
 .dex-remove {
   position: absolute;

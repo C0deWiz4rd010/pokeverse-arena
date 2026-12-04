@@ -51,6 +51,20 @@ export interface ProfileState {
   readonly nuzlockeBadges: number;
   /** Secret chimera bosses defeated in the Ascension Spire. */
   readonly chimeraWins: number;
+  /** Pokédex favourites (♥). */
+  readonly favorites: number;
+  /** Best Stat Showdown streak. */
+  readonly showdownBest: number;
+  /** Best Who's That Pokémon? streak. */
+  readonly whosThatBest: number;
+  /** Members in the Team Builder roster. */
+  readonly teamSize: number;
+}
+
+/** How far a counter-based achievement is ("37 / 50"). */
+export interface AchievementProgress {
+  readonly cur: number;
+  readonly target: number;
 }
 
 export interface Achievement {
@@ -59,6 +73,8 @@ export interface Achievement {
   readonly desc: string;
   readonly icon: IconName;
   readonly test: (s: ProfileState) => boolean;
+  /** Counter behind the achievement, for a progress bar while it is locked. */
+  readonly progress?: (s: ProfileState) => AchievementProgress;
 }
 
 export const ACHIEVEMENTS: readonly Achievement[] = [
@@ -265,11 +281,97 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     icon: 'crown',
     test: (s) => s.chimeraWins >= 3,
   },
+  /* ---- reference features: Pokédex, Team Builder, mini-games ---- */
+  counter({
+    id: 'dex-collector',
+    name: 'Collector',
+    desc: 'Mark 25 Pokémon as favourites in the Pokédex.',
+    icon: 'heart',
+    get: (s) => s.favorites,
+    target: 25,
+  }),
+  counter({
+    id: 'full-squad',
+    name: 'Squad Goals',
+    desc: 'Build a full team of six in the Team Builder.',
+    icon: 'wrench',
+    get: (s) => s.teamSize,
+    target: 6,
+  }),
+  counter({
+    id: 'showdown-10',
+    name: 'Stat Savant',
+    desc: 'Reach a 10-round streak in Stat Showdown.',
+    icon: 'dices',
+    get: (s) => s.showdownBest,
+    target: 10,
+  }),
+  counter({
+    id: 'whos-that-10',
+    name: 'Sharp Eye',
+    desc: 'Name 10 silhouettes in a row in Who’s That Pokémon?',
+    icon: 'search',
+    get: (s) => s.whosThatBest,
+    target: 10,
+  }),
 ];
+
+/** An achievement that unlocks when a counter reaches `target` (and shows its progress). */
+function counter(def: {
+  id: string;
+  name: string;
+  desc: string;
+  icon: IconName;
+  get: (s: ProfileState) => number;
+  target: number;
+}): Achievement {
+  return {
+    id: def.id,
+    name: def.name,
+    desc: def.desc,
+    icon: def.icon,
+    test: (s) => def.get(s) >= def.target,
+    progress: (s) => ({ cur: def.get(s), target: def.target }),
+  };
+}
+
+/** Progress counters for the counter-based achievements defined above as plain tests. */
+const PROGRESS: Readonly<Record<string, (s: ProfileState) => AchievementProgress>> = {
+  'half-badges': (s) => ({ cur: s.badges, target: 9 }),
+  'all-badges': (s) => ({ cur: s.badges, target: s.totalBadges }),
+  'tour-veteran': (s) => ({ cur: s.tournamentRuns, target: 10 }),
+  'spire-climb': (s) => ({ cur: s.bestDepth, target: 8 }),
+  ascendant: (s) => ({ cur: s.ascension, target: 3 }),
+  wealthy: (s) => ({ cur: s.coins, target: 1000 }),
+  'adv-catcher': (s) => ({ cur: s.adventureCaught, target: 10 }),
+  'world-50': (s) => ({ cur: s.worldCaught, target: 50 }),
+  'ribbon-all': (s) => ({ cur: s.contestRibbons, target: 5 }),
+  'daily-3': (s) => ({ cur: s.dailyBest, target: 3 }),
+  'daily-7': (s) => ({ cur: s.dailyBest, target: 7 }),
+  'odyssey-10': (s) => ({ cur: s.odysseyBestWave, target: 10 }),
+  'odyssey-30': (s) => ({ cur: s.odysseyBestWave, target: 30 }),
+  'odyssey-roster': (s) => ({ cur: s.odysseyUnlocked, target: 12 }),
+  'fusion-10': (s) => ({ cur: s.fusionsRegistered, target: 10 }),
+  'nuz-iron': (s) => ({ cur: s.nuzlockeBadges, target: 4 }),
+  'chimera-hunter': (s) => ({ cur: s.chimeraWins, target: 3 }),
+};
 
 export interface AchievementView {
   readonly achievement: Achievement;
   readonly unlocked: boolean;
+  /** Counter progress (capped at the target) for counter-based achievements. */
+  readonly progress?: AchievementProgress;
+}
+
+/** The counter behind an achievement, capped at its target (undefined for yes/no ones). */
+export function achievementProgress(
+  achievement: Achievement,
+  state: ProfileState,
+): AchievementProgress | undefined {
+  const fn = achievement.progress ?? PROGRESS[achievement.id];
+  if (!fn) return undefined;
+  const { cur, target } = fn(state);
+  return { cur: Math.max(0, Math.min(cur, target)), target };
 }
 
 /**
@@ -280,10 +382,14 @@ export function evaluateAchievements(
   state: ProfileState,
   earned: ReadonlySet<string> = new Set(),
 ): AchievementView[] {
-  return ACHIEVEMENTS.map((achievement) => ({
-    achievement,
-    unlocked: earned.has(achievement.id) || achievement.test(state),
-  }));
+  return ACHIEVEMENTS.map((achievement) => {
+    const progress = achievementProgress(achievement, state);
+    return {
+      achievement,
+      unlocked: earned.has(achievement.id) || achievement.test(state),
+      ...(progress ? { progress } : {}),
+    };
+  });
 }
 
 export function unlockedCount(state: ProfileState): number {

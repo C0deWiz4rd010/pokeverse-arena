@@ -418,8 +418,9 @@ export class RpgBattleComponent extends BattlePresenterBase {
       this.busy.set(true);
       await this.playEvents(tb.forceSwitch(0, index));
       this.syncAll();
-      this.busy.set(false);
       this.menu.set('main');
+      // Entry hazards can KO the newcomer (and end the battle) — let the normal flow handle it.
+      await this.afterResolve();
       return;
     }
     this.menu.set('main');

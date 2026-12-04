@@ -94,15 +94,10 @@ export function applyBoosts(
   return next;
 }
 
-/** Reset all stages to zero (e.g. on switch-out / Haze). */
-export function clearStages(): Stages {
-  return freshStages();
-}
-
-/** Short ▲▲ / ▼ label for the UI, or '' at neutral. */
+/** Short ▲▲ / ▼ label for the UI (at most three arrows), or '' at neutral. */
 export function stageLabel(stage: number): string {
   const n = clampStage(stage);
   if (n === 0) return '';
   const arrow = n > 0 ? '▲' : '▼';
-  return arrow.repeat(Math.min(3, Math.abs(n))) + (Math.abs(n) > 3 ? '' : '');
+  return arrow.repeat(Math.min(3, Math.abs(n)));
 }

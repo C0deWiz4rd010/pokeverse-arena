@@ -8,11 +8,15 @@ import type {
   PokemonSpeciesDto,
 } from '../dto/pokeapi.dto';
 import {
+  describeEvolution,
+  learnsetVersionGroups,
   mapAbility,
   mapEvolutionChain,
   mapMoveInfo,
   mapPokemon,
   mapSpecies,
+  movesForVersion,
+  versionGroupRank,
 } from './pokemon.model';
 
 const res = (name: string, id?: number) => ({
@@ -162,7 +166,45 @@ describe('mapPokemon', () => {
       shiny: 'shiny.png',
       animatedFront: 'f.gif',
       animatedBack: 'b.gif',
+      animatedFrontShiny: null,
+      animatedBackShiny: null,
+      back: null,
+      backShiny: null,
     });
+  });
+
+  it('maps still back sprites and the shiny showdown sprites', () => {
+    const p = mapPokemon(
+      pokemonDto({
+        sprites: {
+          front_default: 'front.png',
+          front_shiny: null,
+          back_default: 'back.png',
+          back_shiny: 'back-shiny.png',
+          other: {
+            showdown: {
+              front_default: 'f.gif',
+              back_default: 'b.gif',
+              front_shiny: 'fs.gif',
+              back_shiny: 'bs.gif',
+            },
+          },
+        },
+      }),
+    );
+    expect(p.sprites).toMatchObject({
+      back: 'back.png',
+      backShiny: 'back-shiny.png',
+      animatedFrontShiny: 'fs.gif',
+      animatedBackShiny: 'bs.gif',
+    });
+  });
+
+  it('does not reorder the cached DTO arrays', () => {
+    const dto = pokemonDto();
+    mapPokemon(dto);
+    expect(dto.types.map((t) => t.slot)).toEqual([2, 1]);
+    expect(dto.abilities.map((a) => a.slot)).toEqual([3, 1]);
   });
 
   it('falls back to CDN artwork, zero stats and null cry', () => {
@@ -189,6 +231,70 @@ describe('mapPokemon', () => {
       ['air-slash', 7, 'level-up'],
       ['ember', 7, 'level-up'],
       ['slash', 36, 'level-up'],
+    ]);
+  });
+});
+
+describe('learnset', () => {
+  const vgd = (group: string, method: string, level = 0) => ({
+    level_learned_at: level,
+    move_learn_method: res(method),
+    version_group: res(group),
+  });
+  const dto = pokemonDto({
+    moves: [
+      // Level-up in the newest game and TM there too: level-up wins, whatever the array order.
+      {
+        move: res('flamethrower'),
+        version_group_details: [
+          vgd('scarlet-violet', 'machine'),
+          vgd('scarlet-violet', 'level-up', 42),
+          vgd('red-blue', 'level-up', 46),
+        ],
+      },
+      { move: res('fire-blast'), version_group_details: [vgd('red-blue', 'machine')] },
+      { move: res('belly-drum'), version_group_details: [vgd('scarlet-violet', 'egg')] },
+      {
+        move: res('dragon-ascent'),
+        version_group_details: [vgd('scarlet-violet', 'zygarde-cube')],
+      },
+    ],
+  });
+  const moves = mapPokemon(dto).moves;
+
+  it('keeps every entry and summarises from the newest game, level-up first', () => {
+    const flame = moves.find((m) => m.name === 'flamethrower')!;
+    expect(flame).toMatchObject({ method: 'level-up', levelLearnedAt: 42 });
+    expect(flame.entries).toHaveLength(3);
+  });
+
+  it('lists version groups newest first', () => {
+    expect(learnsetVersionGroups(moves)).toEqual(['scarlet-violet', 'red-blue']);
+    expect(versionGroupRank('scarlet-violet')).toBeGreaterThan(versionGroupRank('red-blue'));
+  });
+
+  it('filters by game and method, with an "other" bucket', () => {
+    expect(movesForVersion(moves, 'scarlet-violet', 'level-up')).toEqual([
+      { name: 'flamethrower', level: 42, method: 'level-up' },
+    ]);
+    expect(movesForVersion(moves, 'scarlet-violet', 'machine').map((m) => m.name)).toEqual([
+      'flamethrower',
+    ]);
+    expect(movesForVersion(moves, 'red-blue', 'machine').map((m) => m.name)).toEqual([
+      'fire-blast',
+    ]);
+    expect(movesForVersion(moves, 'scarlet-violet', 'other').map((m) => m.name)).toEqual([
+      'dragon-ascent',
+    ]);
+    expect(movesForVersion(moves, 'red-blue', 'level-up')).toEqual([
+      { name: 'flamethrower', level: 46, method: 'level-up' },
+    ]);
+  });
+
+  it('falls back to the summary method without per-game entries', () => {
+    const plain = [{ name: 'tackle', levelLearnedAt: 1, method: 'level-up' }];
+    expect(movesForVersion(plain, null, 'level-up')).toEqual([
+      { name: 'tackle', level: 1, method: 'level-up' },
     ]);
   });
 });
@@ -278,11 +384,97 @@ describe('mapEvolutionChain', () => {
     expect(root.trigger).toBeNull();
     expect(root.artwork).toContain('/133.png');
     expect(root.children.map((c) => [c.name, c.trigger])).toEqual([
-      ['vaporeon', 'water stone'],
-      ['jolteon', 'trade me'],
+      ['vaporeon', 'Use Water Stone'],
+      ['jolteon', 'Trade Me'],
       ['flareon', 'Lv. 16'],
     ]);
     expect(root.children[2]!.children[0]!.trigger).toBeNull();
+    expect(root.methods).toEqual([]);
+  });
+
+  it('keeps friendship, time of day, moves and locations (Eevee)', () => {
+    const dto: EvolutionChainDto = {
+      id: 67,
+      chain: link(
+        133,
+        'eevee',
+        [],
+        [
+          link(196, 'espeon', [detail({ min_happiness: 160, time_of_day: 'day' })]),
+          link(197, 'umbreon', [detail({ min_happiness: 160, time_of_day: 'night' })]),
+          link(700, 'sylveon', [
+            detail({ min_affection: 2, known_move_type: res('fairy') }),
+            detail({ min_affection: 2, known_move_type: res('fairy') }),
+          ]),
+          link(470, 'leafeon', [
+            detail({ location: res('eterna-forest') }),
+            detail({ trigger: res('use-item'), item: res('leaf-stone') }),
+          ]),
+        ],
+      ),
+    };
+    const [espeon, umbreon, sylveon, leafeon] = mapEvolutionChain(dto).children;
+    expect(espeon!.trigger).toBe('High friendship · Daytime');
+    expect(umbreon!.trigger).toBe('High friendship · Night');
+    expect(sylveon!.trigger).toBe('High affection · Knows a Fairy-type move');
+    expect(sylveon!.methods).toHaveLength(1); // duplicates per game collapse
+    expect(leafeon!.trigger).toBe('At Eterna Forest / Use Leaf Stone');
+    expect(espeon!.methods![0]).toEqual([
+      { text: 'High friendship', params: [] },
+      { text: 'Daytime', params: [] },
+    ]);
+  });
+
+  it('names trade evolutions with their held item', () => {
+    const dto: EvolutionChainDto = {
+      id: 1,
+      chain: link(
+        95,
+        'onix',
+        [],
+        [link(208, 'steelix', [detail({ trigger: res('trade'), held_item: res('metal-coat') })])],
+      ),
+    };
+    const steelix = mapEvolutionChain(dto).children[0]!;
+    expect(steelix.trigger).toBe('Trade holding Metal Coat');
+    expect(steelix.methods![0]).toEqual([{ text: 'Trade holding {0}', params: ['Metal Coat'] }]);
+  });
+});
+
+describe('describeEvolution', () => {
+  const base = {
+    min_level: null,
+    trigger: res('level-up'),
+    item: null,
+    min_happiness: null,
+    time_of_day: '',
+    known_move: null,
+    location: null,
+  };
+  it('falls back to the trigger when nothing else is known', () => {
+    expect(describeEvolution(base)).toEqual([{ text: 'Level up', params: [] }]);
+    expect(describeEvolution({ ...base, trigger: res('shed') })).toEqual([
+      { text: '{0}', params: ['Shed'] },
+    ]);
+  });
+  it('covers gender, rain, party and stats', () => {
+    const texts = describeEvolution({
+      ...base,
+      min_level: 30,
+      gender: 1,
+      needs_overworld_rain: true,
+      party_type: res('dark'),
+      relative_physical_stats: 1,
+      known_move: res('rollout'),
+    }).map((p) => p.text);
+    expect(texts).toEqual([
+      'Lv. {0}',
+      'Knows {0}',
+      'Female',
+      'In the rain',
+      'With a {0}-type in the party',
+      'Attack > Defense',
+    ]);
   });
 });
 

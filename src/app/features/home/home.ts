@@ -15,7 +15,9 @@ import { ProfileService } from '../profile/profile.service';
 import { DailyService } from '../battle/daily.service';
 import { dailyFusionPair } from '../../game/fusion/fusion';
 import { SeededRng, dailySeed } from '../../core/utils/rng';
-import { SPRITE_BASE } from '../../core/api/pokeapi-endpoints';
+import { NATIONAL_DEX_MAX, spriteUrl } from '../../core/utils/dex';
+import { HOME_PAGES } from '../../core/pages/app-pages';
+import { GAUNTLET_UNLOCK_BADGES } from '../../game/arena/elite-four';
 import type { IconName } from '../../core/ui/icon/icons.data';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -52,13 +54,13 @@ export class HomeComponent implements OnDestroy {
   protected readonly special = dailyFusionPair(dailySeed('fusion'));
 
   /** Daily "Who's that Pokémon?" silhouette — first tap reveals, second opens. */
-  protected readonly who = new SeededRng(dailySeed('whos-that')).int(1, 1025);
+  protected readonly who = new SeededRng(dailySeed('whos-that')).int(1, NATIONAL_DEX_MAX);
   protected readonly whoRevealed = signal(false);
 
   /** Two seeded faces to tease the Stat Showdown duel (cosmetic only). */
   private readonly showdownRng = new SeededRng(dailySeed('showdown'));
-  protected readonly showdownA = this.showdownRng.int(1, 1025);
-  protected readonly showdownB = this.showdownRng.int(1, 1025);
+  protected readonly showdownA = this.showdownRng.int(1, NATIONAL_DEX_MAX);
+  protected readonly showdownB = this.showdownRng.int(1, NATIONAL_DEX_MAX);
 
   protected onWho(): void {
     if (!this.whoRevealed()) this.whoRevealed.set(true);
@@ -66,7 +68,7 @@ export class HomeComponent implements OnDestroy {
   }
 
   protected sprite(id: number): string {
-    return `${SPRITE_BASE}/pokemon/${id}.png`;
+    return spriteUrl(id);
   }
 
   private readonly heroCanvas = viewChild<ElementRef<HTMLCanvasElement>>('hero');
@@ -74,120 +76,29 @@ export class HomeComponent implements OnDestroy {
   private dispose: (() => void) | null = null;
   private destroyed = false;
 
-  protected readonly features: FeatureCard[] = [
-    {
-      path: '/pokedex',
-      icon: 'book',
-      title: 'Interactive Pokédex',
-      text: 'Type-themed cards, quick-view, shiny mode, compare tray & a living dex to fill.',
-      accent: 'var(--accent)',
-    },
-    {
-      path: '/type-lab',
-      icon: 'flask-conical',
-      title: 'Type Lab',
-      text: 'A pinnable chart, calculator and a full team-coverage analyzer.',
-      accent: 'var(--type-psychic)',
-    },
-    {
-      path: '/team-builder',
-      icon: 'wrench',
-      title: 'Team Builder',
-      text: 'Build six, tune natures & moves, and read coverage, speed tiers and ratings.',
-      accent: 'var(--type-fighting)',
-    },
-    {
-      path: '/battle',
-      icon: 'swords',
-      title: 'Battle Engine',
-      text: 'Deterministic turns with status, weather, abilities, items — and a PixiJS arena.',
-      accent: 'var(--type-fire)',
-    },
-    {
-      path: '/arena',
-      icon: 'castle',
-      title: 'Arena',
-      text: 'Climb a designed gym ladder, then face the Champion Gauntlet for badges.',
-      accent: 'var(--type-rock)',
-    },
-    {
-      path: '/tournaments',
-      icon: 'trophy',
-      title: 'Tournaments',
-      text: 'Single-elim, round-robin & Swiss formats with seeding, standings and prizes.',
-      accent: 'var(--accent-3)',
-    },
-    {
-      path: '/spire',
-      icon: 'mountain',
-      title: 'Ascension Spire',
-      text: 'A seeded roguelike climb — relics, shops, bosses and meta-progression.',
-      accent: 'var(--type-dragon)',
-    },
-    {
-      path: '/odyssey',
-      icon: 'map-pin',
-      title: 'Odyssey',
-      text: 'An endless biome march — daze-catch every foe and grow your starter roster forever.',
-      accent: 'var(--type-water)',
-    },
-    {
-      path: '/world',
-      icon: 'map',
-      title: 'World Explorer',
-      text: 'Roam regions, fill a per-region dex through animated catch expeditions.',
-      accent: 'var(--type-grass)',
-    },
-    {
-      path: '/fusion',
-      icon: 'flask-conical',
-      title: 'Fusion Lab',
-      text: 'Splice any two Pokémon into a new species — name, typing, stats & palette.',
-      accent: 'var(--type-poison)',
-    },
-    {
-      path: '/contest',
-      icon: 'sparkles',
-      title: 'Contest Hall',
-      text: 'A live appeal mini-game with combos, jamming, ranks and ribbons.',
-      accent: 'var(--type-fairy)',
-    },
-    {
-      path: '/showdown',
-      icon: 'dices',
-      title: 'Stat Showdown',
-      text: 'A quick higher-or-lower duel — guess the stronger stat and stack a streak.',
-      accent: 'var(--type-electric)',
-    },
-    {
-      path: '/adventure',
-      icon: 'scroll-text',
-      title: 'Adventure (RPG)',
-      text: 'A classic tile-world story: pick a starter, catch in the grass, earn a badge.',
-      accent: 'var(--type-ground)',
-    },
-    {
-      path: '/profile',
-      icon: 'crown',
-      title: 'Trainer Profile',
-      text: 'Your rank, records and achievements across every mode, in one place.',
-      accent: 'var(--accent-2)',
-    },
-  ];
+  /** Feature cards, derived from the shared page registry. */
+  protected readonly features: FeatureCard[] = HOME_PAGES.map((p) => ({
+    path: p.path,
+    icon: p.icon,
+    title: p.home.title,
+    text: p.home.text,
+    accent: p.home.accent,
+  }));
 
   /** A progress-aware "what next?" suggestion for the hero CTA row. */
   protected readonly nextStep = computed<{ label: string; path: string; icon: IconName }>(() => {
     const s = this.profile.state();
+    // The Gauntlet opens at 8 badges — suggest it from then on, not only after all 18.
+    if (!s.arenaChampion && s.badges >= GAUNTLET_UNLOCK_BADGES)
+      return { label: 'Face the Champion Gauntlet', path: '/arena', icon: 'crown' };
     if (s.badges < s.totalBadges)
       return { label: 'Earn your next gym badge', path: '/arena', icon: 'castle' };
-    if (!s.arenaChampion)
-      return { label: 'Face the Champion Gauntlet', path: '/arena', icon: 'crown' };
     if (s.spireClears < 1)
       return { label: 'Conquer the Ascension Spire', path: '/spire', icon: 'mountain' };
     if (s.tournamentWins < 1)
       return { label: 'Win your first cup', path: '/tournaments', icon: 'trophy' };
     if (s.fusionsRegistered < 1)
-      return { label: 'Splice your first fusion', path: '/fusion', icon: 'flask-conical' };
+      return { label: 'Splice your first fusion', path: '/fusion', icon: 'dna' };
     if (this.profile.unlocked() < this.profile.totalAchievements)
       return { label: 'Chase your next achievement', path: '/profile', icon: 'star' };
     return { label: 'Fill your living dex', path: '/world', icon: 'map' };

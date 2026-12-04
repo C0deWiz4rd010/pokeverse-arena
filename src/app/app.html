@@ -1,8 +1,11 @@
 <div class="aurora" aria-hidden="true"></div>
 
-<a class="skip-link" href="#main-content">{{ 'Skip to main content' | t }}</a>
+<!-- Handled in code: with hash routing a plain #main-content jump would navigate away. -->
+<a class="skip-link" href="#main-content" (click)="skipToMain($event)">{{
+  'Skip to main content' | t
+}}</a>
 
-<header class="topbar glass" [class.scrolled]="scrolled()">
+<header #topbar class="topbar glass" [class.scrolled]="scrolled()">
   <a class="brand" routerLink="/" (click)="closeMenu()">
     <span class="brand-ball" aria-hidden="true"></span>
     <span class="brand-text gradient-text">{{ 'PokéVerse' | t }}</span>
@@ -26,6 +29,7 @@
   </button>
 
   <button
+    #burger
     class="burger"
     type="button"
     (click)="toggleMenu()"
@@ -41,6 +45,7 @@
       <a
         [routerLink]="item.path"
         routerLinkActive="active"
+        ariaCurrentWhenActive="page"
         [attr.title]="item.label | t"
         (click)="closeMenu()"
       >
@@ -76,8 +81,12 @@
   </button>
 }
 
-<pv-toasts />
-<pv-confirm-host />
+<!-- Toasts and the confirm dialog stay live (never inert) while any overlay is open. -->
+<pv-toasts data-keep-live />
+<pv-confirm-host data-keep-live />
+<p class="sr-only" aria-live="polite" aria-atomic="true" data-keep-live>
+  {{ routeFocus.announcement() }}
+</p>
 
 <pv-bottom-nav [items]="nav" />
 <pv-install-prompt />

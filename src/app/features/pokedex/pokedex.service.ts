@@ -1,11 +1,13 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { POKEAPI_BASE, idFromUrl, officialArtwork } from '../../core/api/pokeapi-endpoints';
 import { SaveService } from '../../core/storage/save.service';
 import { asBoolean, asIdList } from '../../core/storage/guards';
-import type { NamedApiResourceList, GenerationDto } from '../../core/dto/pokeapi.dto';
+import type { NamedApiResourceList } from '../../core/dto/pokeapi.dto';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { POKEMON_TYPES, type PokemonType } from '../../core/utils/type-chart';
+import { CollectionService } from '../../core/collection/collection.service';
+import { GENERATION_COUNT, generationOfDexId } from '../../core/utils/dex';
 import {
   applyDexFilters,
   asSort,
@@ -17,25 +19,29 @@ import {
 } from './pokedex-filter';
 
 const PAGE_SIZE = 48;
-const GENERATIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const GENERATIONS = Array.from({ length: GENERATION_COUNT }, (_, i) => i + 1);
 const COMPARE_MAX = 4;
 
 /**
- * Pokédex state container. Loads a lightweight id+name index once, enriches it
- * with types + generation (one batch of cached calls), then runs all search,
- * multi-type/generation filtering, sorting and favourites **client-side** over the
- * in-memory index. Artwork is derived from the id, so the grid needs no per-card
- * fetches.
+ * Pokédex state container. Loads a lightweight id+name index once (the debut generation
+ * follows from the dex number, no request needed), enriches it with types (one batch of
+ * cached calls), then runs all search, multi-type/generation filtering, sorting and
+ * favourites **client-side** over the in-memory index. Artwork is derived from the id, so
+ * the grid needs no per-card fetches. Filter state is set idempotently from the URL (the
+ * page's source of truth), so Back and deep links restore exactly what they show.
  */
 @Injectable({ providedIn: 'root' })
 export class PokedexService {
   private readonly api = inject(PokeApiClient);
   private readonly save = inject(SaveService);
+  private readonly collection = inject(CollectionService);
 
   private readonly index = signal<PokedexEntry[]>([]);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly enriched = signal(false);
+  /** The type enrichment failed (offline / PokéAPI error); {@link retryEnrichment} tries again. */
+  readonly enrichError = signal(false);
   private enriching = false;
 
   /* ----- view state ----- */
@@ -48,8 +54,8 @@ export class PokedexService {
   readonly shiny = signal<boolean>(this.save.read('pokedex:shiny', false, asBoolean));
   readonly favOnly = signal(false);
   readonly favorites = signal<ReadonlySet<number>>(new Set(this.readIds('pokedex:favorites')));
-  /** Caught species mirrored (read-only) from the World expedition system. */
-  readonly caught = signal<ReadonlySet<number>>(new Set(this.readIds('world:caught')));
+  /** The living dex — the one shared collection signal every mode registers its catches in. */
+  readonly caught = this.collection.caught;
   private readonly shuffleSeed = signal(0);
   private readonly visibleCount = signal(PAGE_SIZE);
 
@@ -79,13 +85,23 @@ export class PokedexService {
     this.save.onExternalChange('pokedex:favorites', () =>
       this.favorites.set(new Set(this.readIds('pokedex:favorites'))),
     );
-    this.save.onExternalChange('world:caught', () =>
-      this.caught.set(new Set(this.readIds('world:caught'))),
-    );
+    // Back online: finish a type enrichment that failed while offline.
+    if (typeof window !== 'undefined') {
+      const online = () => {
+        if (this.enrichError()) void this.retryEnrichment();
+      };
+      window.addEventListener('online', online);
+      inject(DestroyRef).onDestroy(() => window.removeEventListener('online', online));
+    }
   }
 
-  private readIds(key: 'pokedex:favorites' | 'world:caught'): number[] {
+  private readIds(key: 'pokedex:favorites'): number[] {
     return this.save.read<number[]>(key, [], asIdList);
+  }
+
+  /** Re-read catches made elsewhere in this session (pages call it when they open). */
+  refreshCollection(): void {
+    this.collection.refresh();
   }
   readonly hasMore = computed(() => this.visibleCount() < this.total());
   readonly activeFilterCount = computed(
@@ -127,7 +143,12 @@ export class PokedexService {
   /* ----------------------------------------------------------- loading */
 
   async ensureLoaded(): Promise<void> {
-    if (this.index().length || this.loading()) return;
+    if (this.index().length) {
+      // Loaded, but the types never arrived (offline earlier): try again on the next visit.
+      if (!this.enriched()) void this.enrichIndex();
+      return;
+    }
+    if (this.loading()) return;
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -137,7 +158,14 @@ export class PokedexService {
       const entries = list.results
         .map((r) => {
           const id = idFromUrl(r.url);
-          return { id, name: r.name, artwork: officialArtwork(id), types: [], gen: 0 };
+          // The debut generation follows from the dex number — no generation requests.
+          return {
+            id,
+            name: r.name,
+            artwork: officialArtwork(id),
+            types: [],
+            gen: generationOfDexId(id),
+          };
         })
         .filter((e) => e.id <= 10000)
         .sort((a, b) => a.id - b.id);
@@ -150,24 +178,17 @@ export class PokedexService {
     }
   }
 
-  /** One-time enrichment: stamp every entry with `types` + `gen` (cache-first). */
+  /** One-time enrichment: stamp every entry with its `types` (18 cached type lists). */
   async enrichIndex(): Promise<void> {
     if (this.enriched() || this.enriching || !this.index().length) return;
     this.enriching = true;
+    this.enrichError.set(false);
     try {
-      const [typeLists, genLists] = await Promise.all([
-        Promise.all(
-          POKEMON_TYPES.map(
-            async (t) => [t, (await this.api.type(t)).pokemon.map((p) => p.pokemon.name)] as const,
-          ),
+      const typeLists = await Promise.all(
+        POKEMON_TYPES.map(
+          async (t) => [t, (await this.api.type(t)).pokemon.map((p) => p.pokemon.name)] as const,
         ),
-        Promise.all(
-          GENERATIONS.map(async (g) => {
-            const dto = await this.api.get<GenerationDto>(`${POKEAPI_BASE}/generation/${g}`);
-            return [g, dto.pokemon_species.map((s) => s.name)] as const;
-          }),
-        ),
-      ]);
+      );
 
       const nameToTypes = new Map<string, PokemonType[]>();
       for (const [type, names] of typeLists) {
@@ -177,27 +198,31 @@ export class PokedexService {
           else nameToTypes.set(name, [type]);
         }
       }
-      const nameToGen = new Map<string, number>();
-      for (const [gen, names] of genLists) for (const name of names) nameToGen.set(name, gen);
 
       this.index.update((entries) =>
-        entries.map((e) => ({
-          ...e,
-          types: nameToTypes.get(e.name) ?? e.types,
-          gen: nameToGen.get(e.name) ?? e.gen,
-        })),
+        entries.map((e) => ({ ...e, types: nameToTypes.get(e.name) ?? e.types })),
       );
       this.enriched.set(true);
     } catch {
-      /* non-fatal — grid still works without type badges */
+      // Non-fatal: the grid works without type badges; the page offers a retry.
+      this.enrichError.set(true);
     } finally {
       this.enriching = false;
     }
   }
 
+  /** Try the type enrichment again (button, or the browser coming back online). */
+  retryEnrichment(): Promise<void> {
+    return this.enrichIndex();
+  }
+
   /* ----------------------------------------------------------- controls */
 
+  /* Every setter is idempotent: setting the current value changes nothing (no paging reset),
+     so restoring state from the URL can run as often as the URL changes. */
+
   setQuery(value: string): void {
+    if (value === this.query()) return;
     this.query.set(value);
     this.resetPaging();
   }
@@ -206,22 +231,33 @@ export class PokedexService {
     const next = new Set(this.typeFilters());
     if (next.has(type)) next.delete(type);
     else next.add(type);
+    this.setTypes(next);
+  }
+
+  /** Set the exact type filter (URL restore). */
+  setTypes(types: Iterable<PokemonType>): void {
+    const next = new Set(types);
+    const cur = this.typeFilters();
+    if (next.size === cur.size && [...next].every((t) => cur.has(t))) return;
     this.typeFilters.set(next);
     this.resetPaging();
   }
 
   setTypeMode(mode: TypeMode): void {
+    if (mode === this.typeMode()) return;
     this.typeMode.set(mode);
     this.resetPaging();
   }
 
   setGeneration(gen: number | null): void {
+    if (gen === this.generationFilter()) return;
     this.generationFilter.set(gen);
     this.resetPaging();
   }
 
   setSort(sort: DexSort): void {
     if (sort === 'random') this.shuffleSeed.update((s) => s + 1);
+    else if (sort === this.sort()) return;
     this.sort.set(sort);
     this.save.write('pokedex:sort', sort);
     this.resetPaging();
@@ -234,18 +270,28 @@ export class PokedexService {
   }
 
   setView(view: DexView): void {
+    if (view === this.view()) return;
     this.view.set(view);
     this.save.write('pokedex:view', view);
   }
 
   toggleShiny(): void {
-    const next = !this.shiny();
-    this.shiny.set(next);
-    this.save.write('pokedex:shiny', next);
+    this.setShiny(!this.shiny());
+  }
+
+  setShiny(on: boolean): void {
+    if (on === this.shiny()) return;
+    this.shiny.set(on);
+    this.save.write('pokedex:shiny', on);
   }
 
   toggleFavOnly(): void {
-    this.favOnly.update((v) => !v);
+    this.setFavOnly(!this.favOnly());
+  }
+
+  setFavOnly(on: boolean): void {
+    if (on === this.favOnly()) return;
+    this.favOnly.set(on);
     this.resetPaging();
   }
 

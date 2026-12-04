@@ -55,6 +55,39 @@ export class SeededRng {
   }
 }
 
+/**
+ * Seed for one *attempt* at a battle: an optional run-level salt (the run's own seed, so two runs
+ * differ), the match id and the attempt counter. A retry rolls fresh luck (crits, misses, damage
+ * rolls, AI tie-breaks) while the same attempt stays reproducible. Keep fully fixed seeds only
+ * where determinism is the feature (the Daily Challenge).
+ */
+export function attemptSeed(matchId: string, attempt: number, runSalt?: string | number): string {
+  const salt = runSalt === undefined || runSalt === '' ? '' : `${runSalt}:`;
+  return `${salt}${matchId}#${Math.max(0, Math.floor(attempt))}`;
+}
+
+/** Counts attempts per match id, so every retry of the same match gets its own seed. */
+export class AttemptCounter {
+  private readonly attempts = new Map<string, number>();
+
+  /** The next attempt number for this match (0 on the first try). */
+  next(matchId: string): number {
+    const n = this.attempts.get(matchId) ?? -1;
+    this.attempts.set(matchId, n + 1);
+    return n + 1;
+  }
+
+  /** A fresh seed for the next attempt at `matchId`. */
+  nextSeed(matchId: string, runSalt?: string | number): string {
+    return attemptSeed(matchId, this.next(matchId), runSalt);
+  }
+
+  /** Forget every count (a new run starts). */
+  reset(): void {
+    this.attempts.clear();
+  }
+}
+
 /** Build a stable daily seed string (e.g. for the daily random battle). */
 export function dailySeed(prefix = 'daily'): string {
   const today = new Date().toISOString().slice(0, 10);

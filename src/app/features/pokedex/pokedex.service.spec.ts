@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
+import { CollectionService } from '../../core/collection/collection.service';
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
 import { PokedexService } from './pokedex.service';
 
@@ -8,7 +9,7 @@ const url = (id: number) => `https://pokeapi.co/api/v2/pokemon/${id}/`;
 
 interface Api {
   get: ReturnType<typeof vi.fn>;
-  type: ReturnType<typeof vi.fn>;
+  type: Mock<(t: string) => Promise<unknown>>;
 }
 
 function setup(opts: { failList?: boolean; failType?: boolean } = {}): {
@@ -114,10 +115,77 @@ describe('PokedexService', () => {
   it('stays usable when enrichment fails', async () => {
     const { svc } = setup({ failType: true });
     await svc.ensureLoaded();
-    await svc.enrichIndex();
+    // ensureLoaded already started the enrichment in the background; wait for it to fail.
+    await vi.waitFor(() => expect(svc.enrichError()).toBe(true));
     expect(svc.enriched()).toBe(false);
     expect(svc.total()).toBe(4);
     expect(svc.error()).toBeNull();
+  });
+
+  it('knows the generation without enrichment and needs no generation requests', async () => {
+    const { svc, api } = setup({ failType: true });
+    await svc.ensureLoaded();
+    expect(svc.entryById(152)!.gen).toBe(2);
+    svc.setGeneration(2);
+    expect(svc.filtered().map((e) => e.name)).toEqual(['chikorita']);
+    expect(api.get.mock.calls.some((c) => String(c[0]).includes('/generation/'))).toBe(false);
+  });
+
+  it('retries a failed enrichment (button, next visit or back online)', async () => {
+    let fail = true;
+    const { svc, api } = setup();
+    const ok = api.type.getMockImplementation() as (t: string) => Promise<unknown>;
+    api.type.mockImplementation((t: string) =>
+      fail ? Promise.reject(new Error('offline')) : ok(t),
+    );
+    await svc.ensureLoaded();
+    await vi.waitFor(() => expect(svc.enrichError()).toBe(true));
+    fail = false;
+    await svc.retryEnrichment();
+    expect(svc.enriched()).toBe(true);
+    expect(svc.enrichError()).toBe(false);
+    expect(svc.entryById(4)!.types).toEqual(['fire']);
+  });
+
+  it('retries when the browser comes back online', async () => {
+    let fail = true;
+    const { svc, api } = setup();
+    const ok = api.type.getMockImplementation() as (t: string) => Promise<unknown>;
+    api.type.mockImplementation((t: string) =>
+      fail ? Promise.reject(new Error('offline')) : ok(t),
+    );
+    await svc.ensureLoaded();
+    await vi.waitFor(() => expect(svc.enrichError()).toBe(true));
+    fail = false;
+    window.dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(svc.enriched()).toBe(true));
+  });
+
+  it('sets filters idempotently (URL restore never toggles them off)', async () => {
+    const { svc } = setup();
+    await svc.ensureLoaded();
+    svc.setTypes(['fire']);
+    svc.setTypes(['fire']);
+    expect([...svc.typeFilters()]).toEqual(['fire']);
+    svc.setFavOnly(true);
+    svc.setFavOnly(true);
+    expect(svc.favOnly()).toBe(true);
+    svc.setShiny(true);
+    svc.setShiny(true);
+    expect(svc.shiny()).toBe(true);
+    svc.loadMore();
+    const shown = svc.visible().length;
+    svc.setQuery(svc.query()); // same value: paging untouched
+    expect(svc.visible()).toHaveLength(shown);
+  });
+
+  it('shows catches registered anywhere in the app right away', async () => {
+    const { svc } = setup();
+    await svc.ensureLoaded();
+    expect(svc.isCaught(25)).toBe(false);
+    TestBed.inject(CollectionService).register(25, { source: 'odyssey' });
+    expect(svc.isCaught(25)).toBe(true);
+    expect(svc.caughtCount()).toBe(1);
   });
 
   it('enrichIndex is a no-op on an empty index', async () => {

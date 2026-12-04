@@ -9,7 +9,7 @@ import {
   type Trainer,
 } from '../../game/tournament';
 import { ArenaProgressStore } from './arena-progress.store';
-import { ArenaTeams } from './arena-teams.service';
+import { ArenaTeams, GAUNTLET_TEAM_SIZE } from './arena-teams.service';
 
 const GAUNTLET_LEVEL = 75;
 const STAGE_COINS = 60;
@@ -51,7 +51,8 @@ export class ArenaGauntlet {
   async start(): Promise<void> {
     this.result.set(null);
     this.playerTeam = this.teams.applyBadgeBoosts(
-      await this.teams.buildPlayerTeam(GAUNTLET_LEVEL),
+      // A full squad: the Elites bring four each and the Champion six (HP carries over).
+      await this.teams.buildPlayerTeam(GAUNTLET_LEVEL, GAUNTLET_TEAM_SIZE),
       this.progress.badges(),
     );
     if (!this.playerTeam.length) throw new Error('Assemble a team in the Team Builder first.');

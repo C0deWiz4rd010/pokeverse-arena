@@ -5,41 +5,25 @@
     [subtitle]="'Master every matchup — chart, calculator and defensive coverage, all offline.' | t"
   />
 
-  <nav class="tabs glass" role="tablist" [attr.aria-label]="'Type Lab tools' | t">
-    <button
-      role="tab"
-      [class.active]="tab() === 'matrix'"
-      [attr.aria-selected]="tab() === 'matrix'"
-      (click)="setTab('matrix')"
-    >
-      <pv-icon name="table" /> {{ 'Chart' | t }}
-    </button>
-    <button
-      role="tab"
-      [class.active]="tab() === 'calculator'"
-      [attr.aria-selected]="tab() === 'calculator'"
-      (click)="setTab('calculator')"
-    >
-      <pv-icon name="calculator" /> {{ 'Calculator' | t }}
-    </button>
-    <button
-      role="tab"
-      [class.active]="tab() === 'defender'"
-      [attr.aria-selected]="tab() === 'defender'"
-      (click)="setTab('defender')"
-    >
-      <pv-icon name="shield" /> {{ 'Defender' | t }}
-    </button>
-    <button
-      role="tab"
-      [class.active]="tab() === 'team'"
-      [attr.aria-selected]="tab() === 'team'"
-      (click)="setTab('team')"
-    >
-      <pv-icon name="wrench" /> {{ 'Team' | t }}
-    </button>
+  <!-- Arrow keys move between the tabs (the focus stays on the tab buttons themselves). -->
+  <nav class="tabs glass" role="tablist" tabindex="-1" [attr.aria-label]="'Type Lab tools' | t" (keydown)="onTabKey($event)">
+    @for (t of tabs; track t.id) {
+      <button
+        type="button"
+        role="tab"
+        [id]="'tl-tab-' + t.id"
+        aria-controls="tl-panel"
+        [attr.tabindex]="tab() === t.id ? 0 : -1"
+        [class.active]="tab() === t.id"
+        [attr.aria-selected]="tab() === t.id"
+        (click)="setTab(t.id)"
+      >
+        <pv-icon [name]="t.icon" /> {{ t.label | t }}
+      </button>
+    }
   </nav>
 
+  <div id="tl-panel" role="tabpanel" [attr.aria-labelledby]="'tl-tab-' + tab()">
   @switch (tab()) {
     @case ('matrix') {
       <!-- Mobile / tablet: interactive single-type explorer (no sideways scroll). -->
@@ -49,8 +33,10 @@
           <div class="grid-types">
             @for (t of types; track t) {
               <button
+                type="button"
                 class="t-btn"
                 [class.on]="focusType() === t"
+                [attr.aria-pressed]="focusType() === t"
                 [style.--c]="typeColorVar(t)"
                 (click)="setFocusType(t)"
               >
@@ -118,13 +104,13 @@
           <span class="chip m1">{{ '1× Neutral' | t }}</span>
           <span class="chip m05">{{ '½× Resist' | t }}</span>
           <span class="chip m0">{{ '0× Immune' | t }}</span>
-          <span class="hint">{{ 'Rows attack · columns defend · click to pin' | t }}</span>
+          <span class="hint">{{ 'Rows attack · columns defend · click or press Enter to pin, arrow keys to move' | t }}</span>
           @if (hasPins) { <button class="clear-pins" type="button" (click)="clearPins()">{{ 'Clear pins ✕' | t }}</button> }
         </div>
 
         @if (readout(); as r) {
           @for (k of [r.atk + r.def]; track k) {
-            <div class="readout" [class]="cellClass(r.mult)">
+            <div class="readout" [class]="cellClass(r.mult)" aria-live="polite">
               <pv-type-badge [type]="r.atk" />
               <span class="arrow" aria-hidden="true">→</span>
               <pv-type-badge [type]="r.def" />
@@ -138,45 +124,62 @@
             <thead>
               <tr>
                 <th class="corner" scope="col"><span class="atk">{{ 'ATK' | t }}</span><span class="def">{{ 'DEF' | t }}</span></th>
-                @for (def of types; track def) {
+                @for (def of types; track def; let c = $index) {
                   <th
                     scope="col"
                     class="col-head"
                     [class.hi]="activeDef() === def"
                     [class.pinned]="pinnedDefender() === def"
                     [style.--c]="typeColorVar(def)"
+                    [attr.data-cell]="'-1:' + c"
+                    [attr.tabindex]="cellTab(-1, c)"
+                    [attr.aria-label]="titleCase(def) | t"
                     (mouseenter)="hoverDefender.set(def)"
                     (mouseleave)="hoverDefender.set(null)"
+                    (focus)="onMatrixFocus(-1, c)"
+                    (blur)="onMatrixBlur()"
+                    (keydown)="onMatrixKey($event, -1, c)"
                     (click)="pinDefender(def)"
                   >
-                    <span>{{ titleCase(def).slice(0, 3) }}</span>
+                    <span aria-hidden="true">{{ (titleCase(def) | t).slice(0, 3) }}</span>
                   </th>
                 }
               </tr>
             </thead>
             <tbody>
-              @for (atk of types; track atk) {
+              @for (atk of types; track atk; let r = $index) {
                 <tr [class.hi]="activeAtk() === atk">
                   <th
                     scope="row"
                     class="row-head"
                     [class.pinned]="pinnedAttacker() === atk"
                     [style.--c]="typeColorVar(atk)"
+                    [attr.data-cell]="r + ':-1'"
+                    [attr.tabindex]="cellTab(r, -1)"
                     (mouseenter)="hoverAttacker.set(atk)"
                     (mouseleave)="hoverAttacker.set(null)"
+                    (focus)="onMatrixFocus(r, -1)"
+                    (blur)="onMatrixBlur()"
+                    (keydown)="onMatrixKey($event, r, -1)"
                     (click)="pinAttacker(atk)"
                   >
                     {{ titleCase(atk) | t }}
                   </th>
-                  @for (def of types; track def) {
+                  @for (def of types; track def; let c = $index) {
                     <td
                       class="cell"
                       [class]="cellClass(cellMult(atk, def))"
                       [class.cross]="activeAtk() === atk || activeDef() === def"
                       [class.both]="activeAtk() === atk && activeDef() === def"
+                      [attr.data-cell]="r + ':' + c"
+                      [attr.tabindex]="cellTab(r, c)"
                       (mouseenter)="hoverAttacker.set(atk); hoverDefender.set(def)"
                       (mouseleave)="hoverAttacker.set(null); hoverDefender.set(null)"
+                      (focus)="onMatrixFocus(r, c)"
+                      (blur)="onMatrixBlur()"
+                      (keydown)="onMatrixKey($event, r, c)"
                       (click)="pinCell(atk, def)"
+                      [attr.aria-label]="(titleCase(atk) | t) + ' → ' + (titleCase(def) | t) + ': ' + formatMult(cellMult(atk, def))"
                       [attr.title]="(titleCase(atk) | t) + ' → ' + (titleCase(def) | t) + ': ' + formatMult(cellMult(atk, def))"
                     >
                       @if (cellMult(atk, def) !== 1) {
@@ -199,8 +202,10 @@
           <div class="grid-types">
             @for (t of types; track t) {
               <button
+                type="button"
                 class="t-btn"
                 [class.on]="calcAttacker() === t"
+                [attr.aria-pressed]="calcAttacker() === t"
                 [style.--c]="typeColorVar(t)"
                 (click)="setCalcAttacker(t)"
               >
@@ -215,8 +220,10 @@
           <div class="grid-types">
             @for (t of types; track t) {
               <button
+                type="button"
                 class="t-btn"
                 [class.on]="calcDefenders().includes(t)"
+                [attr.aria-pressed]="calcDefenders().includes(t)"
                 [style.--c]="typeColorVar(t)"
                 (click)="toggleCalcDefender(t)"
               >
@@ -286,8 +293,10 @@
           <div class="grid-types">
             @for (t of types; track t) {
               <button
+                type="button"
                 class="t-btn"
                 [class.on]="defenderTypes().includes(t)"
+                [attr.aria-pressed]="defenderTypes().includes(t)"
                 [style.--c]="typeColorVar(t)"
                 (click)="toggleDefenderType(t)"
               >
@@ -323,11 +332,20 @@
       <div class="panel team">
         <div class="calc-pick">
           <h2>{{ 'Build a team' | t }} <small>{{ 'add up to 6 typings' | t }}</small></h2>
+          <div class="load-row">
+            <button class="chip load" type="button" [disabled]="loadingTeam()" (click)="loadRoster()">
+              <pv-icon name="wrench" /> {{ 'Load my Team Builder roster' | t }}
+            </button>
+            @if (loadNote(); as note) {
+              <span class="muted small" role="status">{{ note | t }}</span>
+            }
+          </div>
           <div class="team-roster">
             @for (m of teamMembers(); track $index) {
-              <button class="member" type="button" (click)="removeMember($index)" [attr.title]="'Remove' | t">
+              <button class="member" type="button" (click)="removeMember($index)" [attr.title]="'Remove' | t" [attr.aria-label]="m.name ? ('Remove {0}' | t: [titleCase(m.name)]) : ('Remove' | t)">
+                @if (m.name) { <span class="m-name">{{ titleCase(m.name) }}</span> }
                 @for (t of m.types; track t) { <pv-type-badge [type]="t" /> }
-                <span class="rm">✕</span>
+                <span class="rm" aria-hidden="true">✕</span>
               </button>
             } @empty {
               <span class="muted">{{ 'No members yet — assemble one below.' | t }}</span>
@@ -344,7 +362,7 @@
           </div>
           <div class="grid-types">
             @for (t of types; track t) {
-              <button class="t-btn" [class.on]="build().includes(t)" [style.--c]="typeColorVar(t)" (click)="toggleBuild(t)">{{ titleCase(t) | t }}</button>
+              <button type="button" class="t-btn" [class.on]="build().includes(t)" [attr.aria-pressed]="build().includes(t)" [style.--c]="typeColorVar(t)" (click)="toggleBuild(t)">{{ titleCase(t) | t }}</button>
             }
           </div>
         </div>
@@ -357,8 +375,16 @@
               <span class="muted">
                 {{ '{0} unanswered weakness(es) · {1} offensive gap(s)' | t: [(teamScore().uncovered), (teamScore().gaps)] }}
               </span>
+              <span class="verdict-line">{{ rating().verdict | t }}</span>
             </div>
           </div>
+          @if (rating().suggestions.length) {
+            <ul class="tips">
+              @for (tip of rating().suggestions; track tip) {
+                <li><pv-icon name="arrow-right" /> {{ tip | t }}</li>
+              }
+            </ul>
+          }
 
           <h3 class="sec">{{ 'Defensive heatmap' | t }} <small>{{ 'weak / resist per attacking type' | t }}</small></h3>
           <div class="heatmap">
@@ -391,4 +417,5 @@
       </div>
     }
   }
+  </div>
 </section>

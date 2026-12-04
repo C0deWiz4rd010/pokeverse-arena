@@ -149,9 +149,12 @@ describe('screens, Tailwind and Trick Room', () => {
 });
 
 describe('Substitute, Taunt, Encore, Protect', () => {
+  // Speed ties are random (Gen 9), so the Substitute user is made faster to go up first.
+  const quick = { ...mon().stats, speed: 150 };
+
   it('Substitute costs a quarter HP, soaks hits and then breaks', () => {
     const { battle, turn } = duel(
-      mon({ moves: [status('Substitute', { substitute: true, target: 'self' })] }),
+      mon({ stats: quick, moves: [status('Substitute', { substitute: true, target: 'self' })] }),
       mon({ moves: [hit({ power: 250 })] }),
     );
     const first = turn();
@@ -175,11 +178,15 @@ describe('Substitute, Taunt, Encore, Protect', () => {
       flags: { sound: true },
     });
     const sub = status('Substitute', { substitute: true, target: 'self' });
-    const blocked = new Battle(mon({ moves: [sub] }), mon({ moves: [thunderWave] }), 1);
+    const blocked = new Battle(
+      mon({ stats: quick, moves: [sub] }),
+      mon({ moves: [thunderWave] }),
+      1,
+    );
     blocked.takeTurn(0, 0);
     expect(blocked.player.status).toBe('none');
 
-    const sound = new Battle(mon({ moves: [sub] }), mon({ moves: [sing] }), 1);
+    const sound = new Battle(mon({ stats: quick, moves: [sub] }), mon({ moves: [sing] }), 1);
     sound.takeTurn(0, 0);
     expect(sound.player.status).toBe('sleep');
   });

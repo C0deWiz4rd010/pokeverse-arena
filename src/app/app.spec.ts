@@ -1,10 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { I18nService } from './core/i18n/i18n.service';
+import { ConfirmService } from './core/ui/confirm/confirm.service';
 import { APP_VERSION } from './core/version';
 
 interface AppInternals {
@@ -36,6 +37,8 @@ describe('App shell', () => {
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    // Spec files share one environment: never leak a stubbed requestAnimationFrame / matchMedia.
+    vi.unstubAllGlobals();
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
   });
 
@@ -45,6 +48,76 @@ describe('App shell', () => {
     const main = el.querySelector('main')!;
     expect(main.id).toBe('main-content');
     expect(main.getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('skip link focuses main without changing the (hash) route', () => {
+    document.body.appendChild(el);
+    const before = location.hash;
+    const skip = el.querySelector('a.skip-link') as HTMLAnchorElement;
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    skip.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(document.activeElement?.id).toBe('main-content');
+    expect(location.hash).toBe(before);
+  });
+
+  it('marks the current page in the main nav with aria-current', async () => {
+    await TestBed.inject(Router).navigateByUrl('/arena');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const arena = el.querySelector('nav#site-nav a[href="/arena"]')!;
+    expect(arena.getAttribute('aria-current')).toBe('page');
+    expect(el.querySelector('nav#site-nav a[href="/pokedex"]')!.hasAttribute('aria-current')).toBe(
+      false,
+    );
+  });
+
+  it('uses distinct icons for Type Lab and Fusion', () => {
+    const svg = (href: string) =>
+      el.querySelector(`nav#site-nav a[href="${href}"] .nav-icon svg`)!.innerHTML;
+    expect(svg('/fusion')).not.toBe(svg('/type-lab'));
+  });
+
+  it('keeps the toast region and confirm host live under any overlay', () => {
+    expect(el.querySelector('pv-toasts')!.hasAttribute('data-keep-live')).toBe(true);
+    expect(el.querySelector('pv-confirm-host')!.hasAttribute('data-keep-live')).toBe(true);
+  });
+
+  it('closes the burger menu on Escape and hands focus back to the burger', () => {
+    document.body.appendChild(el);
+    const burger = el.querySelector('button.burger') as HTMLButtonElement;
+    burger.click();
+    fixture.detectChanges();
+    expect(internals().menuOpen()).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(internals().menuOpen()).toBe(false);
+    expect(document.activeElement).toBe(burger);
+  });
+
+  it('closes the burger menu on a press outside the header, not inside it', () => {
+    (el.querySelector('button.burger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    el.querySelector('header')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(internals().menuOpen()).toBe(true);
+    el.querySelector('main')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(internals().menuOpen()).toBe(false);
+  });
+
+  it('closes the burger menu on any navigation', async () => {
+    (el.querySelector('button.burger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await TestBed.inject(Router).navigateByUrl('/spire');
+    expect(internals().menuOpen()).toBe(false);
+  });
+
+  it('ignores Ctrl+K while a confirmation is pending', () => {
+    void TestBed.inject(ConfirmService).ask({ title: 'Sure?' });
+    const e = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true });
+    document.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(internals().paletteOpen()).toBe(false);
+    TestBed.inject(ConfirmService).answer(false);
   });
 
   it('renders every destination in the main nav with a title', () => {
@@ -136,8 +209,16 @@ describe('App shell', () => {
   it('tracks scroll position for the header shadow and back-to-top button', () => {
     const scrollTo = vi.fn();
     vi.stubGlobal('scrollTo', scrollTo);
+    // Collect rAF callbacks and run them explicitly after each scroll event. (Running them
+    // synchronously would also run Angular's own rAF-scheduled change detection re-entrantly.)
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+    const flushFrames = () => {
+      while (frames.length) frames.shift()!(0);
+    };
     Object.defineProperty(window, 'scrollY', { value: 100, configurable: true });
     window.dispatchEvent(new Event('scroll'));
+    flushFrames();
     fixture.detectChanges();
     expect(internals().scrolled()).toBe(true);
     expect(internals().showToTop()).toBe(false);
@@ -146,6 +227,7 @@ describe('App shell', () => {
 
     Object.defineProperty(window, 'scrollY', { value: 1200, configurable: true });
     window.dispatchEvent(new Event('scroll'));
+    flushFrames();
     fixture.detectChanges();
     const top = el.querySelector('button.to-top') as HTMLButtonElement;
     expect(top.getAttribute('aria-label')).toBe('Back to top');
@@ -156,13 +238,13 @@ describe('App shell', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     top.click();
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
-    vi.unstubAllGlobals();
-
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
     window.dispatchEvent(new Event('scroll'));
+    flushFrames();
     fixture.detectChanges();
     expect(internals().scrolled()).toBe(false);
     expect(el.querySelector('button.to-top')).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it('keeps the footer pending until the first route renders', () => {

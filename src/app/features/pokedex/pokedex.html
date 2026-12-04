@@ -19,7 +19,7 @@
           <span>{{ 'Caught' | t }}</span>
         </div>
       </div>
-      @if (store.enriched()) {
+      @if (store.count() > 0) {
         <div class="gen-pips">
           @for (g of store.genProgress(); track g.gen) {
             <button
@@ -60,7 +60,6 @@
       class="sel gen"
       (change)="onGeneration($event)"
       [attr.aria-label]="'Filter by generation' | t"
-      [disabled]="!store.enriched()"
     >
       <option value="">{{ 'All gens' | t }}</option>
       @for (g of generations; track g) {
@@ -118,6 +117,7 @@
             type="button"
             class="type-chip"
             [class.active]="store.typeFilters().has(t)"
+            [attr.aria-pressed]="store.typeFilters().has(t)"
             [style.--c]="'var(--type-' + t + ')'"
             [disabled]="!store.enriched()"
             (click)="toggleType(t)"
@@ -151,8 +151,10 @@
           class="btn toggle fav-filter"
           type="button"
           [class.on]="store.favOnly()"
+          [attr.aria-pressed]="store.favOnly()"
           (click)="store.toggleFavOnly()"
           [attr.title]="'Favorites only' | t"
+          [attr.aria-label]="'Favorites only' | t"
         >
           <pv-icon name="heart" /> {{ store.favorites().size }}
         </button>
@@ -163,8 +165,15 @@
     </div>
   }
 
-  @if (!store.enriched() && store.count() > 0) {
-    <p class="hint"><pv-icon name="sparkles" /> {{ 'Loading types & generations…' | t }}</p>
+  @if (store.enrichError()) {
+    <p class="hint warn" role="status">
+      <pv-icon name="triangle-alert" /> {{ 'Type data is unavailable right now.' | t }}
+      <button class="btn ghost retry" type="button" (click)="retryTypes()">
+        <pv-icon name="refresh-cw" /> {{ 'Try again' | t }}
+      </button>
+    </p>
+  } @else if (!store.enriched() && store.count() > 0) {
+    <p class="hint" role="status"><pv-icon name="sparkles" /> {{ 'Loading types…' | t }}</p>
   }
 
   <div class="toolbar">
@@ -194,7 +203,9 @@
           type="button"
           class="view-btn"
           [class.on]="store.view() === v.id"
-          [title]="v.label"
+          [attr.aria-pressed]="store.view() === v.id"
+          [attr.aria-label]="v.label | t"
+          [attr.title]="v.label | t"
           (click)="setView(v.id)"
         >
           <span class="glyph" aria-hidden="true">{{ v.glyph }}</span>
@@ -218,9 +229,20 @@
     <pv-state
       kind="error"
       [title]="'Could not load the Pokédex' | t"
-      [text]="store.error() ?? ''"
+      [text]="(store.error() ?? '') | t"
       [actionLabel]="'Try again' | t"
       (action)="store.ensureLoaded()"
+    />
+  } @else if (awaitingTypes()) {
+    <!-- A shared link with type filters: wait for the type data instead of "no matches". -->
+    <pv-state kind="loading" [title]="'Loading types…' | t" />
+  } @else if (typesUnavailable()) {
+    <pv-state
+      kind="error"
+      [title]="'Type data is unavailable right now.' | t"
+      [text]="'Type filters need the type lists from PokéAPI. Check your connection.' | t"
+      [actionLabel]="'Try again' | t"
+      (action)="retryTypes()"
     />
   } @else if (store.total() === 0) {
     <pv-state
@@ -283,20 +305,8 @@
   }
 </section>
 
-@if (showTop()) {
-  <button
-    class="top-fab"
-    type="button"
-    [class.raised]="store.compare().size > 0"
-    (click)="scrollTop()"
-    [attr.aria-label]="'Back to top' | t"
-  >
-    ↑
-  </button>
-}
-
 @if (store.compare().size > 0) {
-  <div class="compare-tray">
+  <div class="compare-tray" data-dock>
     <div class="tray-mons">
       @for (id of store.compareIds(); track id) {
         @if (store.entryById(id); as e) {
@@ -306,7 +316,7 @@
             (click)="removeCompare(id)"
             [title]="'Remove {0}' | t: [titleCase(e.name)]"
           >
-            <img decoding="async" [src]="e.artwork" [alt]="e.name" loading="lazy" />
+            <img decoding="async" [src]="spriteUrl(e.id)" [alt]="e.name" width="48" height="48" loading="lazy" />
             <span class="rm-x">×</span>
           </button>
         }

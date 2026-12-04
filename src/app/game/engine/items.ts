@@ -93,6 +93,10 @@ export interface HeldItem {
   readonly airBalloon?: boolean;
   /** The holder ignores entry hazards. */
   readonly ignoresHazards?: boolean;
+  /** The holder can only use damaging moves (Assault Vest). */
+  readonly blocksStatusMoves?: boolean;
+  /** The end-of-turn heal only works for Poison types; everyone else loses 1/8 (Black Sludge). */
+  readonly poisonOnly?: boolean;
 }
 
 /** The classic 20 % type-boosting held items. */
@@ -129,6 +133,7 @@ const LIST: readonly HeldItem[] = [
     name: 'Black Sludge',
     blurb: 'Heals Poison-types each turn.',
     leftovers: 1 / 16,
+    poisonOnly: true,
   },
   {
     id: 'life-orb',
@@ -163,6 +168,7 @@ const LIST: readonly HeldItem[] = [
     name: 'Assault Vest',
     blurb: '×1.5 Sp. Def (attacks only).',
     statMultiplier: { stat: 'special-defense', factor: 1.5 },
+    blocksStatusMoves: true,
   },
   {
     id: 'eviolite',

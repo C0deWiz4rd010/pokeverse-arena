@@ -15,7 +15,8 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
         role="meter"
         aria-valuemin="0"
         [attr.aria-valuemax]="max()"
-        [attr.aria-valuenow]="value()"
+        [attr.aria-valuenow]="now()"
+        [attr.aria-valuetext]="value()"
         [attr.aria-label]="label() | t"
       >
         <div class="fill" [style.width.%]="pct()" [style.background]="color()"></div>
@@ -59,9 +60,11 @@ export class StatBarComponent {
   readonly label = input.required<string>();
   readonly value = input.required<number>();
   /** Max for the percentage scale (255 is the in-game cap for a base stat). */
-  readonly max = input(180);
+  readonly max = input(255);
 
-  pct = computed(() => Math.min(100, (this.value() / this.max()) * 100));
+  /** Meter value clamped into [0, max] so the ARIA meter stays valid; the real value is the valuetext. */
+  protected readonly now = computed(() => Math.max(0, Math.min(this.max(), this.value())));
+  pct = computed(() => (this.max() > 0 ? (this.now() / this.max()) * 100 : 0));
   color = computed(() => {
     const v = this.value();
     if (v >= 120) return 'linear-gradient(90deg,#56e39f,#6ce0ff)';

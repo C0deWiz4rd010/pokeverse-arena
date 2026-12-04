@@ -15,7 +15,7 @@ import { TypeBadgeComponent } from '../../../core/ui/type-badge/type-badge';
 import { IconComponent } from '../../../core/ui/icon/icon';
 import { CryService } from '../../../core/audio/cry.service';
 import { padId, titleCase, typeColorVar } from '../../../core/ui/format';
-import { SPRITE_BASE, officialArtwork } from '../../../core/api/pokeapi-endpoints';
+import { officialArtwork } from '../../../core/api/pokeapi-endpoints';
 import {
   RADAR_RINGS,
   RADAR_STATS,
@@ -25,10 +25,12 @@ import {
   shapePoints,
 } from '../../../core/ui/stat-radar/radar-geometry';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { NATIONAL_DEX_MAX, spriteUrl } from '../../../core/utils/dex';
+import { ShortcutsService } from '../../../core/ui/keyboard';
 
 const REDUCED =
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const DEX_MAX = 1025;
+const DEX_MAX = NATIONAL_DEX_MAX;
 
 /**
  * The 3D **Showcase Pokédex** — an immersive, one-Pokémon-at-a-time stage
@@ -211,9 +213,16 @@ const DEX_MAX = 1025;
               </div>
             }
           }
+        } @else if (failed()) {
+          <div class="panel" role="alert">
+            <p class="loading">{{ 'Could not load this Pokémon.' | t }}</p>
+            <button class="chip" type="button" (click)="retry()">
+              <pv-icon name="refresh-cw" /> {{ 'Try again' | t }}
+            </button>
+          </div>
         } @else {
           <div class="panel">
-            <p class="loading">{{ 'Summoning…' | t }}</p>
+            <p class="loading" role="status">{{ 'Summoning…' | t }}</p>
           </div>
         }
       </div>
@@ -242,6 +251,9 @@ export class ShowcaseComponent {
   protected readonly loaded = signal(false);
   protected readonly shiny = signal(false);
   protected readonly entering = signal(false);
+  protected readonly failed = signal(false);
+  private readonly reloadTick = signal(0);
+  private readonly shortcuts = inject(ShortcutsService);
   private readonly tilt = signal<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
   private touchX: number | null = null;
 
@@ -267,22 +279,37 @@ export class ShowcaseComponent {
     });
     effect(() => {
       const id = this.id();
+      this.reloadTick();
       this.detail.set(null);
       this.evo.set(null);
+      this.failed.set(false);
       this.loaded.set(false);
       if (!REDUCED) {
         this.entering.set(true);
         setTimeout(() => this.entering.set(false), 450);
       }
+      // Rapid prev/next starts several loads: only the one for the current id may land.
       this.detailSvc.load(id).then(
-        (d) => this.detail.set(d),
-        () => undefined,
+        (d) => {
+          if (this.id() === id) this.detail.set(d);
+        },
+        () => {
+          if (this.id() === id) this.failed.set(true);
+        },
       );
       this.detailSvc.loadChain(id).then(
-        (c) => this.evo.set(c),
-        () => this.evo.set([]),
+        (c) => {
+          if (this.id() === id) this.evo.set(c);
+        },
+        () => {
+          if (this.id() === id) this.evo.set([]);
+        },
       );
     });
+  }
+
+  protected retry(): void {
+    this.reloadTick.update((n) => n + 1);
   }
 
   /* ------------------------------------------------------------ nav */
@@ -300,8 +327,8 @@ export class ShowcaseComponent {
 
   @HostListener('document:keydown', ['$event'])
   protected onKey(e: KeyboardEvent): void {
-    const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    // No modifiers (Alt+← is the browser's Back), no key repeat, not while typing or in a dialog.
+    if (!this.shortcuts.accepts(e)) return;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       this.step(-1);
@@ -348,7 +375,7 @@ export class ShowcaseComponent {
     return shapePoints(d.stats);
   }
   protected evoSprite(id: number): string {
-    return `${SPRITE_BASE}/pokemon/${id}.png`;
+    return spriteUrl(id);
   }
 
   protected onArtError(event: Event): void {

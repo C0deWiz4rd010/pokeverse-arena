@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { RecentPokemonService } from '../../core/recent/recent-pokemon.service';
 import { PokemonDetailService } from './pokemon-detail.service';
@@ -59,7 +59,7 @@ const chainDto = {
 };
 
 describe('PokemonDetailService', () => {
-  let api: Record<string, ReturnType<typeof vi.fn>>;
+  let api: Record<string, Mock<(k: string | number) => Promise<unknown>>>;
 
   beforeEach(() => {
     localStorage.clear();
@@ -123,6 +123,52 @@ describe('PokemonDetailService', () => {
     expect(svc.state()).toBeNull();
     expect(svc.error()).toContain('Could not load');
     expect(svc.loading()).toBe(false);
+  });
+
+  it('ignores an older response that arrives after a newer one (rapid prev/next)', async () => {
+    const svc = TestBed.inject(PokemonDetailService);
+    let releaseFirst!: () => void;
+    const gate = new Promise<void>((r) => (releaseFirst = r));
+    api['pokemon']!.mockImplementation((k: string | number) =>
+      k === 'first'
+        ? gate.then(() => ({ ...pokemonDto, id: 1, name: 'bulbasaur' }))
+        : Promise.resolve(pokemonDto),
+    );
+    const first = svc.load('first');
+    const second = svc.load('pikachu');
+    await second;
+    expect(svc.state()?.pokemon.name).toBe('pikachu');
+    // The first load is still running, but the newest one is done: not loading any more.
+    expect(svc.loading()).toBe(false);
+    releaseFirst();
+    expect(await first).toBe(false);
+    expect(svc.state()?.pokemon.name).toBe('pikachu');
+    expect(svc.loading()).toBe(false);
+  });
+
+  it('keeps loading true until the newest of two overlapping loads finishes', async () => {
+    const svc = TestBed.inject(PokemonDetailService);
+    let releaseSecond!: () => void;
+    const gate = new Promise<void>((r) => (releaseSecond = r));
+    api['pokemon']!.mockImplementation((k: string | number) =>
+      k === 'second' ? gate.then(() => pokemonDto) : Promise.resolve(pokemonDto),
+    );
+    const first = svc.load('pikachu');
+    const second = svc.load('second');
+    expect(await first).toBe(false);
+    expect(svc.loading()).toBe(true);
+    releaseSecond();
+    expect(await second).toBe(true);
+    expect(svc.loading()).toBe(false);
+  });
+
+  it('keeps the previous Pokémon visible while the next one loads', async () => {
+    const svc = TestBed.inject(PokemonDetailService);
+    await svc.load('pikachu');
+    const next = svc.load('pikachu');
+    expect(svc.state()?.pokemon.name).toBe('pikachu');
+    expect(svc.loading()).toBe(true);
+    await next;
   });
 
   it('maps lazily-loaded abilities and moves', async () => {

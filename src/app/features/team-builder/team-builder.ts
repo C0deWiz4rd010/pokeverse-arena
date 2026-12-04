@@ -12,6 +12,8 @@ import {
   MAX_TEAM,
   MAX_MOVES,
   MAX_NICKNAME,
+  type MoveLearn,
+  type MoveSummary,
   type TeamMember,
 } from './team-builder.service';
 import { PokedexService } from '../pokedex/pokedex.service';
@@ -20,11 +22,32 @@ import { SpinnerComponent } from '../../core/ui/spinner/spinner';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { titleCase, typeColorVar } from '../../core/ui/format';
-import { POKEMON_TYPES, offensiveCoverage, type PokemonType } from '../../core/utils/type-chart';
+import { POKEMON_TYPES, type PokemonType } from '../../core/utils/type-chart';
 import { animatedSprite } from '../../core/api/pokeapi-endpoints';
 import { NATURES, natureByName, natureSummary } from '../../core/utils/natures';
 import type { StatKey } from '../../core/utils/stat-calculator';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
+import { ToastService } from '../../core/ui/toast/toast.service';
+import { copyText, downloadBlob } from '../../core/ui/share';
+import { spriteUrl } from '../../core/utils/dex';
+import { normalizePokemonQuery } from '../../core/utils/search';
+import { GAUNTLET_TEAM_SIZE, TEAM_SIZE } from '../arena/arena-teams.service';
+
+type MoveSort = 'learn' | 'power' | 'name';
+
+/** One row of the move picker. */
+interface PickerMove {
+  readonly name: string;
+  readonly chosen: boolean;
+  readonly learn: MoveLearn | undefined;
+  readonly info: MoveSummary | undefined;
+}
+
+/** Moves shown per picker before "Show more" (keeps the DOM and the move lookups small). */
+const PICKER_PAGE = 30;
+const METHOD_ORDER = ['level-up', 'machine', 'tutor', 'egg'];
 
 const STAT_ROWS: { key: StatKey; label: string }[] = [
   { key: 'hp', label: 'HP' },
@@ -54,8 +77,26 @@ const GENERATIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 export class TeamBuilderComponent {
   protected readonly store = inject(TeamBuilderService);
   private readonly pokedex = inject(PokedexService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly toast = inject(ToastService);
+  private readonly i18n = inject(I18nService);
 
   protected readonly MAX_TEAM = MAX_TEAM;
+  /** How many members the Arena (gym fights) and the Champion Gauntlet field. */
+  protected readonly arenaSize = TEAM_SIZE;
+  protected readonly gauntletSize = GAUNTLET_TEAM_SIZE;
+  protected readonly spriteUrl = spriteUrl;
+
+  /* ----- move picker (per member) ----- */
+  protected readonly moveQuery = signal<Readonly<Record<string, string>>>({});
+  protected readonly moveSort = signal<Readonly<Record<string, MoveSort>>>({});
+  private readonly moveLimit = signal<Readonly<Record<string, number>>>({});
+  private readonly openPickers = signal<ReadonlySet<string>>(new Set());
+
+  /** Member whose card is hovered — only that one loads its animated sprite. */
+  protected readonly hoveredUid = signal<string | null>(null);
+  /** Dex ids without an animated sprite (no retry, no broken image). */
+  protected readonly animFailed = signal<ReadonlySet<number>>(new Set());
   protected readonly MAX_MOVES = MAX_MOVES;
   protected readonly MAX_NICKNAME = MAX_NICKNAME;
   protected readonly types = POKEMON_TYPES;
@@ -69,7 +110,7 @@ export class TeamBuilderComponent {
   protected readonly query = signal('');
   protected readonly importText = signal('');
   protected readonly showImport = signal(false);
-  protected readonly copied = signal(false);
+  protected readonly copied = signal<'json' | 'showdown' | null>(null);
   protected readonly animatedSprite = animatedSprite;
 
   protected readonly names = this.pokedex.names;
@@ -77,10 +118,8 @@ export class TeamBuilderComponent {
   /** Attacking types at least one member is weak to and nobody resists. */
   protected readonly blindSpots = computed(() => this.store.analysis().uncovered);
 
-  /** Offensive coverage of the whole roster (super-effective STAB vs gaps). */
-  protected readonly coverage = computed(() =>
-    offensiveCoverage(this.store.team().map((m) => ({ name: m.name, types: m.types }))),
-  );
+  /** Offensive coverage of the whole roster from the chosen moves (STAB while unknown). */
+  protected readonly coverage = this.store.coverage;
 
   /** Average computed stat across the roster, for the team profile bars. */
   protected readonly teamAverages = computed<{ key: StatKey; label: string; value: number }[]>(
@@ -132,6 +171,112 @@ export class TeamBuilderComponent {
       };
       this.rafScore = requestAnimationFrame(tick);
     });
+    // Load type and power for the moves an open picker shows (lazily, cached by the client).
+    effect(() => {
+      const open = this.openPickers();
+      if (!open.size) return;
+      const names = this.store
+        .team()
+        .filter((m) => open.has(m.uid))
+        .flatMap((m) => this.pickerMoves(m).map((p) => p.name));
+      void this.store.loadMoveInfo(names);
+    });
+  }
+
+  /* ------------------------------------------------------------ move picker */
+
+  private filteredMoves(member: TeamMember): PickerMove[] {
+    const q = normalizePokemonQuery(this.moveQuery()[member.uid] ?? '');
+    const info = this.store.moveInfo();
+    const rows: PickerMove[] = member.movePool
+      .filter((name) => !q || name.includes(q) || name.replace(/-/g, '').includes(q))
+      .map((name) => ({
+        name,
+        chosen: member.moves.includes(name),
+        learn: member.moveLearn[name],
+        info: info.get(name),
+      }));
+    const sort = this.moveSort()[member.uid] ?? 'learn';
+    const methodRank = (l: MoveLearn | undefined) => {
+      const i = METHOD_ORDER.indexOf(l?.method ?? '');
+      return i < 0 ? METHOD_ORDER.length : i;
+    };
+    if (sort === 'learn') {
+      rows.sort(
+        (a, b) =>
+          methodRank(a.learn) - methodRank(b.learn) ||
+          (a.learn?.level ?? 0) - (b.learn?.level ?? 0) ||
+          a.name.localeCompare(b.name),
+      );
+    } else if (sort === 'power') {
+      const power = (r: PickerMove) => (r.info ? (r.info.power ?? 0) : -1);
+      rows.sort((a, b) => power(b) - power(a) || a.name.localeCompare(b.name));
+    }
+    // Chosen moves always stay visible at the top.
+    return [...rows.filter((r) => r.chosen), ...rows.filter((r) => !r.chosen)];
+  }
+
+  /** The moves the picker shows for a member: filtered, sorted, paged. */
+  protected pickerMoves(member: TeamMember): PickerMove[] {
+    const limit = this.moveLimit()[member.uid] ?? PICKER_PAGE;
+    return this.filteredMoves(member).slice(0, limit);
+  }
+
+  protected pickerTotal(member: TeamMember): number {
+    return this.filteredMoves(member).length;
+  }
+
+  protected onPickerToggle(member: TeamMember, event: Event): void {
+    const open = (event.target as HTMLDetailsElement).open;
+    this.openPickers.update((s) => {
+      const next = new Set(s);
+      if (open) next.add(member.uid);
+      else next.delete(member.uid);
+      return next;
+    });
+  }
+
+  protected setMoveQuery(member: TeamMember, event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.moveQuery.update((m) => ({ ...m, [member.uid]: value }));
+    this.moveLimit.update((m) => ({ ...m, [member.uid]: PICKER_PAGE }));
+  }
+
+  protected setMoveSort(member: TeamMember, event: Event): void {
+    const v = (event.target as HTMLSelectElement).value;
+    const sort: MoveSort = v === 'power' || v === 'name' ? v : 'learn';
+    this.moveSort.update((m) => ({ ...m, [member.uid]: sort }));
+  }
+
+  protected showMoreMoves(member: TeamMember): void {
+    this.moveLimit.update((m) => ({
+      ...m,
+      [member.uid]: (m[member.uid] ?? PICKER_PAGE) + PICKER_PAGE,
+    }));
+  }
+
+  /** "Lv 12", "TM", "Egg" … for a move's learn method. */
+  protected learnLabel(learn: MoveLearn): string {
+    switch (learn.method) {
+      case 'level-up':
+        return learn.level > 0 ? 'Lv {0}' : 'Evolution';
+      case 'machine':
+        return 'TM';
+      case 'tutor':
+        return 'Tutor';
+      case 'egg':
+        return 'Egg';
+      default:
+        return 'Other';
+    }
+  }
+
+  protected onAnimError(id: number): void {
+    this.animFailed.update((s) => new Set(s).add(id));
+  }
+
+  protected displayName(member: TeamMember): string {
+    return member.nickname || titleCase(member.name);
   }
 
   /** Colour a stat value the same way the stat bars do. */
@@ -151,8 +296,42 @@ export class TeamBuilderComponent {
     void this.store.retryPending();
   }
 
-  protected clearTeam(): void {
-    void this.store.clear();
+  /** Ask first, then clear — and still offer an undo. */
+  protected async clearTeam(): Promise<void> {
+    const count = this.store.team().length + this.store.pending().length;
+    if (!count) return;
+    const yes = await this.confirm.ask({
+      title: 'Clear the whole team?',
+      text: 'All {0} members with their moves, natures and levels are removed.',
+      params: [count],
+      confirm: 'Clear team',
+      danger: true,
+    });
+    if (!yes) return;
+    await this.store.clear();
+    this.offerUndo('Team cleared');
+  }
+
+  protected removeMember(member: TeamMember): void {
+    this.store.remove(member.uid);
+    this.offerUndo(this.i18n.t('{0} left the team', [this.displayName(member)]));
+  }
+
+  protected undo(): void {
+    this.store.undo();
+  }
+
+  /** A toast with an "Undo" button after a destructive action. */
+  private offerUndo(title: string): void {
+    this.toast.show(
+      {
+        title,
+        icon: 'rotate-ccw',
+        kind: 'info',
+        action: { label: 'Undo', run: () => void this.store.undo() },
+      },
+      8000,
+    );
   }
 
   protected onSubmit(event: Event): void {
@@ -194,41 +373,56 @@ export class TeamBuilderComponent {
 
   protected exportTeam(): void {
     const json = this.store.exportJson();
-    const blob = new Blob([json], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'pokeverse-team.json';
-    a.click();
-    URL.revokeObjectURL(url);
+    // Revoked later by the helper: some browsers abort a download whose URL is already gone.
+    downloadBlob(new Blob([json], { type: 'application/json' }), 'pokeverse-team.json');
   }
 
   protected async copyTeam(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(this.store.exportJson());
-      this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 1500);
-    } catch {
-      /* clipboard blocked — the download button still works */
-    }
+    if (await copyText(this.store.exportJson())) this.flashCopied('json');
+  }
+
+  protected async copyShowdown(): Promise<void> {
+    if (await copyText(this.store.exportShowdown())) this.flashCopied('showdown');
+    else
+      this.toast.show({
+        title: 'Could not copy',
+        text: 'The clipboard is blocked in this browser.',
+        icon: 'triangle-alert',
+        kind: 'error',
+      });
+  }
+
+  private flashCopied(what: 'json' | 'showdown'): void {
+    this.copied.set(what);
+    setTimeout(() => this.copied.set(null), 1500);
   }
 
   protected onImportFile(event: Event): void {
-    const file = (event.target as HTMLInputElement).files?.[0];
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    // Reset, so choosing the same file again imports it again.
+    input.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () =>
-      void this.store.importJson(typeof reader.result === 'string' ? reader.result : '');
+      void this.importAndOfferUndo(typeof reader.result === 'string' ? reader.result : '');
     reader.readAsText(file);
   }
 
   protected runImport(): void {
-    void this.store.importJson(this.importText()).then(() => {
+    void this.importAndOfferUndo(this.importText()).then(() => {
       if (!this.store.error()) {
         this.importText.set('');
         this.showImport.set(false);
       }
     });
+  }
+
+  /** Import JSON or Showdown text; a replaced roster can be undone from the toast. */
+  private async importAndOfferUndo(text: string): Promise<void> {
+    const hadTeam = this.store.team().length + this.store.pending().length > 0;
+    await this.store.importText(text);
+    if (!this.store.error() && hadTeam && this.store.canUndo()) this.offerUndo('Team replaced');
   }
 
   protected setQuery(event: Event): void {

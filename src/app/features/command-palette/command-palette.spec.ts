@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { RecentPokemonService } from '../../core/recent/recent-pokemon.service';
+import { CollectionService } from '../../core/collection/collection.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { CommandPaletteComponent } from './command-palette';
 
@@ -163,6 +164,24 @@ describe('CommandPaletteComponent', () => {
     const hit = items().find((i) => i.querySelector('.cmd-sprite'))!;
     expect(hit.querySelector('.cmd-label')!.textContent!.trim()).toBe('Charizard');
     expect(hit.querySelector('.cmd-hint')!.textContent).toContain('Fire / Flying');
+  });
+
+  it('lists Stat Showdown as a page and an action', async () => {
+    await open();
+    await type('showdown');
+    expect(labels()).toEqual(['Stat Showdown', 'Play Stat Showdown']);
+    items()[0]!.click();
+    expect(navigateByUrl).toHaveBeenCalledWith('/showdown');
+  });
+
+  it('finds Pokémon by the names the UI displays and marks caught ones', async () => {
+    dex.entries.set([...dex.entries(), entry(122, 'mr-mime', ['psychic', 'fairy'])]);
+    TestBed.inject(CollectionService).register(122);
+    await open();
+    await type('Mr. Mime');
+    const hit = items().find((i) => i.querySelector('.cmd-sprite'))!;
+    expect(hit.querySelector('.cmd-label')!.textContent!.trim()).toBe('Mr Mime');
+    expect(hit.querySelector('.cmd-hint')!.textContent).toContain('✓');
   });
 
   it('shows the empty state when nothing matches', async () => {

@@ -53,6 +53,17 @@ describe('query parsing', () => {
     expect(matchesQuery(pika, '#1-30')).toBe(true);
     expect(matchesQuery(pika, 'fire')).toBe(false);
   });
+
+  it('matches the names the UI displays (spaces, dots, apostrophes)', () => {
+    const mime = { id: 122, name: 'mr-mime', artwork: '', types: [], gen: 1 };
+    const koko = { id: 785, name: 'tapu-koko', artwork: '', types: [], gen: 7 };
+    const duck = { id: 83, name: 'farfetchd', artwork: '', types: [], gen: 1 };
+    expect(matchesQuery(mime, 'Mr Mime')).toBe(true);
+    expect(matchesQuery(mime, 'mr. mime')).toBe(true);
+    expect(matchesQuery(koko, 'tapu koko')).toBe(true);
+    expect(matchesQuery(duck, "Farfetch'd")).toBe(true);
+    expect(matchesQuery(mime, 'tapu')).toBe(false);
+  });
 });
 
 describe('filtering', () => {

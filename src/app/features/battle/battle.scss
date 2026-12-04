@@ -124,16 +124,7 @@
 .setup-actions .btn {
   flex: 1;
 }
-.btn.ghost {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--glass-border);
-  color: var(--text);
-}
-@include hover-capable {
-  .btn.ghost:hover {
-    background: rgba(255, 255, 255, 0.12);
-  }
-}
+/* .btn.ghost comes from the global button system (styles/theme.scss). */
 .hint {
   font-size: 0.78rem;
   color: var(--text-dim);
@@ -563,10 +554,6 @@
   }
   .info .types {
     margin: 0.2rem 0;
-  }
-  .info .types ::ng-deep .badge {
-    padding: 0.1rem 0.4rem;
-    font-size: 0.6rem;
   }
   .info .ability {
     font-size: 0.62rem;

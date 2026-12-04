@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { CacheService } from '../../core/cache/cache.service';
-import type { PokemonDto } from '../../core/dto/pokeapi.dto';
+import type { MoveDto, PokemonDto } from '../../core/dto/pokeapi.dto';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { MAX_TEAM, TeamBuilderService } from './team-builder.service';
@@ -91,11 +91,34 @@ const MONS: Record<string, Spec> = {
 const byId = (id: number | string) =>
   Object.values(MONS).find((m) => m.id === Number(id) || m.name === id);
 
+const moveDto = (name: string, type: string, power: number | null, cls = 'physical'): MoveDto => ({
+  id: 1,
+  name,
+  accuracy: 100,
+  power,
+  pp: 10,
+  priority: 0,
+  type: res(type),
+  damage_class: res(cls),
+  effect_chance: null,
+  effect_entries: [],
+  flavor_text_entries: [],
+  meta: null,
+});
+
+/** Move data the API "knows" (bulbasaur's own moves stay unknown unless a test adds them). */
+const MOVE_DATA: Record<string, MoveDto> = {
+  earthquake: moveDto('earthquake', 'ground', 100),
+  'ice-fang': moveDto('ice-fang', 'ice', 65),
+  'swords-dance': moveDto('swords-dance', 'normal', null, 'status'),
+};
+
 interface Ctx {
   svc: TeamBuilderService;
   api: {
     pokemon: Mock<(k: number | string) => Promise<PokemonDto>>;
     get: ReturnType<typeof vi.fn>;
+    move: Mock<(k: number | string) => Promise<MoveDto>>;
   };
   cache: {
     loadState: ReturnType<typeof vi.fn>;
@@ -132,6 +155,10 @@ function setup(stored?: unknown): Ctx {
       if (url.includes('/generation/2'))
         return Promise.resolve({ pokemon_species: [res('chikorita')] });
       return Promise.resolve({ pokemon: [], pokemon_species: [] });
+    }),
+    move: vi.fn((k: number | string) => {
+      const m = MOVE_DATA[String(k)];
+      return m ? Promise.resolve(m) : Promise.reject(new Error('404'));
     }),
   };
   const cache = {
@@ -551,6 +578,162 @@ describe('TeamBuilderService', () => {
         expect.objectContaining({ title: 'Progress could not be saved' }),
         expect.any(Number),
       );
+    });
+  });
+
+  describe('moves and rating', () => {
+    it("starts with the battle engine's move pick when move data is available", async () => {
+      const { svc, api } = setup();
+      const known: Record<string, MoveDto> = {
+        tackle: moveDto('tackle', 'normal', 40),
+        growl: moveDto('growl', 'normal', null, 'status'),
+        'vine-whip': moveDto('vine-whip', 'grass', 45),
+        'razor-leaf': moveDto('razor-leaf', 'grass', 55),
+        'solar-beam': moveDto('solar-beam', 'grass', 120, 'special'),
+      };
+      api.move.mockImplementation((k) =>
+        known[String(k)] ? Promise.resolve(known[String(k)]!) : Promise.reject(new Error('404')),
+      );
+      await svc.add('bulbasaur');
+      const moves = svc.team()[0]!.moves;
+      // The engine's pick (strong attacks), not simply the first four in DTO order.
+      expect(moves).toContain('solar-beam');
+      expect(moves).not.toEqual(['tackle', 'growl', 'vine-whip', 'razor-leaf']);
+      expect(moves.length).toBeLessThanOrEqual(4);
+    });
+
+    it('records how each pool move is learned', async () => {
+      const { svc } = setup();
+      await svc.add('bulbasaur');
+      expect(svc.team()[0]!.moveLearn['swords-dance']).toEqual({ method: 'machine', level: 1 });
+      expect(svc.team()[0]!.moveLearn['tackle']?.method).toBe('level-up');
+    });
+
+    it('rates coverage with the chosen moves, not only STAB', async () => {
+      const { svc } = setup();
+      await svc.add('squirtle');
+      await settle();
+      expect(svc.coverage().gaps).toContain('electric');
+      const uid = svc.team()[0]!.uid;
+      for (const mv of [...svc.team()[0]!.moves]) svc.toggleMove(uid, mv);
+      svc.team.update((t) => t.map((m) => ({ ...m, movePool: [...m.movePool, 'earthquake'] })));
+      svc.toggleMove(uid, 'earthquake');
+      await settle();
+      expect(svc.moveInfo().get('earthquake')?.type).toBe('ground');
+      expect(svc.coverage().gaps).not.toContain('electric');
+      expect(svc.rating().coverageGaps).toEqual(svc.coverage().gaps);
+    });
+
+    it('loads move info once and retries failures later', async () => {
+      const { svc, api } = setup();
+      await svc.loadMoveInfo(['ice-fang', 'nope']);
+      await svc.loadMoveInfo(['ice-fang', 'nope']);
+      const calls = api.move.mock.calls.map((c) => c[0]);
+      expect(calls.filter((c) => c === 'ice-fang')).toHaveLength(1);
+      expect(calls.filter((c) => c === 'nope')).toHaveLength(2);
+      expect(svc.moveInfo().get('ice-fang')).toMatchObject({ type: 'ice', power: 65 });
+    });
+  });
+
+  describe('undo and order', () => {
+    it('brings back a removed member and a cleared roster', async () => {
+      const { svc } = setup();
+      await svc.add('pikachu');
+      await svc.add('eevee');
+      svc.remove(svc.team()[0]!.uid);
+      expect(svc.canUndo()).toBe(true);
+      expect(svc.undo()).toBe(true);
+      expect(svc.team().map((m) => m.name)).toEqual(['pikachu', 'eevee']);
+      expect(svc.canUndo()).toBe(false);
+      await svc.clear();
+      expect(svc.team()).toEqual([]);
+      svc.undo();
+      expect(svc.team()).toHaveLength(2);
+      expect(svc.undo()).toBe(false);
+    });
+
+    it('undoes an import that replaced the roster', async () => {
+      const { svc } = setup();
+      await svc.add('mew');
+      await svc.importJson(JSON.stringify({ team: [{ id: 25 }] }));
+      expect(svc.team().map((m) => m.name)).toEqual(['pikachu']);
+      svc.undo();
+      expect(svc.team().map((m) => m.name)).toEqual(['mew']);
+    });
+
+    it('moves members up and down', async () => {
+      const { svc } = setup();
+      await svc.add('pikachu');
+      await svc.add('eevee');
+      await svc.add('mew');
+      svc.shift(svc.team()[2]!.uid, -1);
+      expect(svc.team().map((m) => m.name)).toEqual(['pikachu', 'mew', 'eevee']);
+      svc.shift(svc.team()[0]!.uid, -1); // already first: no-op
+      expect(svc.team()[0]!.name).toBe('pikachu');
+    });
+  });
+
+  describe('Showdown text', () => {
+    it('imports a Showdown paste with nickname, level, nature, ability and moves', async () => {
+      const { svc } = setup();
+      await svc.importText(
+        [
+          'Bulby (Bulbasaur) @ Miracle Seed',
+          'Ability: Chlorophyll',
+          'Level: 30',
+          'Modest Nature',
+          'EVs: 252 SpA',
+          '- Solar Beam',
+          '- Swords Dance',
+          '- Made Up Move',
+          '',
+          'Pikachu',
+          '- Thunderbolt',
+        ].join('\n'),
+      );
+      expect(svc.error()).toBeNull();
+      expect(svc.team()[0]).toMatchObject({
+        name: 'bulbasaur',
+        nickname: 'Bulby',
+        level: 30,
+        natureName: 'Modest',
+        ability: 'chlorophyll',
+        moves: ['solar-beam', 'swords-dance'],
+      });
+      expect(svc.team()[1]).toMatchObject({ name: 'pikachu', level: 100 });
+      expect(svc.importNotes()).toContain('EVs and IVs are not used and were skipped.');
+    });
+
+    it('reports species it cannot find and keeps the rest', async () => {
+      const { svc } = setup();
+      await svc.importShowdown('Missingno\n- Tackle\n\nMew');
+      expect(svc.team().map((m) => m.name)).toEqual(['mew']);
+      expect(svc.importNotes()).toContain('Some Pokémon could not be found and were skipped.');
+      await svc.importShowdown('Missingno');
+      expect(svc.error()).toContain('missingno');
+      expect(svc.team().map((m) => m.name)).toEqual(['mew']);
+      await svc.importShowdown('   ');
+      expect(svc.error()).toContain('No team members');
+    });
+
+    it('exports Showdown text that imports back', async () => {
+      const { svc } = setup();
+      await svc.add('bulbasaur');
+      svc.patch(svc.team()[0]!.uid, { nickname: 'Bulby', level: 42, natureName: 'Bold' });
+      const text = svc.exportShowdown();
+      expect(text).toContain('Bulby (Bulbasaur)');
+      expect(text).toContain('Level: 42');
+      expect(text).toContain('Bold Nature');
+      TestBed.resetTestingModule();
+      const other = setup();
+      await other.svc.importText(text);
+      expect(other.svc.team()[0]).toMatchObject({
+        name: 'bulbasaur',
+        nickname: 'Bulby',
+        level: 42,
+        natureName: 'Bold',
+        moves: svc.team()[0]!.moves,
+      });
     });
   });
 

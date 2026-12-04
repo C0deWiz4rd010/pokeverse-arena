@@ -113,6 +113,7 @@ export class Battle {
         rng: this.rng,
         rules: this.rules,
         attackerIndex: attacker,
+        defenderBench: 0, // a duel has no switch-ins, so entry hazards are pointless
       },
       tier,
     );

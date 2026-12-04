@@ -25,6 +25,13 @@ describe('format helpers', () => {
     expect(metersToFeet(0)).toBe(`0'00"`);
   });
 
+  it('never prints 12 inches at the rounding edge', () => {
+    expect(metersToFeet(0.3)).toBe(`1'00"`);
+    expect(metersToFeet(0.6)).toBe(`2'00"`);
+    expect(metersToFeet(0.5)).toBe(`1'08"`);
+    expect(metersToFeet(2.1)).toBe(`6'11"`);
+  });
+
   it('converts kilograms to pounds with one decimal', () => {
     expect(kgToLbs(6.9)).toBe('15.2 lbs');
     expect(kgToLbs(0)).toBe('0.0 lbs');

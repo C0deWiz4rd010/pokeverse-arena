@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  burnAttackFactor,
   canApplyStatus,
   paralysisSpeedFactor,
   residualDamage,
   resolveMoveGate,
+  rollSleepTurns,
 } from './status';
 
 describe('status — application rules', () => {
@@ -44,9 +44,36 @@ describe('status — residual damage', () => {
 });
 
 describe('status — move gates', () => {
-  it('wakes after the sleep counter elapses', () => {
-    expect(resolveMoveGate('A', 'sleep', 1, 0.9)).toMatchObject({ canMove: true, status: 'none' });
-    expect(resolveMoveGate('A', 'sleep', 3, 0.9)).toMatchObject({ canMove: false, sleepTurns: 2 });
+  it('a one-turn sleep still costs exactly one turn before the wake-up', () => {
+    const first = resolveMoveGate('A', 'sleep', 1, 0.9);
+    expect(first).toMatchObject({ canMove: false, status: 'sleep', sleepTurns: 0 });
+    expect(resolveMoveGate('A', 'sleep', first.sleepTurns, 0.9)).toMatchObject({
+      canMove: true,
+      status: 'none',
+      message: 'A woke up!',
+    });
+  });
+
+  it('a three-turn sleep loses three turns, then the Pokémon wakes and acts', () => {
+    let turns = 3;
+    let lost = 0;
+    for (let guard = 0; guard < 10; guard++) {
+      const gate = resolveMoveGate('A', 'sleep', turns, 0.9);
+      if (gate.canMove) break;
+      lost++;
+      turns = gate.sleepTurns;
+    }
+    expect(lost).toBe(3);
+  });
+
+  it('rolls 1–3 lost turns', () => {
+    expect(rollSleepTurns(() => 1)).toBe(1);
+    const seen = new Set<number>();
+    rollSleepTurns((min, max) => {
+      seen.add(min).add(max);
+      return min;
+    });
+    expect([...seen]).toEqual([1, 3]);
   });
 
   it('thaws freeze 20% of the time', () => {
@@ -61,11 +88,6 @@ describe('status — move gates', () => {
 });
 
 describe('status — stat factors', () => {
-  it('burn halves physical attack', () => {
-    expect(burnAttackFactor('burn')).toBe(0.5);
-    expect(burnAttackFactor('none')).toBe(1);
-  });
-
   it('paralysis halves speed', () => {
     expect(paralysisSpeedFactor('paralysis')).toBe(0.5);
     expect(paralysisSpeedFactor('none')).toBe(1);

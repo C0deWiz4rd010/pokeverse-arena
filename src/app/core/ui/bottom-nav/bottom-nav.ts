@@ -1,6 +1,20 @@
 import { ModalDirective } from '../modal/modal';
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import {
+  NavigationEnd,
+  NavigationStart,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+} from '@angular/router';
 import { IconComponent } from '../icon/icon';
 import type { IconName } from '../icon/icons.data';
 import { HapticsService } from '../../haptics/haptics.service';
@@ -10,6 +24,16 @@ export interface BottomNavItem {
   path: string;
   label: string;
   icon: IconName;
+}
+
+/** Routes with their own tab slot; every other nav destination lives in the More sheet. */
+const TAB_PATHS: readonly string[] = ['/', '/pokedex', '/battle', '/adventure'];
+/** The bar is hidden from this width up (see bottom-nav.scss) — the sheet must close then. */
+const DESKTOP_QUERY = '(min-width: 768px)';
+
+/** Path part of a router URL, without query string or fragment. */
+function pathOf(url: string): string {
+  return url.split(/[?#]/, 1)[0] ?? url;
 }
 
 /**
@@ -27,13 +51,20 @@ export interface BottomNavItem {
         class="bslot"
         routerLink="/"
         routerLinkActive="active"
+        ariaCurrentWhenActive="page"
         [routerLinkActiveOptions]="{ exact: true }"
         (click)="tap()"
       >
         <pv-icon name="home" [size]="22" />
         <span>{{ 'Home' | t }}</span>
       </a>
-      <a class="bslot" routerLink="/pokedex" routerLinkActive="active" (click)="tap()">
+      <a
+        class="bslot"
+        routerLink="/pokedex"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        (click)="tap()"
+      >
         <pv-icon name="book" [size]="22" />
         <span>{{ 'Dex' | t }}</span>
       </a>
@@ -41,23 +72,32 @@ export interface BottomNavItem {
         class="bslot center"
         routerLink="/battle"
         routerLinkActive="active"
+        ariaCurrentWhenActive="page"
         (click)="tap()"
         [attr.aria-label]="'Battle' | t"
       >
         <span class="orb"><pv-icon name="swords" [size]="24" /></span>
       </a>
-      <a class="bslot" routerLink="/adventure" routerLinkActive="active" (click)="tap()">
+      <a
+        class="bslot"
+        routerLink="/adventure"
+        routerLinkActive="active"
+        ariaCurrentWhenActive="page"
+        (click)="tap()"
+      >
         <pv-icon name="scroll-text" [size]="22" />
         <span>{{ 'Quest' | t }}</span>
       </a>
+      <!-- Lit up (and described) while the current page is one that only the sheet lists. -->
       <button
-        class="bslot"
+        class="bslot more"
         type="button"
         (click)="openSheet()"
         aria-haspopup="dialog"
+        [class.active]="moreActive()"
         [attr.aria-expanded]="sheet()"
         [attr.aria-controls]="sheet() ? 'pv-more-sheet' : null"
-        [attr.aria-label]="'More' | t"
+        [attr.aria-label]="moreActive() ? ('More (current section)' | t) : ('More' | t)"
       >
         <pv-icon name="grid" [size]="22" />
         <span>{{ 'More' | t }}</span>
@@ -81,6 +121,7 @@ export interface BottomNavItem {
               class="sheet-item"
               [routerLink]="item.path"
               routerLinkActive="active"
+              ariaCurrentWhenActive="page"
               (click)="pick()"
             >
               <span class="sheet-icon"><pv-icon [name]="item.icon" [size]="22" /></span>
@@ -98,7 +139,39 @@ export class BottomNavComponent {
   readonly items = input.required<BottomNavItem[]>();
 
   private readonly haptics = inject(HapticsService);
+  private readonly router = inject(Router);
   protected readonly sheet = signal(false);
+  private readonly path = signal(pathOf(this.router.url));
+
+  /** The current page is a sheet-only destination (Arena, Spire, Profile …). */
+  protected readonly moreActive = computed(() => {
+    const path = this.path();
+    if (TAB_PATHS.includes(path)) return false;
+    return this.items().some(
+      (i) => !TAB_PATHS.includes(i.path) && (path === i.path || path.startsWith(i.path + '/')),
+    );
+  });
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    const sub = this.router.events.subscribe((e) => {
+      // Browser Back / any navigation started elsewhere closes the sheet.
+      if (e instanceof NavigationStart) this.sheet.set(false);
+      else if (e instanceof NavigationEnd) this.path.set(pathOf(e.urlAfterRedirects));
+    });
+    destroyRef.onDestroy(() => sub.unsubscribe());
+
+    // The bar is display:none from 768px up; a sheet left open there would keep the page
+    // inert and scroll-locked with no visible way out (e.g. after rotating a tablet).
+    if (typeof matchMedia === 'function') {
+      const desktop = matchMedia(DESKTOP_QUERY);
+      const onChange = (e: MediaQueryListEvent): void => {
+        if (e.matches) this.sheet.set(false);
+      };
+      desktop.addEventListener?.('change', onChange);
+      destroyRef.onDestroy(() => desktop.removeEventListener?.('change', onChange));
+    }
+  }
 
   protected tap(): void {
     this.haptics.fire('select');

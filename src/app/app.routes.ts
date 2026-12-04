@@ -94,5 +94,11 @@ export const routes: Routes = [
     title: 'Adventure · PokéVerse Arena',
     loadComponent: () => import('./features/rpg/rpg').then((m) => m.RpgComponent),
   },
-  { path: '**', redirectTo: '' },
+  {
+    // Unknown URLs get a real "not found" page (the address stays as typed) instead of
+    // silently landing on Home.
+    path: '**',
+    title: 'Page not found · PokéVerse Arena',
+    loadComponent: () => import('./core/ui/not-found/not-found').then((m) => m.NotFoundComponent),
+  },
 ];

@@ -170,4 +170,7 @@ export const DE_PATTERNS: readonly (readonly [string, string])[] = [
   ['{}\'s Download analysed the foe!', '{}s Download hat den Gegner analysiert!'],
   ['Boosts {}-type moves.', 'Verstärkt Attacken vom Typ {}.'],
   ['Tera {}', 'Tera-{}'],
+  ['It doesn\'t affect {}…', 'Es hat keine Wirkung auf {}…'],
+  ['{} can\'t use status moves while holding an Assault Vest!', '{} kann mit der Offensivweste keine Status-Attacken einsetzen!'],
+  ['{} slept and became healthy!', '{} hat geschlafen und ist wieder gesund!'],
 ];

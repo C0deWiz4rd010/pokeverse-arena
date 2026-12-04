@@ -1,6 +1,6 @@
 <div class="container fusion-page">
   <pv-page-header
-    icon="flask-conical"
+    icon="dna"
     [title]="'Fusion Lab' | t"
     [subtitle]="'Splice any two Pokémon into a brand-new species — head donor shapes the mind, body donor shapes the build.' | t"
   />
@@ -175,7 +175,7 @@
             <span class="dex-name">{{ entry.name }}</span>
             <span class="dex-meta">{{ '#{0} · BST {1}' | t: [(entry.code), (entry.bst)] }}</span>
             <span class="dex-types">
-              @for (t of entry.types; track t) { <pv-type-badge [type]="t" /> }
+              @for (t of entry.types; track t) { <pv-type-badge [type]="t" size="sm" /> }
             </span>
             <span class="dex-remove" role="button" tabindex="0" [attr.aria-label]="'Remove from Fusion Dex' | t"
               (click)="removeSaved($event, entry.code)" (keydown.enter)="removeSaved($event, entry.code)">

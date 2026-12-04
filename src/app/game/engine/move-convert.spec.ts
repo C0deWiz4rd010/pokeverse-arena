@@ -151,7 +151,75 @@ describe('convertMove — damaging moves', () => {
       boostTarget: 'opponent',
     });
     const cc = dmg('close-combat', { stat_changes: [{ change: -1, stat: named('defense') }] });
-    expect(cc.secondary).toMatchObject({ chance: 100, boostTarget: 'self' });
+    expect(cc.secondary).toBeUndefined();
+    expect(cc.selfEffect).toEqual({ chance: 100, boosts: { defense: -1 } });
+  });
+
+  it('reads self stat changes from the meta category instead of a hand list', () => {
+    // PokéAPI sends meta.category; the DTO type does not list it.
+    const withCategory = (name: string) =>
+      ({ stat_chance: 100, category: named(name) }) as Partial<NonNullable<MoveDto['meta']>>;
+    const aquaStep = dmg(
+      'some-new-dance-move',
+      { stat_changes: [{ change: 1, stat: named('speed') }] },
+      withCategory('damage+raise'),
+    );
+    expect(aquaStep.selfEffect).toEqual({ chance: 100, boosts: { speed: 1 } });
+    expect(aquaStep.secondary).toBeUndefined();
+    const lowerFoe = dmg(
+      'mud-shot',
+      { stat_changes: [{ change: -1, stat: named('speed') }] },
+      withCategory('damage+lower'),
+    );
+    expect(lowerFoe.selfEffect).toBeUndefined();
+    expect(lowerFoe.secondary).toMatchObject({ boosts: { speed: -1 }, boostTarget: 'opponent' });
+  });
+
+  it('keeps the override list for moves the API files differently (Ice Hammer)', () => {
+    const hammer = dmg('ice-hammer', { stat_changes: [{ change: -1, stat: named('speed') }] });
+    expect(hammer.selfEffect).toEqual({ chance: 100, boosts: { speed: -1 } });
+  });
+
+  it('marks Explosion-type moves as self-KO and powder moves as powder', () => {
+    expect(dmg('explosion', { power: 250 }).selfKo).toBe(true);
+    expect(dmg('self-destruct', { power: 200 }).selfKo).toBe(true);
+    expect(dmg('tackle').selfKo).toBeUndefined();
+    const spore = convertMove(
+      move({ name: 'spore', type: 'grass', meta: { ailment: named('sleep') } }),
+    );
+    expect(spore.flags?.powder).toBe(true);
+    expect(spore.inflictStatus).toBe('sleep');
+  });
+
+  it('turns Toxic and Poison Fang into bad poison', () => {
+    const toxic = convertMove(
+      move({ name: 'toxic', type: 'poison', meta: { ailment: named('poison') } }),
+    );
+    expect(toxic.inflictStatus).toBe('toxic');
+    const fang = dmg('poison-fang', {}, { ailment: named('poison'), ailment_chance: 50 });
+    expect(fang.secondary).toEqual({ chance: 50, status: 'toxic' });
+    const sting = dmg('poison-sting', {}, { ailment: named('poison'), ailment_chance: 30 });
+    expect(sting.secondary).toEqual({ chance: 30, status: 'poison' });
+  });
+
+  it('makes Rest put the user (not the foe) to sleep with a full heal', () => {
+    const rest = convertMove(
+      move({ name: 'rest', type: 'psychic', meta: { ailment: named('sleep'), healing: 100 } }),
+    );
+    expect(rest).toMatchObject({ healing: 1, selfStatus: 'sleep', target: 'self' });
+    expect(rest.inflictStatus).toBeUndefined();
+  });
+
+  it('supports variable-power and one-hit-KO moves instead of dropping them', () => {
+    const lowKick = dmg('low-kick', { power: null });
+    expect(lowKick).toMatchObject({ powerFn: 'target-weight', power: 60, damageClass: 'physical' });
+    const eruption = convertMove(
+      move({ name: 'eruption', cls: 'special', power: 150, type: 'fire' }),
+    );
+    expect(eruption).toMatchObject({ powerFn: 'high-hp', power: 150 });
+    const fissure = dmg('fissure', { power: null, accuracy: 30 });
+    expect(fissure).toMatchObject({ ohko: true, damageClass: 'physical', accuracy: 30 });
+    expect(fissure.power).toBeGreaterThan(0);
   });
 
   it('maps drain, recoil, multi-hit, crit and flinch', () => {

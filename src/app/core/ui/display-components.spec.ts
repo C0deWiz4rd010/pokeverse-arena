@@ -4,12 +4,15 @@ import type { PokemonStats } from '../models/pokemon.model';
 import { ICONS } from './icon/icons.data';
 import { IconComponent } from './icon/icon';
 import { PageHeaderComponent } from './page-header/page-header';
+import { SkeletonComponent } from './skeleton/skeleton';
 import { SpinnerComponent } from './spinner/spinner';
 import { StatBarComponent } from './stat-bar/stat-bar';
 import { RADAR_MAX, radarPoint, shapePoints } from './stat-radar/radar-geometry';
 import { StatRadarComponent } from './stat-radar/stat-radar';
 import { StateComponent } from './state/state';
+import { StatusBadgeComponent } from './status-badge/status-badge';
 import { TypeBadgeComponent } from './type-badge/type-badge';
+import { I18nService } from '../i18n/i18n.service';
 
 beforeEach(() => {
   localStorage.clear();
@@ -186,21 +189,37 @@ describe('StatBarComponent', () => {
     const el = render({ label: 'attack', value: 90 });
     const meter = el.querySelector('[role="meter"]')!;
     expect(meter.getAttribute('aria-valuemin')).toBe('0');
-    expect(meter.getAttribute('aria-valuemax')).toBe('180');
+    expect(meter.getAttribute('aria-valuemax')).toBe('255');
     expect(meter.getAttribute('aria-valuenow')).toBe('90');
+    expect(meter.getAttribute('aria-valuetext')).toBe('90');
     expect(meter.getAttribute('aria-label')).toBe('attack');
     expect(el.querySelector('.label')!.textContent).toBe('attack');
     expect(el.querySelector('.value')!.textContent).toBe('90');
   });
 
-  it('scales the fill to the max and caps it at 100%', () => {
-    expect(
-      (render({ label: 'hp', value: 90 }).querySelector('.fill') as HTMLElement).style.width,
-    ).toBe('50%');
+  it('scales the fill against the 255 base-stat cap and caps it at 100%', () => {
+    const w = parseFloat(
+      (render({ label: 'hp', value: 204 }).querySelector('.fill') as HTMLElement).style.width,
+    );
+    expect(w).toBeCloseTo(80, 3);
     TestBed.resetTestingModule();
     const over = render({ label: 'hp', value: 300 });
     expect((over.querySelector('.fill') as HTMLElement).style.width).toBe('100%');
-    expect(over.querySelector('[role="meter"]')!.getAttribute('aria-valuenow')).toBe('300');
+    const meter = over.querySelector('[role="meter"]')!;
+    expect(meter.getAttribute('aria-valuenow')).toBe('255');
+    expect(meter.getAttribute('aria-valuetext')).toBe('300');
+  });
+
+  it('tells 180 and 255 apart (no early full bar)', () => {
+    const at180 = parseFloat(
+      (render({ label: 'atk', value: 180 }).querySelector('.fill') as HTMLElement).style.width,
+    );
+    TestBed.resetTestingModule();
+    const at255 = parseFloat(
+      (render({ label: 'hp', value: 255 }).querySelector('.fill') as HTMLElement).style.width,
+    );
+    expect(at180).toBeLessThan(at255);
+    expect(at255).toBe(100);
   });
 
   it('honours a custom max', () => {
@@ -252,6 +271,19 @@ describe('TypeBadgeComponent', () => {
     expect(render('electric').classList.contains('light')).toBe(false);
   });
 
+  it('defaults to the md size and takes sm / lg for dense rows and heroes', () => {
+    expect(render('fire').getAttribute('data-size')).toBe('md');
+    for (const size of ['sm', 'lg'] as const) {
+      TestBed.resetTestingModule();
+      const f = TestBed.createComponent(TypeBadgeComponent);
+      f.componentRef.setInput('type', 'water');
+      f.componentRef.setInput('size', size);
+      f.detectChanges();
+      const badge = (f.nativeElement as HTMLElement).querySelector('.badge')!;
+      expect(badge.getAttribute('data-size')).toBe(size);
+    }
+  });
+
   it('uses a deeper gradient for the light-text types', () => {
     const f = TestBed.createComponent(TypeBadgeComponent);
     f.componentRef.setInput('type', 'dark');
@@ -259,6 +291,73 @@ describe('TypeBadgeComponent', () => {
     expect(inst.bg()).toContain('78%');
     f.componentRef.setInput('type', 'fire');
     expect(inst.bg()).toContain('94%');
+  });
+});
+
+describe('SkeletonComponent', () => {
+  function render(inputs: Record<string, unknown> = {}) {
+    const f = TestBed.createComponent(SkeletonComponent);
+    for (const [k, v] of Object.entries(inputs)) f.componentRef.setInput(k, v);
+    f.detectChanges();
+    return f.nativeElement as HTMLElement;
+  }
+
+  it('is a decorative text line by default', () => {
+    const el = render();
+    expect(el.getAttribute('aria-hidden')).toBe('true');
+    expect(el.getAttribute('data-shape')).toBe('line');
+    expect(el.style.width).toBe('');
+  });
+
+  it('takes a shape and explicit dimensions', () => {
+    const el = render({ shape: 'circle', width: '8rem' });
+    expect(el.getAttribute('data-shape')).toBe('circle');
+    expect(el.style.width).toBe('8rem');
+    TestBed.resetTestingModule();
+    const block = render({ shape: 'block', height: '12rem' });
+    expect(block.getAttribute('data-shape')).toBe('block');
+    expect(block.style.height).toBe('12rem');
+  });
+});
+
+describe('StatusBadgeComponent', () => {
+  function render(status: string) {
+    const f = TestBed.createComponent(StatusBadgeComponent);
+    f.componentRef.setInput('status', status);
+    f.detectChanges();
+    return f.nativeElement as HTMLElement;
+  }
+
+  it('renders nothing for no status', () => {
+    expect(render('none').querySelector('.status')).toBeNull();
+  });
+
+  it('shows the short tag visually and the full label to screen readers', () => {
+    const el = render('paralysis');
+    const badge = el.querySelector('.status')!;
+    expect(badge.getAttribute('title')).toBe('Paralysed');
+    expect(badge.querySelector('[aria-hidden="true"]')!.textContent).toBe('PAR');
+    expect(badge.querySelector('.sr-only')!.textContent).toBe('Paralysed');
+  });
+
+  it('uses dark ink on the light status colours and white on poison', () => {
+    for (const s of ['burn', 'paralysis', 'sleep', 'freeze']) {
+      TestBed.resetTestingModule();
+      expect(render(s).querySelector('.status')!.classList.contains('ink')).toBe(true);
+    }
+    for (const s of ['poison', 'toxic']) {
+      TestBed.resetTestingModule();
+      expect(render(s).querySelector('.status')!.classList.contains('ink')).toBe(false);
+    }
+  });
+
+  it('translates tag and label in German', async () => {
+    const i18n = TestBed.inject(I18nService);
+    await i18n.set('de');
+    const badge = render('sleep').querySelector('.status')!;
+    expect(badge.getAttribute('title')).toBe('Schläft');
+    expect(badge.querySelector('[aria-hidden="true"]')!.textContent).toBe('SLF');
+    await i18n.set('en');
   });
 });
 

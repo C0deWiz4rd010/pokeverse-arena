@@ -1,5 +1,13 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { APP_VERSION } from './core/version';
 import { ThemeService } from './core/theme/theme.service';
 import { I18nService } from './core/i18n/i18n.service';
@@ -15,6 +23,11 @@ import { InstallPromptComponent } from './core/ui/install-prompt/install-prompt'
 import { CommandPaletteComponent } from './features/command-palette/command-palette';
 import { AchievementWatcherService } from './features/profile/achievement-watcher.service';
 import { TranslatePipe } from './core/i18n/translate.pipe';
+import { ConfirmService } from './core/ui/confirm/confirm.service';
+import { RouteFocusService } from './core/ui/route-focus/route-focus.service';
+
+/** Header nav switches from the burger dropdown to the bottom tab bar below this width. */
+const PHONE_QUERY = '(max-width: 767.98px)';
 
 interface NavItem {
   path: string;
@@ -41,7 +54,7 @@ interface NavItem {
   styleUrl: './app.scss',
   host: {
     '(document:keydown)': 'onGlobalKey($event)',
-    '(window:scroll)': 'onScroll()',
+    '(document:pointerdown)': 'onPointerDown($event)',
   },
 })
 export class App {
@@ -49,6 +62,10 @@ export class App {
   protected readonly theme = inject(ThemeService);
   private readonly achievements = inject(AchievementWatcherService);
   protected readonly i18n = inject(I18nService);
+  private readonly confirm = inject(ConfirmService);
+  protected readonly routeFocus = inject(RouteFocusService);
+  private readonly topbar = viewChild<ElementRef<HTMLElement>>('topbar');
+  private readonly burger = viewChild<ElementRef<HTMLButtonElement>>('burger');
 
   protected readonly menuOpen = signal(false);
   /** True once the first route has rendered (the footer waits for it to avoid a layout shift). */
@@ -68,7 +85,7 @@ export class App {
     { path: '/spire', label: 'Spire', icon: 'mountain' },
     { path: '/odyssey', label: 'Odyssey', icon: 'map-pin' },
     { path: '/world', label: 'World', icon: 'map' },
-    { path: '/fusion', label: 'Fusion', icon: 'flask-conical' },
+    { path: '/fusion', label: 'Fusion', icon: 'dna' },
     { path: '/contest', label: 'Contest', icon: 'sparkles' },
     { path: '/showdown', label: 'Showdown', icon: 'dices' },
     { path: '/adventure', label: 'Adventure', icon: 'scroll-text' },
@@ -80,22 +97,86 @@ export class App {
     inject(SaveService);
     this.achievements.start();
     inject(UpdateService).start();
+    const destroyRef = inject(DestroyRef);
     const removeImageFallback = installImageFallback();
-    inject(DestroyRef).onDestroy(removeImageFallback);
+    destroyRef.onDestroy(removeImageFallback);
+    destroyRef.onDestroy(this.routeFocus.start());
+
+    // Any navigation (bottom nav, palette, in-page links, Back) closes the burger menu.
+    const sub = inject(Router).events.subscribe((e) => {
+      if (e instanceof NavigationEnd) this.menuOpen.set(false);
+    });
+    destroyRef.onDestroy(() => sub.unsubscribe());
+
+    // The burger only exists from md up: shrinking to phone width must not leave the
+    // dropdown open without a control to close it.
+    if (typeof matchMedia === 'function') {
+      const phone = matchMedia(PHONE_QUERY);
+      const onChange = (e: MediaQueryListEvent): void => {
+        if (e.matches) this.menuOpen.set(false);
+      };
+      phone.addEventListener?.('change', onChange);
+      destroyRef.onDestroy(() => phone.removeEventListener?.('change', onChange));
+    }
+
+    // Passive, rAF-throttled scroll tracking: no change detection per scroll event —
+    // the signals only change (and render) when a threshold is crossed.
+    let pending = false;
+    let frame = 0;
+    const onScroll = (): void => {
+      if (pending) return;
+      pending = true;
+      frame = requestAnimationFrame(() => {
+        pending = false;
+        this.syncScroll();
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    destroyRef.onDestroy(() => {
+      window.removeEventListener('scroll', onScroll);
+      if (pending) cancelAnimationFrame(frame);
+    });
   }
 
-  /** ⌘K / Ctrl+K opens the command palette from anywhere. */
+  /**
+   * ⌘K / Ctrl+K opens the command palette from anywhere — also on top of an open dialog
+   * (the overlay stack hands it the focus; closing it returns to the dialog). It is ignored
+   * while a confirmation question is pending, which must be answered first.
+   * Escape closes the burger menu and returns focus to the burger.
+   */
   protected onGlobalKey(event: KeyboardEvent): void {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
+      if (this.confirm.current()) return;
       this.paletteOpen.update((v) => !v);
+      this.menuOpen.set(false);
+      return;
+    }
+    if (event.key === 'Escape' && this.menuOpen()) {
+      this.menuOpen.set(false);
+      this.burger()?.nativeElement.focus();
+    }
+  }
+
+  /** A press outside the header closes the burger dropdown. */
+  protected onPointerDown(event: Event): void {
+    if (!this.menuOpen()) return;
+    const header = this.topbar()?.nativeElement;
+    if (header && event.target instanceof Node && !header.contains(event.target)) {
       this.menuOpen.set(false);
     }
   }
 
-  protected onScroll(): void {
-    this.scrolled.set(window.scrollY > 8);
-    this.showToTop.set(window.scrollY > 900);
+  /** Skip link: focus the main landmark without touching the (hash-based) URL. */
+  protected skipToMain(event: Event): void {
+    event.preventDefault();
+    document.getElementById('main-content')?.focus();
+  }
+
+  private syncScroll(): void {
+    const y = window.scrollY;
+    this.scrolled.set(y > 8);
+    this.showToTop.set(y > 900);
   }
 
   protected scrollTop(): void {

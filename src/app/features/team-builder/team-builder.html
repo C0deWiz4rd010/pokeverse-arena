@@ -58,8 +58,70 @@
     </div>
   </div>
 
-  @if (store.error()) {
-    <p class="err" role="alert">{{ store.error() }}</p>
+  @if (store.error(); as err) {
+    <p class="err" role="alert">{{ err | t }}</p>
+  }
+
+  <!-- Import is always reachable — also on a fresh device or right after Clear. -->
+  <div class="toolbar">
+    <input
+      #fileInput
+      class="sr-only"
+      type="file"
+      tabindex="-1"
+      aria-hidden="true"
+      accept="application/json,.json,text/plain,.txt"
+      (change)="onImportFile($event)"
+    />
+    <button class="btn ghost" type="button" (click)="fileInput.click()">
+      <pv-icon name="upload" /> {{ 'Import file' | t }}
+    </button>
+    <button
+      class="btn ghost"
+      type="button"
+      [attr.aria-expanded]="showImport()"
+      aria-controls="team-import"
+      (click)="showImport.set(!showImport())"
+    >
+      <pv-icon name="pencil" /> {{ 'Paste team' | t }}
+    </button>
+    @if (store.team().length) {
+      <button class="btn ghost" type="button" (click)="exportTeam()"><pv-icon name="download" /> {{ 'Export JSON' | t }}</button>
+      <button class="btn ghost" type="button" (click)="copyTeam()">
+        @if (copied() === 'json') { <pv-icon name="check" /> {{ 'Copied' | t }} } @else { <pv-icon name="copy" /> {{ 'Copy' | t }} }
+      </button>
+      <button class="btn ghost" type="button" (click)="copyShowdown()">
+        @if (copied() === 'showdown') { <pv-icon name="check" /> {{ 'Copied' | t }} } @else { <pv-icon name="copy" /> {{ 'Showdown text' | t }} }
+      </button>
+    }
+    @if (store.canUndo()) {
+      <button class="btn ghost" type="button" (click)="undo()"><pv-icon name="rotate-ccw" /> {{ 'Undo' | t }}</button>
+    }
+    @if (store.team().length || store.pending().length) {
+      <button class="btn ghost danger" type="button" (click)="clearTeam()"><pv-icon name="trash-2" /> {{ 'Clear' | t }}</button>
+    }
+  </div>
+
+  @if (showImport()) {
+    <div class="import glass" id="team-import">
+      <label class="sr-only" for="team-import-text">{{ 'Team to import' | t }}</label>
+      <textarea
+        id="team-import-text"
+        rows="6"
+        [attr.placeholder]="'Paste exported team JSON or a Pokémon Showdown team here…' | t"
+        [value]="importText()"
+        (input)="setImportText($event)"
+      ></textarea>
+      <button class="btn" type="button" (click)="runImport()" [disabled]="store.adding()">{{ 'Load team' | t }}</button>
+    </div>
+  }
+
+  @if (store.importNotes().length) {
+    <ul class="import-notes" role="status">
+      @for (note of store.importNotes(); track note) {
+        <li><pv-icon name="info" /> {{ note | t }}</li>
+      }
+    </ul>
   }
 
   @if (store.pending().length) {
@@ -85,19 +147,27 @@
   }
 
   @if (store.team().length === 0) {
-    <pv-state kind="empty" icon="circle" [title]="'Your team is empty' | t" [text]="'Search above to add your first Pokémon.' | t" />
+    <pv-state kind="empty" icon="circle" [title]="'Your team is empty' | t" [text]="'Search above to add your first Pokémon, or import a team.' | t" />
   } @else {
+    <p class="squad-hint">
+      <pv-icon name="info" />
+      {{ 'The Arena fields your first {0} members, the Champion Gauntlet up to {1} — with these moves, abilities, natures and nicknames.' | t: [arenaSize, gauntletSize] }}
+    </p>
     <div class="roster">
-      @for (member of store.team(); track member.uid) {
+      @for (member of store.team(); track member.uid; let i = $index, first = $first, last = $last) {
         <article
           class="member glass"
           [style.--t1]="typeColorVar(member.types[0]!)"
           [style.--t2]="typeColorVar(member.types.length > 1 ? member.types[1]! : member.types[0]!)"
+          (pointerenter)="hoveredUid.set(member.uid)"
+          (pointerleave)="hoveredUid.set(null)"
         >
           <header class="m-head">
             <div class="m-art">
               <img decoding="async" class="still" [src]="member.artwork" [alt]="member.name" loading="lazy" />
-              <img decoding="async" class="anim" [src]="animatedSprite(member.id)" alt="" aria-hidden="true" loading="lazy" />
+              @if (hoveredUid() === member.uid && !animFailed().has(member.id)) {
+                <img decoding="async" class="anim" [src]="animatedSprite(member.id)" alt="" aria-hidden="true" (error)="onAnimError(member.id)" />
+              }
             </div>
             <div class="m-id">
               <input
@@ -114,9 +184,16 @@
                 @for (t of member.types; track t) {
                   <pv-type-badge [type]="t" />
                 }
+                @if (i < arenaSize) {
+                  <span class="squad-tag">{{ 'Arena squad' | t }}</span>
+                }
               </div>
             </div>
-            <button class="remove" type="button" (click)="store.remove(member.uid)" [attr.aria-label]="'Remove from team' | t"><pv-icon name="x" /></button>
+            <div class="m-actions">
+              <button class="remove" type="button" (click)="removeMember(member)" [attr.aria-label]="'Remove from team' | t"><pv-icon name="x" /></button>
+              <button class="order" type="button" [disabled]="first" (click)="store.shift(member.uid, -1)" [attr.aria-label]="'Move {0} up' | t: [displayName(member)]"><span aria-hidden="true">▲</span></button>
+              <button class="order" type="button" [disabled]="last" (click)="store.shift(member.uid, 1)" [attr.aria-label]="'Move {0} down' | t: [displayName(member)]"><span aria-hidden="true">▼</span></button>
+            </div>
           </header>
 
           <div class="m-config">
@@ -156,7 +233,7 @@
             }
           </div>
 
-          <details class="m-moves">
+          <details class="m-moves" (toggle)="onPickerToggle(member, $event)">
             <summary>
               {{ 'Moves' | t }} <span class="m-count">{{ member.moves.length }}/{{ MAX_MOVES }}</span>
               @if (member.moves.length) {
@@ -165,19 +242,56 @@
                 </span>
               }
             </summary>
-            <div class="move-grid">
-              @for (mv of member.movePool; track mv) {
+            <div class="move-tools">
+              <label class="move-search">
+                <span class="sr-only">{{ 'Search moves' | t }}</span>
+                <pv-icon name="search" />
+                <input
+                  type="search"
+                  [value]="moveQuery()[member.uid] ?? ''"
+                  (input)="setMoveQuery(member, $event)"
+                  [attr.placeholder]="'Search moves…' | t"
+                />
+              </label>
+              <label class="move-sort">
+                <span class="sr-only">{{ 'Sort moves' | t }}</span>
+                <select (change)="setMoveSort(member, $event)">
+                  <option value="learn" [selected]="(moveSort()[member.uid] ?? 'learn') === 'learn'">{{ 'How it is learned' | t }}</option>
+                  <option value="power" [selected]="moveSort()[member.uid] === 'power'">{{ 'Power' | t }}</option>
+                  <option value="name" [selected]="moveSort()[member.uid] === 'name'">{{ 'Name A–Z' | t }}</option>
+                </select>
+              </label>
+            </div>
+            <div class="move-grid" role="group" [attr.aria-label]="'Moves for {0}' | t: [displayName(member)]">
+              @for (mv of pickerMoves(member); track mv.name) {
                 <button
                   type="button"
                   class="mv"
-                  [class.on]="member.moves.includes(mv)"
-                  [disabled]="!member.moves.includes(mv) && member.moves.length >= MAX_MOVES"
-                  (click)="store.toggleMove(member.uid, mv)"
+                  [class.on]="mv.chosen"
+                  [attr.aria-pressed]="mv.chosen"
+                  [disabled]="!mv.chosen && member.moves.length >= MAX_MOVES"
+                  (click)="store.toggleMove(member.uid, mv.name)"
                 >
-                  {{ titleCase(mv) }}
+                  <span class="mv-name">{{ titleCase(mv.name) }}</span>
+                  <span class="mv-meta">
+                    @if (mv.info; as info) {
+                      <span class="mv-type" [style.--c]="typeColorVar(info.type)">{{ titleCase(info.type) | t }}</span>
+                      <span class="mv-pow">{{ info.damageClass === 'status' ? ('Status' | t) : ('PWR {0}' | t: [info.power ?? '—']) }}</span>
+                    }
+                    @if (mv.learn; as l) {
+                      <span class="mv-learn">{{ learnLabel(l) | t: [l.level] }}</span>
+                    }
+                  </span>
                 </button>
+              } @empty {
+                <p class="muted">{{ 'No moves match.' | t }}</p>
               }
             </div>
+            @if (pickerTotal(member) > pickerMoves(member).length) {
+              <button class="btn ghost more-moves" type="button" (click)="showMoreMoves(member)">
+                {{ 'Show more moves ({0})' | t: [pickerTotal(member) - pickerMoves(member).length] }}
+              </button>
+            }
           </details>
         </article>
       }
@@ -202,7 +316,7 @@
           <ol class="tier-list">
             @for (s of speedTier(); track s.member.uid) {
               <li>
-                <img decoding="async" [src]="s.member.artwork" [alt]="s.member.name" loading="lazy" />
+                <img decoding="async" [src]="spriteUrl(s.member.id)" alt="" width="40" height="40" loading="lazy" />
                 <span class="t-name">{{ s.member.nickname || titleCase(s.member.name) }}</span>
                 <span class="t-speed">{{ s.speed }}</span>
               </li>
@@ -291,30 +405,6 @@
       </div>
     </section>
 
-    <div class="toolbar">
-      <button class="btn ghost" type="button" (click)="exportTeam()"><pv-icon name="download" /> {{ 'Export JSON' | t }}</button>
-      <button class="btn ghost" type="button" (click)="copyTeam()">
-        @if (copied()) { <pv-icon name="check" /> {{ 'Copied' | t }} } @else { <pv-icon name="copy" /> {{ 'Copy' | t }} }
-      </button>
-      <label class="btn ghost file">
-        <pv-icon name="upload" /> {{ 'Import file' | t }}
-        <input type="file" accept="application/json,.json" (change)="onImportFile($event)" hidden />
-      </label>
-      <button class="btn ghost" type="button" (click)="showImport.set(!showImport())"><pv-icon name="pencil" /> {{ 'Paste JSON' | t }}</button>
-      <button class="btn ghost danger" type="button" (click)="clearTeam()"><pv-icon name="trash-2" /> {{ 'Clear' | t }}</button>
-    </div>
-
-    @if (showImport()) {
-      <div class="import glass">
-        <textarea
-          rows="5"
-          [attr.placeholder]="'Paste exported team JSON here…' | t"
-          [value]="importText()"
-          (input)="setImportText($event)"
-        ></textarea>
-        <button class="btn" type="button" (click)="runImport()" [disabled]="store.adding()">{{ 'Load team' | t }}</button>
-      </div>
-    }
   }
 
   @if (store.adding() && store.team().length === 0) {

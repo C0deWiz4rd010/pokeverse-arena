@@ -108,10 +108,6 @@
   .g-info .muted {
     font-size: 0.82rem;
   }
-  .btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
 }
 
 .leader-line {
@@ -359,10 +355,15 @@
     box-shadow 0.15s ease;
 
   @include hover-capable {
-    &:hover {
+    &:hover:not(:disabled) {
       transform: translateY(-1px);
       box-shadow: 0 6px 16px color-mix(in srgb, var(--type, var(--accent)) 30%, transparent);
     }
+  }
+  &:disabled {
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
   }
   &:focus-visible {
     outline: 2px solid var(--accent);

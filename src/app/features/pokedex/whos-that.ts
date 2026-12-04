@@ -15,6 +15,11 @@ import { titleCase } from '../../core/ui/format';
 import { officialArtwork } from '../../core/api/pokeapi-endpoints';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { SaveService } from '../../core/storage/save.service';
+import { asCount } from '../../core/storage/guards';
+
+/** Save key of the best Who's That streak (feeds the Profile's records and achievements). */
+export const WHOS_THAT_BEST_KEY = 'whos-that:best';
 
 /** "Who's That Pokémon?" — guess the silhouette from three choices. */
 @Component({
@@ -81,6 +86,7 @@ export class WhosThatComponent {
   readonly close = output<void>();
 
   private readonly cry = inject(CryService);
+  private readonly save = inject(SaveService);
   protected readonly titleCase = titleCase;
 
   protected readonly answer = signal<PokedexEntry | null>(null);
@@ -88,7 +94,8 @@ export class WhosThatComponent {
   protected readonly revealed = signal(false);
   protected readonly lastCorrect = signal(false);
   protected readonly streak = signal(0);
-  protected readonly best = signal(0);
+  /** All-time best streak — kept across sessions. */
+  protected readonly best = signal(this.save.read(WHOS_THAT_BEST_KEY, 0, asCount));
 
   constructor() {
     // The pool is a required input: it can only be read once Angular has bound it.
@@ -124,7 +131,10 @@ export class WhosThatComponent {
       this.cry.play(answer.id);
       const s = this.streak() + 1;
       this.streak.set(s);
-      if (s > this.best()) this.best.set(s);
+      if (s > this.best()) {
+        this.best.set(s);
+        this.save.write(WHOS_THAT_BEST_KEY, s);
+      }
     } else {
       this.streak.set(0);
     }

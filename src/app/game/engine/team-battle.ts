@@ -15,18 +15,18 @@
  * both run on it.
  */
 import { SeededRng } from '../../core/utils/rng';
+import type { PokemonType } from '../../core/utils/type-chart';
 import { battlerGrounded, sideTypes } from './damage';
-import { chooseAiMove, estimateDamage, type AiTier } from './ai';
-import { BattleCore, other } from './battle-core';
-import type { BattleRules } from './rules';
+import { chooseAiMove, estimateDamage, type AiContext, type AiTier } from './ai';
+import { BattleCore, PERMANENT_TURNS, other } from './battle-core';
+import { effectivenessRuled, type BattleRules } from './rules';
 import { freshStages } from './stat-stages';
 import { rollSleepTurns, type StatusCondition } from './status';
 import type { Weather } from './weather';
 import type { Terrain } from './terrain';
-import { resolveSwitchInHazards } from './hazards';
+import { resolveSwitchInHazards, type HazardEntry } from './hazards';
 import { abilityById } from './abilities';
 import { itemById } from './items';
-import { effectiveness } from '../../core/utils/type-chart';
 import {
   freshField,
   freshVolatiles,
@@ -41,9 +41,14 @@ import {
  * A side's choice for a turn. `pass` forfeits the side's action (the other side
  * still acts) — used by the RPG battle when the player throws a ball, uses an
  * item, or fails to run, so the opponent gets its free turn.
+ *
+ * `pivotTo` decides what a pivot move (U-turn, Volt Switch, Flip Turn) does when it hits: a
+ * bench index (or `'auto'` for the AI's pick) switches the user out right away, mid-turn, so the
+ * replacement takes the slower foe's attack. Without it the switch is owed after the turn
+ * (`mustSwitch`), which lets an interactive UI ask the player.
  */
 export type TeamAction =
-  | { type: 'move'; index: number; tera?: boolean }
+  | { type: 'move'; index: number; tera?: boolean; pivotTo?: number | 'auto' }
   | { type: 'switch'; to: number }
   | { type: 'pass' };
 
@@ -87,6 +92,13 @@ export class TeamBattle {
   private readonly aiTier: AiTier;
   private readonly core: BattleCore;
   private started = false;
+  /** The turn of each side's last voluntary switch (ping-pong damping for the AI). */
+  private readonly lastSwitchTurn: [number, number] = [-1, -1];
+  /** This turn's pivot targets per side (see {@link TeamAction}). */
+  private pivotTo: [number | 'auto' | undefined, number | 'auto' | undefined] = [
+    undefined,
+    undefined,
+  ];
 
   constructor(
     teamA: readonly Battler[],
@@ -112,13 +124,16 @@ export class TeamBattle {
     this.applyStartStatus(a, opts.startStatusA);
     this.applyStartStatus(b, opts.startStatusB);
     const field = freshField();
+    // A gym field is permanent: it comes back whenever a timed weather / terrain ends.
     if (opts.field?.weather) {
       field.weather = opts.field.weather;
-      field.weatherTurns = 999;
+      field.weatherTurns = PERMANENT_TURNS;
+      field.baseWeather = opts.field.weather;
     }
     if (opts.field?.terrain) {
       field.terrain = opts.field.terrain;
-      field.terrainTurns = 999;
+      field.terrainTurns = PERMANENT_TURNS;
+      field.baseTerrain = opts.field.terrain;
     }
     this.state = {
       parties: [a, b],
@@ -140,10 +155,24 @@ export class TeamBattle {
       onHits: (defender, events) => this.logFaint(defender, events),
       onIndirect: (side, events) => this.logFaint(side, events),
       afterResidual: (side) => this.active(side).currentHp <= 0,
-      onPivot: (side) => {
-        if (this.benchedSwitches(side).length > 0) this.state.pendingPivot[side] = true;
-      },
+      onPivot: (side, events) => this.pivot(side, events),
     });
+  }
+
+  /** A pivot move hit: switch out right away (target known) or owe the switch after the turn. */
+  private pivot(side: SideIndex, events: BattleEvent[]): void {
+    const bench = this.benchedSwitches(side);
+    if (!bench.length) return;
+    const wanted = this.pivotTo[side];
+    if (wanted === undefined) {
+      this.state.pendingPivot[side] = true;
+      return;
+    }
+    const to =
+      typeof wanted === 'number' && bench.includes(wanted)
+        ? wanted
+        : (this.bestSwitch(side, true) ?? bench[0]!);
+    this.switchIn(side, to, events, true);
   }
 
   private logFaint(side: SideIndex, events: BattleEvent[]): void {
@@ -204,68 +233,133 @@ export class TeamBattle {
 
   /* ----------------------------------------------------------- AI helpers */
 
-  /** Pick an action for a CPU side: switch when badly outmatched, else best move. */
+  /**
+   * Pick an action for a CPU side: switch when badly outmatched (but never twice in a row),
+   * else the best move — Terastallizing when it pays off and pivoting straight to the best
+   * bench member.
+   */
   chooseAction(side: SideIndex): TeamAction {
     const me = this.active(side);
     const foe = this.active(other(side));
-    const swap = this.bestSwitch(side);
+    // Ping-pong damping: no voluntary switch right after the last one.
+    const justSwitched = this.lastSwitchTurn[side] >= this.state.turn;
+    const swap = justSwitched ? null : this.bestSwitch(side);
     // Only switch when the active is clearly outmatched and a safe pivot exists.
     if (swap !== null && this.outmatched(me, foe) && !this.canKo(side)) {
       return { type: 'switch', to: swap };
     }
-    return { type: 'move', index: this.aiMove(side) };
+    const index = this.aiMove(side);
+    const move = this.core.moveFor(side, this.core.resolveMoveIndex(side, index));
+    const action: Extract<TeamAction, { type: 'move' }> = { type: 'move', index };
+    if (this.shouldTerastallize(side, index)) action.tera = true;
+    if (move.pivot) action.pivotTo = 'auto';
+    return action;
+  }
+
+  private aiContext(side: SideIndex, attacker = this.active(side)): AiContext {
+    return {
+      attacker,
+      defender: this.active(other(side)),
+      field: this.state.field,
+      rng: this.rng,
+      rules: this.rules,
+      attackerIndex: side,
+      defenderBench: this.benchedSwitches(other(side)).length,
+    };
   }
 
   private aiMove(side: SideIndex): number {
-    return chooseAiMove(
-      {
-        attacker: this.active(side),
-        defender: this.active(other(side)),
-        field: this.state.field,
-        rng: this.rng,
-        rules: this.rules,
-        attackerIndex: side,
-      },
-      this.aiTier,
-    );
+    return chooseAiMove(this.aiContext(side), this.aiTier);
   }
 
   private canKo(side: SideIndex): boolean {
-    const me = this.active(side);
-    const foe = this.active(other(side));
-    return me.battler.moves.some(
-      (mv) =>
-        estimateDamage(mv, {
-          attacker: me,
-          defender: foe,
-          field: this.state.field,
-          rng: this.rng,
-          rules: this.rules,
-        }) >= foe.currentHp,
+    const ctx = this.aiContext(side);
+    return ctx.attacker.battler.moves.some(
+      (mv) => estimateDamage(mv, ctx) >= ctx.defender.currentHp,
     );
   }
 
-  /** True when the foe has a STAB type that hits the active for ≥2×. */
-  private outmatched(me: BattleSide, foe: BattleSide): boolean {
-    return foe.battler.types.some((t) => effectiveness(t, me.battler.types) >= 2);
+  /**
+   * CPU Terastallization (strong / elite tiers, Pokémon with an assigned Tera type): when the
+   * Tera boost turns the chosen attack into a KO, or when the Tera type turns a weakness to the
+   * foe's STAB into a resistance.
+   */
+  private shouldTerastallize(side: SideIndex, index: number): boolean {
+    if (this.aiTier !== 'strong' && this.aiTier !== 'elite') return false;
+    if (!this.canTerastallize(side)) return false;
+    const me = this.active(side);
+    const tera = me.battler.teraType;
+    if (!tera || me.terastallized) return false;
+    const foe = this.active(other(side));
+    const move = this.core.moveFor(side, this.core.resolveMoveIndex(side, index));
+    if (move.type === tera && move.power > 0 && move.damageClass !== 'status') {
+      const now = estimateDamage(move, this.aiContext(side));
+      const after = estimateDamage(move, this.aiContext(side, { ...me, terastallized: tera }));
+      if (now < foe.currentHp && after >= foe.currentHp) return true;
+    }
+    const hpFrac = me.currentHp / Math.max(1, me.maxHp);
+    return (
+      hpFrac > 0.4 &&
+      this.worstStabHit(foe, sideTypes(me)) >= 2 &&
+      this.worstStabHit(foe, [tera]) < 1
+    );
   }
 
-  /** Best benched mon that resists the foe's STAB, or null. */
-  private bestSwitch(side: SideIndex): number | null {
+  /** The strongest multiplier the foe's STAB types (rule-aware, Tera-aware) deal to `types`. */
+  private worstStabHit(foe: BattleSide, types: readonly PokemonType[]): number {
+    return Math.max(...sideTypes(foe).map((t) => effectivenessRuled(t, types, this.rules)));
+  }
+
+  /** True when the foe has a STAB type that hits the active for ≥2× (rules and Tera included). */
+  private outmatched(me: BattleSide, foe: BattleSide): boolean {
+    return this.worstStabHit(foe, sideTypes(me)) >= 2;
+  }
+
+  /**
+   * Best benched Pokémon against the foe's STAB: lowest worst-case multiplier, ties broken by HP
+   * fraction; candidates the entry hazards would knock out are skipped. Unless `relaxed`, only a
+   * candidate that actually resists counts.
+   */
+  private bestSwitch(side: SideIndex, relaxed = false): number | null {
     const foe = this.active(other(side));
     let best: number | null = null;
     let bestMult = Infinity;
+    let bestHp = -1;
     for (const i of this.benchedSwitches(side)) {
-      const cand = this.state.parties[side][i];
-      const worst = Math.max(
-        ...foe.battler.types.map((t) => effectiveness(t, cand!.battler.types)),
-      );
-      if (worst < bestMult) {
+      const cand = this.state.parties[side][i]!;
+      if (this.hazardDamage(side, cand) >= cand.currentHp) continue;
+      const worst = this.worstStabHit(foe, sideTypes(cand));
+      const hp = cand.currentHp / Math.max(1, cand.maxHp);
+      if (worst < bestMult || (worst === bestMult && hp > bestHp)) {
         bestMult = worst;
+        bestHp = hp;
         best = i;
       }
     }
-    return bestMult < 1 ? best : null; // only switch to something that actually resists
+    return relaxed || bestMult < 1 ? best : null;
+  }
+
+  /** The entry-hazard damage a Pokémon would take switching in on `side`. */
+  private hazardDamage(side: SideIndex, s: BattleSide): number {
+    return this.hazardsFor(side, s).damage;
+  }
+
+  private hazardsFor(side: SideIndex, s: BattleSide): HazardEntry {
+    const hz = this.state.field.hazards[side];
+    const none: HazardEntry = { damage: 0, status: 'none', messages: [], clearsToxicSpikes: false };
+    // Heavy-Duty Boots walk straight past every hazard.
+    if (itemById(s.battler.item)?.ignoresHazards) return none;
+    if (hz['stealth-rock'] === 0 && hz.spikes === 0 && hz['toxic-spikes'] === 0) return none;
+    const raw = resolveSwitchInHazards(
+      hz,
+      s.battler.name,
+      sideTypes(s),
+      s.maxHp,
+      battlerGrounded(s),
+      this.rules,
+    );
+    // Magic Guard takes no hazard damage (the poison from Toxic Spikes still sticks).
+    return abilityById(s.battler.ability)?.magicGuard ? { ...raw, damage: 0 } : raw;
   }
 
   /* --------------------------------------------------------------- turn */
@@ -277,13 +371,15 @@ export class TeamBattle {
     const pivoting = this.state.pendingPivot[side];
     this.state.pendingPivot[side] = false;
     this.switchIn(side, to, events, pivoting);
+    // A hazard KO on the way in can end the match right here.
+    this.resolveFaints(events);
     return events;
   }
 
   /** Auto-resolve a forced switch with the AI's best pick. */
   autoForceSwitch(side: SideIndex): BattleEvent[] {
     const options = this.benchedSwitches(side);
-    const pick = this.bestSwitch(side) ?? options[0]!;
+    const pick = this.bestSwitch(side, true) ?? options[0]!;
     return this.forceSwitch(side, pick);
   }
 
@@ -300,11 +396,18 @@ export class TeamBattle {
     this.core.beginTurn();
 
     const actions: [TeamAction, TeamAction] = [actionA, actionB];
+    this.pivotTo = [
+      actionA.type === 'move' ? actionA.pivotTo : undefined,
+      actionB.type === 'move' ? actionB.pivotTo : undefined,
+    ];
 
     // 1) Switches resolve first (slower side switches first matters little; use speed).
     for (const side of this.core.bySpeed()) {
       const act = actions[side];
-      if (act.type === 'switch') this.switchIn(side, act.to, events, true);
+      if (act.type === 'switch') {
+        this.lastSwitchTurn[side] = this.state.turn;
+        this.switchIn(side, act.to, events, true);
+      }
     }
 
     // 2) Terastallization happens before the moves of the turn.
@@ -328,7 +431,11 @@ export class TeamBattle {
     );
     for (const side of movers) {
       if (this.state.finished) break;
+      // No move from a fainted Pokémon, and none into a fainted target (e.g. after an Explosion
+      // KO'd both sides, or the first mover KO'd the second's target) — a mid-turn pivot
+      // replacement is alive, so it is still hit.
       if (this.active(side).currentHp <= 0) continue;
+      if (this.active(side === 0 ? 1 : 0).currentHp <= 0) continue;
       this.core.executeMove(side, picks[side], events);
     }
 
@@ -345,6 +452,8 @@ export class TeamBattle {
       return;
 
     const outgoing = this.active(side);
+    // The badly-poisoned counter restarts whenever a Pokémon leaves the field.
+    outgoing.toxicCounter = 0;
     if (voluntary && outgoing.currentHp > 0) {
       const ability = abilityById(outgoing.battler.ability);
       if (ability?.regenerator) {
@@ -360,6 +469,7 @@ export class TeamBattle {
     const incoming = this.active(side);
     incoming.stages = freshStages();
     incoming.volatiles = freshVolatiles();
+    incoming.switchedThisTurn = true;
     events.push({
       kind: 'switch',
       side,
@@ -368,25 +478,15 @@ export class TeamBattle {
     });
 
     this.applySwitchInHazards(side, events);
+    // A deferred Intimidate / Download of the other side lands on the newcomer first.
+    this.core.enteredField(side, events);
     if (incoming.currentHp > 0) this.core.fireEntryAbility(side, events);
   }
 
   private applySwitchInHazards(side: SideIndex, events: BattleEvent[]): void {
     const incoming = this.active(side);
-    // Heavy-Duty Boots walk straight past every hazard.
-    if (itemById(incoming.battler.item)?.ignoresHazards) return;
-    const grounded = battlerGrounded(incoming);
     const hz = this.state.field.hazards[side];
-    if (hz['stealth-rock'] === 0 && hz.spikes === 0 && hz['toxic-spikes'] === 0) return;
-    if (!grounded && hz['stealth-rock'] === 0) return; // only Stealth Rock hits non-grounded
-    const raw = resolveSwitchInHazards(
-      hz,
-      incoming.battler.name,
-      sideTypes(incoming),
-      incoming.maxHp,
-    );
-    // Magic Guard takes no hazard damage (the poison from Toxic Spikes still sticks).
-    const res = abilityById(incoming.battler.ability)?.magicGuard ? { ...raw, damage: 0 } : raw;
+    const res = this.hazardsFor(side, incoming);
     if (res.clearsToxicSpikes) this.state.field.hazards[side] = { ...hz, 'toxic-spikes': 0 };
     for (const msg of res.messages) events.push({ kind: 'status', text: msg });
     if (res.damage > 0) {
@@ -400,6 +500,9 @@ export class TeamBattle {
         remainingHp: incoming.currentHp,
         maxHp: incoming.maxHp,
       });
+      // A hazard KO is a real faint (logged, and the match may end).
+      this.logFaint(side, events);
+      this.core.checkReactiveItem(side, events);
     }
     if (res.status !== 'none' && incoming.currentHp > 0)
       this.core.inflictStatus(side, res.status, events);

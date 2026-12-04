@@ -138,6 +138,15 @@ export class ProfileService {
       [],
       asArrayOf((x) => x),
     ).length;
+    // Reference features: Pokédex favourites, the Team Builder roster and the mini-games.
+    const favorites = this.save.read<number[]>('pokedex:favorites', [], asIdList).length;
+    const teamSize = this.save.read<unknown[]>(
+      'team-builder:roster',
+      [],
+      asArrayOf((x) => x),
+    ).length;
+    const showdownBest = this.save.read<number>('showdown-best', 0, asCount);
+    const whosThatBest = this.save.read<number>('whos-that:best', 0, asCount);
 
     return {
       badges,
@@ -164,6 +173,10 @@ export class ProfileService {
       fusionsRegistered,
       nuzlockeBadges,
       chimeraWins: meta.chimeraWins,
+      favorites,
+      showdownBest,
+      whosThatBest,
+      teamSize,
     };
   }
 }

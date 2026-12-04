@@ -27,7 +27,12 @@ interface BeforeInstallPromptEvent extends Event {
   },
   template: `
     @if (visible()) {
-      <div class="install glass" role="region" [attr.aria-label]="'Install app' | t">
+      <div
+        class="install glass"
+        role="region"
+        data-dock-phone
+        [attr.aria-label]="'Install app' | t"
+      >
         <span class="ic"><pv-icon name="download" /></span>
         <span class="msg">
           <strong>{{ 'Install PokéVerse Arena' | t }}</strong>
@@ -112,6 +117,8 @@ export class InstallPromptComponent {
   }
   private isIos(): boolean {
     if (typeof navigator === 'undefined') return false;
-    return /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (/iphone|ipad|ipod/i.test(navigator.userAgent)) return true;
+    // iPadOS 13+ reports a desktop Mac user agent; only the touch points give it away.
+    return /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
   }
 }

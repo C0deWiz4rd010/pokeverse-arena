@@ -222,7 +222,7 @@
   position: sticky;
   left: 0;
   z-index: 3;
-  background: var(--surface, #14122a);
+  background: var(--surface-solid);
   font-size: 0.55rem;
 }
 .corner .atk {
@@ -238,11 +238,11 @@
   color: var(--c);
   position: sticky;
   top: 0;
-  background: var(--surface, #14122a);
+  background: var(--surface-solid);
   z-index: 1;
 }
 .col-head.hi {
-  background: color-mix(in srgb, var(--c) 35%, #14122a);
+  background: color-mix(in srgb, var(--c) 35%, var(--surface-solid));
   color: #fff;
 }
 .row-head {
@@ -256,10 +256,10 @@
   min-width: 5.2rem;
   font-weight: 700;
   color: var(--c);
-  background: var(--surface, #14122a);
+  background: var(--surface-solid);
 }
 tr.hi .row-head {
-  background: color-mix(in srgb, var(--c) 35%, #14122a);
+  background: color-mix(in srgb, var(--c) 35%, var(--surface-solid));
   color: #fff;
 }
 .cell {
@@ -347,6 +347,11 @@ tr.hi .row-head {
   padding: 0.9rem 1rem;
   border-radius: var(--radius);
   border-left: 4px solid rgb(var(--mc));
+}
+/* Repeated list item: flat glass (no per-card backdrop blur). */
+.bucket.glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .bucket-head {
   display: flex;
@@ -519,6 +524,53 @@ tr.hi .row-head {
 }
 .chip.clear {
   cursor: pointer;
+}
+.load-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.6rem;
+}
+.chip.load {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  cursor: pointer;
+}
+.chip.load:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.member .m-name {
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin-right: 0.2rem;
+}
+.verdict-line {
+  font-size: 0.85rem;
+}
+.tips {
+  list-style: none;
+  margin: 0 0 0.8rem;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  color: var(--text-dim);
+}
+.tips li {
+  display: flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+/* Keyboard focus in the matrix (roving tab stop). */
+.col-head:focus-visible,
+.row-head:focus-visible,
+.cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  z-index: 3;
 }
 
 /* ---- team summary + heatmap ---- */

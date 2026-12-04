@@ -91,7 +91,8 @@ export interface MoveGate {
 /**
  * Resolve whether a Pokémon can move through its non-volatile status.
  *
- * - Sleep: counts down; wakes (and acts) when the counter hits 0.
+ * - Sleep: every attempt while turns remain is lost and counts one down; once the counter is
+ *   spent the Pokémon wakes and acts (Gen 9: a 1–3 roll costs exactly 1–3 turns).
  * - Freeze: 20% thaw each turn (then acts), else stays frozen and can't move.
  * - Paralysis: 25% fully paralysed (can't move) per the `roll`.
  *
@@ -104,7 +105,7 @@ export function resolveMoveGate(
   roll: number,
 ): MoveGate {
   if (status === 'sleep') {
-    if (sleepTurns <= 1) {
+    if (sleepTurns <= 0) {
       return { canMove: true, message: `${name} woke up!`, status: 'none', sleepTurns: 0 };
     }
     return {
@@ -131,17 +132,15 @@ export function resolveMoveGate(
   return { canMove: true, status, sleepTurns };
 }
 
-/** Initial sleep duration (1–3 turns), driven by the engine's RNG int. */
+/** Initial sleep duration: the number of turns lost (1–3), driven by the engine's RNG int. */
 export function rollSleepTurns(rngInt: (min: number, max: number) => number): number {
   return rngInt(1, 3);
 }
 
-/** Burn halves physical attack; everything else is unaffected here. */
-export function burnAttackFactor(status: StatusCondition): number {
-  return status === 'burn' ? 0.5 : 1;
-}
+/** Rest always sleeps for exactly two turns. */
+export const REST_SLEEP_TURNS = 2;
 
-/** Paralysis quarters speed. */
+/** Paralysis halves speed (Gen 7+). */
 export function paralysisSpeedFactor(status: StatusCondition): number {
   return status === 'paralysis' ? 0.5 : 1;
 }

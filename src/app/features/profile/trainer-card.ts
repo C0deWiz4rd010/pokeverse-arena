@@ -28,6 +28,32 @@ export interface TrainerCardData {
 
 const W = 1200;
 const H = 630;
+/** Width available for the name and title left of the favourite-Pokémon artwork. */
+const NAME_MAX_W = 560;
+
+/**
+ * Set the font so `text` fits `maxWidth`: step the size down from `maxPx` to `minPx`, then
+ * ellipsize. Returns the text to draw (the full text whenever it fits).
+ */
+export function fitText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  weight: string,
+  maxPx: number,
+  minPx: number,
+  style = '',
+): string {
+  const font = (px: number) => `${style}${weight} ${px}px "Segoe UI", system-ui, sans-serif`;
+  for (let px = maxPx; px >= minPx; px -= 2) {
+    ctx.font = font(px);
+    if (ctx.measureText(text).width <= maxWidth) return text;
+  }
+  ctx.font = font(minPx);
+  let cut = text;
+  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > maxWidth) cut = cut.slice(0, -1);
+  return cut === text ? text : `${cut.trimEnd()}…`;
+}
 
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -105,12 +131,11 @@ export async function renderTrainerCard(data: TrainerCardData): Promise<Blob | n
   ctx.fillText(rankLabel, W - 60 - rankW + 28, 93);
 
   /* ---- identity ---- */
+  // The whole name (up to the 20 the form allows), shrunk until it fits beside the artwork.
   ctx.fillStyle = '#e9e8ff';
-  ctx.font = '800 84px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(data.name.slice(0, 16), 58, 210);
+  ctx.fillText(fitText(ctx, data.name, NAME_MAX_W, '800', 84, 48, ''), 58, 210);
   ctx.fillStyle = '#a9a7c9';
-  ctx.font = 'italic 600 34px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(data.title.slice(0, 34), 60, 262);
+  ctx.fillText(fitText(ctx, data.title, NAME_MAX_W, '600', 34, 24, 'italic '), 60, 262);
 
   /* ---- achievement completion bar ---- */
   const barY = 300;

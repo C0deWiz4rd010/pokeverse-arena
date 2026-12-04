@@ -51,7 +51,7 @@ import { TranslatePipe } from '../../i18n/translate.pipe';
     .layer {
       position: fixed;
       inset: 0;
-      z-index: 1200;
+      z-index: var(--z-confirm);
       display: grid;
       place-items: center;
       padding: 1rem;
@@ -66,7 +66,7 @@ import { TranslatePipe } from '../../i18n/translate.pipe';
       width: min(26rem, 100%);
       padding: 1.25rem 1.25rem 1rem;
       border-radius: var(--radius);
-      background: #14132e;
+      background: var(--surface-solid);
       box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
     }
     h2 {
@@ -86,9 +86,6 @@ import { TranslatePipe } from '../../i18n/translate.pipe';
     }
     .actions .btn {
       min-height: 2.75rem;
-    }
-    .btn.ghost {
-      background: rgba(255, 255, 255, 0.05);
     }
     .btn.confirm {
       background: var(--accent);

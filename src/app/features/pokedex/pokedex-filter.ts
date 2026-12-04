@@ -6,6 +6,7 @@
 import { SeededRng } from '../../core/utils/rng';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { isPokemonType, type PokemonType } from '../../core/utils/type-chart';
+import { nameMatchRank, normalizePokemonQuery } from '../../core/utils/search';
 
 export type DexSort = 'id' | 'id-desc' | 'name' | 'gen' | 'type' | 'fav' | 'random';
 export type DexView = 'gallery' | 'compact' | 'list';
@@ -34,14 +35,18 @@ export function parseRange(query: string): IdRange | null {
   return { min: Math.min(a, b), max: Math.max(a, b) };
 }
 
-/** Whether a single entry satisfies a free-text query (name / id / range / type). */
+/**
+ * Whether a single entry satisfies a free-text query (name / id / range / type). Names go
+ * through the shared normalisation, so "Mr. Mime", "tapu koko" or "Farfetch’d" match.
+ */
 export function matchesQuery(entry: PokedexEntry, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const range = parseRange(q);
   if (range) return entry.id >= range.min && entry.id <= range.max;
-  if (entry.name.includes(q)) return true;
   if (String(entry.id) === q || `#${entry.id}` === q) return true;
+  const slug = normalizePokemonQuery(q);
+  if (slug && nameMatchRank(entry.name, slug) >= 0) return true;
   return entry.types.some((t) => t.includes(q));
 }
 

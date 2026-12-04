@@ -34,6 +34,10 @@ const EMPTY_STATE: ProfileState = {
   fusionsRegistered: 0,
   nuzlockeBadges: 0,
   chimeraWins: 0,
+  favorites: 0,
+  showdownBest: 0,
+  whosThatBest: 0,
+  teamSize: 0,
 };
 
 describe('HomeComponent', () => {
@@ -128,6 +132,21 @@ describe('HomeComponent', () => {
   describe('next step suggestion', () => {
     const cases: [string, Partial<ProfileState>, number, string, string][] = [
       ['gym badges first', {}, 0, '/arena', 'Earn your next gym badge'],
+      ['more badges below 8', { badges: 7 }, 0, '/arena', 'Earn your next gym badge'],
+      [
+        'the gauntlet as soon as it opens at 8 badges',
+        { badges: 8 },
+        0,
+        '/arena',
+        'Face the Champion Gauntlet',
+      ],
+      [
+        'more badges once the champion is crowned',
+        { badges: 12, arenaChampion: true },
+        0,
+        '/arena',
+        'Earn your next gym badge',
+      ],
       [
         'the champion once all badges are won',
         { badges: 18 },

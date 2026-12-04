@@ -22,6 +22,14 @@ import {
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { CacheService } from '../../core/cache/cache.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { downloadBlob, shareOrCopy } from '../../core/ui/share';
+import { ShortcutsService } from '../../core/ui/keyboard';
+import { NATIONAL_DEX_MAX } from '../../core/utils/dex';
+import { TOTAL_FLOORS } from '../../game/spire';
+import { CONTEST_CATEGORIES } from '../../game/contest/contest';
+
+/** The Spire's ascension cap (game/spire/meta.ts caps the tier at 10). */
+const MAX_ASCENSION = 10;
 
 @Component({
   selector: 'pv-profile',
@@ -39,6 +47,8 @@ export class ProfileComponent {
   protected readonly sfx = inject(SfxService);
   private readonly confirm = inject(ConfirmService);
   private readonly cache = inject(CacheService);
+  /** Single-key page shortcuts (Pokédex `s`, detail ←/→ …) can be switched off (WCAG 2.1.4). */
+  protected readonly shortcuts = inject(ShortcutsService);
   protected readonly refreshing = signal(false);
 
   protected readonly editing = signal(false);
@@ -67,7 +77,7 @@ export class ProfileComponent {
       {
         icon: 'wand-sparkles' as const,
         label: 'Contest ribbons',
-        value: `${s.contestRibbons} / 5`,
+        value: `${s.contestRibbons} / ${CONTEST_CATEGORIES.length}`,
       },
       {
         icon: 'flame' as const,
@@ -85,6 +95,10 @@ export class ProfileComponent {
       },
       { icon: 'skull' as const, label: 'Nuzlocke badges', value: `${s.nuzlockeBadges}` },
       { icon: 'flask-conical' as const, label: 'Chimeras slain', value: `${s.chimeraWins}` },
+      { icon: 'heart' as const, label: 'Pokédex favourites', value: `${s.favorites}` },
+      { icon: 'wrench' as const, label: 'Team Builder roster', value: `${s.teamSize} / 6` },
+      { icon: 'dices' as const, label: 'Stat Showdown best', value: `${s.showdownBest}` },
+      { icon: 'search' as const, label: 'Who’s That best', value: `${s.whosThatBest}` },
     ];
   });
 
@@ -103,13 +117,13 @@ export class ProfileComponent {
         icon: 'mountain' as const,
         label: 'Spire depth',
         text: `floor ${s.bestDepth}`,
-        pct: Math.min(100, Math.round((s.bestDepth / 12) * 100)),
+        pct: Math.min(100, Math.round((s.bestDepth / TOTAL_FLOORS) * 100)),
       },
       {
         icon: 'star' as const,
         label: 'Ascension',
         text: `tier ${s.ascension}`,
-        pct: Math.min(100, Math.round((s.ascension / 5) * 100)),
+        pct: Math.min(100, Math.round((s.ascension / MAX_ASCENSION) * 100)),
       },
       {
         icon: 'trophy' as const,
@@ -120,14 +134,14 @@ export class ProfileComponent {
       {
         icon: 'book' as const,
         label: 'World dex',
-        text: `${s.worldCaught}/1025`,
-        pct: Math.min(100, Math.round((s.worldCaught / 1025) * 100)),
+        text: `${s.worldCaught}/${NATIONAL_DEX_MAX}`,
+        pct: Math.min(100, Math.round((s.worldCaught / NATIONAL_DEX_MAX) * 100)),
       },
       {
         icon: 'wand-sparkles' as const,
         label: 'Contest ribbons',
-        text: `${s.contestRibbons}/5`,
-        pct: Math.round((s.contestRibbons / 5) * 100),
+        text: `${s.contestRibbons}/${CONTEST_CATEGORIES.length}`,
+        pct: Math.min(100, Math.round((s.contestRibbons / CONTEST_CATEGORIES.length) * 100)),
       },
     ];
   });
@@ -194,31 +208,26 @@ export class ProfileComponent {
       if (!blob) throw new Error('canvas unavailable');
 
       const file = new File([blob], 'trainer-card.png', { type: 'image/png' });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'My PokéVerse Trainer Card' });
-      } else {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'trainer-card.png';
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      // Shared helper: a dismissed sheet stays quiet; an expired user gesture
+      // (NotAllowedError after the render) falls back to a download.
+      const outcome = await shareOrCopy({ title: 'My PokéVerse Trainer Card', files: [file] });
+      if (outcome === 'downloaded') {
         this.toasts.show({
           title: 'Trainer Card saved',
           text: 'trainer-card.png is in your downloads.',
           icon: 'download',
           kind: 'info',
         });
+      } else if (outcome === 'failed') {
+        throw new Error('nothing could share or save the card');
       }
-    } catch (err) {
-      if ((err as Error)?.name !== 'AbortError') {
-        this.toasts.show({
-          title: 'Could not create the card',
-          text: 'Please try again.',
-          icon: 'triangle-alert',
-          kind: 'info',
-        });
-      }
+    } catch {
+      this.toasts.show({
+        title: 'Could not create the card',
+        text: 'Please try again.',
+        icon: 'triangle-alert',
+        kind: 'info',
+      });
     } finally {
       this.rendering.set(false);
     }
@@ -231,12 +240,7 @@ export class ProfileComponent {
     try {
       const backup = buildBackup(localStorage, APP_VERSION);
       const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `pokeverse-save-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      downloadBlob(blob, `pokeverse-save-${new Date().toISOString().slice(0, 10)}.json`);
       this.toasts.show({
         title: 'Save exported',
         text: `${Object.keys(backup.entries).length} entries in your downloads.`,

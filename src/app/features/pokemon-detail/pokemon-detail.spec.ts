@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryService } from '../../core/audio/cry.service';
+import { PageTitleService } from '../../core/i18n/translated-title.strategy';
 import type {
   AbilityInfo,
   EvolutionNode,
@@ -46,6 +47,10 @@ const POKEMON: Pokemon = {
     shiny: 'still-shiny.png',
     animatedFront: 'front.gif',
     animatedBack: 'back.gif',
+    animatedFrontShiny: 'front-shiny.gif',
+    animatedBackShiny: 'back-shiny.gif',
+    back: 'back.png',
+    backShiny: 'back-shiny.png',
   },
   cry: 'cry.ogg',
   speciesId: 6,
@@ -121,8 +126,9 @@ function setup(initial: State | null = { pokemon: POKEMON, species: SPECIES, evo
     state,
     loading,
     error,
-    load: vi.fn(async () => {
+    load: vi.fn(async (_id?: string) => {
       state.set(initial);
+      return true;
     }),
     ability: vi.fn(() => Promise.resolve(ABILITY)),
     move: vi.fn(() => Promise.resolve(MOVE)),
@@ -197,8 +203,17 @@ describe('PokemonDetailComponent', () => {
     expect(ctx.dex.ensureLoaded).toHaveBeenCalled();
   });
 
-  it('shows the loading and error states, and retries', async () => {
+  it('puts the Pokémon name into the document title and clears it on leave', async () => {
     const ctx = setup();
+    await render(ctx);
+    const page = TestBed.inject(PageTitleService);
+    expect(page.subject()).toBe('Charizard');
+    ctx.fixture.destroy();
+    expect(page.subject()).toBeNull();
+  });
+
+  it('shows the loading and error states, and retries', async () => {
+    const ctx = setup(null);
     ctx.loading.set(true);
     await render(ctx);
     expect(q(ctx.el, 'pv-state')).not.toBeNull();
@@ -236,6 +251,47 @@ describe('PokemonDetailComponent', () => {
     expect(img().getAttribute('src')).toBe('still-shiny.png');
     expect(ctx.cry.play).toHaveBeenCalledWith(6);
     expect(q(ctx.el, '.sparkle-burst')).not.toBeNull();
+  });
+
+  it('keeps the previous Pokémon on screen (dimmed) while the next one loads', async () => {
+    const ctx = setup();
+    await render(ctx);
+    ctx.loading.set(true);
+    ctx.fixture.detectChanges();
+    expect(q(ctx.el, 'h1')?.textContent).toBe('Charizard');
+    expect(q(ctx.el, '.layout')?.classList.contains('stale')).toBe(true);
+    expect(q(ctx.el, '.layout')?.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('honours Back in still mode and Shiny on the back sprites', async () => {
+    const ctx = setup();
+    await render(ctx);
+    const img = () => q(ctx.el, 'img.sprite') as HTMLImageElement;
+    const segs = () => qa(ctx.el, '.sprite-controls .seg-btn');
+    segs()[1]!.click(); // Back (animated)
+    q(ctx.el, '.icon-btn[aria-label="Shiny"]')!.click();
+    ctx.fixture.detectChanges();
+    expect(img().getAttribute('src')).toBe('back-shiny.gif');
+    segs()[0]!.click(); // still
+    ctx.fixture.detectChanges();
+    expect(img().getAttribute('src')).toBe('back-shiny.png');
+    q(ctx.el, '.icon-btn[aria-label="Shiny"]')!.click();
+    ctx.fixture.detectChanges();
+    expect(img().getAttribute('src')).toBe('back.png');
+    expect(segs()[1]!.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('hides the Front/Back toggle when there is no back sprite', async () => {
+    const ctx = setup({
+      pokemon: {
+        ...POKEMON,
+        sprites: { default: 'still.png', shiny: 's.png', animatedFront: null, animatedBack: null },
+      },
+      species: SPECIES,
+      evolution: EVO,
+    });
+    await render(ctx);
+    expect(qa(ctx.el, '.sprite-controls .seg-btn')).toHaveLength(0);
   });
 
   it('drops back to the still image when the animated sprite errors', async () => {
@@ -421,13 +477,21 @@ describe('PokemonDetailComponent', () => {
     expect(ctx.navigate).toHaveBeenNthCalledWith(2, ['/pokemon', 7]);
 
     TestBed.resetTestingModule();
-    const first = setup({ pokemon: { ...POKEMON, id: 1 }, species: SPECIES, evolution: EVO });
+    const first = setup({
+      pokemon: { ...POKEMON, id: 1, speciesId: 1 },
+      species: SPECIES,
+      evolution: EVO,
+    });
     await render(first);
     qa(first.el, '.dexnav .nav-btn')[0]!.click();
     expect(first.navigate).toHaveBeenCalledWith(['/pokemon', 1025]);
 
     TestBed.resetTestingModule();
-    const last = setup({ pokemon: { ...POKEMON, id: 1025 }, species: SPECIES, evolution: EVO });
+    const last = setup({
+      pokemon: { ...POKEMON, id: 1025, speciesId: 1025 },
+      species: SPECIES,
+      evolution: EVO,
+    });
     await render(last);
     qa(last.el, '.dexnav .nav-btn')[1]!.click();
     expect(last.navigate).toHaveBeenCalledWith(['/pokemon', 1]);
@@ -476,5 +540,121 @@ describe('PokemonDetailComponent', () => {
     swipe(100); // right -> prev
     expect(ctx.navigate).toHaveBeenNthCalledWith(1, ['/pokemon', 7]);
     expect(ctx.navigate).toHaveBeenNthCalledWith(2, ['/pokemon', 5]);
+  });
+
+  it('does not treat a mouse drag (text selection) as a swipe', async () => {
+    const ctx = setup();
+    await render(ctx);
+    const host = ctx.el;
+    host.dispatchEvent(
+      new PointerEvent('pointerdown', { clientX: 200, clientY: 100, pointerType: 'mouse' }),
+    );
+    host.dispatchEvent(
+      new PointerEvent('pointerup', { clientX: 60, clientY: 100, pointerType: 'mouse' }),
+    );
+    expect(ctx.navigate).not.toHaveBeenCalled();
+  });
+
+  it('ignores modifier combos and key repeat (Alt+← is the browser Back)', async () => {
+    const ctx = setup();
+    await render(ctx);
+    const key = (init: KeyboardEventInit) =>
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
+    key({ key: 'ArrowLeft', altKey: true });
+    key({ key: 's', ctrlKey: true });
+    key({ key: 'ArrowRight', repeat: true });
+    expect(ctx.navigate).not.toHaveBeenCalled();
+    expect(ctx.cry.play).not.toHaveBeenCalled();
+  });
+
+  it('steps from the species when showing a form (/pokemon/10034)', async () => {
+    const ctx = setup({
+      pokemon: { ...POKEMON, id: 10034, name: 'charizard-mega-x', speciesId: 6 },
+      species: SPECIES,
+      evolution: EVO,
+    });
+    ctx.fixture.componentRef.setInput('id', '10034');
+    await render(ctx);
+    const [prev, next] = qa(ctx.el, '.dexnav .nav-btn');
+    expect(prev!.textContent).toContain('#5');
+    expect(next!.textContent).toContain('#7');
+  });
+
+  it('shows an error with a retry when an ability or move fails to load', async () => {
+    const ctx = setup();
+    ctx.store.ability.mockRejectedValueOnce(new Error('offline'));
+    ctx.store.move.mockRejectedValueOnce(new Error('offline'));
+    await render(ctx);
+    qa(ctx.el, '.ability')[0]!.click();
+    await vi.waitFor(() => {
+      ctx.fixture.detectChanges();
+      expect(q(ctx.el, '.ability-effect .load-error')).not.toBeNull();
+    });
+    q(ctx.el, '.ability-effect .retry')!.click();
+    await vi.waitFor(() => {
+      ctx.fixture.detectChanges();
+      expect(q(ctx.el, '.ability-effect')?.textContent).toContain('Powers up fire.');
+    });
+
+    qa(ctx.el, '.move')[0]!.click();
+    await vi.waitFor(() => {
+      ctx.fixture.detectChanges();
+      expect(q(ctx.el, '.move-detail .load-error')).not.toBeNull();
+    });
+    q(ctx.el, '.move-detail .retry')!.click();
+    await vi.waitFor(() => {
+      ctx.fixture.detectChanges();
+      expect(q(ctx.el, '.md-effect')?.textContent).toBe('May burn the target.');
+    });
+  });
+
+  it('lists the learnset per game and method, with an "Other" tab', async () => {
+    const ctx = setup({
+      pokemon: {
+        ...POKEMON,
+        moves: [
+          {
+            name: 'flamethrower',
+            levelLearnedAt: 42,
+            method: 'level-up',
+            entries: [
+              { versionGroup: 'scarlet-violet', method: 'level-up', level: 42 },
+              { versionGroup: 'scarlet-violet', method: 'machine', level: 0 },
+              { versionGroup: 'red-blue', method: 'level-up', level: 46 },
+            ],
+          },
+          {
+            name: 'dragon-ascent',
+            levelLearnedAt: 0,
+            method: 'zygarde-cube',
+            entries: [{ versionGroup: 'scarlet-violet', method: 'zygarde-cube', level: 0 }],
+          },
+        ],
+      },
+      species: SPECIES,
+      evolution: EVO,
+    });
+    await render(ctx);
+    expect(q(ctx.el, '.move .lvl')?.textContent).toBe('Lv 42');
+    qa(ctx.el, '.tab')[1]!.click(); // TM: the same move is listed there too
+    ctx.fixture.detectChanges();
+    expect(qa(ctx.el, '.move .mname').map((m) => m.textContent)).toEqual(['Flamethrower']);
+    qa(ctx.el, '.tab')[4]!.click(); // Other
+    ctx.fixture.detectChanges();
+    expect(qa(ctx.el, '.move .mname').map((m) => m.textContent)).toEqual(['Dragon Ascent']);
+    const select = q(ctx.el, '.version-pick select') as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['scarlet-violet', 'red-blue']);
+    qa(ctx.el, '.tab')[0]!.click();
+    select.value = 'red-blue';
+    select.dispatchEvent(new Event('change'));
+    ctx.fixture.detectChanges();
+    expect(q(ctx.el, '.move .lvl')?.textContent).toBe('Lv 46');
+  });
+
+  it('passes the Pokémon to the Battle page', async () => {
+    const ctx = setup();
+    await render(ctx);
+    const battle = qa(ctx.el, '.quick-actions a').find((a) => a.textContent!.includes('Battle'))!;
+    expect(battle.getAttribute('href')).toBe('/battle?pokemon=charizard');
   });
 });

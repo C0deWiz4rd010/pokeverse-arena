@@ -2,13 +2,19 @@ import { StateComponent } from '../../core/ui/state/state';
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
+  computed,
   effect,
   inject,
   signal,
   viewChild,
 } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
+import { ShortcutsService } from '../../core/ui/keyboard';
+import { OverlayService } from '../../core/ui/modal/overlay.service';
+import { asGeneration, spriteUrl } from '../../core/utils/dex';
 import { PokedexService } from './pokedex.service';
 import { PokemonCardComponent, type QuickviewRequest } from './pokemon-card';
 import { PokemonQuickviewComponent } from './pokemon-quickview';
@@ -35,7 +41,7 @@ const SORTS: SortOption[] = [
   { id: 'fav', label: 'Favorites' },
   { id: 'random', label: 'Shuffle' },
 ];
-const VIEWS: { id: DexView; label: string; glyph: string }[] = [
+const VIEWS: readonly { id: DexView; label: string; glyph: string }[] = [
   { id: 'gallery', label: 'Gallery', glyph: '▦' },
   { id: 'compact', label: 'Compact', glyph: '▤' },
   { id: 'list', label: 'List', glyph: '☰' },
@@ -60,7 +66,6 @@ const VIEWS: { id: DexView; label: string; glyph: string }[] = [
   host: {
     '(document:keydown.escape)': 'closeOverlays()',
     '(document:keydown)': 'onKey($event)',
-    '(window:scroll)': 'onScroll()',
   },
 })
 export class PokedexComponent {
@@ -68,22 +73,29 @@ export class PokedexComponent {
   protected readonly cry = inject(CryService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly shortcuts = inject(ShortcutsService);
+  private readonly overlays = inject(OverlayService);
 
   protected readonly types = POKEMON_TYPES;
+  protected readonly spriteUrl = spriteUrl;
 
-  /** Show the back-to-top FAB once the list has scrolled a couple of screens. */
-  protected readonly showTop = signal(false);
+  /** Type filters are set (e.g. from a shared link) but the type data is still loading. */
+  protected readonly awaitingTypes = computed(
+    () => this.store.typeFilters().size > 0 && !this.store.enriched() && !this.store.enrichError(),
+  );
+  /** Type filters are set but the type data could not be loaded. */
+  protected readonly typesUnavailable = computed(
+    () => this.store.typeFilters().size > 0 && this.store.enrichError(),
+  );
 
-  protected onScroll(): void {
-    this.closeQuickview();
-    this.showTop.set(window.scrollY > 900);
-  }
-
-  protected scrollTop(): void {
-    const reduced =
-      typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
-  }
+  /**
+   * Scrolling the list dismisses an open quick view. A passive native listener that
+   * only acts while a quick view is open (no change detection per scroll event); the
+   * back-to-top button lives in the app shell.
+   */
+  private readonly onScroll = (): void => {
+    if (this.quickview()) this.closeQuickview();
+  };
   protected readonly generations = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   /** Placeholder cards shown while the index loads (shimmer skeleton). */
   protected readonly skeletons = Array.from({ length: 12 });
@@ -100,12 +112,21 @@ export class PokedexComponent {
     typeof matchMedia !== 'undefined' ? matchMedia('(min-width: 768px)').matches : true,
   );
   private restored = false;
+  /** The query string this page wrote last — its own echo is not applied again. */
+  private lastWritten: string | null = null;
 
   private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
 
   constructor() {
+    window.addEventListener('scroll', this.onScroll, { passive: true });
+    inject(DestroyRef).onDestroy(() => window.removeEventListener('scroll', this.onScroll));
     void this.store.ensureLoaded();
-    this.restoreFromUrl();
+    // Catches made in other modes this session show up at once.
+    this.store.refreshCollection();
+    // The URL is the source of truth: apply it on every change (Back, palette, deep links).
+    this.route.queryParamMap
+      .pipe(takeUntilDestroyed())
+      .subscribe((params) => this.applyUrl(params));
     // The sentinel only exists once the list has rendered, so observe it whenever it appears.
     effect((onCleanup) => {
       const el = this.sentinel()?.nativeElement;
@@ -129,8 +150,11 @@ export class PokedexComponent {
   }
 
   protected onGeneration(event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    this.store.setGeneration(value ? Number(value) : null);
+    this.store.setGeneration(asGeneration((event.target as HTMLSelectElement).value));
+  }
+
+  protected retryTypes(): void {
+    void this.store.retryEnrichment();
   }
 
   protected onSort(event: Event): void {
@@ -184,8 +208,13 @@ export class PokedexComponent {
     this.quickview.set(null);
   }
 
-  /** Escape dismisses whichever overlay is open (quick-view, compare, game). */
+  /**
+   * Escape dismisses whichever Pokédex overlay is open (quick-view, compare, game) — but only
+   * when it is the top layer: with the command palette opened above it, Escape closes the
+   * palette alone (its own pvModal handles that) and hands the page back to this dialog.
+   */
   protected closeOverlays(): void {
+    if (this.overlays.depth() > 1) return;
     this.closeQuickview();
     this.showCompare.set(false);
     this.showGame.set(false);
@@ -193,26 +222,30 @@ export class PokedexComponent {
 
   /* ------------------------------------------------------- keyboard nav */
 
+  /**
+   * Page shortcuts: `/` search, `s` shiny, `f` favourite and arrows inside the grid. None fires
+   * with a modifier, while typing, behind a dialog or when single-key shortcuts are switched
+   * off in the Profile; arrows only move between cards when a card has the focus.
+   */
   protected onKey(event: KeyboardEvent): void {
-    const target = event.target as HTMLElement;
-    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName);
-    if (event.key === '/' && !typing) {
+    if (!this.shortcuts.accepts(event, { allowRepeat: event.key.startsWith('Arrow') })) return;
+    if (event.key === '/') {
       event.preventDefault();
       document.querySelector<HTMLInputElement>('.search input')?.focus();
       return;
     }
-    if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 's') {
       this.store.toggleShiny();
       return;
     }
-    const cards = Array.from(document.querySelectorAll<HTMLElement>('.grid .card'));
-    if (!cards.length) return;
     const current = (document.activeElement as HTMLElement | null)?.closest(
-      '.card',
+      '.grid .card',
     ) as HTMLElement | null;
-    const i = current ? cards.indexOf(current) : -1;
-    if (event.key === 'f' && current) {
+    // Outside the grid the arrows keep their normal job (scrolling).
+    if (!current) return;
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('.grid .card'));
+    const i = cards.indexOf(current);
+    if (event.key === 'f') {
       const id = Number(current.dataset['id']);
       if (id) this.store.toggleFavorite(id);
       return;
@@ -236,7 +269,6 @@ export class PokedexComponent {
         return;
     }
     event.preventDefault();
-    if (i === -1) next = 0;
     cards[Math.max(0, Math.min(cards.length - 1, next))]?.focus();
   }
 
@@ -251,16 +283,26 @@ export class PokedexComponent {
 
   /* ----------------------------------------------------------- url sync */
 
-  private restoreFromUrl(): void {
-    const p = this.route.snapshot.queryParamMap;
-    if (p.get('q')) this.store.setQuery(p.get('q')!);
-    for (const t of parseTypes(p.get('types'))) this.store.toggleType(t);
-    if (p.get('mode') === 'and') this.store.setTypeMode('and');
-    if (p.get('gen')) this.store.setGeneration(Number(p.get('gen')));
-    if (p.get('sort')) this.store.setSort(asSort(p.get('sort')));
-    if (p.get('view')) this.store.setView(asView(p.get('view')));
-    if (p.get('shiny') === '1' && !this.store.shiny()) this.store.toggleShiny();
-    if (p.get('fav') === '1') this.store.toggleFavOnly();
+  /**
+   * Set (never toggle) the store from the URL. Filters missing from the URL are cleared;
+   * sort, view and shiny are remembered preferences and only change when the URL names them.
+   */
+  private applyUrl(p: ParamMap): void {
+    const own = this.lastWritten !== null && serializeParams(p) === this.lastWritten;
+    // An echo is consumed once — a later external navigation to the same params must apply.
+    if (own) this.lastWritten = null;
+    if (!own) {
+      this.store.setQuery(p.get('q') ?? '');
+      this.store.setTypes(parseTypes(p.get('types')));
+      this.store.setTypeMode(p.get('mode') === 'and' ? 'and' : 'or');
+      this.store.setGeneration(asGeneration(p.get('gen')));
+      this.store.setFavOnly(p.get('fav') === '1');
+      const sort = p.get('sort');
+      // `random` reshuffles on every set, so only apply a different sort.
+      if (sort !== null && asSort(sort) !== this.store.sort()) this.store.setSort(asSort(sort));
+      if (p.has('view')) this.store.setView(asView(p.get('view')));
+      if (p.has('shiny')) this.store.setShiny(p.get('shiny') === '1');
+    }
     this.restored = true;
   }
 
@@ -285,6 +327,21 @@ export class PokedexComponent {
       shiny: shiny ? '1' : null,
       fav: fav ? '1' : null,
     };
+    const serialized = serializeParams(queryParams);
+    if (serialized === serializeParams(this.route.snapshot.queryParamMap)) return;
+    this.lastWritten = serialized;
     void this.router.navigate([], { relativeTo: this.route, queryParams, replaceUrl: true });
   }
+}
+
+const URL_KEYS = ['q', 'types', 'mode', 'gen', 'sort', 'view', 'shiny', 'fav'] as const;
+
+/** Stable string of the Pokédex query params (from a ParamMap or the params to write). */
+function serializeParams(p: ParamMap | Readonly<Record<string, string | number | null>>): string {
+  const get = (k: string): string | null => {
+    if ('get' in p && typeof p.get === 'function') return (p as ParamMap).get(k);
+    const v = (p as Readonly<Record<string, string | number | null>>)[k];
+    return v === null || v === undefined ? null : String(v);
+  };
+  return URL_KEYS.map((k) => `${k}=${get(k) ?? ''}`).join('&');
 }

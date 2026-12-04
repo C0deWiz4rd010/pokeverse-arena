@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { CacheService } from '../../core/cache/cache.service';
 import type { PokemonDto } from '../../core/dto/pokeapi.dto';
+import { ConfirmService } from '../../core/ui/confirm/confirm.service';
+import { ToastService } from '../../core/ui/toast/toast.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { TeamBuilderComponent } from './team-builder';
 import { TeamBuilderService } from './team-builder.service';
@@ -110,7 +112,11 @@ describe('TeamBuilderComponent', () => {
     localStorage.clear();
     TestBed.resetTestingModule();
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    // Spec files share one environment: a failed test must not leak its global stubs.
+    vi.unstubAllGlobals();
+  });
 
   it('starts empty with the pokédex names as suggestions', () => {
     const { q, qa, dex } = setup();
@@ -121,7 +127,68 @@ describe('TeamBuilderComponent', () => {
       MONS.map((m) => m.name),
     );
     expect(q('.roster')).toBeNull();
-    expect(q('.toolbar')).toBeNull();
+    // Import works on an empty roster (fresh device, after Clear); export/clear need a team.
+    expect(q('.toolbar')?.textContent).toContain('Import file');
+    expect(q('.toolbar')?.textContent).toContain('Paste team');
+    expect(q('.toolbar')?.textContent).not.toContain('Export JSON');
+    expect(q('.toolbar')?.textContent).not.toContain('Clear');
+  });
+
+  it('imports a team into an empty roster with the keyboard-reachable buttons', async () => {
+    const { q, button, fixture, type, store } = setup();
+    const fileBtn = button('Import file') as HTMLButtonElement;
+    expect(fileBtn.tagName).toBe('BUTTON');
+    const input = q('input[type=file]') as HTMLInputElement;
+    expect(input.hasAttribute('hidden')).toBe(false);
+    const click = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+    fileBtn.click();
+    expect(click).toHaveBeenCalled();
+    button('Paste team').click();
+    fixture.detectChanges();
+    type(q('.import textarea') as HTMLTextAreaElement, 'Pikachu\nLevel: 20\n- Tackle');
+    button('Load team').click();
+    await vi.waitFor(() => expect(store.team()).toHaveLength(1));
+    expect(store.team()[0]).toMatchObject({ name: 'pikachu', level: 20, moves: ['tackle'] });
+  });
+
+  it('shows the Arena squad marker, reorders and offers an undo after removing', async () => {
+    const { q, qa, store, add, fixture } = setup();
+    await add('pikachu');
+    await add('snorlax');
+    expect(qa('.squad-tag')).toHaveLength(2);
+    expect(q('.squad-hint')).not.toBeNull();
+    const down = qa('.member')[0]!.querySelectorAll<HTMLButtonElement>('.order')[1]!;
+    down.click();
+    fixture.detectChanges();
+    expect(store.team().map((m) => m.name)).toEqual(['snorlax', 'pikachu']);
+    const show = vi.spyOn(TestBed.inject(ToastService), 'show');
+    q('.remove')!.click();
+    fixture.detectChanges();
+    expect(store.team().map((m) => m.name)).toEqual(['pikachu']);
+    const toast = show.mock.calls[0]![0];
+    expect(toast.action?.label).toBe('Undo');
+    toast.action!.run();
+    expect(store.team().map((m) => m.name)).toEqual(['snorlax', 'pikachu']);
+  });
+
+  it('filters and labels the move picker', async () => {
+    const { q, qa, add, fixture } = setup();
+    await add('pikachu');
+    const details = q('details.m-moves') as HTMLDetailsElement;
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    fixture.detectChanges();
+    const search = q('.move-search input') as HTMLInputElement;
+    search.value = 'flame';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    const names = qa('.move-grid .mv .mv-name').map((n) => n.textContent!.trim());
+    // chosen moves stay on top, the match follows
+    expect(names).toContain('Flamethrower');
+    expect(names).not.toContain('Ember');
+    const flame = qa('.move-grid .mv').find((b) => b.textContent!.includes('Flamethrower'))!;
+    expect(flame.getAttribute('aria-pressed')).toBe('false');
+    expect(flame.querySelector('.mv-learn')?.textContent?.trim()).toBe('Lv 1');
   });
 
   it('adds a Pokémon via the form and clears the field on success', async () => {
@@ -196,12 +263,13 @@ describe('TeamBuilderComponent', () => {
     await add('pikachu');
     expect(store.team()[0]!.moves).toHaveLength(4);
     expect(q('.m-count')?.textContent).toBe('4/4');
-    const flame = qa('.move-grid .mv').find(
-      (b) => b.textContent!.trim() === 'Flamethrower',
-    )! as HTMLButtonElement;
+    const byName = (n: string) =>
+      qa('.move-grid .mv').find((b) => b.querySelector('.mv-name')!.textContent!.trim() === n)!;
+    const flame = byName('Flamethrower') as HTMLButtonElement;
     expect(flame.disabled).toBe(true);
-    const tackle = qa('.move-grid .mv').find((b) => b.textContent!.trim() === 'Tackle')!;
+    const tackle = byName('Tackle');
     expect(tackle.classList.contains('on')).toBe(true);
+    expect(tackle.getAttribute('aria-pressed')).toBe('true');
     tackle.click();
     fixture.detectChanges();
     expect(store.team()[0]!.moves).not.toContain('tackle');
@@ -216,6 +284,8 @@ describe('TeamBuilderComponent', () => {
     fixture.detectChanges();
     expect(q('pv-state')).not.toBeNull();
     expect(q('.member')).toBeNull();
+    // Undo stays one click away.
+    expect(q('.toolbar')?.textContent).toContain('Undo');
   });
 
   it('shows team averages, speed tier and analysis', async () => {
@@ -296,13 +366,18 @@ describe('TeamBuilderComponent', () => {
       ) {
         download = this.download;
       });
+      vi.useFakeTimers();
       button('Export JSON').click();
       expect(download).toBe('pokeverse-team.json');
       expect(create).toHaveBeenCalledTimes(1);
+      // Not revoked synchronously: some browsers would abort the download.
+      expect(revoke).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(5000);
+      expect(revoke).toHaveBeenCalledWith('blob:fake');
+      vi.useRealTimers();
       const blob = (create.mock.calls[0] as unknown as [Blob])[0];
       expect(blob.type).toBe('application/json');
       expect(JSON.parse(await blob.text()).team[0].id).toBe(25);
-      expect(revoke).toHaveBeenCalledWith('blob:fake');
       vi.unstubAllGlobals();
     });
 
@@ -344,7 +419,7 @@ describe('TeamBuilderComponent', () => {
       const { add, button, q, qa, fixture, type, store } = setup();
       await add('pikachu');
       expect(q('.import')).toBeNull();
-      button('Paste JSON').click();
+      button('Paste team').click();
       fixture.detectChanges();
       expect(q('.import')).not.toBeNull();
       type(
@@ -368,9 +443,9 @@ describe('TeamBuilderComponent', () => {
     it('keeps the panel open and shows an error for invalid JSON', async () => {
       const { add, button, q, fixture, type } = setup();
       await add('pikachu');
-      button('Paste JSON').click();
+      button('Paste team').click();
       fixture.detectChanges();
-      type(q('.import textarea') as HTMLTextAreaElement, 'not json');
+      type(q('.import textarea') as HTMLTextAreaElement, '{ not json');
       button('Load team').click();
       await vi.waitFor(() => {
         fixture.detectChanges();
@@ -378,7 +453,7 @@ describe('TeamBuilderComponent', () => {
       });
       expect(q('.err')?.textContent).toContain('valid team JSON');
       expect(q('.import')).not.toBeNull();
-      expect((q('.import textarea') as HTMLTextAreaElement).value).toBe('not json');
+      expect((q('.import textarea') as HTMLTextAreaElement).value).toBe('{ not json');
     });
 
     it('imports a chosen file', async () => {
@@ -392,19 +467,32 @@ describe('TeamBuilderComponent', () => {
       input.dispatchEvent(new Event('change', { bubbles: true }));
       await vi.waitFor(() => expect(store.team().map((m) => m.name)).toEqual(['blastoise']));
       fixture.detectChanges();
+      // reset, so the same file can be chosen again
+      expect(input.value).toBe('');
       // no file chosen: ignored
       Object.defineProperty(input, 'files', { value: [], configurable: true });
       input.dispatchEvent(new Event('change', { bubbles: true }));
       expect(store.team()).toHaveLength(1);
     });
 
-    it('clears the whole team', async () => {
+    it('asks before clearing the whole team and can undo it', async () => {
       const { add, button, q, fixture, store } = setup();
       await add('pikachu');
+      const confirm = TestBed.inject(ConfirmService);
       button('Clear').click();
+      expect(confirm.current()?.danger).toBe(true);
+      confirm.answer(false);
+      await fixture.whenStable();
+      expect(store.team()).toHaveLength(1);
+
+      button('Clear').click();
+      confirm.answer(true);
       await vi.waitFor(() => expect(store.team()).toHaveLength(0));
       fixture.detectChanges();
       expect(q('pv-state')).not.toBeNull();
+      button('Undo').click();
+      fixture.detectChanges();
+      expect(store.team()).toHaveLength(1);
     });
 
     it('shows saved members that cannot be loaded, with retry and remove', async () => {

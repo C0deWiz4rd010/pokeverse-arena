@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
+import { rateTeam } from '../../game/team/team-rating';
+import { TeamBuilderService } from '../team-builder/team-builder.service';
 import { TypeLabComponent } from './type-lab';
 
 function setup() {
@@ -39,6 +41,29 @@ describe('TypeLabComponent', () => {
       expect(tabs).toHaveLength(4);
       expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
       expect(tabs[1]!.getAttribute('aria-selected')).toBe('false');
+    });
+
+    it('follows the WAI-ARIA tabs pattern', () => {
+      const { qa, q, fixture } = setup();
+      const tabs = qa('nav.tabs button');
+      expect(tabs.map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
+      expect(tabs[0]!.getAttribute('aria-controls')).toBe('tl-panel');
+      expect(q('#tl-panel')?.getAttribute('role')).toBe('tabpanel');
+      expect(q('#tl-panel')?.getAttribute('aria-labelledby')).toBe('tl-tab-matrix');
+      q('nav.tabs')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
+      );
+      fixture.detectChanges();
+      expect(q('#tl-panel')?.getAttribute('aria-labelledby')).toBe('tl-tab-team');
+      q('nav.tabs')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+      fixture.detectChanges();
+      expect(qa('nav.tabs button')[0]!.getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('marks type toggles with aria-pressed', () => {
+      const { qa } = setup();
+      const pressed = qa('.grid-types .t-btn[aria-pressed="true"]');
+      expect(pressed.map((b) => b.textContent!.trim())).toEqual(['Fire']);
     });
 
     it('explores one type: fire attacks and defends', () => {
@@ -100,6 +125,30 @@ describe('TypeLabComponent', () => {
       q('.clear-pins')!.click();
       fixture.detectChanges();
       expect(q('.readout')).toBeNull();
+    });
+
+    it('is usable by keyboard: one tab stop, arrows move, Enter pins, focus shows the readout', () => {
+      const { fixture, q, qa } = setup();
+      const focusable = qa('table.matrix [tabindex="0"]');
+      expect(focusable).toHaveLength(1);
+      const start = focusable[0]!;
+      start.focus();
+      start.dispatchEvent(new FocusEvent('focus'));
+      fixture.detectChanges();
+      expect(q('.readout')).not.toBeNull(); // normal → normal
+      start.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      fixture.detectChanges();
+      const next = q('[data-cell="0:1"]')!;
+      expect(next.getAttribute('tabindex')).toBe('0');
+      expect(start.getAttribute('tabindex')).toBe('-1');
+      next.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      fixture.detectChanges();
+      expect(q('.clear-pins')).not.toBeNull();
+      // Up to the column header, Enter pins the column.
+      next.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+      fixture.detectChanges();
+      expect(q('[data-cell="-1:1"]')!.getAttribute('tabindex')).toBe('0');
+      expect(q('[data-cell="-1:1"]')!.getAttribute('aria-label')).toBe('Fire');
     });
 
     it('marks cells by effectiveness class', () => {
@@ -242,6 +291,73 @@ describe('TypeLabComponent', () => {
       expect(q('.team-roster .muted')).not.toBeNull();
       expect(q('.team-summary')).toBeNull();
       expect(q('.heatmap')).toBeNull();
+    });
+
+    it('grades with the same rating as the Team Builder', () => {
+      const { q } = open();
+      const r = rateTeam([
+        { name: '', types: ['fire'] },
+        { name: '', types: ['water'] },
+        { name: '', types: ['grass'] },
+      ]);
+      expect(q('.team-summary .grade')?.textContent?.trim()).toBe(r.grade);
+      expect(q('.team-summary strong')?.textContent).toContain(`${r.score}/100`);
+      expect(q('.verdict-line')?.textContent?.trim()).toBe(r.verdict);
+    });
+
+    it('loads the real Team Builder roster', async () => {
+      TestBed.resetTestingModule();
+      const rated = [
+        { name: 'gengar', types: ['ghost', 'poison'] as const, ability: 'levitate' },
+        { name: 'lapras', types: ['water', 'ice'] as const },
+      ];
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: TeamBuilderService,
+            useValue: {
+              ready: Promise.resolve(),
+              team: () => [],
+              loadMoveInfo: () => Promise.resolve(),
+              ratedTeam: () => rated,
+            },
+          },
+        ],
+      });
+      const { q, qa, fixture } = open();
+      q('.chip.load')!.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(qa('.team-roster .member')).toHaveLength(2);
+      });
+      expect(q('.team-roster .m-name')?.textContent).toBe('Gengar');
+      // Levitate: Ground is no weakness for Gengar here.
+      const ground = qa('.heatmap .hm-cell').find((c) => badges(c)[0] === 'ground')!;
+      expect(ground.querySelector('.w')?.textContent?.trim()).toBe('0');
+    });
+
+    it('says so when the Team Builder roster is empty', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: TeamBuilderService,
+            useValue: {
+              ready: Promise.resolve(),
+              team: () => [],
+              loadMoveInfo: () => Promise.resolve(),
+              ratedTeam: () => [],
+            },
+          },
+        ],
+      });
+      const { q, qa, fixture } = open();
+      q('.chip.load')!.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(q('.load-row [role=status]')?.textContent).toContain('roster is empty');
+      });
+      expect(qa('.team-roster .member')).toHaveLength(3);
     });
 
     it('flags uncovered weaknesses in the heatmap', () => {

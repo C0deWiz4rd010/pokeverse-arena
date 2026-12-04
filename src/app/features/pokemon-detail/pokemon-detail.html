@@ -29,18 +29,19 @@
     }
   </nav>
 
-  @if (store.loading()) {
+  @if (store.loading() && !s) {
     <pv-state kind="loading" [title]="'Loading Pokémon…' | t" [card]="false" />
   } @else if (store.error()) {
     <pv-state
       kind="error"
       [title]="'Could not load this Pokémon' | t"
-      [text]="store.error() ?? ''"
+      [text]="(store.error() ?? '') | t"
       [actionLabel]="'Try again' | t"
       (action)="reload()"
     />
   } @else if (s) {
-    <div class="layout">
+    <!-- The previous Pokémon stays (dimmed) while the next one loads: no page flash. -->
+    <div class="layout" [class.stale]="store.loading()" [attr.aria-busy]="store.loading()">
       <!-- ───────────────────────── HERO ───────────────────────── -->
       <div class="hero glass">
         <div class="hero-top">
@@ -112,9 +113,17 @@
               {{ animated() ? ('Animated' | t) : ('Still image' | t) }}
             </button>
           }
-          <button class="seg-btn" type="button" [class.on]="back()" (click)="toggleBack()">
-            {{ back() ? ('Back' | t) : ('Front' | t) }}
-          </button>
+          @if (hasBack()) {
+            <button
+              class="seg-btn"
+              type="button"
+              [class.on]="back()"
+              [attr.aria-pressed]="back()"
+              (click)="toggleBack()"
+            >
+              {{ back() ? ('Back' | t) : ('Front' | t) }}
+            </button>
+          }
         </div>
 
         <h1>{{ titleCase(s.pokemon.name) }}</h1>
@@ -167,10 +176,17 @@
               addedToTeam() ? ('Added!' | t) : teamFull() ? ('Team full' | t) : ('Add to team' | t)
             }}
           </button>
-          <a class="btn ghost" [href]="'#/battle'"><pv-icon name="swords" /> {{ 'Battle' | t }}</a>
           <a
             class="btn ghost"
-            [href]="'#/fusion?head=' + s.pokemon.id"
+            routerLink="/battle"
+            [queryParams]="{ pokemon: s.pokemon.name }"
+            [attr.title]="'Battle with {0}' | t: [titleCase(s.pokemon.name)]"
+            ><pv-icon name="swords" /> {{ 'Battle' | t }}</a
+          >
+          <a
+            class="btn ghost"
+            routerLink="/fusion"
+            [queryParams]="{ head: s.pokemon.id }"
             [attr.title]="'Splice this Pokémon in the Fusion Lab' | t"
             ><pv-icon name="flask-conical" /> {{ 'Fuse' | t }}</a
           >
@@ -274,6 +290,7 @@
                   type="button"
                   [class.hidden]="a.isHidden"
                   [class.open]="expandedAbility() === a.name"
+                  [attr.aria-expanded]="expandedAbility() === a.name"
                   (click)="toggleAbility(a.name)"
                 >
                   {{ titleCase(a.name) | t }}
@@ -283,9 +300,14 @@
                   <pv-icon name="arrow-right" />
                 </button>
                 @if (expandedAbility() === a.name) {
-                  <p class="ability-effect">
+                  <p class="ability-effect" aria-live="polite">
                     @if (abilityInfo()[a.name]; as info) {
                       {{ info.shortEffect || info.effect }}
+                    } @else if (abilityError().has(a.name)) {
+                      <span class="load-error">{{ 'Couldn’t load the details.' | t }}</span>
+                      <button class="retry" type="button" (click)="loadAbility(a.name)">
+                        {{ 'Try again' | t }}
+                      </button>
                     } @else {
                       {{ 'Loading…' | t }}
                     }
@@ -386,12 +408,25 @@
         <!-- Moves -->
         <div class="card glass reveal">
           <h2>{{ 'Moves' | t }}</h2>
-          <div class="tabs">
+          @if (versionGroups().length > 1) {
+            <label class="version-pick">
+              <span>{{ 'Game' | t }}</span>
+              <select (change)="onVersionGroup($event)">
+                @for (g of versionGroups(); track g) {
+                  <option [value]="g" [selected]="g === activeVersionGroup()">
+                    {{ titleCase(g) }}
+                  </option>
+                }
+              </select>
+            </label>
+          }
+          <div class="tabs" role="group" [attr.aria-label]="'How the move is learned' | t">
             @for (tab of moveTabs; track tab.id) {
               <button
                 type="button"
                 class="tab"
                 [class.active]="moveTab() === tab.id"
+                [attr.aria-pressed]="moveTab() === tab.id"
                 (click)="moveTab.set(tab.id)"
               >
                 {{ tab.label | t }}
@@ -406,10 +441,13 @@
                     class="move"
                     type="button"
                     [class.open]="expandedMove() === mv.name"
+                    [attr.aria-expanded]="expandedMove() === mv.name"
                     (click)="toggleMove(mv.name)"
                   >
                     @if (moveTab() === 'level-up') {
-                      <span class="lvl">{{ 'Lv {0}' | t: [mv.levelLearnedAt] }}</span>
+                      <span class="lvl">{{ 'Lv {0}' | t: [mv.level] }}</span>
+                    } @else if (moveTab() === 'other') {
+                      <span class="lvl">{{ titleCase(mv.method) }}</span>
                     }
                     <span class="mname">{{ titleCase(mv.name) }}</span>
                     <pv-icon name="arrow-right" />
@@ -427,6 +465,13 @@
                         @if (info.effect) {
                           <p class="md-effect">{{ info.effect }}</p>
                         }
+                      } @else if (moveError().has(mv.name)) {
+                        <p class="md-effect" role="status">
+                          <span class="load-error">{{ 'Couldn’t load the details.' | t }}</span>
+                          <button class="retry" type="button" (click)="loadMove(mv.name)">
+                            {{ 'Try again' | t }}
+                          </button>
+                        </p>
                       } @else {
                         <p class="md-effect">{{ 'Loading…' | t }}</p>
                       }

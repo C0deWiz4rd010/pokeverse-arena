@@ -12,19 +12,29 @@
 import type { SeededRng } from '../../core/utils/rng';
 import {
   CRIT_CHANCE,
-  MAX_ROLL,
-  MIN_ROLL,
+  DAMAGE_ROLLS,
   battlerGrounded,
   computeDamage,
   computeMoveDamage,
   moveEffectiveness,
+  sheerForceApplies,
   sideTypes,
 } from './damage';
-import { abilityById } from './abilities';
+import { abilityById, type Ability } from './abilities';
 import { itemById } from './items';
+import {
+  absorbFor,
+  canInflict,
+  canUseStatusMoves,
+  defenderAbilityFor,
+  hitChance,
+  isStatusMove,
+  ohkoBlocked,
+  statusMoveImmune,
+} from './move-checks';
 import { applyBoost, applyBoosts, stageMultiplier, type BoostableStat } from './stat-stages';
 import {
-  canApplyStatus,
+  REST_SLEEP_TURNS,
   paralysisSpeedFactor,
   residualDamage,
   residualMessage,
@@ -77,20 +87,35 @@ export interface CoreHost {
   onIndirect?(side: SideIndex, events: BattleEvent[]): void;
   /** After residual damage: handle a faint; return true when the side's residuals stop. */
   afterResidual(side: SideIndex, events: BattleEvent[]): boolean;
-  /** A pivot move (U-turn, Volt Switch) hit: the party format queues a switch for the user. */
+  /** A pivot move (U-turn, Volt Switch) hit: the party format switches the user out right away. */
   onPivot?(side: SideIndex, events: BattleEvent[]): void;
 }
 
-/** Used when a Pokémon has no PP left in any move. */
+/**
+ * Struggle — used when a Pokémon has no PP left (or no move at all). Typeless (hits Ghosts, no
+ * STAB) and it costs the user 1/4 of its max HP every time it connects (Gen 4+).
+ */
 export const STRUGGLE: BattleMove = {
   name: 'Struggle',
   type: 'normal',
   power: 50,
   accuracy: 0,
   damageClass: 'physical',
-  recoil: 0.25,
+  typeless: true,
+  recoilMaxHp: 0.25,
   flags: { contact: true },
 };
+
+/** The generic failure line of the games. */
+export const FAILED_TEXT = 'But it failed!';
+
+/** Turn count used for a permanent (gym) weather or terrain. */
+export const PERMANENT_TURNS = 999;
+
+/** "It doesn't affect X…" — a type, ability or terrain immunity. */
+export function doesNotAffect(name: string): string {
+  return `It doesn't affect ${name}…`;
+}
 
 /** Duration of Taunt and Encore, in turns. */
 const TAUNT_TURNS = 3;
@@ -159,19 +184,23 @@ export class BattleCore {
     return spe;
   }
 
-  /** Faster side first — or the slower one under Trick Room. */
+  /** Faster side first — or the slower one under Trick Room; a speed tie is a seeded coin flip. */
   bySpeed(): SideIndex[] {
     const a = this.effectiveSpeed(0);
     const b = this.effectiveSpeed(1);
-    const first0 = this.field.trickRoom > 0 ? a <= b : a >= b;
+    if (a === b) return this.rng.next() < 0.5 ? [0, 1] : [1, 0];
+    const first0 = this.field.trickRoom > 0 ? a < b : a > b;
     return first0 ? [0, 1] : [1, 0];
+  }
+
+  /** True when Prankster lifts this move's priority (status moves only). */
+  private pranksterBoosted(side: SideIndex, move: BattleMove): boolean {
+    return abilityById(this.active(side).battler.ability)?.prankster === true && isStatusMove(move);
   }
 
   /** A move's priority bracket for a side (Prankster lifts status moves). */
   priorityOf(side: SideIndex, move: BattleMove): number {
-    const ability = abilityById(this.active(side).battler.ability);
-    const status = move.power <= 0 || move.damageClass === 'status';
-    return (move.priority ?? 0) + (ability?.prankster && status ? 1 : 0);
+    return (move.priority ?? 0) + (this.pranksterBoosted(side, move) ? 1 : 0);
   }
 
   /** Order sides for a turn: priority, then adjusted speed, then a seeded coin flip. */
@@ -217,17 +246,18 @@ export class BattleCore {
     return fallback; // -1 → Struggle
   }
 
-  /** The move behind a resolved index (-1 is Struggle). */
+  /** The move behind a resolved index (-1, or a Pokémon without moves, is Struggle). */
   moveFor(side: SideIndex, index: number): BattleMove {
-    return index < 0 ? STRUGGLE : this.active(side).battler.moves[index]!;
+    return index < 0 ? STRUGGLE : (this.active(side).battler.moves[index] ?? STRUGGLE);
   }
 
   /** Turn start: flinch and Protect only last for the turn they were set. */
   beginTurn(): void {
     for (const side of [0, 1] as const) {
-      const v = this.active(side).volatiles;
-      v.flinch = false;
-      v.protect = false;
+      const s = this.active(side);
+      s.volatiles.flinch = false;
+      s.volatiles.protect = false;
+      s.switchedThisTurn = false;
     }
   }
 
@@ -248,13 +278,44 @@ export class BattleCore {
 
   /* --------------------------------------------------------- entry phase */
 
-  /** Weather / terrain setters, Intimidate and Download for the Pokémon that just entered. */
+  /** Sides whose foe-directed entry effect (Intimidate, Download) waits for a living foe. */
+  private readonly deferredEntry = new Set<SideIndex>();
+
+  /**
+   * Weather / terrain setters, Intimidate and Download for the Pokémon that just entered. When
+   * the foe's slot is fainted (a double KO), the foe-directed part waits until the foe's
+   * replacement is in, so it is not wasted on the fainted Pokémon.
+   */
   fireEntryAbility(side: SideIndex, events: BattleEvent[]): void {
     const s = this.active(side);
     const ability = abilityById(s.battler.ability);
     if (!ability) return;
     if (ability.weatherOnEntry) this.setWeather(ability.weatherOnEntry, s, events);
     if (ability.terrainOnEntry) this.setTerrain(ability.terrainOnEntry, events);
+    if (!ability.intimidate && !ability.download) return;
+    if (this.active(other(side)).currentHp <= 0) {
+      this.deferredEntry.add(side);
+      return;
+    }
+    this.foeEntryEffects(side, ability, events);
+  }
+
+  /**
+   * A new Pokémon entered on `side`: its own pending entry effect is dropped (its predecessor
+   * left) and the other side's deferred Intimidate / Download lands on the newcomer.
+   */
+  enteredField(side: SideIndex, events: BattleEvent[]): void {
+    this.deferredEntry.delete(side);
+    const source = other(side);
+    // A newcomer that fell to the entry hazards leaves the effect for the next one.
+    if (this.active(side).currentHp <= 0 || !this.deferredEntry.delete(source)) return;
+    const s = this.active(source);
+    const ability = abilityById(s.battler.ability);
+    if (ability && s.currentHp > 0) this.foeEntryEffects(source, ability, events);
+  }
+
+  private foeEntryEffects(side: SideIndex, ability: Ability, events: BattleEvent[]): void {
+    const s = this.active(side);
     if (ability.intimidate) {
       this.changeStage(other(side), 'attack', -ability.intimidate, events, true);
       events.push({
@@ -287,6 +348,37 @@ export class BattleCore {
    * {@link resolveMoveIndex} (it may be -1 for Struggle).
    */
   executeMove(side: SideIndex, moveIndex: number, events: BattleEvent[]): void {
+    const user = this.active(side);
+    const move = this.moveFor(side, moveIndex);
+    this.moveUsed = false;
+    this.runMove(side, moveIndex, events);
+    // Explosion & co.: the user faints once the move was used — also on a miss or into
+    // Protect (a hit that connects already took care of it before the faint checks).
+    if (move.selfKo && this.moveUsed && user.currentHp > 0 && !this.host.finished()) {
+      this.selfDestruct(side, user, events);
+      this.host.onMoveDone?.(side, other(side), events);
+    }
+  }
+
+  private selfDestruct(side: SideIndex, user: BattleSide, events: BattleEvent[]): void {
+    const lost = user.currentHp;
+    user.currentHp = 0;
+    events.push({
+      kind: 'damage',
+      side,
+      amount: lost,
+      effectiveness: 1,
+      crit: false,
+      remainingHp: 0,
+      maxHp: user.maxHp,
+    });
+    this.host.onIndirect?.(side, events);
+  }
+
+  /** Set once a move got past its gates and was announced (used for Explosion's self-KO). */
+  private moveUsed = false;
+
+  private runMove(side: SideIndex, moveIndex: number, events: BattleEvent[]): void {
     const attackerSide = this.active(side);
     const defenderIndex = other(side);
     const defenderSide = this.active(defenderIndex);
@@ -320,9 +412,16 @@ export class BattleCore {
 
     if (av.confusionTurns > 0 && this.confusionBlocks(side, events)) return;
 
-    const isStatus = move.power <= 0 || move.damageClass === 'status';
+    const isStatus = isStatusMove(move);
     if (av.taunt > 0 && isStatus) {
       events.push({ kind: 'status', text: `${name} can't use ${move.name} after the taunt!` });
+      return;
+    }
+    if (isStatus && !canUseStatusMoves(attackerSide)) {
+      events.push({
+        kind: 'status',
+        text: `${name} can't use status moves while holding an Assault Vest!`,
+      });
       return;
     }
 
@@ -350,6 +449,7 @@ export class BattleCore {
     }
 
     events.push({ kind: 'move', side, attacker: name, move: move.name });
+    this.moveUsed = true;
 
     // --- Protect ------------------------------------------------------------
     if (move.protect) {
@@ -363,7 +463,23 @@ export class BattleCore {
 
     // --- Status / non-damaging moves ---------------------------------------
     if (isStatus) {
-      if (move.accuracy > 0 && this.rng.next() * 100 >= move.accuracy) {
+      if (this.isAimedAtFoe(move)) {
+        // Same accuracy rules as attacks (accuracy and evasion stages apply).
+        if (
+          move.accuracy > 0 &&
+          this.rng.next() * 100 >= hitChance(move, attackerSide, defenderSide)
+        ) {
+          events.push({ kind: 'miss', side, attacker: name, move: move.name });
+          return;
+        }
+        if (
+          statusMoveImmune(move, defenderSide, this.host.rules, this.pranksterBoosted(side, move))
+        ) {
+          events.push({ kind: 'status', text: doesNotAffect(defenderSide.battler.name) });
+          return;
+        }
+        if (this.tryAbsorb(side, defenderIndex, move, events)) return;
+      } else if (move.accuracy > 0 && this.rng.next() * 100 >= move.accuracy) {
         events.push({ kind: 'miss', side, attacker: name, move: move.name });
         return;
       }
@@ -386,19 +502,35 @@ export class BattleCore {
       return;
     }
 
+    // --- One-hit KO moves fail on higher-level targets and Sturdy -----------
+    if (move.ohko && ohkoBlocked(attackerSide, defenderSide)) {
+      events.push({ kind: 'status', text: doesNotAffect(defenderSide.battler.name) });
+      return;
+    }
+
     // --- Accuracy -----------------------------------------------------------
-    if (move.accuracy > 0) {
-      const acc =
-        (move.accuracy * stageMultiplier('accuracy', attackerSide.stages.accuracy)) /
-        stageMultiplier('evasion', defenderSide.stages.evasion);
-      if (this.rng.next() * 100 >= acc) {
-        events.push({ kind: 'miss', side, attacker: name, move: move.name });
-        return;
-      }
+    if (move.accuracy > 0 && this.rng.next() * 100 >= hitChance(move, attackerSide, defenderSide)) {
+      events.push({ kind: 'miss', side, attacker: name, move: move.name });
+      return;
     }
 
     // --- Defender ability immunities (absorb) / Air Balloon ----------------
     if (this.tryAbsorb(side, defenderIndex, move, events)) return;
+
+    // --- Type immunity: the move does not connect at all -------------------
+    // (no contact effects, no Air Balloon pop, no pivot, no Substitute hit, one log line)
+    if (moveEffectiveness(move, sideTypes(defenderSide), this.host.rules) === 0) {
+      events.push({
+        kind: 'damage',
+        side: defenderIndex,
+        amount: 0,
+        effectiveness: 0,
+        crit: false,
+        remainingHp: defenderSide.currentHp,
+        maxHp: defenderSide.maxHp,
+      });
+      return;
+    }
 
     // --- Damage (with multi-hit) -------------------------------------------
     const hits = move.multiHit ? this.rng.int(move.multiHit[0], move.multiHit[1]) : 1;
@@ -416,7 +548,7 @@ export class BattleCore {
         effectiveness = flat.effectiveness;
       } else {
         crit = this.rng.chance(critChanceForStage(move.critStage ?? 0));
-        const roll = MIN_ROLL + this.rng.next() * (MAX_ROLL - MIN_ROLL);
+        const roll = this.rng.pick(DAMAGE_ROLLS);
         const result = computeMoveDamage({
           attacker: attackerSide,
           defender: defenderSide,
@@ -443,7 +575,7 @@ export class BattleCore {
 
       // Sturdy / Focus Sash: survive a full-HP OHKO at 1 HP.
       if (dealt >= defenderSide.currentHp && defenderSide.currentHp === defenderSide.maxHp) {
-        const defAbility = this.defenderAbility(attackerSide, defenderSide);
+        const defAbility = defenderAbilityFor(attackerSide, defenderSide);
         const defItem = itemById(defenderSide.battler.item);
         if (defAbility?.sturdy) {
           dealt = defenderSide.maxHp - 1;
@@ -480,6 +612,7 @@ export class BattleCore {
 
       this.afterHit(defenderIndex, effectiveness, events);
       this.applyContactEffects(side, defenderIndex, move, events);
+      this.checkReactiveItem(defenderIndex, events); // Sitrus between hits
       if (defenderSide.currentHp <= 0 || attackerSide.currentHp <= 0) break;
     }
 
@@ -511,13 +644,24 @@ export class BattleCore {
         `${name} is hit with recoil!`,
       );
     }
+    if (move.recoilMaxHp && attackerSide.currentHp > 0) {
+      // Struggle: a quarter of the user's max HP, whatever the damage dealt.
+      this.indirectDamage(
+        side,
+        Math.max(1, Math.floor(attackerSide.maxHp * move.recoilMaxHp)),
+        events,
+        `${name} is hit with recoil!`,
+      );
+    }
     const atkItem = itemById(attackerSide.battler.item);
     const atkAbility = abilityById(attackerSide.battler.ability);
+    // Sheer Force only removes real secondary effects (and with them the Life Orb recoil).
+    const sheerForced = atkAbility?.sheerForce === true && sheerForceApplies(move);
     if (
       atkItem?.recoil &&
       totalDamage > 0 &&
       !atkAbility?.magicGuard &&
-      !atkAbility?.sheerForce &&
+      !sheerForced &&
       attackerSide.currentHp > 0
     ) {
       this.indirectDamage(
@@ -534,7 +678,7 @@ export class BattleCore {
     // --- Secondary effect (Sheer Force trades it for power) -----------------
     if (
       move.secondary &&
-      !atkAbility?.sheerForce &&
+      !sheerForced &&
       totalDamage > 0 &&
       defenderSide.currentHp > 0 &&
       this.rng.next() * 100 < move.secondary.chance
@@ -542,11 +686,25 @@ export class BattleCore {
       this.applySecondary(side, defenderIndex, move, events);
     }
 
-    // --- Recharge / pivot ---------------------------------------------------
-    if (move.recharge && attackerSide.currentHp > 0) av.recharging = true;
-    if (move.pivot && attackerSide.currentHp > 0) this.host.onPivot?.(side, events);
+    // --- The user's own stat changes: also on a KO or into a Substitute -----
+    const selfFx = move.selfEffect;
+    if (
+      selfFx &&
+      !sheerForced &&
+      attackerSide.currentHp > 0 &&
+      (selfFx.chance >= 100 || this.rng.next() * 100 < selfFx.chance)
+    ) {
+      this.applyMoveBoosts(side, selfFx.boosts, events);
+    }
 
+    // --- Recharge / self-KO / pivot ----------------------------------------
+    if (move.recharge && attackerSide.currentHp > 0) av.recharging = true;
+    if (move.selfKo && attackerSide.currentHp > 0) this.selfDestruct(side, attackerSide, events);
     this.host.onMoveDone?.(side, defenderIndex, events);
+    // Last: the party format switches the user out right here, mid-turn.
+    if (move.pivot && attackerSide.currentHp > 0 && !this.host.finished()) {
+      this.host.onPivot?.(side, events);
+    }
   }
 
   /* ----------------------------------------------------- move sub-routines */
@@ -556,13 +714,6 @@ export class BattleCore {
     if (move?.pp !== undefined && Number.isFinite(s.pp[index])) {
       s.pp[index] = Math.max(0, s.pp[index]! - 1);
     }
-  }
-
-  /** The defender's ability as seen by an attacker (Mold Breaker ignores it). */
-  private defenderAbility(attacker: BattleSide, defender: BattleSide) {
-    return abilityById(attacker.battler.ability)?.moldBreaker
-      ? undefined
-      : abilityById(defender.battler.ability);
   }
 
   /** Moves that act on the foe (and so are stopped by Protect and Substitute). */
@@ -613,7 +764,7 @@ export class BattleCore {
       1,
       Math.floor(s.battler.stats.defense * stageMultiplier('defense', s.stages.defense)),
     );
-    const roll = MIN_ROLL + this.rng.next() * (MAX_ROLL - MIN_ROLL);
+    const roll = this.rng.pick(DAMAGE_ROLLS);
     const hit = computeDamage({
       level: s.battler.level,
       power: 40,
@@ -636,6 +787,7 @@ export class BattleCore {
     });
     events.push({ kind: 'status', text: `${s.battler.name} hurt itself in its confusion!` });
     this.host.onIndirect?.(side, events);
+    this.checkReactiveItem(side, events);
     this.host.onMoveDone?.(side, other(side), events);
     return true;
   }
@@ -646,9 +798,12 @@ export class BattleCore {
     defender: BattleSide,
     move: BattleMove,
   ): { damage: number; effectiveness: number } | null {
-    if (move.fixedDamage === undefined && move.fractionDamage === undefined) return null;
+    if (move.fixedDamage === undefined && move.fractionDamage === undefined && !move.ohko) {
+      return null;
+    }
     const effectiveness = moveEffectiveness(move, sideTypes(defender), this.host.rules);
     if (effectiveness === 0) return { damage: 0, effectiveness };
+    if (move.ohko) return { damage: defender.currentHp, effectiveness };
     const damage =
       move.fixedDamage !== undefined
         ? move.fixedDamage === 'level'
@@ -720,12 +875,10 @@ export class BattleCore {
     events: BattleEvent[],
   ): boolean {
     const defenderSide = this.active(defenderIndex);
+    const absorb = absorbFor(this.active(side), defenderSide, move);
+    if (!absorb) return false;
     // Air Balloon: floating holders dodge Ground moves until the balloon pops.
-    if (
-      move.type === 'ground' &&
-      itemById(defenderSide.battler.item)?.airBalloon &&
-      !defenderSide.itemUsed
-    ) {
+    if (absorb.kind === 'balloon') {
       events.push({
         kind: 'item',
         side: defenderIndex,
@@ -734,9 +887,8 @@ export class BattleCore {
       });
       return true;
     }
-    const ability = this.defenderAbility(this.active(side), defenderSide);
-    if (!ability?.absorb || ability.absorb.type !== move.type) return false;
-    const { effect } = ability.absorb;
+    const ability = absorb.ability;
+    const effect = ability.absorb?.effect ?? 'nullify';
     if (effect === 'flash-fire') {
       defenderSide.volatiles.flashFire = true;
       events.push({
@@ -773,7 +925,7 @@ export class BattleCore {
     const attackerSide = this.active(side);
     const defenderSide = this.active(defenderIndex);
     if (attackerSide.currentHp <= 0) return;
-    const defAbility = this.defenderAbility(attackerSide, defenderSide);
+    const defAbility = defenderAbilityFor(attackerSide, defenderSide);
     const defItem = itemById(defenderSide.battler.item);
 
     if (defAbility?.contactStatus && this.rng.next() * 100 < defAbility.contactStatus.chance) {
@@ -824,11 +976,18 @@ export class BattleCore {
   ): void {
     const attackerSide = this.active(side);
     const defenderSide = this.active(defenderIndex);
+    const start = events.length;
     let didSomething = false;
 
     // A Substitute shields the foe from every status effect aimed at it.
     if (this.isAimedAtFoe(move) && defenderSide.volatiles.substitute > 0 && !move.flags?.sound) {
-      events.push({ kind: 'status', text: 'But it failed!' });
+      events.push({ kind: 'status', text: FAILED_TEXT });
+      return;
+    }
+
+    // Rest: sleep two turns, full heal (fails at full HP or when sleep is impossible).
+    if (move.selfStatus === 'sleep') {
+      if (!this.rest(side, events)) events.push({ kind: 'status', text: FAILED_TEXT });
       return;
     }
 
@@ -838,22 +997,21 @@ export class BattleCore {
         this.applyMoveBoosts(target, move.boosts, events, target !== side) || didSomething;
     }
     if (move.inflictStatus) {
-      didSomething = this.inflictStatus(defenderIndex, move.inflictStatus, events) || didSomething;
+      didSomething =
+        this.inflictStatus(defenderIndex, move.inflictStatus, events, true, attackerSide) ||
+        didSomething;
     }
     if (move.inflictConfusion) {
       didSomething = this.confuse(defenderIndex, events) || didSomething;
     }
     if (move.setsWeather) {
-      this.setWeather(move.setsWeather, attackerSide, events);
-      didSomething = true;
+      didSomething = this.setWeather(move.setsWeather, attackerSide, events) || didSomething;
     }
     if (move.setsTerrain) {
-      this.setTerrain(move.setsTerrain, events);
-      didSomething = true;
+      didSomething = this.setTerrain(move.setsTerrain, events) || didSomething;
     }
     if (move.setsHazard) {
-      this.layHazard(defenderIndex, move.setsHazard, events);
-      didSomething = true;
+      didSomething = this.layHazard(defenderIndex, move.setsHazard, events) || didSomething;
     }
     if (move.healing) {
       const before = attackerSide.currentHp;
@@ -878,9 +1036,33 @@ export class BattleCore {
     if (move.encore) didSomething = this.encore(defenderIndex, events) || didSomething;
     if (move.leechSeed) didSomething = this.seed(defenderIndex, events) || didSomething;
 
-    if (!didSomething) {
-      events.push({ kind: 'status', text: `${attackerSide.battler.name} used ${move.name}.` });
-    }
+    // Nothing happened: one "But it failed!" (unless a step already explained the failure).
+    const explained = events
+      .slice(start)
+      .some(
+        (e) => e.kind === 'status' && (e.text === FAILED_TEXT || e.text.startsWith('It doesn')),
+      );
+    if (!didSomething && !explained) events.push({ kind: 'status', text: FAILED_TEXT });
+  }
+
+  /** Rest: the user falls asleep for exactly two turns and restores all of its HP. */
+  private rest(side: SideIndex, events: BattleEvent[]): boolean {
+    const s = this.active(side);
+    if (s.currentHp >= s.maxHp || s.status === 'sleep') return false;
+    if (terrainBlocksStatus(this.field.terrain, 'sleep', battlerGrounded(s))) return false;
+    const ability = abilityById(s.battler.ability);
+    if (ability?.statusImmunity === 'all' || ability?.statusImmunity === 'sleep') return false;
+    s.status = 'sleep';
+    s.sleepTurns = REST_SLEEP_TURNS;
+    s.toxicCounter = 0;
+    events.push({
+      kind: 'status-set',
+      side,
+      status: 'sleep',
+      text: `${s.battler.name} slept and became healthy!`,
+    });
+    this.heal(side, s.maxHp - s.currentHp, events, '');
+    return true;
   }
 
   /* ------------------------------------------------- field & volatile moves */
@@ -1015,29 +1197,27 @@ export class BattleCore {
         this.heal(side, heal, events, `${s.battler.name} is healed by the terrain!`);
       }
 
-      // Speed Boost
-      if (ability?.speedBoost) {
+      // Speed Boost (not on the turn the Pokémon came in)
+      if (ability?.speedBoost && !s.switchedThisTurn) {
         this.changeStage(side, 'speed', 1, events);
       }
 
-      // Leftovers / Black Sludge
-      if (item?.leftovers && s.currentHp < s.maxHp) {
-        if (item.id === 'black-sludge' && !sideTypes(s).includes('poison')) {
-          this.indirectDamage(
-            side,
-            Math.max(1, Math.floor(s.maxHp / 16)),
-            events,
-            `${s.battler.name} is hurt by the Black Sludge!`,
-          );
-          if (this.host.afterResidual(side, events)) continue;
-        } else {
-          this.heal(
-            side,
-            Math.max(1, Math.floor(s.maxHp * item.leftovers)),
-            events,
-            `${s.battler.name} restored a little HP!`,
-          );
-        }
+      // Leftovers / Black Sludge (which hurts non-Poison holders even at full HP)
+      if (item?.poisonOnly && !sideTypes(s).includes('poison')) {
+        this.indirectDamage(
+          side,
+          Math.max(1, Math.floor(s.maxHp / 8)),
+          events,
+          `${s.battler.name} is hurt by the Black Sludge!`,
+        );
+        if (this.host.afterResidual(side, events)) continue;
+      } else if (item?.leftovers && s.currentHp < s.maxHp) {
+        this.heal(
+          side,
+          Math.max(1, Math.floor(s.maxHp * item.leftovers)),
+          events,
+          `${s.battler.name} restored a little HP!`,
+        );
       }
 
       // Status residual
@@ -1050,45 +1230,25 @@ export class BattleCore {
 
       // Leech Seed drain
       if (s.volatiles.leechSeed && !magicGuard) {
-        const dmg = Math.max(1, Math.floor(s.maxHp / 8));
+        const before = s.currentHp;
         this.indirectDamage(
           side,
-          dmg,
+          Math.max(1, Math.floor(s.maxHp / 8)),
           events,
           `${s.battler.name}'s health is sapped by Leech Seed!`,
         );
-        if (this.active(other(side)).currentHp > 0) this.heal(other(side), dmg, events, '');
+        // The seeder only gains what the target actually lost.
+        const drained = before - s.currentHp;
+        if (this.active(other(side)).currentHp > 0) this.heal(other(side), drained, events, '');
         if (this.host.afterResidual(side, events)) continue;
       }
 
-      // Orbs (self-inflict at end of first eligible turn)
+      // Orbs (self-inflict at end of first eligible turn; type immunities and terrain still apply)
       if (item?.selfStatus && s.status === 'none') {
-        this.inflictStatus(side, item.selfStatus, events, true);
+        this.inflictStatus(side, item.selfStatus, events);
       }
-      // Lum-style cure
-      if (item?.curesStatus && s.status !== 'none' && !s.itemUsed) {
-        const cures = item.curesStatus === 'all' || item.curesStatus === s.status;
-        if (cures) {
-          s.status = 'none';
-          s.toxicCounter = 0;
-          s.itemUsed = true;
-          events.push({
-            kind: 'cure',
-            side,
-            text: `${s.battler.name}'s ${item.name} cured its status!`,
-          });
-        }
-      }
-      // Sitrus pinch heal
-      if (item?.pinchHeal && !s.itemUsed && s.currentHp > 0 && s.currentHp <= s.maxHp / 2) {
-        s.itemUsed = true;
-        this.heal(
-          side,
-          Math.floor(s.maxHp * item.pinchHeal),
-          events,
-          `${s.battler.name} restored HP with its Berry!`,
-        );
-      }
+      // Lum / Sitrus fallback (they normally trigger right when the status or damage lands)
+      this.checkReactiveItem(side, events);
     }
 
     // Volatile countdowns (Taunt, Encore) for whoever is still standing
@@ -1128,38 +1288,94 @@ export class BattleCore {
       events.push({ kind: 'field', text: 'The twisted dimensions returned to normal!' });
     }
 
-    // Field counters
+    // Field counters — a gym's permanent weather / terrain returns once a timed one runs out
     if (field.weatherTurns > 0) {
       field.weatherTurns -= 1;
       if (field.weatherTurns === 0 && field.weather !== 'none') {
-        field.weather = 'none';
-        events.push({ kind: 'weather', weather: 'none', text: 'The weather cleared up.' });
+        const base = field.baseWeather ?? 'none';
+        if (base !== 'none' && base !== field.weather) {
+          field.weather = base;
+          field.weatherTurns = PERMANENT_TURNS;
+          events.push({ kind: 'weather', weather: base, text: weatherSetMessage(base) });
+        } else if (base !== 'none') {
+          field.weatherTurns = PERMANENT_TURNS;
+        } else {
+          field.weather = 'none';
+          events.push({ kind: 'weather', weather: 'none', text: 'The weather cleared up.' });
+        }
       }
     }
     if (field.terrainTurns > 0) {
       field.terrainTurns -= 1;
       if (field.terrainTurns === 0 && field.terrain !== 'none') {
-        field.terrain = 'none';
-        events.push({ kind: 'terrain', terrain: 'none', text: 'The terrain faded.' });
+        const base = field.baseTerrain ?? 'none';
+        if (base !== 'none' && base !== field.terrain) {
+          field.terrain = base;
+          field.terrainTurns = PERMANENT_TURNS;
+          events.push({ kind: 'terrain', terrain: base, text: terrainSetMessage(base) });
+        } else if (base !== 'none') {
+          field.terrainTurns = PERMANENT_TURNS;
+        } else {
+          field.terrain = 'none';
+          events.push({ kind: 'terrain', terrain: 'none', text: 'The terrain faded.' });
+        }
       }
+    }
+  }
+
+  /**
+   * Reactive held items, checked right after HP or status changes (and as an end-of-turn
+   * fallback): Lum Berry cures a status, Sitrus Berry heals at half HP or less.
+   */
+  checkReactiveItem(side: SideIndex, events: BattleEvent[]): void {
+    const s = this.active(side);
+    if (s.itemUsed || s.currentHp <= 0) return;
+    const item = itemById(s.battler.item);
+    if (!item) return;
+    if (item.curesStatus && s.status !== 'none') {
+      if (item.curesStatus === 'all' || item.curesStatus === s.status) {
+        s.status = 'none';
+        s.sleepTurns = 0;
+        s.toxicCounter = 0;
+        s.itemUsed = true;
+        events.push({
+          kind: 'cure',
+          side,
+          text: `${s.battler.name}'s ${item.name} cured its status!`,
+        });
+        return;
+      }
+    }
+    if (item.pinchHeal && s.currentHp <= s.maxHp / 2) {
+      s.itemUsed = true;
+      this.heal(
+        side,
+        Math.floor(s.maxHp * item.pinchHeal),
+        events,
+        `${s.battler.name} restored HP with its Berry!`,
+      );
     }
   }
 
   /* --------------------------------------------------------------- atoms */
 
+  /**
+   * Put a non-volatile status on a side. Type and ability immunities and protecting terrain
+   * always apply (held orbs included). With `announce` (a status *move*), an immunity is logged
+   * as "It doesn't affect …"; `attacker` lets Mold Breaker ignore immunity abilities. A Lum
+   * Berry cures the new status at once.
+   */
   inflictStatus(
     side: SideIndex,
     status: StatusCondition,
     events: BattleEvent[],
-    force = false,
+    announce = false,
+    attacker?: BattleSide,
   ): boolean {
     const s = this.active(side);
-    const ability = abilityById(s.battler.ability);
-    if (ability?.statusImmunity === 'all' || ability?.statusImmunity === status) return false;
-    if (!force) {
-      if (!canApplyStatus(status, sideTypes(s), s.status)) return false;
-      if (terrainBlocksStatus(this.field.terrain, status, battlerGrounded(s))) return false;
-    } else if (s.status !== 'none') {
+    if (s.status !== 'none' || status === 'none') return false;
+    if (!canInflict(s, status, this.field, attacker)) {
+      if (announce) events.push({ kind: 'status', text: doesNotAffect(s.battler.name) });
       return false;
     }
     s.status = status;
@@ -1171,6 +1387,7 @@ export class BattleCore {
       status,
       text: statusSetMessage(s.battler.name, status),
     });
+    this.checkReactiveItem(side, events);
     return true;
   }
 
@@ -1236,33 +1453,38 @@ export class BattleCore {
     return true;
   }
 
-  setWeather(weather: Weather, setter: BattleSide, events: BattleEvent[]): void {
-    if (this.field.weather === weather) return;
+  /** Set a timed weather; false (nothing logged) when it is already active. */
+  setWeather(weather: Weather, setter: BattleSide, events: BattleEvent[]): boolean {
+    if (this.field.weather === weather) return false;
     const item = itemById(setter.battler.item);
     this.field.weather = weather;
     this.field.weatherTurns = item?.weatherRock === weather ? 8 : 5;
     events.push({ kind: 'weather', weather, text: weatherSetMessage(weather) });
+    return true;
   }
 
-  setTerrain(terrain: Terrain, events: BattleEvent[]): void {
-    if (this.field.terrain === terrain) return;
+  /** Set a timed terrain; false when it is already active. */
+  setTerrain(terrain: Terrain, events: BattleEvent[]): boolean {
+    if (this.field.terrain === terrain) return false;
     this.field.terrain = terrain;
     this.field.terrainTurns = 5;
     events.push({ kind: 'terrain', terrain, text: terrainSetMessage(terrain) });
+    return true;
   }
 
-  layHazard(targetSide: SideIndex, kind: HazardKind, events: BattleEvent[]): void {
+  /** Add a hazard layer on `targetSide`; false when it is already at its maximum. */
+  layHazard(targetSide: SideIndex, kind: HazardKind, events: BattleEvent[]): boolean {
     const res = addHazard(this.field.hazards[targetSide], kind);
     this.field.hazards[targetSide] = res.state;
-    if (res.added) {
-      const label = targetSide === 0 ? 'your side' : 'the foe';
-      events.push({
-        kind: 'hazard',
-        side: targetSide,
-        hazard: kind,
-        text: hazardSetMessage(kind, label),
-      });
-    }
+    if (!res.added) return false;
+    const label = targetSide === 0 ? 'your side' : 'the foe';
+    events.push({
+      kind: 'hazard',
+      side: targetSide,
+      hazard: kind,
+      text: hazardSetMessage(kind, label),
+    });
+    return true;
   }
 
   heal(side: SideIndex, amount: number, events: BattleEvent[], text: string): void {
@@ -1289,5 +1511,6 @@ export class BattleCore {
     });
     if (text) events.push({ kind: 'status', text });
     this.host.onIndirect?.(side, events);
+    this.checkReactiveItem(side, events);
   }
 }

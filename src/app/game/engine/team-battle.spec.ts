@@ -165,6 +165,70 @@ describe('TeamBattle', () => {
     expect(tb.state.parties[0][2]!.status).toBe('none');
   });
 
+  it('CPU switching follows the Inverse Cup chart', () => {
+    const water: BattleMove = { ...tackle, name: 'Surf', type: 'water', damageClass: 'special' };
+    const cpu = () => [
+      mk({ name: 'Fire', types: ['fire'] }),
+      mk({ name: 'Grass', types: ['grass'] }),
+    ];
+    const foe = [mk({ name: 'Water', types: ['water'], moves: [water] })];
+    // Normal chart: Water hits Fire hard → switch to the Grass type, which resists it.
+    expect(new TeamBattle(foe, cpu(), 'sw').chooseAction(1)).toEqual(swap(1));
+    // Inverse: Water is resisted by Fire, and Grass would now be weak — stay in.
+    const inverse = new TeamBattle(foe, cpu(), 'sw', { rules: { inverse: true } });
+    expect(inverse.chooseAction(1).type).toBe('move');
+  });
+
+  it('CPU switching skips a candidate the entry hazards would knock out', () => {
+    const water: BattleMove = { ...tackle, name: 'Surf', type: 'water', damageClass: 'special' };
+    const cpu = [
+      mk({ name: 'Fire', types: ['fire'] }),
+      mk({ name: 'Grass', types: ['grass'] }),
+      mk({ name: 'Dragon', types: ['dragon'] }),
+    ];
+    const tb = new TeamBattle([mk({ types: ['water'], moves: [water] })], cpu, 'hz', {
+      startHpB: [250, 20, 250],
+    });
+    tb.state.field.hazards[1] = { 'stealth-rock': 1, spikes: 3, 'toxic-spikes': 0 };
+    expect(tb.chooseAction(1)).toEqual(swap(2));
+  });
+
+  it('CPU does not switch twice in a row (no ping-pong)', () => {
+    const water: BattleMove = { ...tackle, name: 'Surf', type: 'water', damageClass: 'special' };
+    const fire: BattleMove = { ...tackle, name: 'Flamethrower', type: 'fire' };
+    const cpu = [mk({ name: 'Fire', types: ['fire'] }), mk({ name: 'Grass', types: ['grass'] })];
+    const foe = [
+      mk({ name: 'Water', types: ['water'], moves: [water] }),
+      mk({ name: 'Flame', types: ['fire'], moves: [fire] }),
+    ];
+    const tb = new TeamBattle(foe, cpu, 'pp');
+    const first = tb.chooseAction(1);
+    expect(first).toEqual(swap(1)); // Fire → Grass against the Water type
+    tb.takeTurn(swap(1), first); // …while the player brings in its Fire type
+    expect(tb.active(1).battler.name).toBe('Grass');
+    // Grass is now outmatched and Fire would resist — but it switched last turn.
+    expect(tb.chooseAction(1).type).toBe('move');
+    tb.takeTurn(move(0), move(0));
+    expect(tb.chooseAction(1)).toEqual(swap(0)); // a turn later it may switch again
+  });
+
+  it('the CPU Terastallizes when its Tera type turns a weakness into a resistance', () => {
+    const fire: BattleMove = { ...tackle, name: 'Flamethrower', type: 'fire' };
+    const grass = mk({ name: 'Grass', types: ['grass'], teraType: 'water' });
+    const tb = new TeamBattle([mk({ types: ['fire'], moves: [fire] })], [grass], 'tera');
+    expect(tb.chooseAction(1)).toMatchObject({ type: 'move', tera: true });
+    const basic = new TeamBattle([mk({ types: ['fire'], moves: [fire] })], [{ ...grass }], 'tera', {
+      aiTier: 'basic',
+    });
+    expect(basic.chooseAction(1)).not.toHaveProperty('tera');
+    const noTera = new TeamBattle(
+      [mk({ types: ['fire'], moves: [fire] })],
+      [mk({ types: ['grass'] })],
+      't',
+    );
+    expect(noTera.chooseAction(1)).not.toHaveProperty('tera');
+  });
+
   it('ticks residual damage from a carried-in poison at end of turn', () => {
     const teamA = [mk({ name: 'Poisoned', moves: [weak] })];
     const teamB = [

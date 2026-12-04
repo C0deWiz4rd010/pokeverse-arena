@@ -8,6 +8,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { BattlerFactory } from '../../core/battle/battler-factory';
@@ -69,6 +70,8 @@ export class BattleComponent extends BattlePresenterBase {
 
   /** `?daily=1` (e.g. from the command palette) jumps straight into the daily. */
   readonly dailyParam = input<string | undefined>(undefined, { alias: 'daily' });
+  /** `?pokemon=<name>` pre-fills the player's fighter. */
+  readonly pokemonParam = input<string | undefined>(undefined, { alias: 'pokemon' });
   /** 'daily' battles are seeded from the date and feed the streak record. */
   protected readonly mode = signal<'free' | 'daily'>('free');
   protected readonly titleCase = titleCase;
@@ -163,6 +166,11 @@ export class BattleComponent extends BattlePresenterBase {
         autoStarted = true;
         void this.startDaily();
       }
+    });
+    // Deep link (?pokemon=charizard, the detail page's "Battle" button): pre-fill the fighter.
+    effect(() => {
+      const wanted = this.pokemonParam()?.trim().toLowerCase();
+      if (wanted && /^[a-z0-9-]{1,40}$/.test(wanted)) untracked(() => this.playerInput.set(wanted));
     });
   }
 

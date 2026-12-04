@@ -1,10 +1,11 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryService } from '../../core/audio/cry.service';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
-import { WhosThatComponent } from './whos-that';
+import { SaveService } from '../../core/storage/save.service';
+import { WHOS_THAT_BEST_KEY, WhosThatComponent } from './whos-that';
 
 const pool: PokedexEntry[] = [
   { id: 1, name: 'bulbasaur', artwork: '', types: [], gen: 1 },
@@ -54,7 +55,24 @@ function seedRandom(): void {
 const opts = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLButtonElement>('.opt'));
 
 describe('WhosThatComponent', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
   afterEach(() => vi.restoreAllMocks());
+
+  it('keeps the best streak across sessions', () => {
+    seedRandom();
+    const first = setup();
+    opts(first.el)
+      .find((b) => b.textContent!.trim() === 'Bulbasaur')!
+      .click();
+    first.fixture.detectChanges();
+    expect(TestBed.inject(SaveService).read(WHOS_THAT_BEST_KEY, 0)).toBe(1);
+    TestBed.resetTestingModule();
+    const again = setup();
+    expect(again.el.querySelectorAll('.score strong')[1]?.textContent).toBe('1');
+  });
 
   it('shows three distinct options with a hidden silhouette', () => {
     const { el } = setup();

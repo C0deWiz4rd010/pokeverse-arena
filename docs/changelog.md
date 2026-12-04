@@ -4,6 +4,84 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.1.2 — 2026-12-04
+
+🎨⚔️📘 **Design system, a correct battle engine, smarter AI and a deeper Pokédex / Team Builder** (phases Q3, Q4, Q5 and Q8
+of the [master plan v3.1](improvement-plan-v3.1.md), shipped together because they share files).
+
+### Fixed — design system & shell (Q3)
+
+- Move buttons, their tooltips, the Battle orb ring, the sticky Pokédex filter bar and most Tournament surfaces show their dark
+  backgrounds again: `--bg` was a gradient, so every `color-mix(var(--bg) …)` was invalid and rendered transparent.
+- Pokédex compare, quick view, Who's That and the sticky Type Lab headers are solid instead of see-through.
+- Ctrl+K while a dialog is open no longer freezes the app: one overlay stack owns `inert`, the palette opens on top and Escape closes
+  only the top layer. Toasts and the confirm dialog stay usable under any overlay.
+- The "More" sheet closes on Back and when the window gets wider than 768 px; the tablet menu closes on Escape, an outside tap or
+  navigation and scrolls when taller than the screen.
+- Compare tray, install banner, toasts and back-to-top no longer cover each other or hide behind the phone tab bar (z-index tokens,
+  one bottom offset); the duplicate back-to-top is gone.
+- 0.6 m shows as 2'00" (not 1'12"); the landscape tab bar clears the iPhone home indicator; opening a dialog no longer shifts the page;
+  stat bars scale to 255.
+- The move tooltip is no longer clipped and works on touch (info button); the effectiveness badge no longer covers the category icon.
+- "Skip to main content" jumps to the content instead of opening Home; unknown addresses show a *Page not found* page.
+- Status badges are readable (AA contrast, larger, translated, full names for screen readers).
+
+### Changed — design system & shell (Q3)
+
+- Navigation exposes the current page (`aria-current`), the More tab lights up for sheet-only pages, the active link no longer relies on
+  colour alone and Windows High Contrast is supported. After a page change focus moves to the new heading and the page is announced.
+- Detail pages carry the Pokémon's name in the tab title; Fusion has its own DNA icon.
+- One shared button style (real disabled state, no hover lift on touch); type badges come in sizes; new `pv-skeleton`; glows follow the
+  accent theme; the background animation and frosted-glass blur are lighter on touch devices. The unused ComingSoon component is gone.
+
+### Fixed — battle engine (Q4)
+
+- Moves that cannot affect the target no longer trigger contact damage, pop an Air Balloon, hit a Substitute or pivot.
+- Sleep lasts 1–3 turns as in Gen 9; Rest sleeps exactly two turns.
+- Explosion and Self-Destruct knock out the user (the AI only uses them as a last resort).
+- Drawbacks and self-boosts (Close Combat, Draco Meteor, Ice Hammer, Aqua Step …) apply on a KO and into a Substitute and always affect the
+  user; Sheer Force keeps Close Combat's drops; Life Orb recoil only disappears for moves that really lose an effect.
+- A Pokémon knocked out by entry hazards on switch-in faints properly and can end the match; nobody attacks a fainted target any more.
+- Levitate / Air Balloon float over Spikes and Toxic Spikes; Stealth Rock follows the Inverse Cup chart.
+- Sitrus and Lum Berries trigger at once; Toxic badly poisons (and Immunity blocks it); Thunder Wave, powder and Prankster immunities,
+  absorb abilities and evasion apply to status moves; failed status moves say "But it failed!" / "It doesn't affect …".
+- Typeless Struggle with ¼ max-HP recoil; Huge Power only boosts Attack; Orbs, Black Sludge, Eviolite and Assault Vest follow their rules;
+  Intimidate after a double KO hits the replacement; a gym's permanent weather/terrain returns.
+- Damage uses Gen 5+ rounding and the 16 real damage rolls; speed ties are random; toxic counter, Speed Boost and Leech Seed fixed.
+
+### Changed — AI, movesets & Tera (Q5)
+
+- The AI stops useless setup/weather/hazards, respects immunities and Taunt, switches by the active rules and hazards without ping-pong,
+  weighs accuracy, recharge, charge turns and recoil; the elite tier looks one turn ahead.
+- Pokémon get a Tera type; computer trainers Terastallize when it pays; Tera's 60-power floor and Adaptability are modelled.
+- Movesets are chosen by role from the level-up learnset (STAB, coverage, one support move; variable-power and OHKO moves work), cached
+  per species. Tournament CPUs fight with real moves, PP, ability, item and Tera type.
+- U-turn / Volt Switch / Flip Turn switch out right after the hit for computer trainers.
+- The golden-master replay hashes live in a JSON file, are regenerated with `GOLDEN_UPDATE=1` and a failure names its seed. They were
+  regenerated for this release because the fixes above intentionally change battle outcomes.
+
+### Fixed — Pokédex, detail & Team Builder (Q8)
+
+- Arena and the Champion Gauntlet use your Team Builder loadout (moves, ability, nature, nickname); the Gauntlet fields up to six, a short
+  roster is topped up and a toast says where the squad comes from.
+- Pokédex: Back keeps the filters, palette "Show my favorites" works, shared type links show loading, a failed type download offers
+  *Try again* (also when back online), caught markers update right after a catch.
+- Detail: fast prev/next can't show the wrong Pokémon, error states instead of endless loading, sprite toggles fixed, prev/next on form
+  pages, dragging to select text no longer switches Pokémon, the *Battle* button pre-fills the fighter.
+- Full evolution conditions (friendship, time, moves, locations, items, trades …), also for screen readers.
+- Shortcuts ignore modifiers, typing and open dialogs and can be switched off on the Profile page.
+- Team Builder: import on an empty team, keyboard-accessible import buttons, "#25" works in the add field; searching "Mr. Mime",
+  "tapu koko" or "Farfetch'd" works everywhere; Profile mastery maxima; the Trainer Card fits long names; Home suggests the Gauntlet at 8 badges.
+
+### Changed — Pokédex, detail & Team Builder (Q8)
+
+- Team Builder: engine-picked default moves, a move picker with search, sorting and info, Clear asks first and Remove/Clear/Import can be
+  undone, reorderable members (the first three are the Arena squad), Pokémon Showdown text import/export.
+- Ratings and coverage count the chosen moves and immunity abilities; the Type Lab uses the same rating, can load your roster and works
+  fully with the keyboard.
+- Detail move list filterable by game with every learn method; achievements show progress and new ones exist for the Pokédex, Team Builder,
+  Stat Showdown and Who's That; Stat Showdown is in the palette; faster Pokédex (small sprites, fewer requests, cheaper hover).
+
 ## v3.1.1 — 2026-12-04
 
 📶 **Really offline, safely updated** (phase Q2 of the [master plan v3.1](improvement-plan-v3.1.md)).

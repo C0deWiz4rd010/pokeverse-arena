@@ -145,6 +145,24 @@
     </button>
   }
 
+  <button
+    type="button"
+    class="setting-row"
+    [class.on]="shortcuts.enabled()"
+    role="switch"
+    [attr.aria-checked]="shortcuts.enabled()"
+    (click)="shortcuts.setEnabled(!shortcuts.enabled())"
+  >
+    <span class="setting-info">
+      <span class="setting-icon"><pv-icon name="zap" /></span>
+      <span>
+        <strong>{{ 'Single-key shortcuts' | t }}</strong>
+        <span class="setting-sub">{{ 'Keys like S (shiny) and the arrow keys on the Pokédex and detail pages' | t }}</span>
+      </span>
+    </span>
+    <span class="switch" aria-hidden="true"><span class="knob"></span></span>
+  </button>
+
   <h3 class="h">{{ 'Mastery' | t }}</h3>
   <div class="mastery">
     @for (m of mastery(); track m.label) {
@@ -180,6 +198,19 @@
         <div class="ach-text">
           <strong>{{ a.achievement.name | t }}</strong>
           <span>{{ a.achievement.desc | t }}</span>
+          @if (!a.unlocked && a.progress; as p) {
+            <span
+              class="ach-progress"
+              role="progressbar"
+              [attr.aria-valuenow]="p.cur"
+              aria-valuemin="0"
+              [attr.aria-valuemax]="p.target"
+              [attr.aria-label]="'{0} of {1}' | t: [p.cur, p.target]"
+            >
+              <span class="ach-track"><span class="ach-fill" [style.width.%]="p.target ? (p.cur / p.target) * 100 : 0"></span></span>
+              <span class="ach-count-text">{{ p.cur }} / {{ p.target }}</span>
+            </span>
+          }
         </div>
         @if (a.unlocked) {
           <span class="ach-check"><pv-icon name="check" /></span>
@@ -193,10 +224,19 @@
   <h3 class="h">{{ 'Your data' | t }}</h3>
   <div class="data-actions">
     <button type="button" class="btn card-btn" (click)="exportSave()"><pv-icon name="download" /> {{ 'Export save' | t }}</button>
-    <label class="btn card-btn import-btn">
+    <!-- A real button (keyboard and switch access); the file input itself stays out of the tab order. -->
+    <input
+      #saveFile
+      class="sr-only"
+      type="file"
+      tabindex="-1"
+      aria-hidden="true"
+      accept="application/json,.json"
+      (change)="importSave($event)"
+    />
+    <button type="button" class="btn card-btn import-btn" (click)="saveFile.click()">
       <pv-icon name="upload" /> {{ 'Import save' | t }}
-      <input type="file" accept="application/json,.json" (change)="importSave($event)" hidden />
-    </label>
+    </button>
   </div>
   <p class="data-note">{{ 'Saves live only in this browser. Export a backup before clearing site data or switching devices.' | t }}</p>
   <button type="button" class="btn card-btn" (click)="refreshData()" [disabled]="refreshing()">

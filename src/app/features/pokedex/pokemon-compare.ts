@@ -1,4 +1,5 @@
 import { ModalDirective } from '../../core/ui/modal/modal';
+import { StateComponent } from '../../core/ui/state/state';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -43,7 +44,14 @@ const STAT_ROWS: { key: StatKey; label: string }[] = [
 @Component({
   selector: 'pv-pokemon-compare',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, TypeBadgeComponent, IconComponent, ModalDirective],
+  imports: [
+    TranslatePipe,
+    RouterLink,
+    TypeBadgeComponent,
+    IconComponent,
+    ModalDirective,
+    StateComponent,
+  ],
   template: `
     <div class="backdrop" role="presentation" data-keep-live (click)="close.emit()"></div>
     <div
@@ -60,9 +68,24 @@ const STAT_ROWS: { key: StatKey; label: string }[] = [
         </button>
       </header>
 
-      @if (!mons().length) {
-        <p class="loading">{{ 'Loading…' | t }}</p>
+      @if (loading()) {
+        <p class="loading" role="status">{{ 'Loading…' | t }}</p>
+      } @else if (!mons().length) {
+        <pv-state
+          kind="error"
+          [card]="false"
+          [title]="'Could not load these Pokémon' | t"
+          [text]="'Check your connection and try again.' | t"
+          [actionLabel]="'Try again' | t"
+          (action)="reload()"
+        />
       } @else {
+        @if (failedCount() > 0) {
+          <p class="partial" role="status">
+            {{ 'Some Pokémon could not be loaded and are missing here.' | t }}
+            <button class="link" type="button" (click)="reload()">{{ 'Try again' | t }}</button>
+          </p>
+        }
         <!-- overlaid stat radars: one polygon per Pokémon, color-coded -->
         <div class="radar-wrap">
           <svg
@@ -116,7 +139,7 @@ const STAT_ROWS: { key: StatKey; label: string }[] = [
               <span class="num">{{ padId(m.id) }}</span>
               <div class="types">
                 @for (t of m.types; track t) {
-                  <pv-type-badge [type]="t" />
+                  <pv-type-badge [type]="t" size="sm" />
                 }
               </div>
             </div>
@@ -148,7 +171,7 @@ const STAT_ROWS: { key: StatKey; label: string }[] = [
           @for (m of mons(); track m.id) {
             <div class="cell weak">
               @for (t of weaknesses(m); track t) {
-                <pv-type-badge [type]="t" />
+                <pv-type-badge [type]="t" size="sm" />
               }
             </div>
           }
@@ -192,14 +215,30 @@ export class PokemonCompareComponent {
   }
 
   protected readonly mons = signal<QuickDetail[]>([]);
+  protected readonly loading = signal(true);
+  protected readonly failedCount = signal(0);
+  private readonly retry = signal(0);
+  /** Only the newest request may write its result (ids can change while loading). */
+  private seq = 0;
 
   constructor() {
     effect(() => {
       const ids = this.ids();
-      void Promise.all(ids.map((id) => this.detailSvc.load(id).catch(() => null))).then((list) =>
-        this.mons.set(list.filter((m): m is QuickDetail => m !== null)),
-      );
+      this.retry();
+      const run = ++this.seq;
+      this.loading.set(true);
+      void Promise.all(ids.map((id) => this.detailSvc.load(id).catch(() => null))).then((list) => {
+        if (run !== this.seq) return;
+        const ok = list.filter((m): m is QuickDetail => m !== null);
+        this.mons.set(ok);
+        this.failedCount.set(list.length - ok.length);
+        this.loading.set(false);
+      });
     });
+  }
+
+  protected reload(): void {
+    this.retry.update((n) => n + 1);
   }
 
   protected art(m: QuickDetail): string {

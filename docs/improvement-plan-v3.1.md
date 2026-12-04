@@ -36,15 +36,19 @@ K-Phasen = Minor-Releases v3.2.0 … v3.7.0.
 | 0 | Vorbereitung: Plan + Audit ins Repo, offene Spec-Änderung | – | ✅ |
 | Q1 | Datenverlust & Start-Robustheit | v3.1.0 | ✅ |
 | Q2 | PWA, Offline & Update-Flow | v3.1.1 | ✅ |
-| Q3 | Design-System, Overlays & Shell | v3.1.2 | ⏳ |
-| Q4 | Battle-Engine: Korrektheit | v3.1.3 | ⏳ |
-| Q5 | KI, Movesets & Tera | v3.1.4 | ⏳ |
-| Q6 | Battle-UI & Presenter | v3.1.5 | ⏳ |
-| Q7 | Spielmodi: Flows, Resume & Balance | v3.1.6 | ⏳ |
-| Q8 | Pokédex, Detail, Team Builder ↔ Arena | v3.1.7 | ⏳ |
-| Q9 | Barrierefreiheit & i18n durchgängig | v3.1.8 | ⏳ |
-| Q10 | Tests, CI & Tooling | v3.1.9 | ⏳ |
-| Q11 | Dokumentation | v3.1.10 | ⏳ |
+| Q3 | Design-System, Overlays & Shell | v3.1.2 | ✅ |
+| Q4 | Battle-Engine: Korrektheit | v3.1.2 | ✅ |
+| Q5 | KI, Movesets & Tera | v3.1.2 | ✅ |
+| Q6 | Battle-UI & Presenter | v3.1.3 | ⏳ |
+| Q7 | Spielmodi: Flows, Resume & Balance | v3.1.4 | ⏳ |
+| Q8 | Pokédex, Detail, Team Builder ↔ Arena | v3.1.2 | ✅ |
+| Q9 | Barrierefreiheit & i18n durchgängig | v3.1.5 | ⏳ |
+| Q10 | Tests, CI & Tooling | v3.1.6 | ⏳ |
+| Q11 | Dokumentation | v3.1.7 | ⏳ |
+
+Q3, Q4, Q5 und Q8 wurden parallel umgesetzt und — weil sie sich Dateien teilen (Wörterbücher, `battler-factory.ts`) — gemeinsam als
+v3.1.2 ausgeliefert; die folgenden Versionsnummern rücken entsprechend nach. Offene Reste: Seeds pro Versuch an den Aufrufstellen und
+Fang-Registrierung aus World/Odyssey/Spire (→ Q7), Pivot-Wahl des Spielers (→ Q6), vorberechneter Dex-Index (→ Q10/Tooling).
 | K1 | Spielgefühl: Impact Grammar, Type Voice, Rang-Zeremonie, Play of the Battle | v3.2.0 | ⏳ |
 | K2 | Kampftiefe: Boss-Phasen mit Ansage, Pakte, Omen | v3.3.0 | ⏳ |
 | K3 | Teilen ohne Server: Team-Sigillen, Showdown-Gauntlet, Pass-and-Play | v3.4.0 | ⏳ |

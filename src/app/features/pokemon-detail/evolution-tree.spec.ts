@@ -49,6 +49,28 @@ describe('EvolutionTreeComponent', () => {
     ]);
   });
 
+  it('renders every condition of every method, readable by screen readers', () => {
+    const espeon: EvolutionNode = {
+      ...node(196, 'espeon', 'High friendship · Daytime'),
+      methods: [
+        [
+          { text: 'High friendship', params: [] },
+          { text: 'Daytime', params: [] },
+        ],
+        [{ text: 'Use {0}', params: ['Sun Stone'] }],
+      ],
+    };
+    const { el } = render(node(133, 'eevee', null, [espeon]));
+    const methods = Array.from(el.querySelectorAll('.trigger .method')).map((m) =>
+      m.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+    expect(methods).toEqual(['High friendship · Daytime', 'Use Sun Stone']);
+    expect(el.querySelector('.trigger .or')?.textContent?.trim()).toBe('or');
+    const arrow = el.querySelector('.arrow')!;
+    expect(arrow.getAttribute('aria-hidden')).toBeNull();
+    expect(arrow.querySelector('.sr-only')?.textContent).toContain('Evolves into Espeon');
+  });
+
   it('marks only the current Pokémon', () => {
     const { el } = render(EEVEE, 135);
     const current = el.querySelectorAll('a.node.current');

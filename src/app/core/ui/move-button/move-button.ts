@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { I18nService } from '../../i18n/i18n.service';
 import { TypeBadgeComponent } from '../type-badge/type-badge';
 import { IconComponent } from '../icon/icon';
@@ -39,7 +49,7 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
       [disabled]="disabled()"
       [attr.aria-label]="ariaLabel()"
       [attr.aria-describedby]="tipId"
-      (click)="picked.emit()"
+      (click)="pick()"
     >
       <span class="mv-glow" aria-hidden="true"></span>
 
@@ -48,7 +58,11 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
         @if (hotkey() !== null) {
           <kbd class="mv-key" aria-hidden="true">{{ hotkey() }}</kbd>
         }
-        <span class="mv-cat" [attr.data-cat]="move().damageClass" [title]="cat().label">
+        <!-- in the row (not absolutely placed), so it never covers the category icon -->
+        @if (eff(); as e) {
+          <span class="mv-eff" [attr.data-tier]="e.tier">{{ effShort(e.mult) }}</span>
+        }
+        <span class="mv-cat" [attr.data-cat]="move().damageClass" [title]="cat().label | t">
           <pv-icon [name]="cat().icon" />
         </span>
       </span>
@@ -64,54 +78,79 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
           >
         </span>
       </span>
+    </button>
 
-      @if (eff(); as e) {
-        <span class="mv-eff" [attr.data-tier]="e.tier">{{ effShort(e.mult) }}</span>
-      }
+    <!-- Touch screens have no hover: this toggle opens the details instead (shown via CSS
+         only where hover is unavailable). The tooltip sits OUTSIDE the button, so the
+         button's overflow clipping can never cut it off. -->
+    <button
+      class="mv-info"
+      type="button"
+      [attr.aria-expanded]="tipOpen()"
+      [attr.aria-controls]="tipId"
+      [attr.aria-label]="'Move details' | t"
+      (click)="toggleTip()"
+    >
+      <pv-icon name="info" />
+    </button>
 
-      <span class="tip" role="tooltip" [id]="tipId">
-        <span class="tip-head">
-          <span class="tip-icon" aria-hidden="true"><pv-icon [name]="cat().icon" /></span>
-          <span class="tip-titles">
-            <span class="tip-title">{{ label() | t }}</span>
-            <span class="tip-sub">{{ titleCase(move().type) | t }} · {{ cat().label | t }}</span>
-          </span>
+    <span
+      #tip
+      class="tip"
+      role="tooltip"
+      [id]="tipId"
+      [class.open]="tipOpen()"
+      [style.--tip-shift]="tipShift()"
+    >
+      <span class="tip-head">
+        <span class="tip-icon" aria-hidden="true"><pv-icon [name]="cat().icon" /></span>
+        <span class="tip-titles">
+          <span class="tip-title">{{ label() | t }}</span>
+          <span class="tip-sub">{{ titleCase(move().type) | t }} · {{ cat().label | t }}</span>
         </span>
+      </span>
 
-        <span class="tip-desc">{{ blurb() }}</span>
+      <span class="tip-desc">{{ blurb() }}</span>
 
-        <span class="tip-grid">
+      <span class="tip-grid">
+        <span class="cell"
+          ><i>{{ 'Power' | t }}</i
+          ><b>{{ move().power || '—' }}</b></span
+        >
+        <span class="cell"
+          ><i>{{ 'Accuracy' | t }}</i
+          ><b>{{ accLabel() }}</b></span
+        >
+        @if (ppLabel()) {
           <span class="cell"
-            ><i>{{ 'Power' | t }}</i
-            ><b>{{ move().power || '—' }}</b></span
+            ><i>{{ 'PP' | t }}</i
+            ><b>{{ ppLabel() }}</b></span
           >
+        }
+        @if (priorityLabel()) {
           <span class="cell"
-            ><i>{{ 'Accuracy' | t }}</i
-            ><b>{{ accLabel() }}</b></span
-          >
-          @if (ppLabel()) {
-            <span class="cell"
-              ><i>{{ 'PP' | t }}</i
-              ><b>{{ ppLabel() }}</b></span
-            >
-          }
-          @if (priorityLabel()) {
-            <span class="cell"
-              ><i>{{ 'Priority' | t }}</i
-              ><b>{{ priorityLabel() }}</b></span
-            >
-          }
-        </span>
-
-        @if (eff(); as e) {
-          <span class="tip-eff" [attr.data-tier]="e.tier"
-            >{{ effShort(e.mult) }} · {{ e.label | t }}</span
+            ><i>{{ 'Priority' | t }}</i
+            ><b>{{ priorityLabel() }}</b></span
           >
         }
       </span>
-    </button>
+
+      @if (eff(); as e) {
+        <span class="tip-eff" [attr.data-tier]="e.tier"
+          >{{ effShort(e.mult) }} · {{ e.label | t }}</span
+        >
+      }
+    </span>
   `,
   styleUrl: './move-button.scss',
+  host: {
+    // the type colour is also needed by the tooltip and info toggle (siblings of the button)
+    '[style.--c]': 'color()',
+    '(mouseenter)': 'placeTip()',
+    '(focusin)': 'placeTip()',
+    '(keydown.escape)': 'closeTip()',
+    '(document:pointerdown)': 'onOutside($event)',
+  },
 })
 export class MoveButtonComponent {
   readonly move = input.required<BattleMove>();
@@ -128,6 +167,12 @@ export class MoveButtonComponent {
   protected readonly tipId = `pv-move-tip-${MoveButtonComponent.nextId++}`;
 
   private readonly i18n = inject(I18nService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly tipEl = viewChild<ElementRef<HTMLElement>>('tip');
+  /** Tooltip pinned open by a tap on the info toggle (touch screens). */
+  protected readonly tipOpen = signal(false);
+  /** Horizontal nudge that keeps the tooltip inside the viewport (e.g. "-36px"). */
+  protected readonly tipShift = signal('0px');
   protected readonly titleCase = titleCase;
   protected readonly color = computed(() => typeColorVar(this.move().type));
   protected readonly cat = computed(() => CAT_META[this.move().damageClass]);
@@ -203,5 +248,42 @@ export class MoveButtonComponent {
     if (mult === 0.25) return '×¼';
     if (mult === 0.5) return '×½';
     return `×${mult}`;
+  }
+
+  protected pick(): void {
+    this.tipOpen.set(false);
+    this.picked.emit();
+  }
+
+  protected toggleTip(): void {
+    if (!this.tipOpen()) this.placeTip();
+    this.tipOpen.update((v) => !v);
+  }
+
+  protected closeTip(): void {
+    this.tipOpen.set(false);
+  }
+
+  /** A tap anywhere outside this move closes a pinned tooltip. */
+  protected onOutside(event: Event): void {
+    if (!this.tipOpen()) return;
+    if (event.target instanceof Node && this.host.nativeElement.contains(event.target)) return;
+    this.tipOpen.set(false);
+  }
+
+  /**
+   * The tooltip is centred over the button; near a screen edge (2-column move grid on a
+   * phone) it is nudged sideways so it stays fully inside the viewport (8px margin).
+   */
+  protected placeTip(): void {
+    if (typeof window === 'undefined') return;
+    const rect = this.host.nativeElement.getBoundingClientRect();
+    const vw = window.innerWidth || document.documentElement.clientWidth;
+    if (!vw || !rect.width) return;
+    const margin = 8;
+    const width = Math.min(this.tipEl()?.nativeElement.offsetWidth || 248, vw - 2 * margin);
+    const left = rect.left + rect.width / 2 - width / 2;
+    const shift = Math.min(Math.max(left, margin), vw - margin - width) - left;
+    this.tipShift.set(`${Math.round(shift)}px`);
   }
 }

@@ -54,7 +54,7 @@ interface RadarAxis {
         stroke: rgba(255, 255, 255, 0.08);
       }
       .area {
-        fill: rgba(108, 224, 255, 0.25);
+        fill: color-mix(in srgb, var(--accent) 25%, transparent);
         stroke: var(--accent);
         stroke-width: 2;
         transition: all 0.5s ease;

@@ -13,10 +13,14 @@ export function typeColorVar(type: string): string {
   return `var(--type-${type})`;
 }
 
+/**
+ * 0.4 -> 1'04". Rounds to whole inches first, so the remainder can never reach 12
+ * (0.6 m is 2'00", not 1'12").
+ */
 export function metersToFeet(m: number): string {
-  const totalInches = m * 39.3701;
+  const totalInches = Math.round(m * 39.3701);
   const feet = Math.floor(totalInches / 12);
-  const inches = Math.round(totalInches % 12);
+  const inches = totalInches % 12;
   return `${feet}'${String(inches).padStart(2, '0')}"`;
 }
 

@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { SeededRng, dailySeed } from './rng';
+import { AttemptCounter, SeededRng, attemptSeed, dailySeed } from './rng';
+
+describe('attempt seeds', () => {
+  it('combine the run salt, the match id and the attempt', () => {
+    expect(attemptSeed('gym-fire', 0)).toBe('gym-fire#0');
+    expect(attemptSeed('gym-fire', 2, 'run-7')).toBe('run-7:gym-fire#2');
+    expect(attemptSeed('final', 1.7, '')).toBe('final#1');
+    expect(attemptSeed('final', -3)).toBe('final#0');
+  });
+
+  it('give every retry of the same match fresh luck, reproducibly', () => {
+    const counter = new AttemptCounter();
+    const first = counter.nextSeed('gym-water', 'run');
+    const retry = counter.nextSeed('gym-water', 'run');
+    expect(first).not.toBe(retry);
+    expect(new SeededRng(first).next()).not.toBe(new SeededRng(retry).next());
+    expect(counter.next('other')).toBe(0);
+    counter.reset();
+    expect(counter.nextSeed('gym-water', 'run')).toBe(first);
+  });
+});
 
 describe('SeededRng', () => {
   it('is deterministic for the same numeric seed', () => {

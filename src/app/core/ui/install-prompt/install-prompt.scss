@@ -2,11 +2,13 @@
 
 .install {
   position: fixed;
-  left: 0.6rem;
-  right: 0.6rem;
-  /* Sit above the mobile tab-bar on phones; bottom-corner card on desktop. */
-  bottom: calc(0.7rem + var(--nav-h));
-  z-index: 70;
+  left: max(0.6rem, var(--safe-left));
+  right: max(0.6rem, var(--safe-right));
+  /* Sit above the mobile tab-bar on phones (the shell lifts back-to-top and the
+     toasts above it via [data-dock-phone]); bottom-LEFT card on desktop, so it
+     never shares the bottom-right corner with the toasts and back-to-top. */
+  bottom: calc(0.7rem + var(--bottom-offset));
+  z-index: var(--z-banner);
   display: flex;
   align-items: center;
   gap: 0.7rem;
@@ -15,9 +17,9 @@
   animation: install-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 
   @include up(md) {
-    left: auto;
-    right: 1rem;
-    bottom: 1rem;
+    left: max(1rem, var(--safe-left));
+    right: auto;
+    bottom: calc(1rem + var(--bottom-offset));
     max-width: 24rem;
   }
 }
@@ -29,7 +31,7 @@
   width: 2.4rem;
   height: 2.4rem;
   border-radius: 12px;
-  color: #0b0a1f;
+  color: var(--on-accent);
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
 }
 .msg {
@@ -45,15 +47,14 @@
 }
 .go {
   flex: none;
-  min-height: 2.3rem;
   padding-inline: 0.9rem;
 }
 .x {
   flex: none;
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: var(--tap);
+  height: var(--tap);
   border-radius: 8px;
   border: none;
   background: none;

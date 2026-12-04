@@ -15,10 +15,13 @@ import {
 import { Router } from '@angular/router';
 import { IconComponent } from '../../core/ui/icon/icon';
 import type { IconName } from '../../core/ui/icon/icons.data';
-import { SPRITE_BASE } from '../../core/api/pokeapi-endpoints';
 import { RecentPokemonService } from '../../core/recent/recent-pokemon.service';
 import { titleCase } from '../../core/ui/format';
 import { dailySeed } from '../../core/utils/rng';
+import { APP_PAGES } from '../../core/pages/app-pages';
+import { randomDexId, spriteUrl } from '../../core/utils/dex';
+import { searchDexEntries } from '../../core/utils/search';
+import { CollectionService } from '../../core/collection/collection.service';
 import { dailyFusionPair } from '../../game/fusion/fusion';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -38,122 +41,8 @@ interface PaletteGroup {
   readonly items: PaletteItem[];
 }
 
-interface PageCmd {
-  readonly path: string;
-  readonly label: string;
-  readonly icon: IconName;
-  readonly hint: string;
-  /** Extra search words so e.g. "fight" finds Battle. */
-  readonly keywords: string;
-}
-
-const PAGES: PageCmd[] = [
-  {
-    path: '/',
-    label: 'Home',
-    icon: 'zap',
-    hint: 'Landing & progress',
-    keywords: 'start home landing',
-  },
-  {
-    path: '/pokedex',
-    label: 'Pokédex',
-    icon: 'book',
-    hint: 'Browse & filter all Pokémon',
-    keywords: 'dex search browse list',
-  },
-  {
-    path: '/type-lab',
-    label: 'Type Lab',
-    icon: 'flask-conical',
-    hint: 'Type chart & matchup calculator',
-    keywords: 'effectiveness weakness chart',
-  },
-  {
-    path: '/team-builder',
-    label: 'Team Builder',
-    icon: 'wrench',
-    hint: 'Build & export teams',
-    keywords: 'team moves nature build',
-  },
-  {
-    path: '/battle',
-    label: 'Battle',
-    icon: 'swords',
-    hint: 'Seeded 1v1 battles',
-    keywords: 'fight duel versus',
-  },
-  {
-    path: '/arena',
-    label: 'Arena',
-    icon: 'castle',
-    hint: 'Gym leaders & badges',
-    keywords: 'gym badge leader champion',
-  },
-  {
-    path: '/tournaments',
-    label: 'Tournaments',
-    icon: 'trophy',
-    hint: 'Brackets & standings',
-    keywords: 'bracket cup elimination',
-  },
-  {
-    path: '/spire',
-    label: 'Ascension Spire',
-    icon: 'mountain',
-    hint: 'Roguelike climb',
-    keywords: 'roguelike relic climb tower',
-  },
-  {
-    path: '/odyssey',
-    label: 'Odyssey',
-    icon: 'map-pin',
-    hint: 'Endless biome roguelike',
-    keywords: 'roguelike pokerogue waves catch endless biome',
-  },
-  {
-    path: '/world',
-    label: 'World Explorer',
-    icon: 'map',
-    hint: 'Regions & expeditions',
-    keywords: 'region kanto expedition catch',
-  },
-  {
-    path: '/fusion',
-    label: 'Fusion Lab',
-    icon: 'flask-conical',
-    hint: 'Splice two Pokémon into one',
-    keywords: 'fuse fusion splice dna hybrid chimera lab',
-  },
-  {
-    path: '/showcase',
-    label: 'Pokédex Showcase',
-    icon: 'star',
-    hint: 'Immersive 3D dex, one Pokémon at a time',
-    keywords: 'showcase 3d dex immersive stage radar carousel',
-  },
-  {
-    path: '/contest',
-    label: 'Contest Hall',
-    icon: 'sparkles',
-    hint: 'Poffins & appeal rounds',
-    keywords: 'berry poffin beauty',
-  },
-  {
-    path: '/adventure',
-    label: 'Adventure',
-    icon: 'scroll-text',
-    hint: 'Top-down RPG story',
-    keywords: 'rpg story overworld quest',
-  },
-  {
-    path: '/profile',
-    label: 'Trainer Profile',
-    icon: 'crown',
-    hint: 'Stats, saves & identity',
-    keywords: 'trainer save stats',
-  },
-];
+/** Every page from the shared registry (one list for nav, Home and palette). */
+const PAGES = APP_PAGES;
 
 const MAX_POKEMON_HITS = 8;
 
@@ -174,6 +63,7 @@ export class CommandPaletteComponent {
   private readonly dex = inject(PokedexService);
   private readonly recent = inject(RecentPokemonService);
   private readonly i18n = inject(I18nService);
+  private readonly collection = inject(CollectionService);
 
   readonly open = input.required<boolean>();
   readonly closed = output<void>();
@@ -189,6 +79,8 @@ export class CommandPaletteComponent {
       this.query.set('');
       this.selected.set(0);
       void this.dex.ensureLoaded();
+      // Catches made in any mode since the last opening show up in the hits.
+      this.collection.refresh();
       setTimeout(() => this.inputEl()?.nativeElement.focus());
     });
   }
@@ -204,7 +96,7 @@ export class CommandPaletteComponent {
           key: 'recent:' + r.id,
           label: titleCase(r.name),
           hint: '#' + r.id,
-          sprite: `${SPRITE_BASE}/pokemon/${r.id}.png`,
+          sprite: spriteUrl(r.id),
           run: () => void this.router.navigate(['/pokemon', r.id]),
         })),
       });
@@ -213,13 +105,13 @@ export class CommandPaletteComponent {
     const pages = PAGES.filter(
       (p) =>
         !q ||
-        p.label.toLowerCase().includes(q) ||
-        this.i18n.t(p.label).toLowerCase().includes(q) ||
+        p.title.toLowerCase().includes(q) ||
+        this.i18n.t(p.title).toLowerCase().includes(q) ||
         p.keywords.includes(q) ||
         this.i18n.t(p.keywords).includes(q),
     ).map<PaletteItem>((p) => ({
       key: 'page:' + p.path,
-      label: p.label,
+      label: p.title,
       hint: p.hint,
       icon: p.icon,
       run: () => void this.router.navigateByUrl(p.path),
@@ -260,7 +152,14 @@ export class CommandPaletteComponent {
         label: 'Surprise me — random Pokémon',
         hint: 'Opens a random detail page',
         icon: 'dices',
-        run: () => void this.router.navigate(['/pokemon', 1 + Math.floor(Math.random() * 1025)]),
+        run: () => void this.router.navigate(['/pokemon', randomDexId()]),
+      },
+      {
+        key: 'act:showdown',
+        label: 'Play Stat Showdown',
+        hint: 'Higher-or-lower stat duel',
+        icon: 'dices',
+        run: () => void this.router.navigateByUrl('/showdown'),
       },
       {
         key: 'act:special',
@@ -276,13 +175,10 @@ export class CommandPaletteComponent {
         key: 'act:fuse',
         label: 'Fuse two random Pokémon',
         hint: 'A surprise trip to the Fusion Lab',
-        icon: 'flask-conical',
+        icon: 'dna',
         run: () =>
           void this.router.navigate(['/fusion'], {
-            queryParams: {
-              head: 1 + Math.floor(Math.random() * 1025),
-              body: 1 + Math.floor(Math.random() * 1025),
-            },
+            queryParams: { head: randomDexId(), body: randomDexId() },
           }),
       },
       {
@@ -302,26 +198,20 @@ export class CommandPaletteComponent {
     ];
   }
 
+  /** Pokémon hits through the shared search ("mr mime", "#25", "tapu koko" …). */
   private searchPokemon(q: string): PaletteItem[] {
-    const num = Number(q.replace(/^#/, ''));
-    const entries = this.dex.entries();
-    const starts: PaletteItem[] = [];
-    const contains: PaletteItem[] = [];
-    for (const e of entries) {
-      const isNum = Number.isInteger(num) && num > 0 && e.id === num;
-      const at = isNum ? 0 : e.name.indexOf(q);
-      if (at < 0) continue;
-      const item: PaletteItem = {
-        key: 'mon:' + e.id,
-        label: titleCase(e.name),
-        hint: '#' + e.id + (e.types.length ? ' · ' + e.types.map(titleCase).join(' / ') : ''),
-        sprite: `${SPRITE_BASE}/pokemon/${e.id}.png`,
-        run: () => void this.router.navigate(['/pokemon', e.id]),
-      };
-      (at === 0 ? starts : contains).push(item);
-      if (starts.length >= MAX_POKEMON_HITS) break;
-    }
-    return [...starts, ...contains].slice(0, MAX_POKEMON_HITS);
+    const caught = this.collection.caught();
+    return searchDexEntries(this.dex.entries(), q, MAX_POKEMON_HITS).map((e) => ({
+      key: 'mon:' + e.id,
+      label: titleCase(e.name),
+      hint:
+        '#' +
+        e.id +
+        (e.types.length ? ' · ' + e.types.map(titleCase).join(' / ') : '') +
+        (caught.has(e.id) ? ' · ✓' : ''),
+      sprite: spriteUrl(e.id),
+      run: () => void this.router.navigate(['/pokemon', e.id]),
+    }));
   }
 
   /* ------------------------------------------------------------ events */

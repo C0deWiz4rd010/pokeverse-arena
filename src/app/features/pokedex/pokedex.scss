@@ -22,7 +22,7 @@
   .controls {
     position: sticky;
     top: calc(var(--header-h, 64px) + 0.4rem);
-    z-index: 30;
+    z-index: var(--z-sticky);
     background: color-mix(in srgb, var(--bg) 88%, #000);
     backdrop-filter: blur(10px);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
@@ -217,6 +217,14 @@
   font-size: 0.82rem;
   color: var(--text-dim);
   margin: 0 0 0.6rem;
+}
+.hint.warn {
+  flex-wrap: wrap;
+  color: var(--text);
+}
+.hint .retry {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.78rem;
 }
 
 /* ---------------------------------------------------------------- toolbar */
@@ -469,24 +477,7 @@
     font-size: 0.78rem;
   }
 }
-.btn.ghost {
-  background: transparent;
-  border: 1px solid var(--glass-border);
-  color: var(--text-dim);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-@include hover-capable {
-  .btn.ghost:hover:not(:disabled) {
-    color: var(--text);
-    border-color: var(--accent);
-  }
-}
-.btn.ghost:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
+/* .btn.ghost (incl. :disabled) comes from the global button system (styles/theme.scss). */
 .game-btn {
   font-size: 0.82rem;
   padding: 0.35rem 0.7rem;
@@ -496,9 +487,10 @@
 .compare-tray {
   position: fixed;
   left: 50%;
-  bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px));
+  /* above the phone tab bar (--bottom-offset includes it and the safe area) */
+  bottom: calc(0.9rem + var(--bottom-offset));
   transform: translateX(-50%);
-  z-index: 50;
+  z-index: var(--z-fab);
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -506,7 +498,7 @@
   padding: 0.5rem 0.8rem;
   border-radius: 999px;
   border: 1px solid var(--glass-border);
-  background: color-mix(in srgb, var(--surface, #12132a) 85%, transparent);
+  background: color-mix(in srgb, var(--surface-solid) 92%, transparent);
   backdrop-filter: blur(10px);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
   animation: tray-up 0.25s ease;
@@ -576,46 +568,5 @@
   }
 }
 
-/* ---------------------------------------------------------------- top FAB */
-.top-fab {
-  position: fixed;
-  right: calc(0.9rem + env(safe-area-inset-right, 0px));
-  bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px));
-  z-index: 49;
-  width: 2.9rem;
-  height: 2.9rem;
-  border-radius: 50%;
-  border: 1px solid var(--glass-border);
-  background: color-mix(in srgb, var(--surface, #12132a) 88%, transparent);
-  backdrop-filter: blur(8px);
-  color: var(--text);
-  font-size: 1.15rem;
-  font-weight: 800;
-  cursor: pointer;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
-  animation: tray-up-fab 0.2s ease;
-}
-@include hover-capable {
-  .top-fab:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-}
-/* Clear the compare tray when it is docked at the bottom. */
-.top-fab.raised {
-  bottom: calc(4.9rem + env(safe-area-inset-bottom, 0px));
-}
-@keyframes tray-up-fab {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .top-fab {
-    animation: none;
-  }
-}
+/* The shell's single back-to-top button serves this page too; while the tray
+   ([data-dock]) is open the shell raises it and the toasts via --dock-h. */

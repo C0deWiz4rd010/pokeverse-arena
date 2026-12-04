@@ -3,7 +3,8 @@
  * hazards that bite a Pokémon as it switches in. Pure and deterministic so the
  * switch logic stays unit-testable.
  */
-import { effectiveness, type PokemonType } from '../../core/utils/type-chart';
+import type { PokemonType } from '../../core/utils/type-chart';
+import { effectivenessRuled, type BattleRules } from './rules';
 import type { StatusCondition } from './status';
 import { isGrounded } from './terrain';
 
@@ -53,25 +54,30 @@ export interface HazardEntry {
 /**
  * Resolve everything that happens to a Pokémon switching into `state` hazards.
  *
- * - Stealth Rock: Rock-type effectiveness × 1/8 of max HP.
+ * - Stealth Rock: Rock-type effectiveness (rule-aware, so inverted in the Inverse Cup) × 1/8 of
+ *   max HP.
  * - Spikes: grounded only, by layer.
  * - Toxic Spikes: grounded only — 1 layer poisons, 2 badly-poisons; a grounded
  *   Poison-type instead *absorbs* (clears) the toxic spikes.
+ *
+ * `grounded` defaults to the typing alone; the live engine passes the battler's real state
+ * (Levitate and an unpopped Air Balloon float, too).
  */
 export function resolveSwitchInHazards(
   state: HazardState,
   name: string,
   types: readonly PokemonType[],
   maxHp: number,
+  grounded = isGrounded(types),
+  rules?: BattleRules,
 ): HazardEntry {
   const messages: string[] = [];
   let damage = 0;
   let status: StatusCondition = 'none';
   let clearsToxicSpikes = false;
-  const grounded = isGrounded(types);
 
   if (state['stealth-rock'] > 0) {
-    const mult = effectiveness('rock', types);
+    const mult = effectivenessRuled('rock', types, rules);
     const rock = Math.max(1, Math.floor((maxHp * mult) / 8));
     damage += rock;
     messages.push(`Pointed stones dug into ${name}!`);
