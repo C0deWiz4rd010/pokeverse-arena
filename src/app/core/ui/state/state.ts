@@ -8,6 +8,10 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
  * One consistent block for the three non-content states of a page:
  * loading (spinner), empty (nothing to show) and error (with an optional retry).
  * Announces itself to assistive tech (`status` for loading/empty, `alert` for errors).
+ *
+ * `title`, `text` and `actionLabel` take English source text: this component translates them
+ * (once), so callers pass raw keys such as `store.error()`. An already translated string is
+ * left as it is.
  */
 @Component({
   selector: 'pv-state',
@@ -16,7 +20,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
   template: `
     <div class="state" [class.glass]="card()" [attr.role]="kind() === 'error' ? 'alert' : null">
       @if (kind() === 'loading') {
-        <pv-spinner [label]="title()" />
+        <pv-spinner [label]="title() || 'Loading…'" />
       } @else {
         <span class="icon" aria-hidden="true">
           <pv-icon
@@ -28,11 +32,11 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
           <strong class="title">{{ title() | t }}</strong>
         }
         @if (text()) {
-          <p class="text">{{ text() }}</p>
+          <p class="text">{{ text() | t }}</p>
         }
         @if (actionLabel()) {
           <button class="btn btn-primary" type="button" (click)="action.emit()">
-            {{ actionLabel() }}
+            {{ actionLabel() | t }}
           </button>
         }
       }

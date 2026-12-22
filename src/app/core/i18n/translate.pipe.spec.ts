@@ -36,6 +36,13 @@ describe('TranslatePipe', () => {
     expect(pipe.transform('{name} wins', { name: 'Pikachu' })).toBe('Pikachu wins');
   });
 
+  it('translates plain-string params when asked to (third argument)', async () => {
+    await i18n.set('de');
+    expect(pipe.transform('{0} pts to {1}', [5, 'Legend'])).toBe('5 Pkt. bis Legend');
+    expect(pipe.transform('{0} pts to {1}', [5, 'Legend'], [1])).toBe('5 Pkt. bis Legende');
+    expect(pipe.transform('{0} pts to {1}', [5, 'Legend'], true)).toBe('5 Pkt. bis Legende');
+  });
+
   it('translates after the locale switches to German', async () => {
     await i18n.set('de');
     expect(pipe.transform('Battle')).toBe('Kampf');

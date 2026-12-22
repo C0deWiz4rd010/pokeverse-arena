@@ -216,8 +216,10 @@ describe('ProfileComponent', () => {
     expect(langs.length).toBeGreaterThan(1);
     const other = langs.find((l) => l.getAttribute('aria-pressed') === 'false')!;
     other.click();
-    await flush();
-    expect(TestBed.inject(I18nService).locale()).toBe(other.getAttribute('lang'));
+    // German is a lazy chunk: the locale only changes once the dictionary has loaded.
+    await vi.waitFor(() =>
+      expect(TestBed.inject(I18nService).locale()).toBe(other.getAttribute('lang')),
+    );
     void TestBed.inject(I18nService).set('en');
   });
 

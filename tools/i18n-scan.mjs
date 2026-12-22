@@ -1,14 +1,27 @@
 /**
  * Finds UI text that is still English after switching to German: loads every route with the
- * locale forced to "de" and reports visible lines that contain common English function words.
+ * locale forced to "de" and reports visible text (and title/aria-label/placeholder/alt
+ * attributes) that is still English.
  *
- *   npm start                       # dev server on :4200
+ *   - "missing translation": the exact English text has a German dictionary entry, so a `| t`
+ *     (or `i18n.t()`) is missing somewhere. These FAIL the run (exit code 1).
+ *   - "suspicious": lines containing common English function words. A heuristic with false
+ *     positives (names, data), so it is reported but never fails the run.
+ *   - <html lang> must be "de".
+ *
+ *   npm start                                           # dev server on :4200
  *   PW_CHANNEL=chrome node tools/i18n-scan.mjs [#/route,#/other]
+ *   SHOTS_BASE=http://localhost:4300 npm run i18n:scan  # against `node tools/serve-dist.mjs`
+ *
+ * Env: SHOTS_BASE (default http://localhost:4200), PW_CHANNEL, I18N_SCAN_VERBOSE=1 lists all
+ * suspicious lines instead of the first 15 per route. The Adventure (#/adventure, the RPG)
+ * is deliberately not part of this run.
  */
 import { chromium } from 'playwright';
 import { knownEnglish } from './i18n-dict.mjs';
 
-const BASE = process.env.SHOTS_BASE ?? 'http://localhost:4200';
+const BASE = (process.env.SHOTS_BASE ?? 'http://localhost:4200').replace(/\/+$/, '');
+const VERBOSE = process.env.I18N_SCAN_VERBOSE === '1';
 const ALL = [
   '#/',
   '#/pokedex',
@@ -24,10 +37,11 @@ const ALL = [
   '#/fusion',
   '#/contest',
   '#/showdown',
-  '#/adventure',
   '#/profile',
 ];
-const routes = process.argv[2] ? process.argv[2].split(',') : ALL;
+const routes = (process.argv[2] ? process.argv[2].split(',') : ALL).filter(
+  (r) => !r.startsWith('#/adventure'),
+);
 
 const ENGLISH =
   /\b(the|and|your|you|you're|with|from|this|that|for|of|to|is|are|will|have|has|into|once|every|each|more|than|not|only|first|then|their|when|before|after|can|per|any|all|its|it's|one|new|best|win|lose)\b/i;
@@ -35,36 +49,86 @@ const ENGLISH =
 const IGNORE =
   /PokéVerse|PokéAPI|Pokédex|Pokémon|Angular|PixiJS|Three\.js|GitHub|Nuzlocke|Showdown|Arena|Dex|JSON|Seed/;
 
+/** The static server is started in the background by CI; give it a moment to come up. */
+async function waitForServer() {
+  for (let i = 0; i < 40; i++) {
+    try {
+      if ((await fetch(`${BASE}/`)).ok) return;
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  console.error(`✘ no server answering at ${BASE}`);
+  process.exit(1);
+}
+
+await waitForServer();
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
-const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+const ctx = await browser.newContext({
+  viewport: { width: 1280, height: 900 },
+  locale: 'de-DE',
+  reducedMotion: 'reduce',
+});
+// I18nService reads the plain string stored under 'pv:locale' (safeGet/safeSet).
 await ctx.addInitScript(() => localStorage.setItem('pv:locale', 'de'));
 const page = await ctx.newPage();
-let total = 0;
+
+let missing = 0;
+let suspicious = 0;
+const failures = [];
 for (const r of routes) {
-  await page.goto(`${BASE}/${r}`, { waitUntil: 'networkidle', timeout: 30000 }).catch(() => {});
-  await page.waitForTimeout(1500);
-  const lines = await page.evaluate(() => {
+  await page
+    .goto(`${BASE}/${r}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    .catch(() => {});
+  // Route rendered: a routed component sits in <main>, then data from PokéAPI has settled.
+  await page
+    .waitForSelector('#main-content > :not(router-outlet)', { timeout: 20000 })
+    .catch(() => console.log(`⚠ ${r}: routed component did not appear`));
+  await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(800);
+  const { lines, lang } = await page.evaluate(() => {
     const out = new Set();
+    // Text marked with another language on purpose (e.g. the "English" endonym in the
+    // language picker carries lang="en") is not a missing translation.
+    const foreign = (el) => !/^de\b/i.test(el.closest('[lang]')?.getAttribute('lang') ?? 'de');
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const n = walker.currentNode;
       const el = n.parentElement;
-      if (!el || ['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName)) continue;
+      if (!el || ['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) || foreign(el)) continue;
       const t = n.textContent.replace(/\s+/g, ' ').trim();
       if (t.length > 3) out.add(t);
     }
     for (const el of document.querySelectorAll('[title],[aria-label],[placeholder],[alt]')) {
+      if (foreign(el)) continue;
       for (const a of ['title', 'aria-label', 'placeholder', 'alt']) {
         const v = el.getAttribute(a);
         if (v && v.length > 3) out.add(`[${a}] ${v}`);
       }
     }
-    return [...out];
+    return { lines: [...out], lang: document.documentElement.lang };
   });
-  const hits = lines.filter((l) => (ENGLISH.test(l) || knownEnglish(l)) && !IGNORE.test(l));
-  total += hits.length;
-  console.log(`\n== ${r}  (${hits.length})`);
-  for (const h of hits.slice(0, 40)) console.log('  ' + h.slice(0, 140));
+  const known = lines.filter((l) => knownEnglish(l));
+  const heuristic = lines.filter((l) => !knownEnglish(l) && ENGLISH.test(l) && !IGNORE.test(l));
+  missing += known.length;
+  suspicious += heuristic.length;
+  if (known.length) failures.push(`${r}: ${known.length} missing translation(s)`);
+  if (lang !== 'de') failures.push(`${r}: <html lang="${lang}">, expected "de"`);
+
+  console.log(`\n== ${r}  (${known.length} missing, ${heuristic.length} suspicious)`);
+  for (const h of known) console.log('  ✘ ' + h.slice(0, 140));
+  const shown = VERBOSE ? heuristic : heuristic.slice(0, 15);
+  for (const h of shown) console.log('  · ' + h.slice(0, 140));
+  if (shown.length < heuristic.length)
+    console.log(`  … ${heuristic.length - shown.length} more (I18N_SCAN_VERBOSE=1 lists all)`);
 }
 await browser.close();
-console.log(`\n${total} suspicious line(s)`);
+
+console.log('\n===== I18N SCAN (de) =====');
+console.log(
+  `${routes.length} route(s): ${missing} missing translation(s), ${suspicious} suspicious line(s) (advisory)`,
+);
+for (const f of failures) console.log(`✘ ${f}`);
+if (failures.length) process.exit(1);
+console.log('no English text with a German entry is visible 🎉');

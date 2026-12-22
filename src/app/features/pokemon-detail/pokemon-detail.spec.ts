@@ -189,7 +189,10 @@ const qa = (el: HTMLElement, sel: string) => Array.from(el.querySelectorAll<HTML
 
 describe('PokemonDetailComponent', () => {
   beforeEach(() => localStorage.clear());
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
 
   it('loads the lower-cased id and renders the hero', async () => {
     const ctx = setup();
@@ -354,18 +357,19 @@ describe('PokemonDetailComponent', () => {
   });
 
   it('reveals bars and the BST meter after the load', async () => {
+    // Jump to the end of the count-up instead of waiting for real animation frames.
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) =>
+      setTimeout(() => cb(performance.now() + 60_000), 0),
+    );
     const ctx = setup();
     await render(ctx);
     expect(qa(ctx.el, '.stat-row')).toHaveLength(6);
     expect(qa(ctx.el, '.stat-row.best')).toHaveLength(1); // special attack 109
-    await vi.waitFor(
-      () => {
-        ctx.fixture.detectChanges();
-        expect(q(ctx.el, '.bst-fill')?.style.width).toBe(`${(534 / 720) * 100}%`);
-        expect(q(ctx.el, '.bst-meter strong')?.textContent).toBe('534');
-      },
-      { timeout: 10000 },
-    );
+    await vi.waitFor(() => {
+      ctx.fixture.detectChanges();
+      expect(q(ctx.el, '.bst-fill')?.style.width).toBe(`${(534 / 720) * 100}%`);
+      expect(q(ctx.el, '.bst-meter strong')?.textContent).toBe('534');
+    });
   });
 
   it('shows the profile: gender, rates, generation, egg groups', async () => {

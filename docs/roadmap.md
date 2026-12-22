@@ -28,7 +28,8 @@ updated as work progresses. Detailed per-feature documentation lives in
 
 | 19 | The A–Z polish release (v2.1 → v3.0): robustness, performance, responsive system, accessibility & German/English, graphics, input/audio/haptics, acceptance suite | ✅ done |
 | 20 | Quality plan v3.0.1 → v3.0.12 (see [improvement-plan.md](improvement-plan.md)): stricter types and lint, decoupled architecture, one persistence layer + resumable runs, one battle core with deeper mechanics, accessibility, honest coverage, CI | ✅ done |
-| 21 | Master plan v3.1 → v3.7 (see [improvement-plan-v3.1.md](improvement-plan-v3.1.md), based on the [December 2026 audit](audit/2026-12-audit.md) and [ideas](audit/2026-12-ideas.md)): quality track Q1–Q11, creative track K1–K6 | 🚧 in progress |
+| 21 | Master plan v3.1 → v3.7 (see [improvement-plan-v3.1.md](improvement-plan-v3.1.md), based on the [December 2026 audit](audit/2026-12-audit.md) and [ideas](audit/2026-12-ideas.md)): quality track Q1–Q11, creative track K1–K6 | Q1–Q8 ✅; the rest continues in phase 22 |
+| 22 | Plan v3.1.4 → v3.6 (see [plan-v3.2.md](plan-v3.2.md)): fix everything found in the December review, expand the Adventure, then the other modes | 🚧 in progress |
 
 The phase-by-phase breakdown of milestone 18 is archived in [archive/deep-systems-plan.md](archive/deep-systems-plan.md), the
 mobile-first push of v2.1 in [archive/mobile-overhaul-plan.md](archive/mobile-overhaul-plan.md).

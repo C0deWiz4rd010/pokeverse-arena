@@ -7,38 +7,55 @@
  *   5. Pokédex → detail, a full battle, team export, command palette               (e2e-flows)
  *
  *   npm run build && npm run accept        # set PW_CHANNEL=chrome to use installed Chrome
+ *
+ * The checks run side by side on machines with 8+ cores (ACCEPT_PARALLEL=0/1 overrides) and
+ * print their output one after the other. Accessibility and the German scan are separate:
+ *   SHOTS_BASE=http://localhost:4300 npm run e2e:axe && SHOTS_BASE=http://localhost:4300 npm run i18n:scan
  */
 import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 
 const PORT = process.env.ACCEPT_PORT ?? '4300';
+const PARALLEL = process.env.ACCEPT_PARALLEL
+  ? process.env.ACCEPT_PARALLEL !== '0'
+  : availableParallelism() >= 8;
+const base = `http://localhost:${PORT}`;
 const server = spawn(process.execPath, ['tools/serve-dist.mjs', PORT], { stdio: 'ignore' });
-await new Promise((r) => setTimeout(r, 1200));
+for (let i = 0; i < 50; i++) {
+  if (
+    await fetch(base).then(
+      (r) => r.ok,
+      () => false,
+    )
+  )
+    break;
+  await new Promise((r) => setTimeout(r, 100));
+}
 
-const run = (name, file, env) =>
+const CHECKS = [
+  ['routes x viewports', 'tools/ui-shots.mjs', { SHOTS_BASE: base, SHOTS_LOCALE: 'en' }],
+  ['adventure flow', 'tools/e2e-adventure.mjs', { SHOTS_BASE: base }],
+  ['app flows', 'tools/e2e-flows.mjs', { SHOTS_BASE: base }],
+  ['offline start', 'tools/e2e-offline.mjs', { OFFLINE_BASE: `http://pv.localhost:${PORT}` }],
+];
+
+const run = ([name, file, env]) =>
   new Promise((resolve) => {
-    console.log(`\n▶ ${name}`);
-    const p = spawn(process.execPath, [file], {
-      stdio: 'inherit',
-      env: { ...process.env, ...env },
+    const started = Date.now();
+    let out = '';
+    const p = spawn(process.execPath, [file], { env: { ...process.env, ...env } });
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (out += d));
+    p.on('close', (code) => {
+      const secs = Math.round((Date.now() - started) / 1000);
+      console.log(`\n▶ ${name} (${secs} s)\n${out}`);
+      resolve([name, code ?? 1]);
     });
-    p.on('exit', (code) => resolve(code ?? 1));
   });
 
-const base = `http://localhost:${PORT}`;
-const results = [
-  [
-    'routes x viewports',
-    await run('routes x viewports', 'tools/ui-shots.mjs', { SHOTS_BASE: base, SHOTS_LOCALE: 'en' }),
-  ],
-  ['adventure flow', await run('adventure flow', 'tools/e2e-adventure.mjs', { SHOTS_BASE: base })],
-  ['app flows', await run('app flows', 'tools/e2e-flows.mjs', { SHOTS_BASE: base })],
-  [
-    'offline start',
-    await run('offline start', 'tools/e2e-offline.mjs', {
-      OFFLINE_BASE: `http://pv.localhost:${PORT}`,
-    }),
-  ],
-];
+const results = [];
+if (PARALLEL) results.push(...(await Promise.all(CHECKS.map(run))));
+else for (const check of CHECKS) results.push(await run(check));
 server.kill();
 console.log('\n===== ACCEPTANCE =====');
 for (const [n, c] of results) console.log(`${c === 0 ? '✔' : '✘'} ${n}`);

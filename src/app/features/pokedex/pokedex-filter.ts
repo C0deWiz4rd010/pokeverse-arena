@@ -6,7 +6,7 @@
 import { SeededRng } from '../../core/utils/rng';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { isPokemonType, type PokemonType } from '../../core/utils/type-chart';
-import { nameMatchRank, normalizePokemonQuery } from '../../core/utils/search';
+import { bestMatchRank, normalizePokemonQuery } from '../../core/utils/search';
 
 export type DexSort = 'id' | 'id-desc' | 'name' | 'gen' | 'type' | 'fav' | 'random';
 export type DexView = 'gallery' | 'compact' | 'list';
@@ -19,7 +19,14 @@ export interface DexCriteria {
   readonly gen: number | null;
   readonly favOnly: boolean;
   readonly favorites: ReadonlySet<number>;
+  /** Extra normalised name keys per dex id (the German name), see `SpeciesNamesService`. */
+  readonly aliases?: (id: number) => readonly string[];
+  /** The type label shown in the UI ("Feuer"), so a type search works in every language. */
+  readonly typeLabel?: (type: PokemonType) => string;
 }
+
+/** The optional, language-aware parts of {@link DexCriteria} a query match uses. */
+export type QueryOptions = Pick<DexCriteria, 'aliases' | 'typeLabel'>;
 
 interface IdRange {
   readonly min: number;
@@ -37,17 +44,26 @@ export function parseRange(query: string): IdRange | null {
 
 /**
  * Whether a single entry satisfies a free-text query (name / id / range / type). Names go
- * through the shared normalisation, so "Mr. Mime", "tapu koko" or "Farfetch’d" match.
+ * through the shared normalisation, so "Mr. Mime", "tapu koko" or "Farfetch’d" match, and so do
+ * the German aliases ("Glurak", "Mähikel" or "Maehikel") and translated type labels ("Feuer").
  */
-export function matchesQuery(entry: PokedexEntry, query: string): boolean {
+export function matchesQuery(
+  entry: PokedexEntry,
+  query: string,
+  options: QueryOptions = {},
+): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const range = parseRange(q);
   if (range) return entry.id >= range.min && entry.id <= range.max;
   if (String(entry.id) === q || `#${entry.id}` === q) return true;
   const slug = normalizePokemonQuery(q);
-  if (slug && nameMatchRank(entry.name, slug) >= 0) return true;
-  return entry.types.some((t) => t.includes(q));
+  if (slug && bestMatchRank(entry.name, options.aliases?.(entry.id) ?? [], slug) >= 0) return true;
+  if (entry.types.some((t) => t.includes(q))) return true;
+  const label = options.typeLabel;
+  return (
+    !!slug && !!label && entry.types.some((t) => normalizePokemonQuery(label(t)).includes(slug))
+  );
 }
 
 /** Apply every active filter to the index. */
@@ -62,23 +78,33 @@ export function applyDexFilters(index: readonly PokedexEntry[], c: DexCriteria):
           : c.types.some((t) => e.types.includes(t));
       if (!ok) return false;
     }
-    return matchesQuery(e, c.query);
+    return matchesQuery(e, c.query, c);
   });
 }
 
-/** Sort a filtered list. `random` is seeded so it stays stable across re-renders. */
+/**
+ * Sort a filtered list. `random` is seeded so it stays stable across re-renders. `nameOf` gives
+ * the displayed name (German in the German UI) and `locale` its collation, so "Name A–Z" sorts
+ * what the trainer reads.
+ */
 export function sortDex(
   entries: readonly PokedexEntry[],
   sort: DexSort,
   favorites: ReadonlySet<number>,
   seed = 0,
+  nameOf: (e: PokedexEntry) => string = (e) => e.name,
+  locale?: string,
 ): PokedexEntry[] {
   const out = [...entries];
   switch (sort) {
     case 'id-desc':
       return out.sort((a, b) => b.id - a.id);
-    case 'name':
-      return out.sort((a, b) => a.name.localeCompare(b.name));
+    case 'name': {
+      const collator = new Intl.Collator(locale, { sensitivity: 'base', numeric: true });
+      const keyed = out.map((e) => ({ e, key: nameOf(e) }));
+      keyed.sort((a, b) => collator.compare(a.key, b.key) || a.e.id - b.e.id);
+      return keyed.map((k) => k.e);
+    }
     case 'gen':
       return out.sort((a, b) => a.gen - b.gen || a.id - b.id);
     case 'type':

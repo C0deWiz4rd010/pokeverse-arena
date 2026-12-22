@@ -1,5 +1,34 @@
-import { Injectable, computed, effect, signal } from '@angular/core';
+import {
+  Injectable,
+  InjectionToken,
+  Injector,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { safeGet, safeSet } from '../storage/safe-storage';
+import { ToastService } from '../ui/toast/toast.service';
+import {
+  I18nNumber,
+  I18nText,
+  interpolate,
+  trNum,
+  type I18nParams,
+  type ParamResolver,
+  type TranslateParams,
+} from './i18n-params';
+import type { GermanBundle, Translator } from './translator';
+
+export {
+  I18nNumber,
+  I18nText,
+  interpolate,
+  tr,
+  trNum,
+  type I18nParams,
+  type TranslateParams,
+} from './i18n-params';
 
 export type Locale = 'en' | 'de';
 export const LOCALES: readonly {
@@ -11,12 +40,20 @@ export const LOCALES: readonly {
   { code: 'de', label: 'Deutsch', short: 'DE' },
 ];
 
-const STORAGE_KEY = 'pv:locale';
+/** BCP 47 tags for `Intl` — British English matches the app's spelling ("paralysed"). */
+export const INTL_LOCALE: Readonly<Record<Locale, string>> = { en: 'en-GB', de: 'de-DE' };
 
-interface GermanBundle {
-  readonly DE: Readonly<Record<string, string>>;
-  readonly DE_PATTERNS: readonly (readonly [string, string])[];
-}
+const STORAGE_KEY = 'pv:locale';
+/** App start never waits longer than this for the German dictionary; it re-renders when it arrives. */
+export const READY_TIMEOUT_MS = 2500;
+
+export type { GermanBundle } from './translator';
+
+/** Loads the German dictionary chunk; a token so specs can simulate a slow or failing network. */
+export const GERMAN_BUNDLE_LOADER = new InjectionToken<() => Promise<GermanBundle>>(
+  'GERMAN_BUNDLE_LOADER',
+  { providedIn: 'root', factory: () => () => import('./de.bundle') },
+);
 
 /** The browser's preferred language, narrowed to what the app ships. */
 export function detectLocale(languages: readonly string[] | undefined): Locale {
@@ -24,159 +61,225 @@ export function detectLocale(languages: readonly string[] | undefined): Locale {
   return first.startsWith('de') ? 'de' : 'en';
 }
 
-/** Replace `{0}`, `{1}` / `{name}` placeholders with the given values. */
-export function interpolate(
-  template: string,
-  params?: readonly unknown[] | Readonly<Record<string, unknown>>,
-): string {
-  if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (whole: string, key: string) => {
-    const v = Array.isArray(params)
-      ? (params as readonly unknown[])[Number(key)]
-      : (params as Record<string, unknown>)[key];
-    return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'
-      ? String(v)
-      : whole;
-  });
+function wantsTranslation(translate: TranslateParams | undefined, slot: string): boolean {
+  if (translate === true) return true;
+  return Array.isArray(translate) && translate.some((k) => String(k) === slot);
 }
 
-interface CompiledPattern {
-  readonly re: RegExp;
-  readonly de: string;
-  /** Slot names in English order ('' for anonymous `{}`), used to resolve `{name}` in the German text. */
-  readonly names: readonly string[];
-  /** Number of literal characters — more specific sentences are tried first. */
-  readonly weight: number;
-}
-
-const SLOT = /\{(\w*)\}/g;
-const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;
-/** A capture that is only digits / punctuation needs no translation. */
-const NO_LETTERS = /^[\d\s.,%×+\-–/:]*$/;
-
-function compilePattern(en: string, de: string): CompiledPattern {
-  const names: string[] = [];
-  let weight = 0;
-  let source = '';
-  let last = 0;
-  for (const m of en.matchAll(SLOT)) {
-    const literal = en.slice(last, m.index);
-    weight += literal.length;
-    source += literal.replace(REGEX_SPECIALS, '\\$&') + '(.+?)';
-    names.push(m[1] ?? '');
-    last = (m.index ?? 0) + m[0].length;
-  }
-  const tail = en.slice(last);
-  weight += tail.length;
-  source += tail.replace(REGEX_SPECIALS, '\\$&');
-  return { re: new RegExp('^' + source + '$', 's'), de, names, weight };
+/** Plain numbers become locale-formatted markers (plural counts and their neighbours). */
+function formatNumbers(params: I18nParams): I18nParams {
+  if (Array.isArray(params))
+    return (params as readonly unknown[]).map((v) => (typeof v === 'number' ? trNum(v) : v));
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(params)) out[k] = typeof v === 'number' ? trNum(v) : v;
+  return out;
 }
 
 /**
  * Light-weight, gettext-style translation. The English source text *is* the key;
- * German lives in `de.ts`. Anything not translated falls back to the English text,
+ * German lives in `de.*.ts`. Anything not translated falls back to the English text,
  * so partially translated screens degrade gracefully. Sentences with dynamic parts
  * (`{} fell asleep!`) are matched through patterns, and their captured pieces
- * (names, stats) are translated recursively.
+ * (names, stats) are translated recursively. See docs/i18n.md for the full API.
  */
 @Injectable({ providedIn: 'root' })
 export class I18nService {
-  readonly locale = signal<Locale>(this.initial());
+  private readonly injector = inject(Injector);
+  private readonly loader = inject(GERMAN_BUNDLE_LOADER);
+
+  /**
+   * The language the UI is shown in. It only becomes `'de'` once the German dictionary is
+   * loaded, so `<html lang>`, the language button and the text always agree.
+   */
+  readonly locale = signal<Locale>('en');
   readonly isGerman = computed(() => this.locale() === 'de');
-  private patterns: CompiledPattern[] | null = null;
-  private readonly memo = new Map<string, string>();
-  /** Loaded lazily; a signal so views re-render the moment German arrives. */
-  private readonly bundle = signal<GermanBundle | null>(null);
-  private loading: Promise<void> | null = null;
+  /** A language that was asked for and is still loading (`null` when idle) — for a busy hint. */
+  readonly pending = signal<Locale | null>(null);
+  /** The language whose dictionary failed to load last (offline, chunk missing), else `null`. */
+  readonly loadFailed = signal<Locale | null>(null);
+  /** `Intl` tag of the active language (`'en-GB'` / `'de-DE'`). */
+  readonly intlLocale = computed(() => INTL_LOCALE[this.locale()]);
+
+  /** German lookup engine + dictionary, loaded lazily; a signal so views re-render when it arrives. */
+  private readonly translator = signal<Translator | null>(null);
+  private loading: Promise<boolean> | null = null;
+  /** The language most recently asked for; a slower, older request must not override it. */
+  private requested: Locale;
+  private switching: Promise<boolean> | null = null;
+  private readonly formatters = new Map<string, unknown>();
 
   constructor() {
     effect(() => {
       const loc = this.locale();
       if (typeof document !== 'undefined') document.documentElement.lang = loc;
     });
-    if (this.locale() === 'de') void this.load();
+    this.requested = this.initial();
+    // A stored/browser preference for German is applied as soon as the dictionary arrives.
+    if (this.requested === 'de') void this.switchTo('de', false);
   }
 
-  /** Resolves once the active language is ready to use (instant for English). */
-  ready(): Promise<void> {
-    return this.locale() === 'de' ? this.load() : Promise.resolve();
+  /**
+   * Resolves once the requested language is ready — or after `timeoutMs`, so app start never
+   * hangs on a slow connection (the view re-renders in German when the dictionary arrives).
+   */
+  ready(timeoutMs = READY_TIMEOUT_MS): Promise<void> {
+    const switching = this.switching;
+    if (!switching) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, timeoutMs);
+      void switching.then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
   }
 
-  set(locale: Locale): Promise<void> {
-    this.locale.set(locale);
-    safeSet(STORAGE_KEY, locale);
-    return this.ready();
+  /**
+   * Switches the language and remembers the choice. Resolves `true` once it is active, `false`
+   * when German could not be loaded (the UI then stays in the previous language, the choice is
+   * not saved, a toast explains why, and the next switch tries again) or a newer switch won.
+   */
+  set(locale: Locale): Promise<boolean> {
+    return this.switchTo(locale, true);
   }
 
-  toggle(): Promise<void> {
+  toggle(): Promise<boolean> {
     return this.set(this.locale() === 'de' ? 'en' : 'de');
   }
 
-  private load(): Promise<void> {
-    return (this.loading ??= import('./de.bundle')
-      .then((b) => {
-        this.bundle.set(b);
-      })
-      .catch(() => {
-        this.loading = null; // offline / chunk missing: stay English, retry on the next switch
-      }));
-  }
-
-  /** Translate `text` (reads the locale signal, so templates/computeds re-run on a switch). */
-  t(text: string, params?: readonly unknown[] | Readonly<Record<string, unknown>>): string {
-    const dict = this.locale() === 'de' ? this.bundle() : null;
-    const base = dict ? this.translate(text, 0, dict) : text;
-    return interpolate(base, params);
-  }
-
-  /** Exact dictionary hit, else a sentence pattern (`{}` slots), else the English text. */
-  private translate(text: string, depth: number, dict: GermanBundle): string {
-    const exact = dict.DE[text];
-    if (exact !== undefined) return exact;
-    const cached = this.memo.get(text);
-    if (cached !== undefined) return cached;
-
-    let result = text;
-    if (depth < 2 && /[A-Za-z]{2}/.test(text)) {
-      const trimmed = text.trim();
-      const known = trimmed !== text ? dict.DE[trimmed] : undefined;
-      if (known !== undefined) {
-        result = text.replace(trimmed, known);
-      } else {
-        for (const p of this.compiled(dict)) {
-          const m = p.re.exec(text);
-          if (!m) continue;
-          let next = 0;
-          result = p.de.replace(SLOT, (_whole, name: string) => {
-            const idx =
-              name === '' ? next++ : /^\d+$/.test(name) ? Number(name) - 1 : p.names.indexOf(name);
-            const cap = m[idx + 1];
-            if (cap === undefined) return '';
-            return NO_LETTERS.test(cap) ? cap : this.translate(cap, depth + 1, dict);
-          });
-          break;
-        }
-        // "Speaker: line" — translate each side on its own.
-        if (result === text) {
-          const sep = text.indexOf(': ');
-          if (sep > 0 && sep < 40) {
-            const head = this.translate(text.slice(0, sep), depth + 1, dict);
-            const tail = this.translate(text.slice(sep + 2), depth + 1, dict);
-            if (head !== text.slice(0, sep) || tail !== text.slice(sep + 2))
-              result = head + ': ' + tail;
-          }
-        }
-      }
+  private switchTo(locale: Locale, persist: boolean): Promise<boolean> {
+    this.requested = locale;
+    if (locale === 'en') {
+      this.pending.set(null);
+      this.switching = null;
+      this.locale.set('en');
+      if (persist) safeSet(STORAGE_KEY, 'en');
+      return Promise.resolve(true);
     }
-    if (this.memo.size > 4000) this.memo.clear();
-    this.memo.set(text, result);
-    return result;
+    this.pending.set(locale);
+    const run: Promise<boolean> = this.load().then((ok) => {
+      // A newer switch took over: it applies (or reports) the outcome, not this one.
+      if (this.switching !== run) return ok && this.requested === locale;
+      this.switching = null;
+      this.pending.set(null);
+      if (!ok) {
+        this.loadFailed.set(locale);
+        this.reportLoadFailure();
+        return false;
+      }
+      this.loadFailed.set(null);
+      this.locale.set(locale);
+      if (persist) safeSet(STORAGE_KEY, locale);
+      return true;
+    });
+    this.switching = run;
+    return run;
   }
 
-  private compiled(dict: GermanBundle): CompiledPattern[] {
-    return (this.patterns ??= dict.DE_PATTERNS.map(([en, de]) => compilePattern(en, de)).sort(
-      (a, b) => b.weight - a.weight,
+  private load(): Promise<boolean> {
+    if (this.translator()) return Promise.resolve(true);
+    return (this.loading ??= Promise.all([this.loader(), import('./translator')]).then(
+      ([bundle, engine]) => {
+        this.translator.set(new engine.Translator(bundle));
+        return true;
+      },
+      () => {
+        this.loading = null; // offline / chunk missing: retry on the next switch
+        return false;
+      },
     ));
+  }
+
+  /** German is unavailable, so the message itself is German (the user asked for German). */
+  private reportLoadFailure(): void {
+    this.injector.get(ToastService).show({
+      title: 'Deutsch ist gerade nicht verfügbar', // i18n-ignore
+      text: 'Das Wörterbuch konnte nicht geladen werden (offline?). Die App bleibt vorerst auf Englisch.', // i18n-ignore
+      icon: 'triangle-alert',
+      kind: 'error',
+      action: { label: 'Erneut versuchen', run: () => void this.set('de') }, // i18n-ignore
+    });
+  }
+
+  /* ------------------------------------------------------------------ text */
+
+  /**
+   * Translate `text` and fill its slots (reads the locale signal, so templates/computeds re-run
+   * on a switch). Parameters are inserted as they are, except {@link tr} / {@link trNum} markers
+   * and the plain strings selected by `translate` (`true` = all, or slot indexes/names).
+   */
+  t(text: string, params?: I18nParams, translate?: TranslateParams): string {
+    return interpolate(this.template(text), params, this.paramResolver(translate));
+  }
+
+  /**
+   * Plural-aware translation via `Intl.PluralRules`: picks the English `one` or `other` form for
+   * `count` in the active language and translates that form (each form is its own dictionary
+   * key). Without `params`, `{0}` is the count; with `params` you fill every slot yourself (add
+   * `{count}` to a record to get the count). Plain numbers are formatted for the locale.
+   *
+   * `i18n.plural(n, '{0} result', '{0} results')` → „1 Ergebnis“ / „1.025 Ergebnisse“.
+   */
+  plural(
+    count: number,
+    one: string,
+    other: string,
+    params?: I18nParams,
+    translate?: TranslateParams,
+  ): string {
+    const form = this.pluralCategory(count) === 'one' ? one : other;
+    let filled: I18nParams;
+    if (params === undefined) filled = [trNum(count)];
+    else if (Array.isArray(params)) filled = formatNumbers(params);
+    else filled = formatNumbers({ count, ...params });
+    return this.t(form, filled, translate);
+  }
+
+  /** `Intl.PluralRules` category of `count` in the active language (`'one'`, `'other'` …). */
+  pluralCategory(count: number): Intl.LDMLPluralRule {
+    return this.intl('plural', undefined, (l) => new Intl.PluralRules(l)).select(count);
+  }
+
+  /* ------------------------------------------------------------- formatting */
+
+  /** `1234.5` → „1,234.5“ / „1.234,5“. */
+  formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
+    return this.intl('number', options, (l) => new Intl.NumberFormat(l, options)).format(value);
+  }
+
+  /**
+   * One cached `Intl` object per active locale, kind and options (reads the locale signal).
+   * Low-level: shared with {@link I18nFormat}, which holds the date/percent/list helpers.
+   */
+  intl<T>(kind: string, options: object | undefined, make: (locale: string) => T): T {
+    const tag = this.intlLocale();
+    const key = `${tag}|${kind}|${options ? JSON.stringify(options) : ''}`;
+    let f = this.formatters.get(key) as T | undefined;
+    if (f === undefined) {
+      if (this.formatters.size > 200) this.formatters.clear();
+      f = make(tag);
+      this.formatters.set(key, f);
+    }
+    return f;
+  }
+
+  /* -------------------------------------------------------------- internals */
+
+  /** The translated template for `text`, slots unfilled (English when German is not active). */
+  template(text: string): string {
+    const german = this.locale() === 'de' ? this.translator() : null;
+    return german ? german.translate(text) : text;
+  }
+
+  /** How `t()` turns slot values into text (markers, `translate` selection); used by {@link I18nFormat.parts}. */
+  paramResolver(translate?: TranslateParams): ParamResolver {
+    return (v, slot) => {
+      if (v instanceof I18nText) return this.t(v.text, v.params);
+      if (v instanceof I18nNumber) return this.formatNumber(v.value, v.options);
+      if (typeof v === 'string') return wantsTranslation(translate, slot) ? this.t(v) : v;
+      if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+      return undefined;
+    };
   }
 
   private initial(): Locale {

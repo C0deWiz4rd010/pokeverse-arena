@@ -7,7 +7,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
   selector: 'pv-spinner',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="wrap" role="status" [attr.aria-label]="label()">
+    <div class="wrap" role="status" [attr.aria-label]="(label() | t) || null">
       <div class="ball">
         <div class="top"></div>
         <div class="bottom"></div>

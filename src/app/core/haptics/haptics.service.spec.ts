@@ -37,11 +37,52 @@ describe('HapticsService', () => {
     expect(vibrate).not.toHaveBeenCalled();
   });
 
-  it('respects prefers-reduced-motion', () => {
+  it('respects prefers-reduced-motion by default — and the switch says so', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }));
     const h = create();
+    expect(h.reducedMotion()).toBe(true);
+    expect(h.enabled()).toBe(false);
+    expect(h.offByReducedMotion()).toBe(true);
     h.fire('tap');
     expect(vibrate).not.toHaveBeenCalled();
+  });
+
+  it('vibrates for reduced-motion users who explicitly switch haptics on (core-22)', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }));
+    const h = create();
+    h.setEnabled(true);
+    expect(h.enabled()).toBe(true);
+    expect(h.offByReducedMotion()).toBe(false);
+    expect(vibrate).toHaveBeenCalledWith([8]); // the confirming tap really fires
+    h.fire('success');
+    expect(vibrate).toHaveBeenLastCalledWith([14, 40, 26]);
+    // the explicit choice survives a reload
+    expect(create().enabled()).toBe(true);
+  });
+
+  it('toggle from the reduced-motion default turns haptics on', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce') }));
+    const h = create();
+    h.toggle();
+    expect(h.enabled()).toBe(true);
+    expect(vibrate).toHaveBeenCalledWith([8]);
+  });
+
+  it('follows a live change of the OS setting while nothing was chosen', () => {
+    let listener: ((e: { matches: boolean }) => void) | undefined;
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => (listener = fn),
+      removeEventListener: () => undefined,
+    }));
+    const h = create();
+    expect(h.enabled()).toBe(true);
+    listener!({ matches: true });
+    expect(h.enabled()).toBe(false);
+    expect(h.offByReducedMotion()).toBe(true);
+    h.setEnabled(true);
+    listener!({ matches: true });
+    expect(h.enabled()).toBe(true); // an explicit choice wins over the OS default
   });
 
   it('stays quiet when the user turned haptics off, and persists the choice', () => {

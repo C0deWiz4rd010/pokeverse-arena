@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { SaveService } from '../storage/save.service';
 import { asBoolean } from '../storage/guards';
 
@@ -14,10 +14,13 @@ const PATTERNS = {
 
 export type HapticPattern = keyof typeof PATTERNS;
 
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+
 /**
- * Thin wrapper over the Vibration API. Fires only when the device supports it,
- * the user hasn't disabled haptics, and reduced-motion isn't requested. State is
- * a signal so a settings toggle can bind to it; the choice persists.
+ * Thin wrapper over the Vibration API. Fires only when the device supports it and haptics are
+ * enabled. "Reduce motion" only changes the *default*: without an explicit choice haptics are
+ * off for those users, but switching them on in the settings really vibrates — so the switch
+ * always tells the truth (core-22). The OS setting is followed live while no choice is stored.
  */
 @Injectable({ providedIn: 'root' })
 export class HapticsService {
@@ -26,16 +29,37 @@ export class HapticsService {
 
   private readonly canVibrate =
     typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-  private readonly reduced =
-    typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  readonly enabled = signal(this.save.read(this.key, true, asBoolean));
+  /** The OS "reduce motion" preference, kept live. */
+  readonly reducedMotion = signal(false);
+  /** The trainer's explicit choice; `null` = never chosen (follow the reduced-motion default). */
+  private readonly choice = signal<boolean | null>(
+    this.save.read<boolean | null>(this.key, null, asBoolean),
+  );
+
+  /** Whether haptics fire — what the settings switch shows. */
+  readonly enabled = computed(() => this.choice() ?? !this.reducedMotion());
+  /**
+   * True while haptics are off only because "reduce motion" is on and nothing was chosen yet —
+   * the settings can explain that the switch turns them on anyway.
+   */
+  readonly offByReducedMotion = computed(() => this.choice() === null && this.reducedMotion());
 
   /** Whether this device exposes the Vibration API at all (for hiding the UI). */
   readonly supported = this.canVibrate;
 
+  constructor() {
+    if (typeof matchMedia !== 'function') return;
+    const query = matchMedia(REDUCED_MOTION);
+    this.reducedMotion.set(!!query?.matches);
+    if (typeof query?.addEventListener !== 'function') return;
+    const onChange = (e: MediaQueryListEvent): void => this.reducedMotion.set(e.matches);
+    query.addEventListener('change', onChange);
+    inject(DestroyRef).onDestroy(() => query.removeEventListener('change', onChange));
+  }
+
   fire(pattern: HapticPattern): void {
-    if (!this.canVibrate || this.reduced || !this.enabled()) return;
+    if (!this.canVibrate || !this.enabled()) return;
     try {
       navigator.vibrate(PATTERNS[pattern] as unknown as number[]);
     } catch {
@@ -44,7 +68,7 @@ export class HapticsService {
   }
 
   setEnabled(on: boolean): void {
-    this.enabled.set(on);
+    this.choice.set(on);
     this.save.write(this.key, on);
     if (on) this.fire('tap');
   }
