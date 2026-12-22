@@ -20,6 +20,7 @@ const STATUS_BONUS: Partial<Record<StatusCondition, number>> = {
   paralysis: 1.5,
   burn: 1.5,
   poison: 1.5,
+  toxic: 1.5,
 };
 
 /** Default species capture rate when an encounter doesn't specify one. */

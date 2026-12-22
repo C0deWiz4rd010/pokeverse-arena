@@ -6,7 +6,7 @@
  * positions from it instead of the static defs.
  */
 import type { Direction, MapDef, NpcDef } from './rpg-types';
-import { DELTA, inBounds, tileAt, warpAt } from './movement';
+import { DELTA, inBounds, tileAt } from './movement';
 import { TILE } from './tiles';
 
 export interface NpcRuntime {
@@ -52,7 +52,8 @@ export function canEnterRuntime(map: MapDef, positions: NpcPositions, x: number,
 /**
  * Advance every wandering NPC by at most one tile. A wanderer acts with
  * {@link ACT_CHANCE}: it turns to a random direction and steps if the target is
- * walkable, inside its home radius, free of the player, other NPCs, warps and
+ * walkable, inside its home radius, free of the player, other NPCs, doorways (warps
+ * and the tiles beside them) and
  * ground items (blocked steps become a turn on the spot). `rand` ∈ [0,1).
  */
 export function stepWanderers(
@@ -76,7 +77,8 @@ export function stepWanderers(
       inBounds(map, tx, ty) &&
       inRange &&
       TILE[tileAt(map, tx, ty)!].walkable &&
-      !warpAt(map, tx, ty) &&
+      // Never on a warp or right beside one: a villager must not plug a doorway or gate.
+      !map.warps.some((w) => Math.abs(w.x - tx) + Math.abs(w.y - ty) <= 1) &&
       !(player.x === tx && player.y === ty) &&
       !Object.entries(next).some(([id, p]) => id !== npc.id && p.x === tx && p.y === ty) &&
       !map.items.some((it) => it.x === tx && it.y === ty);

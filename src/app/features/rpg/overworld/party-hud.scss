@@ -1,3 +1,5 @@
+@use '../../../../styles/responsive' as *;
+
 .party-hud {
   position: absolute;
   top: 3.1rem;
@@ -81,4 +83,25 @@
 @media (prefers-reduced-motion: reduce) {
   .party-hud { animation: none; }
   .ph-fill.low { animation: none; }
+}
+
+/* phones: a compact grid under the top bar, so a full team never reaches the d-pad */
+@include touch {
+  .party-hud {
+    top: 3.6rem;
+    right: 0.6rem;
+    width: auto;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 0.3rem;
+  }
+  .ph-mon { padding: 0.15rem 0.3rem; }
+}
+
+/* landscape phones: one band along the top edge, between the place name and the menu */
+@media (pointer: coarse) and (max-height: 480px) and (orientation: landscape) {
+  .party-hud {
+    top: 0.5rem;
+    left: 11rem;
+    right: 4.2rem;
+  }
 }

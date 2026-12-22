@@ -3,11 +3,20 @@
  * under `rpg:save`.
  */
 import { freshNuzlocke } from './nuzlocke';
-import type { RpgSave, PartyMon, Direction } from './rpg-types';
+import type {
+  BattleCheckpoint,
+  BattleSetup,
+  BattleSideState,
+  Direction,
+  PartyMon,
+  RpgSave,
+} from './rpg-types';
+import { ITEMS } from './items-catalog';
+import { NIGHT_CATCH_FLAG } from './quests';
 import { getMap } from './maps';
 import { RESIDUAL_STATUSES } from '../engine/status';
 
-export const RPG_SAVE_VERSION = 1;
+export const RPG_SAVE_VERSION = 2;
 
 /** Where a brand-new game begins (the player's bedroom). */
 export const START = { map: 'player-home', x: 3, y: 4, facing: 'down' as const };
@@ -53,13 +62,20 @@ export function isValidSave(s: unknown): s is RpgSave {
 /* -------------------------------------------------------------- migration */
 
 /**
- * Upgrade an older save to the current shape. `v` 1 is the only version so far;
- * add `if (v < 2) { … }` steps here (never edit past steps) when the schema grows.
+ * Upgrade an older save to the current shape. Add `if (v < 3) { … }` steps here (never edit
+ * past steps) when the schema grows.
  */
 export function migrateSave(raw: Record<string, unknown>): Record<string, unknown> {
   const out = { ...raw };
   // v < 1 (pre-versioned) blobs simply lacked the field.
-  if (typeof out['v'] !== 'number') out['v'] = 1;
+  const v = typeof out['v'] === 'number' ? out['v'] : 1;
+  // v 2: the night quest asks for a catch at night. Whoever completed it under the old rule
+  // (any catch of these species) keeps it.
+  if (v < 2 && isObj(out['flags']) && Array.isArray(out['caught'])) {
+    const done = out['caught'].some((id) => [41, 163, 198, 170, 131].includes(id as number));
+    if (done) out['flags'] = { ...out['flags'], [NIGHT_CATCH_FLAG]: true };
+  }
+  out['v'] = Math.max(v, 2);
   return out;
 }
 
@@ -105,6 +121,89 @@ const monList = (x: unknown): PartyMon[] =>
 const intList = (x: unknown): number[] =>
   (Array.isArray(x) ? x : []).filter((n): n is number => Number.isInteger(n));
 
+const strList = (x: unknown): string[] =>
+  (Array.isArray(x) ? x : []).filter((s): s is string => typeof s === 'string');
+
+const isSetup = (x: unknown): x is BattleSetup =>
+  isObj(x) &&
+  (x['kind'] === 'wild' || x['kind'] === 'trainer') &&
+  typeof x['foeSpecies'] === 'string' &&
+  typeof x['foeLevel'] === 'number' &&
+  typeof x['foeCatchRate'] === 'number' &&
+  (x['team'] === undefined ||
+    (Array.isArray(x['team']) &&
+      x['team'].every(
+        (t) => isObj(t) && typeof t['species'] === 'string' && typeof t['level'] === 'number',
+      )));
+
+function sideState(raw: unknown): BattleSideState {
+  const o = isObj(raw) ? raw : {};
+  const status = typeof o['status'] === 'string' && STATUSES.has(o['status']) ? o['status'] : 'none';
+  return {
+    hp: clampInt(o['hp'], 0, 9999, 0),
+    status: status as BattleSideState['status'],
+    toxic: clampInt(o['toxic'], 0, 99, 0),
+    pp: (Array.isArray(o['pp']) ? o['pp'] : []).map((p) => (typeof p === 'number' ? p : null)),
+    itemUsed: o['itemUsed'] === true,
+  };
+}
+
+function sanitizeBattle(raw: unknown): BattleCheckpoint | undefined {
+  if (!isObj(raw) || !isSetup(raw['setup'])) return undefined;
+  const sides = (x: unknown) => (Array.isArray(x) ? x.map(sideState) : []);
+  return {
+    setup: raw['setup'],
+    catchAllowed: raw['catchAllowed'] !== false,
+    active: clampInt(raw['active'], 0, 5, 0),
+    foeActive: clampInt(raw['foeActive'], 0, 5, 0),
+    participants: intList(raw['participants']),
+    mine: sides(raw['mine']),
+    foe: sides(raw['foe']),
+    ...(raw['foeTurnOwed'] === true ? { foeTurnOwed: true } : {}),
+  };
+}
+
+/** Optional sections of a save: repaired in place, or dropped when beyond repair. */
+function sanitizeExtras(out: RpgSave): void {
+  const nuz: unknown = out.nuzlocke;
+  if (nuz !== undefined) {
+    if (isObj(nuz) && Array.isArray(nuz['fallen'])) {
+      out.nuzlocke = {
+        fallen: nuz['fallen'].filter(isObj) as unknown as NonNullable<RpgSave['nuzlocke']>['fallen'],
+        usedEncounters: strList(nuz['usedEncounters']),
+      };
+    } else delete out.nuzlocke;
+  }
+  const door: unknown = out.doorReturn;
+  if (door !== undefined) {
+    if (
+      isObj(door) &&
+      typeof door['map'] === 'string' &&
+      getMap(door['map']) &&
+      typeof door['x'] === 'number' &&
+      typeof door['y'] === 'number'
+    ) {
+      out.doorReturn = {
+        map: door['map'],
+        x: clampInt(door['x'], 0, 999, 0),
+        y: clampInt(door['y'], 0, 999, 0),
+        facing: DIRECTIONS.includes(door['facing'] as Direction)
+          ? (door['facing'] as Direction)
+          : 'down',
+      };
+    } else delete out.doorReturn;
+  }
+  const forage: unknown = out.forage;
+  if (forage !== undefined) {
+    if (isObj(forage) && typeof forage['day'] === 'string') {
+      out.forage = { day: forage['day'], taken: strList(forage['taken']) };
+    } else delete out.forage;
+  }
+  const battle = sanitizeBattle(out.battle);
+  if (battle) out.battle = battle;
+  else delete out.battle;
+}
+
 /**
  * Turn whatever was in storage into a safe, current-version {@link RpgSave}, or
  * null if it's beyond repair. A corrupt Pokémon is dropped rather than crashing
@@ -121,7 +220,7 @@ export function sanitizeSave(raw: unknown): RpgSave | null {
   const bag: RpgSave['bag'] = {};
   for (const [k, v] of Object.entries(s['bag'])) {
     const n = Math.floor(num(v, 0));
-    if (n > 0) (bag as Record<string, number>)[k] = Math.min(n, 999);
+    if (n > 0 && Object.hasOwn(ITEMS, k)) (bag as Record<string, number>)[k] = Math.min(n, 999);
   }
   const flags: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(s['flags'])) if (v === true) flags[k] = true;
@@ -149,6 +248,6 @@ export function sanitizeSave(raw: unknown): RpgSave | null {
     badges: (Array.isArray(s['badges']) ? s['badges'] : []).filter((b): b is string => typeof b === 'string'),
     respawn,
   };
-  if (out.nuzlocke && !(isObj(out.nuzlocke) && Array.isArray((out.nuzlocke as { fallen?: unknown }).fallen))) delete out.nuzlocke;
+  sanitizeExtras(out);
   return out;
 }

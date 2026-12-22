@@ -17,9 +17,9 @@ Auftrag: das ganze Projekt prüfen, jeden Punkt im Detail verbessern, neue Featu
 | Phase | Version | Status |
 | ----- | ------- | ------ |
 | A0 Vorbereitung | – | ✅ |
-| A1 Spielstände & Offline | v3.1.4 | ⏳ |
-| A2 Engine, KI & Modi | v3.1.5 | ⏳ |
-| A3 RPG-Fehler | v3.1.6 | ⏳ |
+| A1 Spielstände & Offline | v3.1.4 | ✅ |
+| A2 Engine, KI & Modi | v3.1.5 | ✅ |
+| A3 RPG-Fehler | v3.1.6 | ✅ |
 | A4 Übersetzung & Barrierefreiheit | v3.1.7 | ⏳ |
 | A5 Tempo, CI, Doku | v3.1.8 | ⏳ |
 | B1–B4 RPG-Ausbau | v3.2.0–v3.3.0 | ⏳ |

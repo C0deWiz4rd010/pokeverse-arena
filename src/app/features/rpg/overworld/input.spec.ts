@@ -2,18 +2,20 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OverworldInput, type OverworldInputHost } from './input';
 
 function setup(phase = 'overworld') {
+  const ctx = { blocked: false };
   const calls = { interact: 0, menu: 0, fired: [] as string[] };
   const host: OverworldInputHost = {
     phase: () => phase,
     interact: () => { calls.interact++; },
     openMenu: () => { calls.menu++; },
     fire: (p) => { calls.fired.push(p); },
+    blocked: () => ctx.blocked,
   };
   const surface = document.createElement('div');
   document.body.appendChild(surface);
   const input = new OverworldInput(host);
   input.attach(surface);
-  return { input, calls, surface };
+  return Object.assign(ctx, { input, calls, surface });
 }
 
 const key = (type: 'keydown' | 'keyup', k: string, shift = false) =>
@@ -109,5 +111,54 @@ describe('OverworldInput', () => {
     ctx.input.detach();
     key('keydown', 'ArrowUp');
     expect(ctx.input.next()).toBeNull();
+  });
+});
+
+describe('OverworldInput keyboard capture', () => {
+  let ctx: ReturnType<typeof setup>;
+  beforeEach(() => { ctx = setup(); });
+  afterEach(() => { ctx.input.detach(); ctx.surface.remove(); });
+
+  const send = (target: EventTarget, k: string, init: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(e);
+    return e;
+  };
+
+  it('leaves browser shortcuts alone', () => {
+    for (const init of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
+      expect(send(window, 'd', init).defaultPrevented).toBe(false);
+      send(window, 'x', init);
+    }
+    expect([ctx.input.next(), ctx.calls.menu]).toEqual([null, 0]);
+  });
+
+  it('leaves Enter and Space to a focused control', () => {
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    expect(send(button, 'Enter').defaultPrevented).toBe(false);
+    send(button, ' ');
+    expect(ctx.calls.interact).toBe(0);
+    button.remove();
+  });
+
+  it('ignores a handled press, a held key and anything under an overlay', () => {
+    const handled = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    handled.preventDefault();
+    window.dispatchEvent(handled);
+    send(window, 'Enter', { repeat: true });
+    send(window, 'Escape', { repeat: true });
+    expect([ctx.calls.interact, ctx.calls.menu]).toEqual([0, 0]);
+    ctx.blocked = true;
+    send(window, 'Escape');
+    expect(ctx.calls.menu).toBe(0);
+  });
+
+  it('walks, interacts and opens the menu from the gamepad', () => {
+    const pad = { up: true, down: false, left: false, right: false, run: true, aPressed: true, bPressed: false, nav: null };
+    ctx.input.applyPad(pad);
+    expect([ctx.input.next(), ctx.input.isRunning(), ctx.calls.interact]).toEqual(['up', true, 1]);
+    ctx.input.applyPad(null);
+    expect([ctx.input.next(), ctx.input.isRunning()]).toEqual([null, false]);
   });
 });

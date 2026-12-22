@@ -1,0 +1,196 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RpgBattleComponent } from './rpg-battle';
+import { RpgService } from '../rpg.service';
+import { BattleService } from '../../battle/battle.service';
+import { PokeApiClient } from '../../../core/api/pokeapi.client';
+import { CryService } from '../../../core/audio/cry.service';
+import { SfxService } from '../../../core/audio/sfx.service';
+import { HeavyAssetPolicy } from '../../../core/update/heavy-assets';
+import type { Battler } from '../../../game/engine';
+import { makePartyMon } from '../../../game/rpg/party';
+import type { PartyMon } from '../../../game/rpg/rpg-types';
+
+/** `weakling` has 1 HP and one PP; `brute` hits hard enough to knock anything out. */
+function battler(species: string): Battler {
+  const brute = species === 'brute';
+  return {
+    id: brute ? 68 : 25,
+    name: species,
+    level: 20,
+    types: ['normal'],
+    stats: {
+      hp: 100,
+      attack: brute ? 500 : 20,
+      defense: 50,
+      'special-attack': 20,
+      'special-defense': 50,
+      speed: brute ? 200 : 10,
+    },
+    moves: [{ name: 'pound', type: 'normal', power: 40, accuracy: 0, damageClass: 'physical', pp: 5 }],
+    sprite: `${species}.png`,
+  } as Battler;
+}
+
+describe('RpgBattleComponent', () => {
+  let svc: RpgService;
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: SfxService, useValue: { play: vi.fn() } },
+        { provide: CryService, useValue: { play: vi.fn() } },
+        {
+          provide: HeavyAssetPolicy,
+          useValue: { animatedSprites: () => false, heavyFx: () => false, lean: () => true },
+        },
+        {
+          provide: PokeApiClient,
+          useValue: {
+            pokemon: (name: string) => Promise.resolve({ id: battler(name).id, name }),
+            species: () => Promise.reject(new Error('offline')),
+          },
+        },
+        {
+          provide: BattleService,
+          useValue: {
+            buildBattler: (name: string) => Promise.resolve(battler(name)),
+            buildBattlerFromDto: (dto: { name: string }) => Promise.resolve(battler(dto.name)),
+          },
+        },
+      ],
+    });
+    svc = TestBed.inject(RpgService);
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  const mon = (species: string, hp = 100, extra: Partial<PartyMon> = {}): PartyMon => ({
+    ...makePartyMon(species, 25, 20, 100),
+    currentHp: hp,
+    ...extra,
+  });
+
+  function start(party: PartyMon[], foe = 'dummy', nuzlocke = false): void {
+    svc.newGame('Red', 1, nuzlocke);
+    svc.game.set({ ...svc.game()!, party, flags: { starter: true } });
+    svc.startEncounter({ kind: 'wild', foeSpecies: foe, foeLevel: 5, foeCatchRate: 100 });
+  }
+
+  async function mount(): Promise<ComponentFixture<RpgBattleComponent>> {
+    const fixture = TestBed.createComponent(RpgBattleComponent);
+    await run(fixture);
+    return fixture;
+  }
+
+  async function run(fixture: ComponentFixture<RpgBattleComponent>, ms = 20000): Promise<void> {
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(ms);
+    fixture.detectChanges();
+  }
+
+  const el = (f: ComponentFixture<unknown>) => f.nativeElement as HTMLElement;
+  const button = (f: ComponentFixture<unknown>, text: string) =>
+    [...el(f).querySelectorAll('button')].find((b) => b.textContent!.includes(text));
+
+  async function press(f: ComponentFixture<RpgBattleComponent>, text: string): Promise<void> {
+    const b = button(f, text);
+    expect(b, `button ${text}`).toBeDefined();
+    b!.click();
+    await run(f);
+  }
+
+  it('offers Struggle when every move is out of PP', async () => {
+    start([mon('weakling')]);
+    const f = await mount();
+    const side = (f.componentInstance as unknown as { tb: { active(n: 0): { pp: number[] } } }).tb;
+    side.active(0).pp = [0];
+    (f.componentInstance as unknown as { syncAll(): void }).syncAll();
+    await press(f, 'Fight');
+    await press(f, 'Struggle');
+    expect(svc.game()!.battle!.foe[0]!.hp).toBeLessThan(100);
+  });
+
+  it('checkpoints every turn and resumes the same fight after leaving', async () => {
+    start([mon('weakling')]);
+    let f = await mount();
+    await press(f, 'Fight');
+    await press(f, 'Pound');
+    const saved = svc.game()!.battle!;
+    const foeHp = saved.foe[0]!.hp;
+    const myHp = svc.game()!.party[0]!.currentHp;
+    expect(foeHp).toBeLessThan(100);
+    expect(myHp).toBeLessThan(100);
+    f.destroy();
+
+    svc.exitToTitle();
+    svc.battleSetup.set(null);
+    svc.continue(1);
+    expect(svc.phase()).toBe('battle');
+    f = await mount();
+    expect(svc.game()!.party[0]!.currentHp).toBe(myHp);
+    await press(f, 'Fight');
+    await press(f, 'Pound');
+    expect(svc.game()!.battle!.foe[0]!.hp).toBeLessThan(foeHp);
+    expect(svc.game()!.battle!.mine[0]!.pp).toEqual([3]);
+  });
+
+  it('counts a loss even when the page is left during the knock-out animation', async () => {
+    start([mon('weakling')], 'brute', true);
+    const f = await mount();
+    await press(f, 'Fight');
+    button(f, 'Pound')!.click(); // resolved at once, animation still pending
+    expect(svc.game()!.party[0]!.currentHp).toBe(0);
+    f.destroy();
+    await vi.advanceTimersByTimeAsync(5000);
+
+    svc.continue(1);
+    await mount();
+    expect(svc.phase()).toBe('title');
+    expect(svc.slots()[0]!.empty).toBe(true);
+  });
+
+  it('writes back an eaten berry', async () => {
+    start([mon('weakling', 40, { heldItem: 'sitrus-berry' })]);
+    const f = await mount();
+    await press(f, 'Fight');
+    await press(f, 'Pound');
+    expect(svc.game()!.party[0]!.heldItem).toBeUndefined();
+  });
+
+  it('shows Continue only once the result is booked, and hides the fainted foe', async () => {
+    start([mon('brute')], 'dummy');
+    const f = await mount();
+    await press(f, 'Fight');
+    await press(f, 'Pound');
+    expect(button(f, 'Continue')).toBeDefined();
+    expect(el(f).querySelector('.foe .sprite')!.classList).toContain('gone');
+    expect(svc.game()!.battle).toBeUndefined();
+  });
+
+  it('decides the whiteout from the survivors, not from who won', async () => {
+    start([mon('weakling', 40)]);
+    const f = await mount();
+    const inner = f.componentInstance as unknown as {
+      tb: { active(n: 0): { currentHp: number } };
+      finalize(won: boolean, ran: boolean): Promise<void>;
+    };
+    inner.tb.active(0).currentHp = 0; // double knock-out, "won" by the engine
+    void inner.finalize(true, false);
+    await run(f);
+    expect(svc.phase()).toBe('overworld');
+    expect(svc.game()!.party[0]!.currentHp).toBe(100);
+  });
+
+  it('leaves the Bag with Escape', async () => {
+    start([mon('weakling')]);
+    const f = await mount();
+    await press(f, 'Bag');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await run(f, 10);
+    expect(button(f, 'Fight')).toBeDefined();
+  });
+});

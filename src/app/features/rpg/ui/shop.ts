@@ -5,6 +5,7 @@ import { MART_STOCK, buyPrice } from '../../../game/rpg/shop';
 import { shopDiscount } from '../../../game/rpg/boons';
 import type { ItemId } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { OverlayService } from '../../../core/ui/modal/overlay.service';
 
 /** Poké Mart — buy items with the player's money. */
 @Component({
@@ -30,7 +31,7 @@ selector: 'pv-rpg-shop',
           </li>
         }
       </ul>
-      <button class="leave" type="button" (click)="svc.closeMenu()">{{ 'Leave ›' | t }}</button>
+      <button class="leave" type="button" data-pad-back (click)="svc.closeMenu()">{{ 'Leave ›' | t }}</button>
     </div>
   `,
   styleUrl: './shop.scss',
@@ -38,10 +39,12 @@ selector: 'pv-rpg-shop',
 export class ShopComponent {
   protected readonly svc = inject(RpgService);
   protected readonly stock = MART_STOCK;
+  private readonly overlays = inject(OverlayService);
 
   /** Escape / X leaves the shop, mirroring the field menu. */
   @HostListener('document:keydown', ['$event'])
   protected onKey(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || this.overlays.anyOpen()) return;
     if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') {
       e.preventDefault();
       this.svc.closeMenu();

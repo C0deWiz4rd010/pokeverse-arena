@@ -5,7 +5,9 @@
   inset: 0;
   z-index: 6;
   display: grid;
-  align-content: center;
+  /* safe: on a short field the top stays reachable and the panel scrolls */
+  align-content: safe center;
+  overflow-y: auto;
   gap: 0.5rem;
   padding: 1rem;
   background: color-mix(in srgb, #05060f 86%, transparent);
@@ -34,5 +36,19 @@
 .st-card img { width: 96px; height: 96px; object-fit: contain; }
 .st-card strong { font-size: 1rem; }
 .st-blurb { font-size: 0.74rem; color: var(--text-dim); }
+.st-card:disabled { opacity: 0.55; cursor: progress; }
+/* phones: one compact row per partner instead of three tall cards */
+@media (max-width: 599px) {
+  .st-card { grid-template-columns: auto 1fr auto; text-align: left; gap: 0.1rem 0.6rem; padding: 0.4rem 0.6rem; }
+  .st-card img { grid-row: 1 / 3; width: 56px; height: 56px; }
+  .st-blurb { grid-column: 2 / -1; }
+}
 
 @media (prefers-reduced-motion: reduce) { .st-card:hover { transform: none; } }
+
+@include short {
+  .starter { padding: 0.5rem; gap: 0.25rem; }
+  .st-sub { margin: 0; }
+  .st-card { padding: 0.35rem; gap: 0.15rem; }
+  .st-card img { width: 56px; height: 56px; }
+}

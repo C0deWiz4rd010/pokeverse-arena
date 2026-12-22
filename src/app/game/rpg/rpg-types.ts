@@ -238,4 +238,55 @@ export interface RpgSave {
   combo?: import('./combo').CatchCombo;
   /** Daily berry-bush pickups (spots refill at local midnight). */
   forage?: import('./forage').ForageState;
+  /** The battle in progress (absent outside battle). */
+  battle?: BattleCheckpoint;
+}
+
+/* ------------------------------------------------------------------- battle */
+
+/** A pending battle the RpgBattleComponent picks up. */
+export interface BattleSetup {
+  readonly kind: 'wild' | 'trainer';
+  readonly foeSpecies: string; // wild: the species; trainer: first team member (display)
+  readonly foeLevel: number;
+  readonly foeCatchRate: number;
+  /** Trainer-only. */
+  readonly trainerName?: string;
+  readonly team?: readonly { readonly species: string; readonly level: number }[];
+  readonly reward?: number;
+  readonly winFlag?: string;
+  readonly defeatText?: string;
+  readonly badge?: string;
+  readonly ending?: string;
+  /** Trainer-only: character key for the VS-banner faceset. */
+  readonly portrait?: string;
+  /** Wild-only: a rare sparkling variant (kept for life when caught). */
+  readonly shiny?: boolean;
+  /** Wild-only: the encounter was reeled in with the Old Rod. */
+  readonly fishing?: boolean;
+}
+
+/** One combatant's state inside a {@link BattleCheckpoint}. */
+export interface BattleSideState {
+  readonly hp: number;
+  readonly status: StatusCondition;
+  readonly toxic: number;
+  /** Remaining PP per move; null = the move does not track PP. */
+  readonly pp: readonly (number | null)[];
+  readonly itemUsed: boolean;
+}
+
+/** The running battle, saved after every turn so leaving the page can't undo it. */
+export interface BattleCheckpoint {
+  readonly setup: BattleSetup;
+  readonly catchAllowed: boolean;
+  /** Indices of the active Pokémon (player / foe). */
+  readonly active: number;
+  readonly foeActive: number;
+  readonly participants: readonly number[];
+  /** Both empty until the first turn was resolved. */
+  readonly mine: readonly BattleSideState[];
+  readonly foe: readonly BattleSideState[];
+  /** A ball or item was used and the foe's free turn has not happened yet. */
+  readonly foeTurnOwed?: boolean;
 }

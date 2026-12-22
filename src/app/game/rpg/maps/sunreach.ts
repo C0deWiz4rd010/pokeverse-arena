@@ -29,7 +29,7 @@ export const SUNREACH: MapDef = {
     { x: 6, y: 0, to: 'route-3', toX: 6, toY: 11, toFacing: 'up' },
     // Pokémon Center (top-left) and Poké Mart (top-right) reuse the shared interiors.
     { x: 3, y: 3, to: 'center', toX: 4, toY: 4, toFacing: 'up' },
-    { x: 10, y: 3, to: 'mart', toX: 4, toY: 4, toFacing: 'up' },
+    { x: 9, y: 3, to: 'mart', toX: 4, toY: 4, toFacing: 'up' },
     // Sunreach Gym (bottom building).
     { x: 6, y: 9, to: 'gym3', toX: 4, toY: 7, toFacing: 'up' },
     // South gate → Route 4, sealed until you hold the Knuckle Badge.

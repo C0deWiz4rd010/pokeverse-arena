@@ -61,12 +61,13 @@ function hash01(x: number, y: number): number {
   return n - Math.floor(n);
 }
 
+const GROUNDED: ReadonlySet<TileKind> = new Set<TileKind>(['tree', 'sign', 'flower', 'fence', 'rock', 'bush', 'stump']);
+
 /** Draw a single tile of size `ts` at pixel (dx,dy). `frame` animates water. */
 export function drawTile(ctx: CanvasRenderingContext2D, kind: TileKind, dx: number, dy: number, ts: number, frame: number): void {
   const pal = TILE_COLORS[kind];
   // Outdoor tiles sit on grass; furniture/buildings sit on floor — fill a sensible base first.
-  const grounded: TileKind[] = ['tree', 'sign', 'flower', 'fence', 'rock', 'bush', 'stump'];
-  if (grounded.includes(kind)) fillBase(ctx, TILE_COLORS.grass, dx, dy, ts);
+  if (GROUNDED.has(kind)) fillBase(ctx, TILE_COLORS.grass, dx, dy, ts);
   else fillBase(ctx, pal, dx, dy, ts);
 
   switch (kind) {
@@ -231,6 +232,23 @@ export function drawTile(ctx: CanvasRenderingContext2D, kind: TileKind, dx: numb
       break;
     default:
       break;
+  }
+}
+
+/** Draw a forage berry bush: ripe ones carry berries, picked ones sit dull. */
+export function drawBush(ctx: CanvasRenderingContext2D, dx: number, dy: number, ts: number, ripe: boolean): void {
+  ctx.fillStyle = ripe ? '#2f6b39' : '#5d6b60';
+  for (const [x, y, r] of [[0.32, 0.66, 0.2], [0.68, 0.66, 0.2], [0.5, 0.52, 0.26]] as const) {
+    ctx.beginPath();
+    ctx.arc(dx + ts * x, dy + ts * y, ts * r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (!ripe) return;
+  for (const [x, y, c] of [[0.36, 0.48, '#ff5d73'], [0.64, 0.42, '#ff5d73'], [0.54, 0.68, '#ffd166']] as const) {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(dx + ts * x, dy + ts * y, ts * 0.09, 0, Math.PI * 2);
+    ctx.fill();
   }
 }
 

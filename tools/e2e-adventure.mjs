@@ -119,7 +119,8 @@ for (let i = 0; i < 80 && !inBattle; i++) {
 if (!inBattle) fail('encounter: no wild battle after 90 steps');
 else {
   log('wild battle triggered');
-  await page.waitForTimeout(1600);
+  // The battle loads both Pokémon first: wait for its menu, not for a fixed time.
+  await page.waitForSelector('.rb button:has-text("Run")', { timeout: 20000 }).catch(() => {});
   await page.screenshot({ path: `${OUT}/e2e-adv-battle.png` });
   // 5 — Run away (wild battles allow it).
   const runBtn = page.locator('button', { hasText: /^Run$/ }).first();

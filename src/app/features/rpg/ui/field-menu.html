@@ -1,19 +1,21 @@
-<div class="fm" role="dialog" [attr.aria-label]="'Field menu' | t" pvModal>
+<div class="fm" role="region" [attr.aria-label]="'Field menu' | t">
   <header class="fm-head">
-    <div class="fm-tabs" role="tablist">
-      <button #firstTab type="button" role="tab" [attr.aria-selected]="tab() === 'party'" [class.on]="tab() === 'party'" (click)="tab.set('party')">{{ 'Pokémon' | t }}</button>
-      <button type="button" role="tab" [attr.aria-selected]="tab() === 'bag'" [class.on]="tab() === 'bag'" (click)="tab.set('bag')">{{ 'Bag' | t }}</button>
-      <button type="button" role="tab" [attr.aria-selected]="tab() === 'quests'" [class.on]="tab() === 'quests'" (click)="tab.set('quests')">{{ 'Quests' | t }}</button>
-      <button type="button" role="tab" [attr.aria-selected]="tab() === 'box'" [class.on]="tab() === 'box'" (click)="tab.set('box')">{{ 'Box' | t }}</button>
-      <button type="button" role="tab" [attr.aria-selected]="tab() === 'dex'" [class.on]="tab() === 'dex'" (click)="tab.set('dex')">{{ 'Dex' | t }}</button>
+    <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+    <div class="fm-tabs" role="tablist" (keydown)="onTabKey($event)">
+      <button #firstTab type="button" role="tab" id="fm-tab-party" aria-controls="fm-panel" [attr.tabindex]="tab() === 'party' ? 0 : -1" [attr.aria-selected]="tab() === 'party'" [class.on]="tab() === 'party'" (click)="tab.set('party')">{{ 'Pokémon' | t }}</button>
+      <button type="button" role="tab" id="fm-tab-bag" aria-controls="fm-panel" [attr.tabindex]="tab() === 'bag' ? 0 : -1" [attr.aria-selected]="tab() === 'bag'" [class.on]="tab() === 'bag'" (click)="tab.set('bag')">{{ 'Bag' | t }}</button>
+      <button type="button" role="tab" id="fm-tab-quests" aria-controls="fm-panel" [attr.tabindex]="tab() === 'quests' ? 0 : -1" [attr.aria-selected]="tab() === 'quests'" [class.on]="tab() === 'quests'" (click)="tab.set('quests')">{{ 'Quests' | t }}</button>
+      <button type="button" role="tab" id="fm-tab-box" aria-controls="fm-panel" [attr.tabindex]="tab() === 'box' ? 0 : -1" [attr.aria-selected]="tab() === 'box'" [class.on]="tab() === 'box'" (click)="tab.set('box')">{{ 'Box' | t }}</button>
+      <button type="button" role="tab" id="fm-tab-dex" aria-controls="fm-panel" [attr.tabindex]="tab() === 'dex' ? 0 : -1" [attr.aria-selected]="tab() === 'dex'" [class.on]="tab() === 'dex'" (click)="tab.set('dex')">{{ 'Dex' | t }}</button>
     </div>
     <span class="fm-money">{{ svc.money() }} ₽</span>
   </header>
 
   @if (pendingItem()) {
-    <p class="fm-prompt">{{ 'Use on which Pokémon?' | t }} <button type="button" class="link" (click)="cancelItem()">{{ 'Cancel' | t }}</button></p>
+    <p class="fm-prompt">{{ 'Use on which Pokémon?' | t }} <button type="button" class="link" data-pad-back (click)="cancelItem()">{{ 'Cancel' | t }}</button></p>
   }
 
+  <div class="fm-panel" role="tabpanel" id="fm-panel" [attr.aria-labelledby]="'fm-tab-' + tab()">
   @if (tab() === 'party') {
     <div class="fm-look" role="group" [attr.aria-label]="'Trainer look' | t">
       <span class="fm-look-label">{{ 'Look' | t }}</span>
@@ -41,7 +43,7 @@
               <div class="mon-rename">
                 <input type="text" maxlength="16" [value]="renameDraft()" (input)="onRenameInput($event)" (keydown.enter)="saveRename()" [attr.placeholder]="'Nickname' | t" />
                 <button type="button" (click)="saveRename()">{{ 'OK' | t }}</button>
-                <button type="button" (click)="cancelRename()">✕</button>
+                <button type="button" data-pad-back [attr.aria-label]="'Cancel' | t" (click)="cancelRename()">✕</button>
               </div>
             } @else {
               <div class="mon-actions">
@@ -136,6 +138,8 @@
       }
     </div>
   }
+
+  </div>
 
   <footer class="fm-actions">
     <button class="btn" type="button" (click)="save()">{{ 'Save' | t }}</button>

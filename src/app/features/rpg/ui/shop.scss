@@ -1,3 +1,5 @@
+@use '../../../../styles/responsive' as *;
+
 .shop {
   display: grid; gap: 0.8rem;
   border-radius: var(--radius); border: 1px solid var(--glass-border);
@@ -30,4 +32,7 @@
   appearance: none; cursor: pointer; font: inherit; font-weight: 700; justify-self: end;
   padding: 0.5rem 1.1rem; border-radius: var(--radius-sm);
   border: 1px solid var(--glass-border); background: var(--surface); color: var(--text);
+}
+@include touch {
+  .buy, .leave { min-height: 44px; }
 }

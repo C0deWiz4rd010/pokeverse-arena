@@ -38,8 +38,8 @@ export const ROUTE_5: MapDef = {
     {
       id: 'Ace Trainer Silas',
       x: 7,
-      y: 8,
-      facing: 'down',
+      y: 9,
+      facing: 'left',
       sprite: 'boy',
       kind: 'trainer',
       script: [],
@@ -59,8 +59,8 @@ export const ROUTE_5: MapDef = {
     {
       id: 'Ace Trainer Mira',
       x: 5,
-      y: 3,
-      facing: 'down',
+      y: 4,
+      facing: 'right',
       sprite: 'girl',
       kind: 'trainer',
       script: [],

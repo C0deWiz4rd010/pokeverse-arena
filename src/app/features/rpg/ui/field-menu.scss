@@ -216,3 +216,10 @@
   }
   small { font-size: 0.62rem; color: var(--text-faint); }
 }
+
+.fm-panel { min-width: 0; }
+@include touch {
+  .fm-tabs button, .mon-actions button, .mon-rename button, .withdraw, .link, .btn { min-height: 44px; }
+  .mon-actions button, .mon-rename button, .withdraw, .link { min-width: 44px; }
+  .look-btn { width: 44px; height: 44px; }
+}

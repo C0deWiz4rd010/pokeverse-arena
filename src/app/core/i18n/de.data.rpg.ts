@@ -1,5 +1,9 @@
 /** German for the Adventure (RPG): NPC dialogue, quests, items, maps. Exact English → German. */
 export const DE_DATA_RPG: Readonly<Record<string, string>> = {
+  'HP of {0}': 'KP von {0}',
+  '{0}% HP': '{0} % KP',
+  'The battle could not be restored. Try again once you are online.': 'Der Kampf konnte nicht wiederhergestellt werden. Versuch es erneut, sobald du online bist.',
+  'Your team was empty, so partners from the storage box joined you.': 'Dein Team war leer, deshalb sind Partner aus der Lagerbox zu dir gekommen.',
   '1) Only the FIRST wild Pokémon on each route may be caught.': '1) Nur das ERSTE wilde Pokémon pro Route darf gefangen werden.',
   '2) A fainted partner is gone forever.': '2) Ein besiegter Partner ist für immer verloren.',
   '3) If your whole party falls, the run — and this save — ends.': '3) Wenn dein ganzes Team fällt, endet der Lauf – und dieser Spielstand.',

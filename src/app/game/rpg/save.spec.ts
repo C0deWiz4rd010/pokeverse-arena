@@ -64,6 +64,14 @@ describe('sanitizeSave', () => {
     expect(mon?.uid).toBeTruthy();
   });
 
+  it('keeps a night quest that was completed under the old rule', () => {
+    const old = { ...defaultSave(), v: 1, caught: [1, 163] };
+    expect(sanitizeSave(old)?.flags['night-catch']).toBe(true);
+    expect(sanitizeSave({ ...old, caught: [1] })?.flags['night-catch']).toBeUndefined();
+    // From v2 on only a catch at night counts.
+    expect(sanitizeSave({ ...old, v: 2 })?.flags['night-catch']).toBeUndefined();
+  });
+
   it('sends the player to the start when the saved map no longer exists', () => {
     const s = JSON.parse(JSON.stringify(defaultSave()));
     s.map = 'deleted-map';

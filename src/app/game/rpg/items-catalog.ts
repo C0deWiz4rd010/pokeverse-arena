@@ -68,6 +68,12 @@ export function bagIdForHeld(held: HeldItemId): ItemId | null {
   return null;
 }
 
+/** Whether a cure item works on `status` (an Antidote also cures bad poisoning). */
+export function curesStatus(cure: 'all' | StatusCondition, status: StatusCondition): boolean {
+  if (status === 'none') return false;
+  return cure === 'all' || cure === status || (cure === 'poison' && status === 'toxic');
+}
+
 export function isBall(id: ItemId): id is ItemId & RpgBallId {
   return ITEMS[id].category === 'ball';
 }

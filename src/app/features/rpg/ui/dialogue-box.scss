@@ -65,3 +65,6 @@
 @media (prefers-reduced-motion: reduce) {
   .caret.show, .next, .face { animation: none; }
 }
+@include touch {
+  .choices button { min-height: 44px; }
+}

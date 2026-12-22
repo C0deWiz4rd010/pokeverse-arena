@@ -10,6 +10,8 @@ import {
 } from '@angular/core';
 import { RpgService } from '../rpg.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { OverlayService } from '../../../core/ui/modal/overlay.service';
+import { isControl } from '../overworld/input';
 
 const REDUCED =
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -24,13 +26,13 @@ selector: 'pv-dialogue-box',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (svc.dialogue(); as d) {
-      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events -->
-      <div class="dbox" [class.with-face]="!!faceUrl()" (click)="onAdvance()" role="log" aria-live="polite">  <!-- keyboard advance (Z/Enter/Space) is handled globally by the game loop -->
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+      <div class="dbox" [class.with-face]="!!faceUrl()" (click)="onAdvance()">  <!-- keyboard advance (Z/Enter/Space) is handled globally; screen readers get the full line from the shell -->
         @if (faceUrl(); as f) {
           <span class="face" aria-hidden="true"><img decoding="async" [src]="f" alt="" /></span>
         }
         @if (d.speaker) { <span class="speaker">{{ d.speaker | t }}</span> }
-        <p class="text">{{ shown() }}<span class="caret" [class.show]="!revealed()">▌</span></p>
+        <p class="text" aria-hidden="true">{{ shown() }}<span class="caret" [class.show]="!revealed()">▌</span></p>
 
         @if (d.choices && revealed()) {
           <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events -->
@@ -49,6 +51,7 @@ selector: 'pv-dialogue-box',
 })
 export class DialogueBoxComponent implements OnDestroy {
   protected readonly svc = inject(RpgService);
+  private readonly overlays = inject(OverlayService);
   protected readonly shown = signal('');
   protected readonly revealed = signal(false);
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -101,18 +104,22 @@ export class DialogueBoxComponent implements OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   protected onKey(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || this.overlays.anyOpen()) return;
     if (this.hasChoices() && this.revealed()) {
       const n = Number(e.key);
       const len = this.svc.dialogue()?.choices?.length ?? 0;
       if (n >= 1 && n <= len) {
         e.preventDefault();
-        this.choose(n - 1);
+        if (!e.repeat) this.choose(n - 1);
       }
       return;
     }
     if (e.key === 'z' || e.key === 'Z' || e.key === 'Enter' || e.key === ' ') {
+      // Enter/Space on a focused button or link elsewhere belongs to that control
+      if ((e.key === 'Enter' || e.key === ' ') && isControl(e.target)) return;
+      // marks the press as handled, so the overworld does not reopen the conversation
       e.preventDefault();
-      this.onAdvance();
+      if (!e.repeat) this.onAdvance();
     }
   }
 

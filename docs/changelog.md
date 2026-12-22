@@ -4,6 +4,92 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.1.6 — 2026-12-22
+
+🗺️🎒 **An Adventure without dead ends** (phase A3 of the [plan v3.2](plan-v3.2.md)).
+
+### Fixed — dead ends and losses
+
+- *Struggle* appears when a Pokémon has no usable move left, so trainer battles can no longer get stuck.
+- Tapping during an evolution shows the result instead of cancelling it.
+- Confirming the last line of a conversation with Z, Enter or Space closes it and no longer starts it again.
+- Sunreach's mart can be entered; villagers no longer block doorways; two trainers on Route 5 left the trees.
+- A lost battle brings you back to the last Pokémon Center you healed at, not to the start.
+- Leaving or reloading during a battle resumes it with HP, status, PP and items as they were. Stat changes, weather and hazards
+  start fresh.
+- Nuzlocke: a double knock-out is settled by who is left; saves with an empty team are repaired from the storage box.
+- Two quick taps on a starter give one starter.
+
+### Fixed — details
+
+- Berries are used up when eaten, an Antidote cures bad poisoning, and every status ailment helps the catch.
+- Pokémon caught or evolved in the Adventure count for your collection. Shiny Pokémon look shiny in battle.
+- The battle log scrolls to the newest line. Messages in battle, menu and shop are visible.
+- The night quest asks for a catch at night; whoever has already completed it keeps it.
+
+### Improved — controls
+
+- The gamepad works in every menu, shop, conversation and battle.
+- With reduced motion you walk tile by tile at a normal pace.
+- Browser shortcuts (Ctrl, Cmd, Alt) and open dialogs no longer move the character.
+- Phones: the control pad, the A/B buttons and the team display no longer overlap, menus scroll, landscape fits on screen.
+- Screen readers hear each line of a conversation once; HP bars have names; menu tabs work with the arrow keys.
+- If the map graphics cannot load, a simple view takes over.
+
+## v3.1.5 — 2026-12-22
+
+⚔️🧠 **Fair fights, honest rewards** (phase A2 of the [plan v3.2](plan-v3.2.md)).
+
+### Fixed — battle engine
+
+- A fainted Pokémon is no longer brought back by draining moves, and takes no further damage.
+- When both last Pokémon go down in the same turn, the side whose Pokémon fell first loses (it used to be always the same side).
+  In game modes that carry HP over, the winner's last Pokémon goes on with 1 HP.
+- Moves that hit two to five times use the right odds; recoil, Life Orb and draining count damage taken by a Substitute; Fire
+  moves thaw a frozen target; a Pokémon that can only use status moves under Taunt uses Struggle.
+- U-turn and similar moves no longer switch once the battle is won. Two-turn moves are cancelled by flinching or paralysis.
+- The computer's next Pokémon can faint to entry hazards without the match getting stuck.
+
+### Changed — computer opponents
+
+- Elite opponents only plan with moves they have seen you use.
+- No more Aurora Veil without snow or priority moves into Psychic Terrain.
+
+### Fixed — game modes
+
+- A result counts the moment the battle ends. Reloading or leaving on the victory screen no longer turns a win into a loss.
+- Spire and Odyssey: runs you gave up stay given up, and nothing is paid twice. Shops, item choices, level-ups and chimera rewards
+  survive a reload.
+- Quitting a cup pays neither prize nor pick bonus. Gym rematches pay a reduced reward, once per gym and day.
+- Opponents no longer show up with a smaller team when a download fails; you can retry instead.
+- World, Fusion and Contest ignore answers that arrive too late and understand names and numbers like the Pokédex does.
+- "Added to team" only appears when it is true, and *Undo* in the Team Builder keeps Pokémon you added since.
+- Playing the same cup in two tabs no longer overwrites it.
+
+## v3.1.4 — 2026-12-22
+
+💾📡 **Saves that stay saved, offline that stays offline** (phase A1 of the [plan v3.2](plan-v3.2.md)).
+
+### Fixed — saves
+
+- Restoring a backup or resetting progress is final: the Adventure (or any other open page) no longer writes its old state back
+  while the page reloads. If a restore fails, saving simply continues.
+- Backups, restores and resets include a team that still lives in the older database slot.
+- Two open tabs no longer overwrite each other's coins, badges, contest, world and tournament records.
+- A second tab no longer counts a running Daily Challenge as a loss. A rematch after midnight does not count for the next day, and
+  leaving while the challengers load does not cost the attempt.
+- Quick changes in the Team Builder are stored in order; an older write can no longer win.
+
+### Fixed — offline and updates
+
+- Pokémon data you have already seen stays available offline, also after seven days. Expired data is refreshed when there is a
+  connection and used as it is when there is none. _Refresh Pokémon data_ keeps the stored data while you are offline.
+- An update no longer mixes the new page with the old files: the running version stays complete until you accept the update. Other
+  open tabs get a _Reload_ offer instead of a silent change.
+- If the app cannot start, or a file of an old version is gone, _Reload_ fetches the newest version first.
+- The app only clears its own caches, never those of other apps on the same domain.
+- The update message is not pushed away by other messages, and catches are kept when the browser storage is full.
+
 ## v3.1.3 — 2026-12-04
 
 ⚔️🗺️ **Battle screens that respect you, game modes that keep score honestly** (phases Q6 and Q7 of the

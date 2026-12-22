@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RpgService } from '../rpg.service';
 import { TypeBadgeComponent } from '../../../core/ui/type-badge/type-badge';
 import { officialArtwork } from '../../../core/api/pokeapi-endpoints';
@@ -24,7 +24,7 @@ interface Starter {
       <p class="st-sub">{{ 'Prof. Oak: "Go on — pick the one that speaks to you."' | t }}</p>
       <div class="st-grid">
         @for (s of starters; track s.species) {
-          <button class="st-card" type="button" [style.--type]="'var(--type-' + s.type + ')'" (click)="pick(s.species)">
+          <button class="st-card" type="button" [disabled]="pending()" [style.--type]="'var(--type-' + s.type + ')'" (click)="pick(s.species)">
             <img decoding="async" [src]="art(s.dex)" [alt]="s.name" loading="lazy" />
             <strong>{{ s.name }}</strong>
             <pv-type-badge [type]="s.type" />
@@ -46,7 +46,16 @@ export class StarterComponent {
     { species: 'squirtle', name: 'Squirtle', dex: 7, type: 'water', blurb: 'A tough defender with reliable Water moves.' },
   ];
 
-  protected pick(species: string): void {
-    void this.svc.chooseStarter(species);
+  /** A partner is being granted: the grant is async, so a second click must not add one. */
+  protected readonly pending = signal(false);
+
+  protected async pick(species: string): Promise<void> {
+    if (this.pending()) return;
+    this.pending.set(true);
+    try {
+      await this.svc.chooseStarter(species);
+    } finally {
+      this.pending.set(false);
+    }
   }
 }

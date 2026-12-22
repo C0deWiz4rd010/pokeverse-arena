@@ -5,6 +5,7 @@ import {
   OnDestroy,
   afterNextRender,
   inject,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -42,6 +43,9 @@ import {
 } from './atlas';
 import { HapticsService } from '../../../core/haptics/haptics.service';
 import { OverworldInput } from './input';
+import { RpgPadHub } from './gamepad';
+import { HOP_STEP_MS, RUN_STEP_MS, StepTween, fieldHeight, revealField } from './motion';
+import { OverlayService } from '../../../core/ui/modal/overlay.service';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
@@ -55,6 +59,7 @@ type PSprite = import('pixi.js').Sprite;
 const CHUNK = 8;
 /** Upper bound on live dust/leaf particles. */
 const MAX_PARTICLES = 120;
+const STEP_MS = 150;
 /** Phones / small laptops: render at 1x and keep effects lean. */
 const lowEnd = (): boolean => {
   const n = navigator as Navigator & { deviceMemory?: number };
@@ -104,6 +109,10 @@ export class PixiOverworldComponent implements OnDestroy {
   private readonly haptics = inject(HapticsService);
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
   private readonly mount = viewChild.required<ElementRef<HTMLDivElement>>('mount');
+  private readonly overlays = inject(OverlayService);
+  private readonly padHub = inject(RpgPadHub, { optional: true });
+  /** The WebGL scene could not be built (context or art missing): the shell swaps in the canvas. */
+  readonly failed = output<void>();
 
   private PIXI: Pixi | null = null;
   private app: PApplication | null = null;
@@ -152,20 +161,14 @@ export class PixiOverworldComponent implements OnDestroy {
   /** npc id → container, so wanderers can glide to their runtime tile. */
   private readonly npcSprites = new Map<string, PContainer>();
 
-  private visX = 0;
-  private visY = 0;
-  private stepping = false;
-  private from = { x: 0, y: 0 };
-  private to = { x: 0, y: 0 };
-  private t0 = 0;
-  private readonly baseStepMs = REDUCED ? 0 : 150;
-  private stepDur = REDUCED ? 0 : 150;
+  private readonly step = new StepTween(REDUCED);
   private readonly sfx = inject(SfxService);
   protected readonly input = new OverworldInput({
     phase: () => this.svc.phase(),
     interact: () => this.svc.interact(),
     openMenu: () => this.svc.openMenu(),
     fire: (p) => { this.haptics.fire(p); this.sfx.play(p === 'select' ? 'select' : 'tap'); },
+    blocked: () => this.overlays.anyOpen(),
   });
   /** Sticky run toggle for touch players (keyboard holds Shift, gamepad holds X). */
   protected readonly touchRun = this.input.touchRun;
@@ -217,6 +220,7 @@ export class PixiOverworldComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     this.input.detach();
+    if (this.padHub?.sink === this.input) this.padHub.sink = null;
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.ro?.disconnect();
     this.io?.disconnect();
@@ -253,7 +257,7 @@ export class PixiOverworldComponent implements OnDestroy {
 
   private async init(): Promise<void> {
     const p = this.svc.player();
-    if (p) { this.visX = p.x; this.visY = p.y; }
+    if (p) this.step.place(p.x, p.y);
     try {
       await import('pixi.js/unsafe-eval'); // CSP-safe shader sync (no 'unsafe-eval' in the policy)
       this.PIXI = await import('pixi.js');
@@ -262,7 +266,7 @@ export class PixiOverworldComponent implements OnDestroy {
       const host = this.host().nativeElement;
       await app.init({
         width: host.clientWidth || 640,
-        height: this.targetHeight(host.clientWidth || 640),
+        height: fieldHeight(host.clientWidth || 640, window.innerHeight),
         background: '#05060f',
         antialias: false,
         roundPixels: true,
@@ -296,6 +300,7 @@ export class PixiOverworldComponent implements OnDestroy {
       if (!REDUCED) this.buildFx();
 
       this.input.attach(host);
+      if (this.padHub) this.padHub.sink = this.input;
       this.ro = new ResizeObserver(this.onResize);
       this.ro.observe(host);
       // sleep while the tab is hidden, the map is scrolled out of view or the GPU context is gone
@@ -306,11 +311,12 @@ export class PixiOverworldComponent implements OnDestroy {
       app.canvas.addEventListener('webglcontextrestored', this.onCtxRestored);
 
       this.resize();
+      revealField(host);
       this.rebuildMap();
       app.ticker.add((t) => this.tick(t.deltaTime));
     } catch {
-      // WebGL unavailable — the shell's reduced/no-webgl path should have caught
-      // this, but bail quietly so the page never crashes.
+      // no WebGL after all, or a tileset failed to load
+      if (!this.destroyed) this.failed.emit();
     }
   }
 
@@ -340,15 +346,23 @@ export class PixiOverworldComponent implements OnDestroy {
     return t;
   }
 
+  private readonly walkFrames = new Map<string, Record<Direction, PTexture[]>>();
+
   /** Walk-frame texture of a character sheet (direction column × frame row). */
   private charTex(key: string, dir: Direction, frame: number): PTexture {
-    const base = this.charBases.get(key) ?? this.charBases.get('boy')!;
-    const cacheKey = `char:${key}:${dir}:${frame % CHAR_WALK_FRAMES}`;
-    let t = this.frames.get(cacheKey);
+    let byDir = this.walkFrames.get(key);
+    if (!byDir) {
+      byDir = { down: [], up: [], left: [], right: [] };
+      this.walkFrames.set(key, byDir);
+    }
+    const i = frame % CHAR_WALK_FRAMES;
+    let t = byDir[dir][i];
     if (!t) {
-      const r = charFrameRect(dir, frame);
+      const base = this.charBases.get(key) ?? this.charBases.get('boy')!;
+      const r = charFrameRect(dir, i);
       t = new this.PIXI!.Texture({ source: base.source, frame: new this.PIXI!.Rectangle(r.x, r.y, r.w, r.h) });
-      this.frames.set(cacheKey, t);
+      byDir[dir][i] = t;
+      this.frames.set(`char:${key}:${dir}:${i}`, t);
     }
     return t;
   }
@@ -358,13 +372,14 @@ export class PixiOverworldComponent implements OnDestroy {
   private rebuildMap(): void {
     const map = this.svc.map();
     if (!map || !this.app) return;
+    if (map.id !== this.builtMapId) this.showBanner(map.name);
     this.builtMapId = map.id;
-    this.showBanner(map.name);
     for (const ch of this.chunks.values()) ch.c.destroy({ children: true });
     this.chunks.clear();
-    this.tilesLayer.removeChildren();
-    this.entitiesLayer.removeChildren();
-    this.canopyLayer.removeChildren();
+    this.clearLayer(this.entitiesLayer);
+    this.clearLayer(this.canopyLayer);
+    this.player = null;
+    this.npcSprites.clear();
     this.charMeta.clear();
     this.canopyTops = [];
     this.waterTiles = [];
@@ -401,7 +416,6 @@ export class PixiOverworldComponent implements OnDestroy {
       this.entitiesLayer.addChild(this.makeBush(f.x, f.y, this.svc.canForageAt(f.x, f.y)));
     }
     // NPCs (runtime positions — wanderers glide between tiles)
-    this.npcSprites.clear();
     const positions = this.svc.npcPos();
     for (const npc of map.npcs) {
       const at = positions[npc.id] ?? npc;
@@ -410,11 +424,16 @@ export class PixiOverworldComponent implements OnDestroy {
       this.entitiesLayer.addChild(s);
     }
     // player
-    this.player = this.makeChar(this.svc.appearance(), this.visX, this.visY, this.svc.player()?.facing ?? 'down');
+    this.player = this.makeChar(this.svc.appearance(), this.step.x, this.step.y, this.svc.player()?.facing ?? 'down');
     this.entitiesLayer.addChild(this.player);
 
     this.buildWeather(map.weather);
     this.buildPetals(map);
+  }
+
+  /** Remove and destroy a layer's nodes (the shared textures stay). */
+  private clearLayer(layer: PContainer): void {
+    for (const child of layer.removeChildren()) child.destroy({ children: true });
   }
 
   /** True when the neighbor tile joins a path run (paths flow into doors). */
@@ -517,7 +536,11 @@ export class PixiOverworldComponent implements OnDestroy {
     const z = this.zoom * TILE_PX;
     const left = -this.world.x / z - 1, top = -this.world.y / z - 1;
     const right = (w - this.world.x) / z + 1, bottom = (h - this.world.y) / z + 1;
-    this.view = { left, top, right, bottom };
+    const view = this.view;
+    view.left = left;
+    view.top = top;
+    view.right = right;
+    view.bottom = bottom;
     for (const ch of this.chunks.values()) {
       ch.c.visible = ch.x0 + CHUNK >= left && ch.x0 <= right && ch.y0 + CHUNK >= top && ch.y0 <= bottom;
     }
@@ -842,7 +865,7 @@ export class PixiOverworldComponent implements OnDestroy {
       this.petalLayer.eventMode = 'none';
       this.fx.addChild(this.petalLayer);
     }
-    this.petalLayer.removeChildren();
+    this.clearLayer(this.petalLayer);
     this.petals = [];
     if (!map.outdoor || map.weather === 'rain' || map.weather === 'snow' || map.weather === 'sandstorm') return;
     const w = this.app.renderer.width / this.app.renderer.resolution;
@@ -879,7 +902,7 @@ export class PixiOverworldComponent implements OnDestroy {
   private buildWeather(kind: WeatherKind | undefined): void {
     if (REDUCED || !this.app || !this.weatherLayer) return;
     this.weather = kind ?? null;
-    this.weatherLayer.removeChildren();
+    this.clearLayer(this.weatherLayer);
     this.rain = [];
     this.snow = [];
     const pixi = this.PIXI!;
@@ -1004,7 +1027,7 @@ export class PixiOverworldComponent implements OnDestroy {
     const dirty = this.svc.mapDirty();
     if (m && (m.id !== this.builtMapId || dirty !== this.builtDirty)) {
       const p = this.svc.player();
-      if (p) { this.visX = p.x; this.visY = p.y; this.stepping = false; }
+      if (p) this.step.place(p.x, p.y);
       this.builtDirty = dirty;
       this.rebuildMap();
     }
@@ -1014,11 +1037,10 @@ export class PixiOverworldComponent implements OnDestroy {
       const look = this.svc.appearance();
       if (meta && meta.key !== look && this.charBases.has(look)) {
         meta.key = look;
-        this.poseChar(this.player, null, this.stepping);
+        this.poseChar(this.player, null, this.step.active);
       }
     }
     this.frame += this.dt;
-    this.input.pollGamepad();
     this.updateMovement();
     this.animateTiles();
     this.updateParticles();
@@ -1053,29 +1075,21 @@ export class PixiOverworldComponent implements OnDestroy {
   }
 
   private updateMovement(): void {
-    if (this.stepping) {
-      const t = this.stepDur <= 0 ? 1 : Math.min(1, (performance.now() - this.t0) / this.stepDur);
-      this.visX = this.from.x + (this.to.x - this.from.x) * t;
-      this.visY = this.from.y + (this.to.y - this.from.y) * t;
-      if (t >= 1) this.stepping = false;
+    if (this.step.active) {
+      this.step.update(performance.now());
     } else if (this.svc.phase() === 'overworld') {
-      const dir = this.nextDir();
+      const dir = this.input.next();
       if (dir) {
         this.svc.face(dir);
         const before = this.svc.player();
         const res = this.svc.commitStep(dir);
         const np = this.svc.player();
         if (np && this.player) this.poseChar(this.player, dir, false);
-        if (res.warped && np) { this.visX = np.x; this.visY = np.y; }
+        if (res.warped && np) this.step.place(np.x, np.y);
         else if (res.moved && before && np) {
           this.sfx.play('step');
-          this.from = { x: before.x, y: before.y };
-          this.to = { x: np.x, y: np.y };
-          this.t0 = performance.now();
-          this.hopping = !!res.hopped;
-          this.stepDur = REDUCED ? 0 : res.hopped ? 260 : this.input.isRunning() ? 95 : this.baseStepMs;
-          this.stepping = this.stepDur > 0;
-          if (!this.stepping) { this.visX = np.x; this.visY = np.y; }
+          const ms = res.hopped ? HOP_STEP_MS : this.input.isRunning() ? RUN_STEP_MS : STEP_MS;
+          this.step.start(before.x, before.y, np.x, np.y, ms, performance.now(), !!res.hopped);
           this.spawnDust(before.x, before.y);
           if (res.hopped) this.spawnDust(np.x, np.y);
           if (this.svc.map()?.tiles[np.y]?.[np.x] === 'tallgrass') this.spawnLeaves(np.x, np.y);
@@ -1083,26 +1097,18 @@ export class PixiOverworldComponent implements OnDestroy {
       }
     }
     if (this.player) {
-      this.player.x = (this.visX + 0.5) * TILE_PX;
-      this.player.y = (this.visY + 0.5) * TILE_PX;
+      const stepping = this.step.active;
+      this.player.x = (this.step.x + 0.5) * TILE_PX;
+      this.player.y = (this.step.y + 0.5) * TILE_PX;
       // Real walk frames while stepping; the sprite arcs over ledges while the
       // shadow stays grounded.
-      this.poseChar(this.player, null, this.stepping);
+      this.poseChar(this.player, null, stepping);
       const s = this.charSprite(this.player);
       if (s && !REDUCED) {
-        if (this.stepping && this.hopping) {
-          const t = Math.min(1, (performance.now() - this.t0) / Math.max(1, this.stepDur));
-          s.y = -Math.sin(t * Math.PI) * 7;
-        } else {
-          s.y = this.stepping ? -Math.abs(Math.sin(this.frame / 5)) * 1 : 0;
-        }
+        if (stepping && this.step.hopped) s.y = -Math.sin(this.step.t * Math.PI) * 7;
+        else s.y = stepping ? -Math.abs(Math.sin(this.frame / 5)) * 1 : 0;
       }
     }
-  }
-  private hopping = false;
-
-  private nextDir(): Direction | null {
-    return this.input.next();
   }
 
   /* ------------------------------------------------------ area banner */
@@ -1135,7 +1141,7 @@ export class PixiOverworldComponent implements OnDestroy {
     for (const g of this.grassTiles) {
       if (g.x < v.left || g.x > v.right || g.y < v.top || g.y > v.bottom) continue;
       const sway = Math.sin(t / 22 + g.c.x * 0.08);
-      g.tufts.forEach((tuft, i) => { tuft.skew.x = sway * (i === 0 ? 0.12 : -0.09); });
+      for (let i = 0; i < g.tufts.length; i++) g.tufts[i]!.skew.x = sway * (i === 0 ? 0.12 : -0.09);
     }
   }
 
@@ -1149,8 +1155,8 @@ export class PixiOverworldComponent implements OnDestroy {
       sx = (Math.random() - 0.5) * this.shakeMag * 2;
       sy = (Math.random() - 0.5) * this.shakeMag * 2;
     }
-    this.world.x = Math.round(w / 2 - (this.visX + 0.5) * TILE_PX * this.zoom + sx);
-    this.world.y = Math.round(h / 2 - (this.visY + 0.5) * TILE_PX * this.zoom + sy);
+    this.world.x = Math.round(w / 2 - (this.step.x + 0.5) * TILE_PX * this.zoom + sx);
+    this.world.y = Math.round(h / 2 - (this.step.y + 0.5) * TILE_PX * this.zoom + sy);
     this.cullChunks(w, h);
     const v = this.view;
     for (const t of this.canopyTops) t.s.visible = t.x >= v.left - 1 && t.x <= v.right && t.y >= v.top - 1 && t.y <= v.bottom;
@@ -1158,17 +1164,13 @@ export class PixiOverworldComponent implements OnDestroy {
 
   /* ------------------------------------------------------------- resize */
 
-  private targetHeight(width: number): number {
-    return Math.max(360, Math.min(560, Math.round(width * 0.62)));
-  }
-
   private lastW = 0;
   private lastH = 0;
   private resize(): void {
     if (!this.app) return;
     const host = this.host().nativeElement;
     const w = host.clientWidth || 640;
-    const h = this.targetHeight(w);
+    const h = fieldHeight(w, window.innerHeight);
     if (w === this.lastW && h === this.lastH) return;
     this.lastW = w; this.lastH = h;
     this.app.renderer.resize(w, h);

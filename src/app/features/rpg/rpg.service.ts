@@ -13,7 +13,7 @@ import { TILE } from '../../game/rpg/tiles';
 import { rollEncounter } from '../../game/rpg/encounters';
 import { timeBand } from '../../game/rpg/time';
 import { FIELD_STEP_INTERVAL, applyFieldPoison } from '../../game/rpg/field';
-import { ITEMS, bagIdForHeld } from '../../game/rpg/items-catalog';
+import { ITEMS, bagIdForHeld, curesStatus } from '../../game/rpg/items-catalog';
 import { titleCase } from '../../core/ui/format';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { buryFainted, consumeEncounter } from '../../game/rpg/nuzlocke';
@@ -34,7 +34,19 @@ import {
   takeHeldItem,
   withdrawFromBox,
 } from '../../game/rpg/party';
-import type { Direction, FallenMon, ItemId, MapDef, PartyMon, RpgSave, ScriptNode } from '../../game/rpg/rpg-types';
+import type {
+  BattleCheckpoint,
+  BattleSetup,
+  Direction,
+  FallenMon,
+  ItemId,
+  MapDef,
+  PartyMon,
+  RpgSave,
+  ScriptNode,
+} from '../../game/rpg/rpg-types';
+import { CollectionService } from '../../core/collection/collection.service';
+import { NIGHT_CATCH_FLAG, NOCTURNAL_DEX } from '../../game/rpg/quests';
 
 const SAVE_KEY = 'rpg:save';
 
@@ -68,27 +80,7 @@ export interface EvoEntry {
   readonly level: number;
 }
 
-/** A pending battle the RpgBattleComponent picks up. */
-export interface BattleSetup {
-  readonly kind: 'wild' | 'trainer';
-  readonly foeSpecies: string; // wild: the species; trainer: first team member (display)
-  readonly foeLevel: number;
-  readonly foeCatchRate: number;
-  /** Trainer-only. */
-  readonly trainerName?: string;
-  readonly team?: readonly { readonly species: string; readonly level: number }[];
-  readonly reward?: number;
-  readonly winFlag?: string;
-  readonly defeatText?: string;
-  readonly badge?: string;
-  readonly ending?: string;
-  /** Trainer-only: character key for the VS-banner faceset. */
-  readonly portrait?: string;
-  /** Wild-only: a rare sparkling variant (kept for life when caught). */
-  readonly shiny?: boolean;
-  /** Wild-only: the encounter was reeled in with the Old Rod. */
-  readonly fishing?: boolean;
-}
+export type { BattleSetup };
 
 /** Active dialogue box state (null when no box is shown). */
 export interface DialogueState {
@@ -114,6 +106,11 @@ export interface StepResult {
   readonly hopped?: boolean;
 }
 
+/** Phases without the overworld on screen: its toast bubble can't be seen there. */
+const BUBBLELESS: ReadonlySet<RpgPhase> = new Set(['battle', 'menu', 'shop']);
+/** Set together with the last burial of a Nuzlocke run, so a reload can't undo the game over. */
+const RUN_OVER_FLAG = 'run-over';
+
 /** Shiny odds per wild roll (grass and fishing alike) — demo-friendly. */
 const SHINY_ODDS = 1 / 128;
 
@@ -131,6 +128,7 @@ export class RpgService {
   private readonly battle = inject(BattleService);
   private readonly api = inject(PokeApiClient);
   private readonly globalToast = inject(ToastService);
+  private readonly collection = inject(CollectionService);
   /** Evolutions queued by the last battle, played in the `evolve` phase. */
   readonly evolutions = signal<EvoEntry[]>([]);
 
@@ -214,14 +212,16 @@ export class RpgService {
     const g = this.game();
     if (!g) return '';
     if (!g.flags['starter'] || g.party.length === 0) return '▶ Choose your first Pokémon';
-    if (!g.flags['first-battle']) return '▶ Step into the tall grass to find a wild Pokémon';
-    if (!g.flags['beat-bugcatcher']) return '▶ Catch & train, then beat a Trainer';
+    if (g.flags['beat-champion']) return '👑 CHAMPION of PokéVerse! The Hall of Fame remembers you.';
+    if (!g.badges.length) {
+      if (!g.flags['first-battle']) return '▶ Step into the tall grass to find a wild Pokémon';
+      if (!g.flags['beat-bugcatcher']) return '▶ Catch & train, then beat a Trainer';
+    }
     if (!g.badges.includes('Hive Badge')) return '▶ Head south to Route 1 → the Oakhaven Gym';
     if (!g.badges.includes('Boulder Badge')) return '▶ Through Route 2 & the cave → the Stonehollow Gym';
     if (!g.badges.includes('Knuckle Badge')) return '▶ South past the ranger → Route 3 → the Sunreach Gym';
     if (!g.badges.includes('Tide Badge')) return '▶ South from Sunreach → Route 4 → the Mistfall Gym';
-    if (!g.flags['beat-champion']) return '▶ East from Mistfall → Victory Pass → the Elite Hall';
-    return '👑 CHAMPION of PokéVerse! The Hall of Fame remembers you.';
+    return '▶ East from Mistfall → Victory Pass → the Elite Hall';
   });
 
   /** Build a Pokémon from species/level and add it to the party (or box if full). */
@@ -247,8 +247,17 @@ export class RpgService {
     this.slot.set(slot);
     const g = this.readSave(slot);
     if (g) {
+      this.persisted = JSON.stringify(g);
       this.game.set(g);
-      this.phase.set('overworld');
+      if (g.battle) {
+        // Left mid-fight: straight back into it.
+        this.battleSetup.set(g.battle.setup);
+        this.nuzCatchAllowed.set(g.battle.catchAllowed);
+        this.phase.set('battle');
+      } else {
+        this.phase.set('overworld');
+        this.settleWipe();
+      }
     }
   }
 
@@ -265,17 +274,21 @@ export class RpgService {
     this.hasSave.set(this.slots().some((s) => !s.empty));
   }
 
+  /** The save as last written or loaded (serialised), to skip flushes that change nothing. */
+  private persisted: string | null = null;
+
   persist(): void {
     const g = this.game();
     if (!g) return;
-    this.store.write(this.keyFor(this.slot()), g);
+    if (this.store.write(this.keyFor(this.slot()), g)) this.persisted = JSON.stringify(g);
     this.hasSave.set(true);
     if (this.phase() === 'title') this.slots.set(this.readSlots());
   }
 
   /** Save when the page is hidden/closed — per-step persistence alone can lose the last moves. */
   private readonly flush = (): void => {
-    if (this.phase() !== 'title') this.persist();
+    // An untouched state must not overwrite what another tab or a restore wrote meanwhile.
+    if (this.phase() !== 'title' && JSON.stringify(this.game()) !== this.persisted) this.persist();
   };
 
   constructor() {
@@ -481,7 +494,17 @@ export class RpgService {
   applyParty(party: PartyMon[]): void {
     const g = this.game();
     if (!g) return;
-    this.game.set({ ...g, party });
+    const next = { ...g, party };
+    delete next.battle;
+    this.game.set(next);
+    this.persist();
+  }
+
+  /** Mid-battle checkpoint (after every turn): the party as it stands plus the fight's state. */
+  saveBattle(party: PartyMon[], battle: BattleCheckpoint): void {
+    const g = this.game();
+    if (!g) return;
+    this.game.set({ ...g, party, battle });
     this.persist();
   }
 
@@ -508,7 +531,10 @@ export class RpgService {
       return { survivors: party, lost: [] };
     }
     const r = buryFainted(g.nuzlocke, party);
-    this.game.set({ ...g, party: r.survivors, nuzlocke: r.state });
+    const next = { ...g, party: r.survivors, nuzlocke: r.state };
+    if (!r.survivors.length && r.lost.length) next.flags = { ...g.flags, [RUN_OVER_FLAG]: true };
+    delete next.battle;
+    this.game.set(next);
     this.persist();
     return { survivors: r.survivors, lost: r.lost };
   }
@@ -542,7 +568,10 @@ export class RpgService {
       next.box = [...next.box, mon];
       where = 'box';
     }
-    this.markCaught(next, mon.dexId);
+    this.markCaught(next, mon.dexId, mon.shiny);
+    if (timeBand() === 'night' && NOCTURNAL_DEX.includes(mon.dexId)) {
+      next.flags = { ...next.flags, [NIGHT_CATCH_FLAG]: true };
+    }
     this.game.set(next);
     this.persist();
     return where;
@@ -554,15 +583,70 @@ export class RpgService {
     this.game.set({ ...g, seen: [...g.seen, dexId] });
   }
 
-  private markCaught(save: RpgSave, dexId: number): void {
+  /** Record a species in the save's dex and in the app-wide collection. */
+  private markCaught(save: RpgSave, dexId: number, shiny = false): void {
+    this.collection.register(dexId, { shiny, source: 'adventure' });
     if (!save.seen.includes(dexId)) save.seen = [...save.seen, dexId];
     if (!save.caught.includes(dexId)) save.caught = [...save.caught, dexId];
   }
 
   /** End the current battle and return to the overworld. */
   endBattle(): void {
+    this.dropCheckpoint();
     this.battleSetup.set(null);
     this.phase.set('overworld');
+  }
+
+  /** A saved battle could not be rebuilt (offline): back to the title, checkpoint kept. */
+  suspendBattle(): void {
+    this.battleSetup.set(null);
+    this.phase.set('title');
+    this.slots.set(this.readSlots());
+  }
+
+  private dropCheckpoint(): void {
+    const g = this.game();
+    if (!g?.battle) return;
+    const next = { ...g };
+    delete next.battle;
+    this.game.set(next);
+    this.persist();
+  }
+
+  /**
+   * Settle a save without a usable party: a finished Nuzlocke run ends, a fainted team wakes
+   * at the Center, and an empty team (left behind by an older double knock-out bug) is refilled
+   * from the box, or gets to choose a new partner.
+   */
+  settleWipe(): void {
+    const g = this.game();
+    if (!g) return;
+    if (g.flags[RUN_OVER_FLAG]) {
+      this.nuzlockeGameOver();
+      return;
+    }
+    if (partyAlive(g.party)) return;
+    if (g.party.length) {
+      if (g.nuzlocke) {
+        this.applyPartyWithBurial(g.party);
+        this.nuzlockeGameOver();
+      } else {
+        this.whiteout();
+      }
+      return;
+    }
+    if (!g.flags['starter'] && !g.nuzlocke?.fallen.length) return; // a brand-new game
+    if (g.box.length) {
+      this.game.set({ ...g, party: g.box.slice(0, PARTY_MAX), box: g.box.slice(PARTY_MAX) });
+      this.persist();
+      this.showToast('Your team was empty, so partners from the storage box joined you.', 4000);
+      return;
+    }
+    const flags = { ...g.flags };
+    delete flags['starter'];
+    this.game.set({ ...g, flags });
+    this.persist();
+    this.phase.set('starter');
   }
 
   /**
@@ -577,12 +661,26 @@ export class RpgService {
     if (setup.kind === 'wild' && g?.nuzlocke) {
       const r = consumeEncounter(g.nuzlocke, g.map);
       this.nuzCatchAllowed.set(r.catchAllowed);
-      if (r.state !== g.nuzlocke) {
-        this.game.set({ ...g, nuzlocke: r.state });
-        this.persist();
-      }
+      if (r.state !== g.nuzlocke) this.game.set({ ...g, nuzlocke: r.state });
     } else {
       this.nuzCatchAllowed.set(true);
+    }
+    // Checkpoint right away: leaving while the battle loads is no way out either.
+    const current = this.game();
+    if (current) {
+      this.game.set({
+        ...current,
+        battle: {
+          setup,
+          catchAllowed: this.nuzCatchAllowed(),
+          active: 0,
+          foeActive: 0,
+          participants: [],
+          mine: [],
+          foe: [],
+        },
+      });
+      this.persist();
     }
     this.battleSetup.set(setup);
     const styles: EncounterFx[] = setup.kind === 'trainer' ? ['alert'] : ['flash', 'spiral', 'split'];
@@ -597,26 +695,35 @@ export class RpgService {
   whiteout(): void {
     const g = this.game();
     if (!g) return;
-    this.game.set({
+    const next: RpgSave = {
       ...g,
       party: healParty(g.party),
       map: g.respawn.map,
       x: g.respawn.x,
       y: g.respawn.y,
       facing: 'down',
-    });
+    };
+    delete next.battle;
+    this.game.set(next);
     this.persist();
     this.battleSetup.set(null);
     this.phase.set('overworld');
     this.showToast('You scurried back to safety, all healed up.');
   }
 
-  /** Heal the whole party (Pokémon Center). */
+  /** Heal the whole party (Pokémon Center); this is now where a whiteout returns to. */
   healAtCenter(): void {
     const g = this.game();
     if (!g) return;
-    this.game.set({ ...g, party: healParty(g.party) });
+    this.game.set({ ...g, party: healParty(g.party), respawn: this.respawnHere(g) });
     this.persist();
+  }
+
+  /** Outside the door we came in through (interiors), else right where we stand. */
+  private respawnHere(g: RpgSave): RpgSave['respawn'] {
+    if (getMap(g.map)?.outdoor) return { map: g.map, x: g.x, y: g.y };
+    const door = g.doorReturn;
+    return door ? { map: door.map, x: door.x, y: door.y } : g.respawn;
   }
 
   partyCanFight(): boolean {
@@ -945,9 +1052,13 @@ export class RpgService {
 
   /* ---------------------------------------------------------- starter */
 
+  private choosingStarter = false;
+
   async chooseStarter(species: string): Promise<void> {
-    if (this.hasFlag('starter')) return;
+    if (this.hasFlag('starter') || this.choosingStarter) return;
+    this.choosingStarter = true;
     const mon = await this.grantPokemon(species, 5);
+    this.choosingStarter = false;
     if (mon) {
       this.setFlag('starter');
       this.runScript([{ say: `${titleCase(species)} — excellent choice! Your adventure begins!`, speaker: 'Prof. Oak' }]);
@@ -960,7 +1071,6 @@ export class RpgService {
 
   startTrainer(trainer: import('../../game/rpg/rpg-types').TrainerDef, portrait?: string): void {
     if (!trainer.team.length) return;
-    this.showToast(`${this.i18n.t(trainer.name)}: ${this.i18n.t(trainer.intro)}`, 3200);
     this.startEncounter({
       kind: 'trainer',
       foeSpecies: trainer.team[0]!.species,
@@ -975,6 +1085,7 @@ export class RpgService {
       ending: trainer.ending,
       portrait,
     });
+    this.showToast(`${this.i18n.t(trainer.name)}: ${this.i18n.t(trainer.intro)}`, 3200);
   }
 
   /** Reward + flag (+ badge) after beating a trainer (called by the battle component). */
@@ -1007,11 +1118,8 @@ export class RpgService {
 
   /** Apply one evolution to a party member (recompute max HP, keep HP ratio, dex). */
   async applyEvolution(uid: string, to: string, toId: number): Promise<void> {
-    const g = this.game();
-    if (!g) return;
-    const idx = g.party.findIndex((m) => m.uid === uid);
-    if (idx < 0) return;
-    const mon = g.party[idx]!;
+    const mon = this.game()?.party.find((m) => m.uid === uid);
+    if (!mon) return;
     let maxHp = mon.maxHp;
     try {
       const built = await this.battle.buildBattler(to, mon.level);
@@ -1019,10 +1127,19 @@ export class RpgService {
     } catch {
       /* keep old maxHp */
     }
+    // The save moved on while we were loading (tap, menu, next evolution): read it again.
+    this.writeEvolution(uid, to, toId, maxHp);
+  }
+
+  private writeEvolution(uid: string, to: string, toId: number, maxHp: number): void {
+    const g = this.game();
+    const idx = g?.party.findIndex((m) => m.uid === uid) ?? -1;
+    if (!g || idx < 0) return;
+    const mon = g.party[idx]!;
     const ratio = mon.maxHp > 0 ? mon.currentHp / mon.maxHp : 1;
     const evolved = { ...mon, species: to, dexId: toId, maxHp, currentHp: Math.max(1, Math.round(maxHp * ratio)) };
     const next = { ...g, party: g.party.map((m, i) => (i === idx ? evolved : m)) };
-    this.markCaught(next, toId);
+    this.markCaught(next, toId, mon.shiny);
     this.game.set(next);
     this.persist();
   }
@@ -1122,7 +1239,7 @@ export class RpgService {
       t.currentHp = Math.min(t.maxHp, t.currentHp + (def.heal === Infinity ? t.maxHp : def.heal));
       msg = `${name} recovered HP!`;
     } else if (def.cure) {
-      if (t.status === 'none' || (def.cure !== 'all' && t.status !== def.cure)) return 'It would have no effect.';
+      if (!curesStatus(def.cure, t.status)) return 'It would have no effect.';
       t.status = 'none';
       msg = `${name}'s status was healed!`;
     } else {
@@ -1151,6 +1268,10 @@ export class RpgService {
   }
 
   showToast(text: string, ms = 2600): void {
+    if (BUBBLELESS.has(this.phase())) {
+      this.globalToast.show({ title: text, icon: 'info', kind: 'info' }, ms);
+      return;
+    }
     this.toast.set(this.i18n.t(text));
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.set(null), ms);

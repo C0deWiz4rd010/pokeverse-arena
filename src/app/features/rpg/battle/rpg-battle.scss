@@ -239,13 +239,13 @@ pv-battle-fx { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .info .lv { font-size: 0.75rem; color: var(--text-dim); }
 .types { display: flex; gap: 0.25rem; }
 .hpbar {
-  position: relative; height: 12px; border-radius: 999px; overflow: hidden;
+  position: relative; height: 16px; border-radius: 999px; overflow: hidden;
   background: rgba(0, 0, 0, 0.45); border: 1px solid var(--glass-border);
 }
 .hpbar .fill { display: block; height: 100%; background: linear-gradient(90deg, #36e27a, #8df0a8); transition: width 0.4s ease, background 0.3s ease; }
 .hpbar .fill.mid { background: linear-gradient(90deg, #ffc24b, #ffe08a); }
 .hpbar .fill.low { background: linear-gradient(90deg, #ff5d6c, #ffb199); }
-.hpbar .kp { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.62rem; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
+.hpbar .kp { position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.66rem; line-height: 1; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
 
 /* ---- log ---- */
 .rb-log {
@@ -276,6 +276,8 @@ pv-battle-fx { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .cmd:disabled { opacity: 0.45; cursor: not-allowed; }
 .cmd.primary { border: none; color: #0b0a1f; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
 .cmd.back { grid-column: 1 / -1; }
+.cmd.struggle { grid-column: 1 / -1; }
+.fighter .sprite.gone { visibility: hidden; }
 
 .rb-moves { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
 .move-slot { display: grid; gap: 0.15rem; }

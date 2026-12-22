@@ -22,9 +22,9 @@
               @if (fStatus() !== 'none') { <pv-status-badge [status]="fStatus()" /> }
             </div>
             <div class="types">@for (t of foe.types; track t) { <pv-type-badge [type]="t" /> }</div>
-            <div class="hpbar" role="progressbar" [attr.aria-label]="'HP' | t" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="fHpPct()"><span class="fill" [class.mid]="fHpPct() <= 55 && fHpPct() > 25" [class.low]="fHpPct() <= 25" [style.width.%]="fHpPct()"></span></div>
+            <div class="hpbar" role="progressbar" [attr.aria-label]="'HP of {0}' | t: [titleCase(foe.name)]" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="fHpPct()" [attr.aria-valuetext]="'{0}% HP' | t: [fHpPct()]"><span class="fill" [class.mid]="fHpPct() <= 55 && fHpPct() > 25" [class.low]="fHpPct() <= 25" [style.width.%]="fHpPct()"></span></div>
           </div>
-          <img decoding="async" class="sprite" [class.send-in]="enterFoe()" [class.fainting]="faintSide() === 1" [src]="foeAnim()" (error)="$any($event.target).src = foe.sprite" [alt]="foe.name" />
+          <img decoding="async" class="sprite" [class.send-in]="enterFoe()" [class.fainting]="faintSide() === 1" [class.gone]="down()[1] && faintSide() !== 1" [src]="foeAnim()" (error)="$any($event.target).src = foe.sprite" [alt]="foe.name" />
         }
         @for (f of floats(); track f.id) {
           @if (f.side === 1) { <span class="dmg-float {{ f.cls }}" aria-hidden="true">{{ f.text | t }}</span> }
@@ -37,42 +37,48 @@
           @if (f.side === 0) { <span class="dmg-float {{ f.cls }}" aria-hidden="true">{{ f.text | t }}</span> }
         }
         @if (playerActive(); as me) {
-          <img decoding="async" class="sprite" [class.send-in]="enterMine()" [class.fainting]="faintSide() === 0" [src]="playerAnim()" (error)="$any($event.target).src = me.sprite" [alt]="me.name" />
+          <img decoding="async" class="sprite" [class.send-in]="enterMine()" [class.fainting]="faintSide() === 0" [class.gone]="down()[0] && faintSide() !== 0" [src]="playerAnim()" (error)="$any($event.target).src = me.sprite" [alt]="me.name" />
           <div class="info">
             <div class="row">
               <strong>{{ titleCase(me.name) }}</strong>
               <span class="lv">{{ 'Lv{0}' | t: [(me.level)] }}</span>
               @if (pStatus() !== 'none') { <pv-status-badge [status]="pStatus()" /> }
             </div>
-            <div class="hpbar" role="progressbar" [attr.aria-label]="'HP' | t" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="pHpPct()"><span class="fill" [class.mid]="pHpPct() <= 55 && pHpPct() > 25" [class.low]="pHpPct() <= 25" [style.width.%]="pHpPct()"></span><span class="kp">{{ pHp() }} / {{ pMax() }}</span></div>
+            <div class="hpbar" role="progressbar" [attr.aria-label]="'HP of {0}' | t: [titleCase(me.name)]" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="pHpPct()" [attr.aria-valuetext]="'{0} of {1} HP' | t: [pHp(), pMax()]"><span class="fill" [class.mid]="pHpPct() <= 55 && pHpPct() > 25" [class.low]="pHpPct() <= 25" [style.width.%]="pHpPct()"></span><span class="kp">{{ pHp() }} / {{ pMax() }}</span></div>
           </div>
         }
       </div>
     </div>
 
-    <ul class="rb-log" aria-live="polite">
+    <ul #logLines class="rb-log" aria-live="polite">
       @for (line of log(); track $index) { <li [attr.data-tone]="line.tone">{{ line.text | t }}</li> }
     </ul>
 
     @if (done()) {
-      <div class="rb-result" role="status">
+      <div #panel class="rb-result" role="status">
         @if (resultLines().length) {
           <ul class="rb-gains">@for (l of resultLines(); track $index) { <li>{{ l | t }}</li> }</ul>
         }
-        <button class="cmd primary" type="button" (click)="close()">{{ 'Continue ›' | t }}</button>
+        @if (ready()) {
+          <button class="cmd primary" type="button" (click)="close()">{{ 'Continue ›' | t }}</button>
+        }
       </div>
     } @else if (menu() === 'fight') {
-      <div class="rb-moves">
+      <div #panel class="rb-moves">
+        @if (struggling()) {
+          <button class="cmd primary struggle" type="button" [disabled]="busy()" (click)="useMove(0)">{{ 'Struggle' | t }}</button>
+        } @else {
         @for (slot of moveSlots(); track slot.move.name; let i = $index) {
           <div class="move-slot">
             <pv-move-button [move]="slot.move" [defenderTypes]="foeActive()?.types" [disabled]="busy() || slot.pp <= 0" [hotkey]="i + 1" (picked)="useMove(i)" />
             @if (slot.maxPp !== null) { <span class="pp" [class.empty]="slot.pp <= 0">{{ 'PP {0}/{1}' | t: [(slot.pp), (slot.maxPp)] }}</span> }
           </div>
         }
+        }
         <button class="cmd back" type="button" (click)="backToMain()">{{ '‹ Back' | t }}</button>
       </div>
     } @else if (menu() === 'bag') {
-      <div class="rb-bag">
+      <div #panel class="rb-bag">
         @for (it of bagSlots(); track it.id) {
           <button class="bag-row" type="button" [disabled]="busy()" (click)="useBagItem(it.id)">
             <span class="bi-name">{{ it.name | t }}</span>
@@ -84,7 +90,7 @@
         <button class="cmd back" type="button" (click)="backToMain()">{{ '‹ Back' | t }}</button>
       </div>
     } @else if (menu() === 'pokemon') {
-      <div class="rb-party">
+      <div #panel class="rb-party">
         @if (forcedSwitch()) { <p class="rb-prompt">{{ 'Your Pokémon fainted — send out another!' | t }}</p> }
         @if (reviveMode()) { <p class="rb-prompt">{{ 'Choose a Pokémon to revive!' | t }}</p> }
         @for (m of switchList(); track m.index) {
@@ -102,8 +108,8 @@
         @if (!forcedSwitch()) { <button class="cmd back" type="button" (click)="backToMain()">{{ '‹ Back' | t }}</button> }
       </div>
     } @else {
-      <div class="rb-cmd" role="menu" [attr.aria-label]="'Battle commands' | t">
-        <button #cmdFight class="cmd" type="button" [disabled]="busy()" (click)="openFight()">{{ 'Fight' | t }}</button>
+      <div #panel class="rb-cmd" role="menu" [attr.aria-label]="'Battle commands' | t">
+        <button class="cmd" type="button" [disabled]="busy()" (click)="openFight()">{{ 'Fight' | t }}</button>
         <button class="cmd" type="button" [disabled]="busy() || switchList().length < 2" (click)="openPokemon()">{{ 'Pokémon' | t }}</button>
         <button class="cmd" type="button" [disabled]="busy() || !bagSlots().length" (click)="openBag()">{{ 'Bag' | t }}</button>
         <button class="cmd" type="button" [disabled]="busy() || !isWild()" (click)="run()">{{ 'Run' | t }}</button>

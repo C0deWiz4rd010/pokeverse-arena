@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import type { Direction } from '../../../game/rpg/rpg-types';
 import type { HapticPattern } from '../../../core/haptics/haptics.service';
+import type { PadState } from './gamepad';
 
 /** What the input layer needs from whichever renderer hosts it (canvas or Pixi). */
 export interface OverworldInputHost {
@@ -8,6 +9,8 @@ export interface OverworldInputHost {
   interact(): void;
   openMenu(): void;
   fire(pattern: HapticPattern): void;
+  /** True while an app overlay (command palette, dialog …) sits above the game. */
+  blocked?(): boolean;
 }
 
 const KEY_DIR: Record<string, Direction> = {
@@ -28,7 +31,6 @@ export class OverworldInput {
   private readonly pad = new Set<Direction>();
   private shift = false;
   private padRun = false;
-  private padPrev = [false, false];
   /** Sticky run toggle for touch players (keyboard holds Shift, gamepad holds X). */
   readonly touchRun = signal(false);
 
@@ -127,46 +129,42 @@ export class OverworldInput {
 
   /* ------------------------------------------------------------- gamepad */
 
-  /** Poll the first connected gamepad: stick/d-pad walk, A interacts, B opens the menu, X runs. */
-  pollGamepad(): void {
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : null;
-    let gp: Gamepad | null = null;
-    if (pads) for (let i = 0; i < pads.length; i++) if (pads[i]?.connected) { gp = pads[i]!; break; }
+  /** One frame of the shell's gamepad poller (null: no pad, or another layer owns it). */
+  applyPad(state: PadState | null): void {
     this.pad.clear();
-    if (!gp) { this.padRun = false; return; }
-    const ax = gp.axes[0] ?? 0;
-    const ay = gp.axes[1] ?? 0;
-    if (ay < -0.5 || gp.buttons[12]?.pressed) this.pad.add('up');
-    if (ay > 0.5 || gp.buttons[13]?.pressed) this.pad.add('down');
-    if (ax < -0.5 || gp.buttons[14]?.pressed) this.pad.add('left');
-    if (ax > 0.5 || gp.buttons[15]?.pressed) this.pad.add('right');
-    this.padRun = gp.buttons[2]?.pressed ?? false;
-    const a = gp.buttons[0]?.pressed ?? false;
-    const b = gp.buttons[1]?.pressed ?? false;
-    const live = this.host.phase() === 'overworld';
-    if (a && !this.padPrev[0] && live) this.host.interact();
-    if (b && !this.padPrev[1] && live) this.host.openMenu();
-    this.padPrev = [a, b];
+    this.padRun = state?.run ?? false;
+    if (!state || this.host.phase() !== 'overworld') return;
+    if (state.up) this.pad.add('up');
+    if (state.down) this.pad.add('down');
+    if (state.left) this.pad.add('left');
+    if (state.right) this.pad.add('right');
+    if (state.aPressed) this.host.interact();
+    else if (state.bPressed) this.host.openMenu();
   }
 
   /* ------------------------------------------------------------- keyboard */
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     this.shift = e.shiftKey;
+    // another layer already handled this press (the dialogue box closing on Enter, a modal …)
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
     if (this.host.phase() !== 'overworld') return; // a dialogue/starter overlay is active
+    if (this.host.blocked?.() || isTyping(e.target)) return;
+    const confirm = e.key === 'Enter' || e.key === ' ';
+    // Enter/Space on a focused button or link belongs to that control
+    if (confirm && isControl(e.target)) return;
     if (e.key === 'z' || e.key === 'Z' || e.key === 'Enter') {
-      if (isTyping(e.target)) return;
       e.preventDefault();
-      this.host.interact();
+      if (!e.repeat) this.host.interact();
       return;
     }
     if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') {
       e.preventDefault();
-      this.host.openMenu();
+      if (!e.repeat) this.host.openMenu();
       return;
     }
     const dir = KEY_DIR[e.key];
-    if (dir && !isTyping(e.target)) {
+    if (dir) {
       e.preventDefault();
       this.held.delete(dir);
       this.held.add(dir);
@@ -231,7 +229,12 @@ export class OverworldInput {
 }
 
 /** True when the key press belongs to a text field (never steer or interact from there). */
-function isTyping(t: EventTarget | null): boolean {
+export function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
-  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+}
+
+/** True when the key press lands on a control that reacts to Enter/Space itself. */
+export function isControl(t: EventTarget | null): boolean {
+  return t instanceof Element && !!t.closest('button, a[href], input, select, textarea, summary, [role="button"], [role="tab"]');
 }

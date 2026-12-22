@@ -1,4 +1,3 @@
-import { ModalDirective } from '../../../core/ui/modal/modal';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, signal, viewChild, afterNextRender } from '@angular/core';
 import { RpgService } from '../rpg.service';
 import { StatusBadgeComponent } from '../../../core/ui/status-badge/status-badge';
@@ -11,14 +10,16 @@ import { SPRITE_BASE } from '../../../core/api/pokeapi-endpoints';
 import { itemName } from '../../../game/engine';
 import type { ItemId } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { OverlayService } from '../../../core/ui/modal/overlay.service';
 
 type Tab = 'party' | 'bag' | 'quests' | 'dex' | 'box';
+const TABS: readonly Tab[] = ['party', 'bag', 'quests', 'box', 'dex'];
 
 /** Overworld pause menu: party overview, field bag, save / quit. */
 @Component({
   selector: 'pv-field-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, StatusBadgeComponent, ModalDirective],
+  imports: [TranslatePipe, StatusBadgeComponent],
   templateUrl: './field-menu.html',
   styleUrl: './field-menu.scss',
 })
@@ -47,9 +48,27 @@ export class FieldMenuComponent {
     afterNextRender(() => this.firstTab()?.nativeElement.focus());
   }
 
+  private readonly overlays = inject(OverlayService);
+
+  /** Arrow keys / Home / End move between tabs, as in any tab list. */
+  protected onTabKey(e: KeyboardEvent): void {
+    const i = TABS.indexOf(this.tab());
+    const next =
+      e.key === 'ArrowRight' ? (i + 1) % TABS.length
+      : e.key === 'ArrowLeft' ? (i + TABS.length - 1) % TABS.length
+      : e.key === 'Home' ? 0
+      : e.key === 'End' ? TABS.length - 1
+      : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    this.tab.set(TABS[next]!);
+    (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  }
+
   /** Escape / X closes the menu again — mirrors the key that opened it. */
   @HostListener('document:keydown', ['$event'])
   protected onKey(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || this.overlays.anyOpen()) return;
     if (e.key !== 'Escape' && e.key !== 'x' && e.key !== 'X') return;
     const t = e.target as HTMLElement | null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
