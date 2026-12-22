@@ -1,12 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { CHARS_URL, castCell } from '../../../game/rpg/cast';
-
-/** Columns of a character's block in the atlas. */
-const DIRECTIONS = { down: 0, up: 1, left: 2, right: 3 } as const;
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import type { TrainerLook } from '../../../game/rpg/trainer/look';
+import { lookFor } from '../../../game/rpg/trainer/cast-looks';
+import { SHEET_DIRS, TrainerArt } from './trainer-art';
 
 /**
- * A character walking on the spot, from the sprite atlas (four 16 px frames per direction).
- * Size it with `--walker`; decorative.
+ * A trainer walking on the spot, by `look` or by sprite `key`. `--walker` is its width; the figure
+ * is 16×24, so it stands half as tall again. Decorative.
  */
 @Component({
   selector: 'pv-walker',
@@ -14,9 +13,8 @@ const DIRECTIONS = { down: 0, up: 1, left: 2, right: 3 } as const;
   template: '',
   host: {
     'aria-hidden': 'true',
-    '[style.background-image]': "'url(' + url + ')'",
+    '[style.background-image]': 'image()',
     '[style.--x]': 'x()',
-    '[style.--y]': 'y()',
     '[class.still]': '!walking()',
   },
   styles: `
@@ -24,11 +22,11 @@ const DIRECTIONS = { down: 0, up: 1, left: 2, right: 3 } as const;
       display: inline-block;
       flex: none;
       width: var(--walker, 64px);
-      height: var(--walker, 64px);
+      height: calc(var(--walker, 64px) * 1.5);
       background-repeat: no-repeat;
-      /* the atlas is 32 x 20 frames of 16 px */
-      background-size: calc(var(--walker, 64px) * 32) calc(var(--walker, 64px) * 20);
-      background-position: calc(var(--walker, 64px) * var(--x) * -1) calc(var(--walker, 64px) * var(--y) * -1);
+      /* the sheet is 4 directions x 4 frames of 16 x 24 */
+      background-size: calc(var(--walker, 64px) * 4) calc(var(--walker, 64px) * 6);
+      background-position: calc(var(--walker, 64px) * var(--x) * -1) 0;
       image-rendering: pixelated;
     }
     @media (prefers-reduced-motion: no-preference) {
@@ -36,16 +34,20 @@ const DIRECTIONS = { down: 0, up: 1, left: 2, right: 3 } as const;
     }
     @keyframes walk {
       to {
-        background-position: calc(var(--walker, 64px) * var(--x) * -1) calc(var(--walker, 64px) * (var(--y) + 4) * -1);
+        background-position: calc(var(--walker, 64px) * var(--x) * -1) calc(var(--walker, 64px) * -6);
       }
     }
   `,
 })
 export class WalkerComponent {
-  readonly key = input.required<string>();
-  readonly facing = input<keyof typeof DIRECTIONS>('down');
+  private readonly art = inject(TrainerArt);
+  readonly key = input<string>();
+  readonly look = input<TrainerLook>();
+  readonly facing = input<'down' | 'up' | 'left' | 'right'>('down');
   readonly walking = input(true);
-  protected readonly url = CHARS_URL;
-  protected readonly x = computed(() => castCell(this.key()).col * 4 + DIRECTIONS[this.facing()]);
-  protected readonly y = computed(() => castCell(this.key()).row * 4);
+  protected readonly image = computed(() => {
+    const url = this.art.sheetUrl(this.look() ?? lookFor(this.key() ?? ''));
+    return url ? `url(${url})` : null;
+  });
+  protected readonly x = computed(() => SHEET_DIRS.indexOf(this.facing()));
 }

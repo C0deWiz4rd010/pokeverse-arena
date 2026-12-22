@@ -231,10 +231,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
   /** The hour the fight started in; the light doesn't change mid-battle. */
   private readonly hour = new Date().getHours() + new Date().getMinutes() / 60;
   protected readonly scene = computed(() => backdropFor(this.svc.map(), this.hour, !!this.svc.battleSetup()?.fishing));
-  protected readonly playerLook = computed(() => {
-    const key = this.svc.appearance();
-    return isCast(key) ? key : 'boy';
-  });
+  protected readonly playerLook = computed(() => this.svc.look());
   protected readonly playerName = computed(() => this.svc.game()?.name ?? '');
   protected readonly mineBalls = computed<BallState[]>(() => this.balls(0));
   protected readonly foeBalls = computed<BallState[]>(() => this.balls(1));

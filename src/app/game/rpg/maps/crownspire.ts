@@ -52,7 +52,7 @@ export const CROWNSPIRE: MapDef = {
       x: 4,
       y: 8,
       facing: 'right',
-      sprite: 'blonde',
+      sprite: 'noble',
       kind: 'talk',
       wander: 2,
       script: [

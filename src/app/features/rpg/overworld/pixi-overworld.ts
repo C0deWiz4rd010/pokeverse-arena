@@ -29,6 +29,7 @@ import { OverworldHudComponent } from './overworld-hud';
 import { blurWithin, injectOverworld } from './renderer-host';
 import { HOP_STEP_MS, fieldHeight, revealField } from './motion';
 import { REDUCED, clearLayer, type PApplication, type PContainer, type PSprite, type Pixi } from './pixi-types';
+import { TrainerArt } from '../ui/trainer-art';
 
 const STEP_MS = 150;
 const IDLE_AFTER_MS = 600;
@@ -78,6 +79,7 @@ interface CritterSprite {
 export class PixiOverworldComponent implements OnDestroy {
   private readonly svc = inject(RpgService);
   private readonly sfx = inject(SfxService);
+  private readonly art = inject(TrainerArt);
   private readonly host = viewChild.required<ElementRef<HTMLDivElement>>('host');
   private readonly mount = viewChild.required<ElementRef<HTMLDivElement>>('mount');
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -256,7 +258,7 @@ export class PixiOverworldComponent implements OnDestroy {
         entities,
         PIXI,
         map: new MapBuilder(PIXI, textures, ground, decor, over, entities),
-        actors: new Actors(PIXI, textures, entities),
+        actors: new Actors(PIXI, textures, entities, this.art),
         fx: new AmbienceFx(PIXI, app, particles),
       };
 
@@ -306,7 +308,7 @@ export class PixiOverworldComponent implements OnDestroy {
     const plan = buildScene(map);
     const theme = themeFor(map.id);
     scene.map.build(map, plan, theme, this.svc.game()?.flags ?? {}, (x, y) => this.svc.canForageAt(x, y));
-    scene.actors.spawn(map, plan.cover, this.svc.npcPos(), this.svc.appearance(), this.movement.tween, player.facing);
+    scene.actors.spawn(map, plan.cover, this.svc.npcPos(), this.svc.look(), this.movement.tween, player.facing);
     this.critters = crittersOf(map).map((state) => {
       const s = new scene.PIXI.Sprite();
       s.anchor.set(0.5, 1);
@@ -357,7 +359,7 @@ export class PixiOverworldComponent implements OnDestroy {
     scene.actors.setFrame(this.frame);
     const tween = this.movement.tween;
     // live-swap the player's look when customization changes
-    scene.actors.setLook(this.svc.appearance());
+    scene.actors.setLook(this.svc.look());
     const now = performance.now();
     this.movement.update(now);
     scene.actors.updatePlayer(tween, this.controls.isRunning());

@@ -17,6 +17,7 @@ import { getMap } from './maps';
 import { RESIDUAL_STATUSES } from '../engine/status';
 import { SeededRng } from '../../core/utils/rng';
 import { freshRng, type RngStream, type RpgRngState } from './random';
+import { sanitizeLook } from './trainer/look-codec';
 
 export const RPG_SAVE_VERSION = 3;
 
@@ -225,6 +226,11 @@ function sanitizeExtras(out: RpgSave): void {
     if (isObj(forage) && typeof forage['day'] === 'string') {
       out.forage = { day: forage['day'], taken: strList(forage['taken']) };
     } else delete out.forage;
+  }
+  if (out.look !== undefined) {
+    const look = sanitizeLook(out.look);
+    if (look) out.look = look;
+    else delete out.look;
   }
   const battle = sanitizeBattle(out.battle);
   if (battle) out.battle = battle;

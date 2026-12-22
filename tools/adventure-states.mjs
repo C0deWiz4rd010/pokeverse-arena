@@ -1,6 +1,6 @@
 /**
  * Walks the Adventure through the screens a route load never shows, for e2e-axe and i18n-scan:
- * title, the new-trainer step, intro dialogue, starter choice, overworld, every field-menu tab and one wild battle.
+ * title, the new-trainer step and look editor, intro dialogue, starter choice, overworld, every field-menu tab and one wild battle.
  * Needs a fresh browser context (no save) with `reducedMotion: 'reduce'`; the starter and the
  * battle load from PokéAPI.
  */
@@ -47,6 +47,12 @@ export async function walkAdventure(page, base, check) {
   await page.locator('.slot-card .btn.primary').first().click();
   await page.locator('.cr-start').waitFor(SLOW);
   await check('new trainer');
+  await page.locator('.cr-custom').click();
+  await page.locator('pv-look-editor').waitFor(SLOW);
+  await check('design trainer');
+  await page.locator('#le-tab-hair').click();
+  await check('design trainer: hair');
+  await page.locator('.cr-done').click();
   await page.locator('.cr-start').click();
   await page.locator('.dbox').waitFor(SLOW);
   await check('dialogue');
@@ -75,6 +81,9 @@ export async function walkAdventure(page, base, check) {
   await check('overworld');
 
   await page.locator('.ow-menu').click();
+  await page.locator('.fm-look-edit').click();
+  await check('menu: change look');
+  await page.locator('.look-actions [data-pad-back]').click();
   for (const tab of TABS) {
     await page.locator(`#fm-tab-${tab}`).click();
     await page.locator(`#fm-tab-${tab}[aria-selected="true"]`).waitFor();

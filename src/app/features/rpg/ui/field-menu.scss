@@ -7,26 +7,21 @@
   background: var(--glass); padding: 0.8rem;
   @include up(sm) { padding: 1rem; }
 }
-/* trainer look picker */
-.fm-look { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.5rem; }
-.fm-look-label { font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-dim); }
-.fm-looks { display: flex; flex-wrap: wrap; gap: 0.35rem; flex: 1 1 304px; min-width: 0; }
-/* too narrow for six in a row: two rows of three */
-@media (max-width: 360px) {
-  .fm-looks { display: grid; grid-template-columns: repeat(3, 46px); }
+/* trainer look: a button on the party tab, the editor in place of the menu */
+.fm-look-edit {
+  justify-self: start;
+  display: flex; align-items: center; gap: 0.5rem; min-height: 46px; padding: 0.1rem 0.9rem 0.1rem 0.1rem;
+  appearance: none; cursor: pointer; font: inherit; font-weight: 700; color: var(--text);
+  border-radius: var(--radius-sm); border: 1px solid var(--glass-border); background: var(--surface);
 }
-.look-btn {
-  flex: none; width: 46px; height: 46px; padding: 0; overflow: hidden;
-  display: grid; place-items: center;
-  border-radius: var(--radius-sm); border: 2px solid var(--glass-border);
-  background: color-mix(in srgb, var(--accent) 10%, #0b0a1f); cursor: pointer;
-  transition: border-color 0.15s ease, transform 0.15s ease;
+.fm-look-edit pv-face { --face: 2.75rem; }
+.fm-look-title { margin: 0; font-size: 1.1rem; }
+.look-actions .btn { min-height: 44px; }
+.look-actions {
+  position: sticky; bottom: var(--bottom-offset, 0px); z-index: 2; padding-block: 0.4rem;
+  background: var(--bg); padding-inline: 0.4rem; border-radius: var(--radius-sm);
 }
-.look-btn pv-face { --face: 100%; }
-@include hover-capable {
-  .look-btn:hover { transform: translateY(-1px); }
-}
-.look-btn.on { border-color: var(--accent-3); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-3) 45%, transparent); }
+@include hover-capable { .fm-look-edit:hover { border-color: var(--accent); } }
 
 .fm-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 0.7rem; min-width: 0; }
 /* all five tabs share one row, also on a phone */
@@ -224,7 +219,7 @@
   small { font-size: 0.62rem; color: var(--text-faint); }
 }
 
-.fm-panel { min-width: 0; }
+.fm-panel { display: grid; gap: 0.6rem; min-width: 0; }
 @include touch {
   .fm-tabs button, .mon-actions button, .mon-rename button, .withdraw, .link, .btn { min-height: 44px; }
   .mon-actions button, .mon-rename button, .withdraw, .link { min-width: 44px; }

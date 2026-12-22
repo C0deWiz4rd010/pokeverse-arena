@@ -1,10 +1,12 @@
 import { Injectable, computed, inject } from '@angular/core';
 import { titleCase } from '../../core/ui/format';
+import { PRESET_LOOKS } from '../../game/rpg/trainer/cast-looks';
+import type { TrainerLook } from '../../game/rpg/trainer/look';
 import { clearStarter, rematchOf, refillFromBox, whiteout, wipeVerdict } from '../../game/rpg/battle-outcome';
 import { interactionAt } from '../../game/rpg/interact';
 import { partyAlive } from '../../game/rpg/party';
 import { objectiveFor } from '../../game/rpg/quests';
-import type { BattleSetup, Direction, ScriptNode, TrainerDef } from '../../game/rpg/rpg-types';
+import type { BattleSetup, Direction, RpgSave, ScriptNode, TrainerDef } from '../../game/rpg/rpg-types';
 import { defaultSave } from '../../game/rpg/save';
 import { introScript, rematchScript } from '../../game/rpg/script';
 import { DialogueService, type GameEffect } from './state/dialogue.service';
@@ -17,6 +19,11 @@ export type { BattleSetup, EvoEntry, StepResult };
 export type { DialogueState } from './state/dialogue.service';
 export type { EncounterFx } from './state/encounter.service';
 export type { RpgPhase, SlotInfo } from './state/rpg-store';
+
+/** A save's trainer: the own design, else the preset behind `appearance`. */
+export function playerLook(g: Pick<RpgSave, 'appearance' | 'look'> | null): TrainerLook {
+  return g?.look ?? (PRESET_LOOKS as Record<string, TrainerLook>)[g?.appearance ?? 'boy'] ?? PRESET_LOOKS.boy;
+}
 
 /**
  * Classic RPG mode facade: the one service the Adventure's views talk to. State lives in
@@ -66,8 +73,10 @@ export class RpgService {
 
   readonly dialogue = this.talk.dialogue;
 
-  /** Chosen player overworld look (character-sheet key). */
+  /** The chosen preset (character-sheet key); names the player's look until they design their own. */
   readonly appearance = computed(() => this.game()?.appearance ?? 'boy');
+  /** What the player looks like: their own design, else the chosen preset. */
+  readonly look = computed<TrainerLook>(() => playerLook(this.game()));
 
   /** Current objective for the on-screen banner. */
   readonly objective = computed<string>(() => objectiveFor(this.game()));
@@ -125,11 +134,21 @@ export class RpgService {
   /** Wipe a slot (two-tap confirm lives in the title UI). */
   readonly deleteSlot = this.store.deleteSlot.bind(this.store);
   readonly persist = this.store.persist.bind(this.store);
-  /** Change the player's overworld look and persist it (live in both renderers). */
+  /** Take one of the presets (dropping an own design) and persist it. */
   setAppearance(key: string): void {
     const g = this.game();
-    if (!g || (g.appearance ?? 'boy') === key) return;
-    this.store.commit({ ...g, appearance: key });
+    if (!g || ((g.appearance ?? 'boy') === key && !g.look)) return;
+    const next = { ...g, appearance: key };
+    delete next.look;
+    this.store.commit(next);
+  }
+  /** Wear an own design, or with `undefined` go back to the preset. Persisted, live on the map. */
+  setLook(look: TrainerLook | undefined): void {
+    const g = this.game();
+    if (!g || g.look === look) return;
+    const next = { ...g, look };
+    if (!look) delete next.look;
+    this.store.commit(next);
   }
 
   // --- movement

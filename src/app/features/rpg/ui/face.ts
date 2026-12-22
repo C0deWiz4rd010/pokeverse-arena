@@ -1,21 +1,18 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { CAST, FACES_URL, castCell } from '../../../game/rpg/cast';
-
-const COLUMNS = 8;
-const ROWS = Math.ceil(CAST.length / COLUMNS);
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import type { TrainerLook } from '../../../game/rpg/trainer/look';
+import { lookFor } from '../../../game/rpg/trainer/cast-looks';
+import { TrainerArt } from './trainer-art';
 
 /**
- * A character's portrait, cut from the face atlas. Size it with CSS (`--face`); without a `label`
- * it is decoration and stays hidden from screen readers.
+ * A trainer's portrait, by `look` or by sprite `key`. Size it with CSS (`--face`); without a
+ * `label` it is decoration and stays hidden from screen readers.
  */
 @Component({
   selector: 'pv-face',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: '',
   host: {
-    '[style.background-image]': "'url(' + url + ')'",
-    '[style.background-size]': 'size',
-    '[style.background-position]': 'position()',
+    '[style.background-image]': 'image()',
     '[attr.role]': "label() ? 'img' : null",
     '[attr.aria-label]': 'label() || null',
     '[attr.aria-hidden]': "label() ? null : 'true'",
@@ -27,17 +24,18 @@ const ROWS = Math.ceil(CAST.length / COLUMNS);
       width: var(--face, 3rem);
       height: var(--face, 3rem);
       background-repeat: no-repeat;
+      background-size: 100% 100%;
       image-rendering: pixelated;
     }
   `,
 })
 export class FaceComponent {
-  readonly key = input.required<string>();
+  private readonly art = inject(TrainerArt);
+  readonly key = input<string>();
+  readonly look = input<TrainerLook>();
   readonly label = input('');
-  protected readonly url = FACES_URL;
-  protected readonly size = `${COLUMNS * 100}% ${ROWS * 100}%`;
-  protected readonly position = computed(() => {
-    const { col, row } = castCell(this.key());
-    return `${(col * 100) / (COLUMNS - 1)}% ${(row * 100) / (ROWS - 1)}%`;
+  protected readonly image = computed(() => {
+    const url = this.art.portraitUrl(this.look() ?? lookFor(this.key() ?? ''));
+    return url ? `url(${url})` : null;
   });
 }

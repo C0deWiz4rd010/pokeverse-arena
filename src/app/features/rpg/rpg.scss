@@ -39,6 +39,8 @@
 
 /* ----------------------------------------------------------------- title */
 .title { display: grid; place-items: center; padding: 0.5rem 0; }
+/* the creator sizes itself; `place-items` would shrink it to its content */
+.title > pv-new-adventure { display: block; justify-self: stretch; }
 .title-card {
   display: grid; gap: 0.9rem; justify-items: center; text-align: center;
   width: min(720px, 100%); padding: 0 0 1.1rem; border-radius: var(--radius);

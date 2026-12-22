@@ -188,7 +188,7 @@
       <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
       <div class="vs" (click)="endIntro()">
         <div class="vs-side me">
-          <pv-face [key]="playerLook()" />
+          <pv-face [look]="playerLook()" />
           <strong>{{ playerName() }}</strong>
           <pv-team-balls [balls]="mineBalls()" />
         </div>

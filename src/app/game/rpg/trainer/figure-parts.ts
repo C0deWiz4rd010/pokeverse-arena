@@ -1,0 +1,919 @@
+/**
+ * The layers of the walking figure, 16 wide, in "front", "side" (facing left; right is its mirror)
+ * and "back". Rows are counted from the top of the head (row 0 is just above it).
+ */
+import { art, type Grid } from './grid';
+import type { HairStyle, Hat, Top } from './look';
+
+export type View = 'down' | 'left' | 'up';
+export type Views = Readonly<Record<View, Grid>>;
+
+const views = (down: string, left: string, up: string): Views => ({ down: art(down), left: art(left), up: art(up) });
+
+/** Bare head, rows 0-10; the eyes sit in rows 7 and 8. */
+export const HEAD: Views = views(
+  `
+................
+................
+.....kkkkkk.....
+...kksssssskk...
+..kssssssssssk..
+..kssssssssssk..
+.kssssssssssssk.
+.kssskssssksssk.
+.kssskssssksssk.
+..kSmssssssmSk..
+...kkSssssSkk...`,
+  `
+................
+................
+.....kkkkkk.....
+...kksssssskk...
+..kssssssssssk..
+..ksssssssssSk..
+..ksssssssssSSk.
+..ksksssssssSSk.
+..ksksssssSsSSk.
+..ksmsssssSSk...
+...kksssSSkk....`,
+  `
+................
+................
+.....kkkkkk.....
+...kksssssskk...
+..kssssssssssk..
+..kssssssssssk..
+.kssssssssssssk.
+.kssssssssssssk.
+.kSssssssssssSk.
+..kSSSSSSSSSSk..
+...kkSSSSSSkk...`,
+);
+
+export const HAIR: Readonly<Record<Exclude<HairStyle, 'none'>, Views>> = {
+  short: views(
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhhshhhshhhHk.
+.khHs......sHHk.
+.kH..........Hk.`,
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhHk.
+..khshhhhhhhHHk.
+.......hhhhhHHk.
+........hhhHHk..
+..........HHk...`,
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.kHhhhhhhhhhhHk.
+.kHHhhHhhHhhHHk.
+..kHHHHHHHHHHk..`,
+  ),
+  spiky: views(
+    `
+...k..kk..kk....
+..khkkhhkkhhkk..
+.kkhhihhhhhhhhk.
+.khhiihhhhihhhkk
+kkhihhhhhhhhhhhk
+.khhhhhhhhhhhhk.
+kkhhshhshhshhHkk
+.khHs......sHHk.
+..H..........H..`,
+    `
+....kk..kk..k...
+...khhkkhhkkhk..
+..khhihhhhhhhhkk
+.khhiihhhhhhhhhk
+kkhihhhhhhhhhhk.
+.khhhhhhhhhhhHkk
+..kshhshhhhhHHHk
+.......hhhhhHHk.
+........hhhHHHk.
+..........HHk...`,
+    `
+...k..kk..kk....
+..khkkhhkkhhkk..
+.kkhhihhhhhhhhk.
+.khhiihhhhihhhkk
+kkhihhhhhhhhhhhk
+.khhhhhhhhhhhhk.
+kkhhhhhhhhhhhhkk
+.kHhhhhhhhhhhHk.
+.kHHhHhhhHhHHHk.
+..kHkHHkHHkHHk..`,
+  ),
+  long: views(
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhhhshhhhshhk.
+.khhs......shhk.
+.khh........hhk.
+.khH........Hhk.
+.khHk......kHhk.
+..kHHk....kHHk..
+..kHk......kHk..`,
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+..khhshhhhhhhHk.
+.......hhhhhhHHk
+........hhhhhHHk
+........hhhhHHHk
+........khhhHHk.
+........khhHHHk.
+.........kHHkk..`,
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.kHhhhhhhhhhhHk.
+.kHhhhhhhhhhhHk.
+.kHHhhhhhhhhHHk.
+..kHHhhHhhHHHk..
+...kkHHHHHHkk...`,
+  ),
+  bun: views(
+    `
+.....kkkkkk.....
+....khhihhHk....
+...kkhhihhkkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhshhhhhhshhk.
+.khs........sHk.
+.kH..........Hk.`,
+    `
+.......kkkkkk...
+......khhihhHk..
+...kkkkhhhhHkk..
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhHk.
+..khshhhhhhhHHk.
+.......hhhhhHHk.
+.........hhHHk..
+..........HHk...`,
+    `
+.....kkkkkk.....
+....khhihhHk....
+...kkHHHHHkkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.kHhhhhhhhhhhHk.
+.kHHhhhhhhhhHHk.
+..kHHHHHHHHHHk..`,
+  ),
+  twin: views(
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+kkhhhhhhhhhhhhkk
+kahhhshhhhshhhak
+khkhs......shkhk
+khkh........hkhk
+khHk........kHhk
+kkHk........kHkk
+.kk..........kk.`,
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+..khhshhhhaakHk.
+.......hhkhhhkk.
+.......hkhhhHk..
+........khhhHk..
+.........khHk...
+..........kk....`,
+    `
+................
+.....kkkkkk.....
+...kkhhihHhkk...
+..khhihhHhhhhk..
+.khhihhhHhhhhhk.
+kkhhhhhhHhhhhhkk
+kahhhhhhHhhhhhak
+khkhhhhhHhhhhkhk
+khkHhhhhHhhhHkhk
+khHkHHHHHHHHkHhk
+kkHk........kHkk
+.kk..........kk.`,
+  ),
+  bob: views(
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhhhhhhhhhhHk.
+.khhs......shhk.
+.khh........hhk.
+khhhk......khhHk
+kHHHk......kHHHk
+.kkk........kkk.`,
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+..khhhhhhhhhhhHk
+.......hhhhhhhHk
+.......hhhhhhhHk
+.......khhhhhHHk
+.......kHHHHHHk.
+........kkkkkk..`,
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhhhhhhhhhhhk.
+khhhhhhhhhhhhhhk
+kHHhHHhHHhHHhHHk
+.kkkkkkkkkkkkkk.`,
+  ),
+  curly: views(
+    `
+....kk.kk.kk....
+..kkhhkhhkhhkk..
+.khhihhhhihhhhk.
+khhiihHhhhhHhhhk
+khhihhhhHhhhihhk
+khhhHhhhhhhhhHhk
+.kHhhshhHhshhHk.
+khhHs......sHhhk
+khhk........khhk
+.kHHk......kHHk.
+..kk........kk..`,
+    `
+....kk.kk.kk....
+..kkhhkhhkhhkk..
+.khhihhhhihhhhk.
+khhiihHhhhhHhhhk
+khhihhhhHhhhhhhk
+.khhHhhhhhhhhHhk
+..khhshhhHhhhhHk
+......khhhhHhhhk
+.......hhhhhhhHk
+.......khHhhhHhk
+........kkHHHHk.
+..........kkkk..`,
+    `
+....kk.kk.kk....
+..kkhhkhhkhhkk..
+.khhihhhhihhhhk.
+khhiihHhhhhHhhhk
+khhihhhhHhhhhhhk
+khhhHhhhhhhhhHhk
+.khhhhhHhhhhhhk.
+khhhhhhhhhhHhhhk
+khHhhHhhhhhhhhhk
+.khhhhhhHhhHhhk.
+..kHHkHHHHkHHk..
+...kk.kkkk.kk...`,
+  ),
+  ponytail: views(
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhhhhhhhhk.
+.khhhshhhhhhhakk
+.khs.......shhhk
+.kH..........khk
+.............khk
+.............kHk
+..............k.`,
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhkk.
+.khhhhhhhhhhhaak
+..khshhhhhhhHkhk
+.......hhhhHHkhk
+.........hHHkhhk
+............khhk
+............khHk
+.............kk.`,
+    `
+................
+.....kkkkkk.....
+...kkhhihhhkk...
+..khhiihhhhhhk..
+.khhihhhhhhhhhk.
+.khhhhhaahhhhhk.
+.khhhHkhhkHhhhk.
+.kHhhHkhhkHhhHk.
+..kHHkhhhhkHHk..
+...kkkhhhhkkk...
+.....khHHhk.....
+......kkkk......`,
+  ),
+  mohawk: views(
+    `
+......kkkk......
+.....khihhk.....
+.....khihhk.....
+.....khhhhk.....
+......hhhh......
+..uu..hhhu..uu..
+..u....hh....u..`,
+    `
+....kkkkkk......
+...khihhhhkk....
+...khhihhhhhkk..
+....khhhhhhhhhk.
+.......kkkhhhhk.
+...........khhhk
+............hhuk
+.........uuu.hk.
+..........uuuk..`,
+    `
+......kkkk......
+.....khihhk.....
+.....khihhk.....
+.....khhhhk.....
+......hhhh......
+..uu..hhhh..uu..
+..uuu.hhhh.uuu..
+..uuu.hhhh.uuu..
+...uu..hh..uu...
+.......uu.......`,
+  ),
+};
+
+/** `crop` clears the hair above that row, so it does not poke through the hat. */
+export interface HatPart extends Views {
+  readonly crop: number;
+}
+
+export const HATS_ART: Readonly<Record<Exclude<Hat, 'none'>, HatPart>> = {
+  cap: {
+    crop: 5,
+    ...views(
+      `
+.....kkkkkk.....
+...kkcccccckk...
+..kcccwwwwccck..
+.kccccwaawcccck.
+.kcccccwwccccck.
+.kCCddddddddCCk.
+.kkddddddddddkk.`,
+      `
+.....kkkkkk.....
+...kkcccccckk...
+..kwwccccccCck..
+.kcawcccccccCck.
+.kcwwcccccccCCk.
+kddddddcccccCCk.
+.kkddddkkkkkkkk.`,
+      `
+.....kkkkkk.....
+...kkcccccckk...
+..kccccccccCck..
+.kccccccccccCck.
+.kcccccccccccCk.
+.kCCCCCCCCCCCCk.
+.khhhCCCCCChhhk.`,
+    ),
+  },
+  sunhat: {
+    crop: 5,
+    ...views(
+      `
+.....kkkkkk.....
+....kcccccck....
+...kccccccCck...
+...kccccccCCk...
+.kkaaaaaaaaaakk.
+kcccccccccccccCk
+.kkCCCCCCCCCCkk.`,
+      `
+.....kkkkkk.....
+....kcccccck....
+...kccccccCck...
+...kccccccCCk...
+.kkaaaaaaaaaakk.
+kcccccccccccccCk
+.kkCCCCCCCCCCkk.`,
+      `
+.....kkkkkk.....
+....kcccccck....
+...kccccccCck...
+...kccccccCCk...
+.kkaaaaaaaaaakk.
+kcccccccccccccCk
+.kkCCCCCCCCCCkk.`,
+    ),
+  },
+  beanie: {
+    crop: 5,
+    ...views(
+      `
+......kaak......
+.....kkaakk.....
+...kkcccccckk...
+..kcccccccccck..
+.kccccccccccCCk.
+.kwwwwwwwwwwwwk.
+.kkkkkkkkkkkkkk.`,
+      `
+.......kaak.....
+.....kkkaakk....
+...kkcccccckk...
+..kcccccccccck..
+.kccccccccccCCk.
+.kwwwwwwwwwwwwk.
+..kkkkkkkkkkkkk.`,
+      `
+......kaak......
+.....kkaakk.....
+...kkcccccckk...
+..kcccccccccck..
+.kccccccccccCCk.
+.kwwwwwwwwwwwwk.
+.kkkkkkkkkkkkkk.`,
+    ),
+  },
+  nurse: {
+    crop: 0,
+    ...views(
+      `
+................
+....kkkkkkkk....
+...kwwwaawwwk...
+...kwwaaaawwk...
+...kwwwaawwwk...`,
+      `
+................
+...kkkkkkkk.....
+..kwwaawwwwk....
+..kwaaaawwwk....
+..kwwaawwwwk....`,
+      `
+................
+....kkkkkkkk....
+...kwwwwwwwwk...
+...kwwwwwwwwk...
+...kwwwwwwwwk...`,
+    ),
+  },
+  headband: {
+    crop: 0,
+    ...views(
+      `
+................
+................
+................
+................
+.kllllllllllllk.
+.kccccccccccCCk.`,
+      `
+................
+................
+................
+................
+..klllllllllllk.
+..kccccccccccCkk
+.............kck
+.............kCk
+..............k.`,
+      `
+................
+................
+................
+................
+.kccccccccccccCk
+.kCCCCCCCCCCCCCk`,
+    ),
+  },
+  helmet: {
+    crop: 6,
+    ...views(
+      `
+................
+.....kkkkkk.....
+...kkllccccck...
+..klccwwwwccCk..
+..klcckyykccCk..
+.kcccckwwkccCCk.
+kddddddddddddddk
+.kkkkkkkkkkkkkk.`,
+      `
+................
+.....kkkkkk.....
+...kkllccccck...
+..wwcccccccCCk..
+.kyycccccccCCk..
+.kwwccccccccCCk.
+kdddddddddddddk.
+.kkkkkkkkkkkkk..`,
+      `
+................
+.....kkkkkk.....
+...kkllccccck...
+..klccccccccCk..
+..klccccccccCk..
+.kccccccccccCCk.
+kddddddddddddddk
+.kkkkkkkkkkkkkk.`,
+    ),
+  },
+  crown: {
+    crop: 0,
+    ...views(
+      `
+....k..kk..k....
+...kckkcckkck...
+...kcccaacccCk..
+...kCCCCCCCCk...
+....kkkkkkkk....`,
+      `
+...k..kk..k.....
+..kckkcckkck....
+..kcacccccccCk..
+..kCCCCCCCCCk...
+...kkkkkkkkk....`,
+      `
+....k..kk..k....
+...kckkcckkck...
+...kccccccccCk..
+...kCCCCCCCCk...
+....kkkkkkkk....`,
+    ),
+  },
+  hood: {
+    crop: 5,
+    ...views(
+      `
+................
+.....kkkkkk.....
+...kkllccccck...
+..klcccccccccCk.
+.kccccCCCCccccCk
+.kccC......CccCk
+.kcC........CcCk
+.kcC........CcCk
+.kcC........CcCk
+.kccC......CccCk
+..kccCCCCCCccCk.
+...kkkkkkkkkkk..`,
+      `
+................
+.....kkkkkk.....
+...kkllccccck...
+..klccccccccCk..
+.kcccCCccccccCk.
+.kCCC..CcccccCCk
+.kC.....CccccCCk
+.........CcccCCk
+.........CcccCCk
+.........CccCCk.
+....kCCCCccCCk..
+.....kkkkkkkk...`,
+      `
+................
+.....kkkkkk.....
+...kkllccccck...
+..klccccccccCk..
+.klccccccccccCk.
+.kccccccccccccCk
+.kccccccccccccCk
+.kccccccCcccccCk
+.kccccccCcccccCk
+.kCccccCCCcccCCk
+..kCCCCCCCCCCCk.
+...kkkkkkkkkkk..`,
+    ),
+  },
+  goggles: {
+    crop: 0,
+    ...views(
+      `
+................
+................
+..kkkkk..kkkkk..
+.ckwwakcckwwakc.
+.ckaaakkkkaaakc.
+..kkkkk..kkkkk..`,
+      `
+................
+................
+.kkkkk..........
+.kwwakccccccccc.
+.kaaakcccccccCc.
+.kkkkk..........`,
+      `
+................
+................
+................
+................
+.kccccccccccccCk
+.kCCCCCkkCCCCCCk`,
+    ),
+  },
+};
+
+/** Torso, arms and whatever hangs down, from row 11. */
+export const TOPS_ART: Readonly<Record<Top, Views>> = {
+  jacket: views(
+    `
+...kjjwttwjjk...
+..kjjjttttjjjk..
+..kjJjttttjJjk..
+..kjJjttttjJjk..
+..kskJjttjJksk..
+...kkJJJJJJkk...`,
+    `
+.....kjjjjk.....
+....kjjjjjJk....
+....kjjJjjJk....
+....kjjJjjJk....
+....kkssJjJk....
+.....kJJJJJk....`,
+    `
+...kjjjjjjjjk...
+..kjjjjjjjjjjk..
+..kjJjjjjjjJjk..
+..kjJjjjjjjJjk..
+..kskJjjjjJksk..
+...kkJJJJJJkk...`,
+  ),
+  coat: views(
+    `
+...kjjwttwjjk...
+..kjjjtttTjjjk..
+..kjJjjttjjJjk..
+..kjJjjttjjJjk..
+..kskjjttjjksk..
+...kjjjTTjjJk...
+...kjjjkkjjJk...
+...kJJJkkJJJk...`,
+    `
+.....kjjjjk.....
+....kjjjjjJk....
+....kjjJjjJk....
+....kjjJjjJk....
+....kkssjjJk....
+....kjjjjjJk....
+....kjjjjjJk....
+....kJJJJJJk....`,
+    `
+...kjjjjjjjjk...
+..kjjjjjjjjjjk..
+..kjJjjjjjjJjk..
+..kjJjjjjjjJjk..
+..kskjjjjjjksk..
+...kjjjjjjjJk...
+...kjjjJjjjJk...
+...kJJJkkJJJk...`,
+  ),
+  dress: views(
+    `
+...kjjwwwwjjk...
+..kjjjwwwwjjjk..
+..ksJjjjjjjJsk..
+..kskaaaaaaksk..
+..kkjjjjjjjjkk..
+..kjjjjjjjjjJk..
+..kJjJjJjJjJJk..
+...kkkkkkkkkk...`,
+    `
+.....kjjwwk.....
+....kjjjjjJk....
+....kjjsjjJk....
+....kaasaaak....
+....kjjsjjJk....
+...kjjjjjjjJk...
+...kJjJjJjJJk...
+....kkkkkkkk....`,
+    `
+...kjjjjjjjjk...
+..kjjjjjjjjjjk..
+..ksJjjjjjjJsk..
+..kskaaaaaaksk..
+..kkjjjjjjjjkk..
+..kjjjjjjjjjJk..
+..kJjJjJjJjJJk..
+...kkkkkkkkkk...`,
+  ),
+  tee: views(
+    `
+...kjjttttjjk...
+..kjjjjjjjjjjk..
+..kJJjjaajjJJk..
+..kskjjjjjjksk..
+..kskJjjjjJksk..
+...kkJJJJJJkk...`,
+    `
+.....kjjjjk.....
+....kjjjjjJk....
+....kjJJJjJk....
+....kjssjjJk....
+....kkssJjJk....
+.....kJJJJJk....`,
+    `
+...kjjjjjjjjk...
+..kjjjjjjjjjjk..
+..kJJjjjjjjJJk..
+..kskjjjjjjksk..
+..kskJjjjjJksk..
+...kkJJJJJJkk...`,
+  ),
+  swim: views(
+    `
+...ksjssssjsk...
+..kssjssssjssk..
+..ksSjjjjjjSsk..
+..kskjjaajjksk..
+..kskJjjjjJksk..
+...kkJJJJJJkk...`,
+    `
+.....kssssk.....
+....ksssssSk....
+....kjjssjJk....
+....kjjssjJk....
+....kkssJjJk....
+.....kJJJJJk....`,
+    `
+...ksjssssjsk...
+..kssjssssjssk..
+..ksSsjssjsSsk..
+..kskjjjjjjksk..
+..kskJjjjjJksk..
+...kkJJJJJJkk...`,
+  ),
+  robe: views(
+    `
+...kjjtssstjk...
+..kjjjjttjjjjk..
+.kjjJjjjtjjJjjk.
+.kjjJaaaaaaJjjk.
+.kssJjjaajjJssk.
+..kkjjjajjjJkk..
+...kjjjajjjJk...
+...kjjjajjjJk...
+..kJJJJJJJJJJk..`,
+    `
+.....kjjjtk.....
+....kjjjjjJk....
+...kjjJjjjjk....
+...kaaJaaaak....
+...kssJjjjJk....
+....kkjjjjJk....
+....kjjjjjJk....
+....kjjjjjJk....
+...kJJJJJJJJk...`,
+    `
+...kjjjjjjjjk...
+..kjjjjjjjjjjk..
+.kjjJjjjjjjJjjk.
+.kjjJaaaaaaJjjk.
+.kssJjjjjjjJssk.
+..kkjjjjjjjJkk..
+...kjjjjJjjJk...
+...kjjjjJjjJk...
+..kJJJJJJJJJJk..`,
+  ),
+};
+
+/** Backpack: straps from the front, the bag from the side and behind; from row 11. */
+export const PACK: Views = views(
+  `
+...r........r...
+..kr........rk..`,
+  `
+...........kkk..
+..........krrrk.
+..........krqrrk
+..........krrqqk
+..........kqqqk.
+...........kkk..`,
+  `
+....kkkkkkkk....
+...krrrrrrrrk...
+...krrqqqqrrk...
+...krqrrrrqrk...
+...krrrrrrqqk...
+....kqqqqqqk....`,
+);
+
+/** Legs and shoes from row 16: standing and mid-stride. The front and back share theirs. */
+export const LEGS_FRONT: readonly [Grid, Grid] = [
+  art(`
+...kppppppppk...
+...kpppPPpppk...
+...kPppkkppPk...
+...kbbbkkbbbk...
+...kBBBkkBBBk...
+....kkk..kkk....`),
+  art(`
+...kppppppppk...
+...kpppPPpppk...
+...kPppkkbbbk...
+...kbbbkkBBk....
+...kBBBk.kk.....
+....kkk.........`),
+];
+
+export const LEGS_SIDE: readonly [Grid, Grid, Grid] = [
+  art(`
+.....kppppPk....
+.....kppppPk....
+.....kpppPPk....
+....kbbbbbk.....
+....kBBBBBk.....
+.....kkkkk......`),
+  art(`
+.....kppppPk....
+....kpppppPk....
+...kppPkkPPPk...
+...kbbkk.kbbbk..
+....kk...kBBk...
+..........kk....`),
+  art(`
+.....kppppPk....
+....kPPpppppk...
+...kPPPkkpppk...
+...kBBkk.kbbbk..
+....kk...kBBk...
+..........kk....`),
+];
+
+export const BEARD: Readonly<Record<'down' | 'left', Grid>> = {
+  down: art(`
+...nn......nn...
+...knnnSSnnnk...
+....knnnnnnk....
+.....kkkkkk.....`),
+  left: art(`
+...n....nn......
+...knnnnnN......
+....knnNk.......
+.....kkk........`),
+};
+
+/** Over the eyes, from row 6: a light frame, so the eyes stay readable through it. */
+export const GLASSES: Readonly<Record<'down' | 'left', Grid>> = {
+  down: art(`
+................
+...GG.GGGG.GG...
+................
+.....G....G.....`),
+  left: art(`
+................
+..G.GGGGG.......
+................
+...G............`),
+};

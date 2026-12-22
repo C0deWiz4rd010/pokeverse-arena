@@ -4,6 +4,22 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.2.2 — 2026-12-22
+
+🧢 **People who belong here** (phase B2b of the [plan v3.2](plan-v3.2.md)).
+
+### Added
+
+- Design your own trainer: skin, hair, headgear, clothes, backpack, eyes, glasses and more, with a live preview and a
+  dice for a surprise. When you start an adventure, or later in the menu under *Change look*.
+- Your own look appears on the map, in trainer battles, in the menu and on the title screen.
+
+### Changed
+
+- All 40 people of the Adventure are new: hikers with beard and backpack, miners with a headlamp, swimmers, scientists,
+  nurses, and gym leaders and a champion with presence. No more ninjas and masks. Their portraits match the figure.
+- People are taller and stand properly in tall grass and behind houses. The project draws them itself, from layers.
+
 ## v3.2.1 — 2026-12-22
 
 🎨⚔️ **A new look for the Adventure** (phase B2 of the [plan v3.2](plan-v3.2.md)).

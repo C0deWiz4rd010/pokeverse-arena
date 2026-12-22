@@ -24,7 +24,7 @@ Auftrag: das ganze Projekt prüfen, jeden Punkt im Detail verbessern, neue Featu
 | A5 Tempo, CI, Doku | v3.1.8 | ✅ |
 | B1 RPG-Fundament (+ Musik aus B2) | v3.2.0 | ✅ |
 | B2 Grafik & Spielgefühl | v3.2.1 | ✅ |
-| B2b Passende Figuren (Wunsch) | v3.2.2 | ⏳ |
+| B2b Passende Figuren (Wunsch) | v3.2.2 | ✅ |
 | B3–B4 RPG-Ausbau | v3.2.3–v3.3.0 | ⏳ |
 | C1–C3 Übrige Modi | v3.4.0–v3.6.0 | ⏳ |
 | D1–D2 Roguelite-Modus „Rissjäger“ (neu) | v3.7.0–v3.7.1 | ⏳ |

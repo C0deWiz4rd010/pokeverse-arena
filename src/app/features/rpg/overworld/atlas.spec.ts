@@ -20,6 +20,8 @@ describe('blob autotiling', () => {
 
   it('keeps hashes and frames stable', () => {
     expect(tileHash(3, 4)).toBe(tileHash(3, 4));
-    expect(charFrameRect('boy', 'down', 0)).toMatchObject({ w: 16, h: 16 });
+    expect(charFrameRect('down', 0)).toEqual({ x: 0, y: 0, w: 16, h: 24 });
+    expect(charFrameRect('right', 3)).toEqual({ x: 48, y: 72, w: 16, h: 24 });
+    expect(charFrameRect('up', 4)).toEqual(charFrameRect('up', 0));
   });
 });

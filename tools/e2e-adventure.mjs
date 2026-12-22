@@ -38,15 +38,23 @@ await page.evaluate(() => localStorage.removeItem('pv:rpg:save'));
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(900);
 
-// 1 — Title → New Adventure → look and name (prefilled, one tap starts).
+// 1 — Title → New Adventure → look and name (prefilled) → customise the look → start.
 const newGame = page.locator('button', { hasText: /New Adventure/i }).first();
 if (!(await newGame.count())) fail('title: no New Adventure button');
 else {
   await newGame.click();
   const start = page.locator('.cr-start');
   await start.waitFor({ timeout: 10000 }).catch(() => fail('new game: no look/name step'));
+  await page.locator('.cr-custom').click();
+  await page.locator('#le-tab-hair').click();
+  await page.locator('.le-option[aria-label="Mohawk"]').click();
+  await page.locator('.cr-done').click();
   await start.click().catch(() => {});
-  log('new game started');
+  const hair = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('pv:rpg:save'))?.data.look?.hair,
+  );
+  if (hair !== 'mohawk') fail(`new game: the designed look was not saved (hair: ${hair})`);
+  log('new game started with a designed look');
 }
 
 // Clicking the dialogue box first completes the typewriter, then advances —
@@ -140,7 +148,17 @@ else {
 await page.waitForTimeout(700);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(600);
+// the look editor from the menu: a change applies, Cancel takes it back
+const savedHair = () =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('pv:rpg:save'))?.data.look?.hair);
+await page.locator('.fm-look-edit').click();
+await page.locator('#le-tab-hair').click();
+await page.locator('.le-option[aria-label="Bun"]').click();
+if ((await savedHair()) !== 'bun') fail('menu editor: the change did not apply');
+await page.locator('.look-actions [data-pad-back]').click();
+if ((await savedHair()) !== 'mohawk') fail('menu editor: Cancel did not restore the look');
 const saveBtn = page.locator('button', { hasText: /^Save$/ }).first();
+await saveBtn.waitFor({ timeout: 5000 }).catch(() => {});
 if (await saveBtn.count()) {
   await saveBtn.click();
   log('saved from the field menu');

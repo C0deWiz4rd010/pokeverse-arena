@@ -1,14 +1,14 @@
 /**
  * Builds the Adventure's art under public/rpg/ from the downloaded CC0 packs: picks the used
- * characters, portraits, animals and emotes (src/app/game/rpg/cast.ts) into atlases and copies the
- * tilesets and battle backgrounds. Needs only Playwright's Chromium (canvas).
+ * animals and emotes (src/app/game/rpg/cast.ts) into atlases and copies the tilesets and battle
+ * backgrounds. People are not art files: the app draws them itself (src/app/game/rpg/trainer). Needs only Playwright's Chromium (canvas).
  *
  *   PW_CHANNEL=chrome node tools/build-rpg-atlas.mjs "<Ninja Adventure - Asset Pack>" "<stealthix dir>"
  */
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { ANIMALS, CAST, EMOTES } from '../src/app/game/rpg/cast.ts';
+import { ANIMALS, EMOTES } from '../src/app/game/rpg/cast.ts';
 
 const [pack, backgrounds] = process.argv.slice(2);
 if (!pack || !backgrounds) {
@@ -16,7 +16,6 @@ if (!pack || !backgrounds) {
   process.exit(2);
 }
 const OUT = 'public/rpg';
-const CHARS_PER_ROW = 8;
 const BUDGET = 1024 * 1024;
 
 const TILESETS = {
@@ -71,15 +70,17 @@ async function atlas(file, width, height, parts) {
           ctx.drawImage(img, p.sx, p.sy, p.w, p.h, p.x, p.y, p.w, p.h);
           continue;
         }
-        const sheetRows = Math.floor(img.height / 16);
-        // A few townsfolk only have two rows of frames: repeat them.
-        const rows = p.rows ?? [null];
-        rows.forEach((r, i) => {
-          const sy = r === null ? 0 : (r % sheetRows) * 16;
-          const h = r === null ? Math.min(p.h, img.height) : 16;
-          const w = Math.min(p.w, img.width);
-          ctx.drawImage(img, 0, sy, w, h, p.x, p.y + i * 16, w, h);
-        });
+        ctx.drawImage(
+          img,
+          0,
+          0,
+          Math.min(p.w, img.width),
+          Math.min(p.h, img.height),
+          p.x,
+          p.y,
+          Math.min(p.w, img.width),
+          Math.min(p.h, img.height),
+        );
       }
       return canvas.toDataURL('image/png').split(',')[1];
     },
@@ -90,36 +91,6 @@ async function atlas(file, width, height, parts) {
 
 for (const d of ['sheets', 'backdrops']) await mkdir(path.join(OUT, d), { recursive: true });
 
-const rowsOf = (n) => Math.ceil(n / CHARS_PER_ROW);
-const at = (i) => [i % CHARS_PER_ROW, Math.floor(i / CHARS_PER_ROW)];
-await atlas(
-  'sheets/chars.png',
-  CHARS_PER_ROW * 64,
-  rowsOf(CAST.length) * 64,
-  await Promise.all(
-    CAST.map(async ([, name], i) => ({
-      src: await uri(path.join(pack, 'Actor/Character', name, 'SpriteSheet.png')),
-      w: 64,
-      rows: [0, 1, 2, 3],
-      x: at(i)[0] * 64,
-      y: at(i)[1] * 64,
-    })),
-  ),
-);
-await atlas(
-  'sheets/faces.png',
-  CHARS_PER_ROW * 38,
-  rowsOf(CAST.length) * 38,
-  await Promise.all(
-    CAST.map(async ([, name], i) => ({
-      src: await uri(path.join(pack, 'Actor/Character', name, 'Faceset.png')),
-      w: 38,
-      h: 38,
-      x: at(i)[0] * 38,
-      y: at(i)[1] * 38,
-    })),
-  ),
-);
 await atlas(
   'sheets/animals.png',
   48,

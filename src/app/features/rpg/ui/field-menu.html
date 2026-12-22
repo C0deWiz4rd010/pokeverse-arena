@@ -1,4 +1,12 @@
 <div class="fm" role="region" [attr.aria-label]="'Field menu' | t">
+  @if (editing()) {
+  <h2 class="fm-look-title">{{ 'Change look' | t }}</h2>
+  <pv-look-editor [look]="svc.look()" [presets]="true" (changed)="wear($event)" />
+  <div class="fm-actions look-actions">
+    <button class="btn ghost" type="button" data-pad-back (click)="cancelLook()">{{ 'Cancel' | t }}</button>
+    <button class="btn" type="button" (click)="keepLook()">{{ 'Done' | t }}</button>
+  </div>
+  } @else {
   <header class="fm-head">
     <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
     <div class="fm-tabs" role="tablist" (keydown)="onTabKey($event)">
@@ -17,16 +25,10 @@
 
   <div class="fm-panel" role="tabpanel" id="fm-panel" [attr.aria-labelledby]="'fm-tab-' + tab()">
   @if (tab() === 'party') {
-    <div class="fm-look">
-      <span class="fm-look-label" aria-hidden="true">{{ 'Look' | t }}</span>
-      <div class="fm-looks" pvRadioGroup [attr.aria-label]="'Trainer look' | t">
-        @for (l of looks; track l) {
-          <button type="button" role="radio" class="look-btn" [class.on]="svc.appearance() === l" [attr.aria-checked]="svc.appearance() === l" [attr.tabindex]="svc.appearance() === l ? 0 : -1" [attr.aria-label]="lookNames[l]" [title]="lookNames[l]" (click)="chooseLook(l)">
-            <pv-face [key]="l" />
-          </button>
-        }
-      </div>
-    </div>
+    <button type="button" class="fm-look-edit" (click)="editLook()">
+      <pv-face [look]="svc.look()" />
+      {{ 'Change look' | t }}
+    </button>
     <div class="fm-party">
       @for (m of partyView(); track m.uid) {
         <div class="mon" [class.fainted]="m.fainted">
@@ -152,4 +154,5 @@
     <button class="btn" type="button" (click)="svc.closeMenu()">{{ 'Resume' | t }}</button>
     <button class="btn ghost" type="button" (click)="svc.exitToTitle()">{{ 'Title' | t }}</button>
   </footer>
+  }
 </div>

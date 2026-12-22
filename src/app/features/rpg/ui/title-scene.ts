@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { PRESET_LOOKS } from '../../../game/rpg/trainer/cast-looks';
+import type { TrainerLook } from '../../../game/rpg/trainer/look';
 import { CLOUD_TILE, SKY_DAY } from './sky';
 import { WalkerComponent } from './walker';
 
@@ -18,7 +20,7 @@ import { WalkerComponent } from './walker';
     <span class="far"></span>
     <span class="mid"></span>
     <span class="ground"></span>
-    <pv-walker [key]="hero()" facing="right" />
+    <pv-walker [look]="hero()" facing="right" />
   `,
   styles: `
     :host {
@@ -47,7 +49,7 @@ import { WalkerComponent } from './walker';
         repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.1) 0 6px, transparent 6px 32px) 0 62% / 64px 4px repeat-x,
         linear-gradient(180deg, #6ab04c 0 14%, #4f9341 14% 46%, #d9b375 46% 80%, #4f9341 80%);
     }
-    pv-walker { position: absolute; left: calc(50% - 32px); bottom: 6%; --walker: 64px; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.3)); }
+    pv-walker { position: absolute; left: calc(50% - 24px); bottom: 6%; --walker: 48px; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.3)); }
     @media (prefers-reduced-motion: no-preference) {
       .far { animation: far 180s linear infinite; }
       .mid { animation: mid 26s linear infinite; }
@@ -61,5 +63,5 @@ import { WalkerComponent } from './walker';
 export class TitleSceneComponent {
   protected readonly sky = SKY_DAY;
   protected readonly clouds = CLOUD_TILE;
-  readonly hero = input('boy');
+  readonly hero = input<TrainerLook>(PRESET_LOOKS.boy);
 }

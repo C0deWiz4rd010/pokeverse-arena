@@ -42,19 +42,15 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-3) 45%, transparent);
   transform: translateY(-2px);
 }
-pv-walker { --walker: 64px; }
-.cr-who { display: flex; align-items: center; gap: 0.8rem; width: min(360px, 100%); }
-pv-face {
-  --face: 4.75rem;
-  border-radius: var(--radius-sm);
-  border: 2px solid color-mix(in srgb, var(--accent-3) 55%, var(--glass-border));
-  background-color: color-mix(in srgb, var(--accent) 14%, #0b0a1f);
-}
-.cr-name { display: grid; gap: 0.25rem; flex: 1; min-width: 0; font-size: 0.8rem; color: var(--text-dim); }
-.cr-name input {
+pv-walker { --walker: 48px; }
+pv-look-preview { --preview: min(10.5rem, 40vw); width: 100%; }
+.create.custom { width: min(860px, 100%); }
+pv-look-editor { justify-self: stretch; }
+.cr-name { display: grid; gap: 0.25rem; width: min(360px, 100%); min-width: 0; font-size: 0.8rem; color: var(--text-dim); }
+.create .cr-name input {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: 46px;
   padding: 0.4rem 0.7rem;
   font: inherit;
   font-size: 1.1rem;
@@ -65,6 +61,16 @@ pv-face {
   background: rgba(0, 0, 0, 0.35);
 }
 .cr-actions { display: flex; gap: 0.6rem; justify-content: center; width: 100%; }
+/* on a short screen or in a long editor, the way out and the start stay at hand */
+.cr-actions {
+  position: sticky;
+  bottom: var(--bottom-offset, 0px);
+  z-index: 2;
+  padding-block: 0.4rem;
+  background: var(--bg);
+  padding-inline: 0.4rem;
+  border-radius: var(--radius-sm);
+}
 .btn {
   appearance: none; cursor: pointer; font: inherit; font-weight: 700;
   min-height: 44px; padding: 0.55rem 1.2rem; border-radius: var(--radius-sm);
@@ -76,8 +82,8 @@ pv-face {
   .create { padding: 0.6rem; gap: 0.45rem; }
   .cr-title { font-size: 1.1rem; }
   .cr-looks { grid-template-columns: repeat(6, 1fr); }
-  .cr-look { min-height: 60px; padding: 0.1rem 0 0.2rem; }
-  pv-walker { --walker: 48px; }
-  pv-face { --face: 3rem; }
+  .cr-look { min-width: 44px; min-height: 60px; padding: 0.1rem 0 0.2rem; }
+  pv-walker { --walker: 36px; }
+  pv-look-preview { --preview: 6rem; }
 }
 @media (prefers-reduced-motion: reduce) { .cr-look { transition: none; } .cr-look[aria-checked='true'] { transform: none; } }

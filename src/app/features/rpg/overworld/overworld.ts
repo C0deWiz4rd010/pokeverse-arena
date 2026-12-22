@@ -13,7 +13,9 @@ import {
 import { RpgService } from '../rpg.service';
 import type { MapDef } from '../../../game/rpg/rpg-types';
 import { VOID, drawOp, drawRect, loadSheets, paintScene, type Painted, type Sheets } from './tile-renderer';
-import { TILE_PX, charFrameRect, type Rect } from './atlas';
+import { CHAR_LIFT, TILE_PX, charFrameRect, type Rect } from './atlas';
+import { lookFor } from '../../../game/rpg/trainer/cast-looks';
+import { TrainerArt } from '../ui/trainer-art';
 import { buildScene } from './scene';
 import type { ScenePlan } from './plan';
 import { BERRY_DOTS, ITEM_BALL } from './props';
@@ -59,6 +61,7 @@ interface Scene {
 export class OverworldComponent implements OnDestroy {
   private readonly svc = inject(RpgService);
   private readonly sfx = inject(SfxService);
+  private readonly art = inject(TrainerArt);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly wrap = viewChild.required<ElementRef<HTMLDivElement>>('wrap');
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('cv');
@@ -235,10 +238,10 @@ export class OverworldComponent implements OnDestroy {
     const now = performance.now();
     const all = map.npcs.map((npc) => {
       const at = positions[npc.id] ?? npc;
-      return { id: npc.id, look: npc.sprite, x: at.x, y: at.y, facing: at.facing };
+      return { id: npc.id, look: lookFor(npc.sprite), x: at.x, y: at.y, facing: at.facing };
     });
     const tween = this.movement.tween;
-    all.push({ id: 'player', look: this.svc.appearance(), x: tween.x, y: tween.y, facing });
+    all.push({ id: 'player', look: this.svc.look(), x: tween.x, y: tween.y, facing });
     all.sort((a, b) => a.y - b.y);
     for (const a of all) {
       const x = Math.round(a.x * TILE_PX), y = Math.round(a.y * TILE_PX);
@@ -246,14 +249,14 @@ export class OverworldComponent implements OnDestroy {
       ctx.beginPath();
       ctx.ellipse(x + 8, y + 14.5, 5, 2, 0, 0, Math.PI * 2);
       ctx.fill();
-      const rect: Rect = charFrameRect(a.look, a.facing, 0);
-      drawRect(ctx, sheets, 'chars', rect, x, y);
+      const rect: Rect = charFrameRect(a.facing, 0);
+      ctx.drawImage(this.art.sheet(a.look), rect.x, rect.y, rect.w, rect.h, x, y - CHAR_LIFT, rect.w, rect.h);
       const cover = plan.cover;
       if (cover && map.tiles[Math.round(a.y)]?.[Math.round(a.x)] === 'tallgrass') drawOp(ctx, sheets, cover, x, y + 9);
       const emote = this.emotes.get(a.id);
       if (emote && emote.until > now) {
         const i = Math.max(0, EMOTES.findIndex(([k]) => k === emote.key));
-        drawRect(ctx, sheets, 'emotes', { x: i * TILE_PX, y: 0, w: TILE_PX, h: TILE_PX }, x, y - TILE_PX + 1);
+        drawRect(ctx, sheets, 'emotes', { x: i * TILE_PX, y: 0, w: TILE_PX, h: TILE_PX }, x, y - TILE_PX - CHAR_LIFT + 2);
       }
     }
   }

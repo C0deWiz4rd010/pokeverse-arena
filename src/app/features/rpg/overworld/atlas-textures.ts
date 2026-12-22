@@ -7,6 +7,8 @@ export class AtlasTextures {
   private readonly sheets = new Map<SheetId, PTexture>();
   private readonly frames = new Map<string, PTexture>();
   private props: PTexture | null = null;
+  /** A trainer's sheet canvas → its source and the frames cut from it. */
+  private readonly people = new Map<HTMLCanvasElement, { source: PTexture['source']; frames: Map<string, PTexture> }>();
 
   constructor(private readonly PIXI: Pixi) {}
 
@@ -34,11 +36,32 @@ export class AtlasTextures {
     return this.rect(sheet, r.x, r.y, r.w, r.h);
   }
 
+  /** A frame of a trainer's walking sheet. */
+  person(sheet: HTMLCanvasElement, r: Rect): PTexture {
+    let p = this.people.get(sheet);
+    if (!p) {
+      p = { source: new this.PIXI.CanvasSource({ resource: sheet, scaleMode: 'nearest' }), frames: new Map() };
+      this.people.set(sheet, p);
+    }
+    const key = `${r.x}:${r.y}`;
+    let t = p.frames.get(key);
+    if (!t) {
+      t = new this.PIXI.Texture({ source: p.source, frame: new this.PIXI.Rectangle(r.x, r.y, r.w, r.h) });
+      p.frames.set(key, t);
+    }
+    return t;
+  }
+
   /** Frames and the drawn prop sheet; the file sheets stay in the Pixi asset cache for the next scene. */
   destroy(): void {
     for (const t of this.frames.values()) t.destroy(false);
     this.frames.clear();
     this.sheets.clear();
+    for (const p of this.people.values()) {
+      for (const t of p.frames.values()) t.destroy(false);
+      p.source.destroy();
+    }
+    this.people.clear();
     this.props?.destroy(true);
     this.props = null;
   }

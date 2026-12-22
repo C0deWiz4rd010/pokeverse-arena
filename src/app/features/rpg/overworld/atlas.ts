@@ -1,9 +1,12 @@
 /**
- * The Adventure's art sheets (CC0 **Ninja Adventure** pack, see public/rpg/LICENSE.md), the
+ * The Adventure's art sheets (CC0 **Ninja Adventure** pack, see public/rpg/LICENSE.md; the people
+ * are the project's own, see game/rpg/trainer), the
  * geometry of their cells and the blob autotile layout they share. Pure data and math; both
  * renderers turn it into pixels.
  */
-import { CHARS_URL, CHAR_CELL, ANIMALS_URL, EMOTES_URL, castCell } from '../../../game/rpg/cast';
+import { ANIMALS_URL, EMOTES_URL } from '../../../game/rpg/cast';
+import { FIGURE_FRAMES, FIGURE_H, FIGURE_W } from '../../../game/rpg/trainer/figure';
+import { SHEET_DIRS } from '../ui/trainer-art';
 import type { Direction } from '../../../game/rpg/rpg-types';
 
 export const TILE_PX = 16;
@@ -25,7 +28,6 @@ export const SHEET_URL = {
   field: 'rpg/sheets/field.png',
   ripples: 'rpg/sheets/anim-ripples.png',
   flag: 'rpg/sheets/anim-flag.png',
-  chars: CHARS_URL,
   animals: ANIMALS_URL,
   emotes: EMOTES_URL,
 } as const;
@@ -79,8 +81,9 @@ export function tileHash(x: number, y: number): number {
 
 /* ------------------------------------------------------------- characters */
 
-export const CHAR_WALK_FRAMES = 4;
-export const CHAR_DIR_COL: Record<Direction, number> = { down: 0, up: 1, left: 2, right: 3 };
+export const CHAR_WALK_FRAMES = FIGURE_FRAMES;
+/** How far a figure reaches above its tile: the feet stand on the tile's lower edge. */
+export const CHAR_LIFT = FIGURE_H - TILE_PX;
 
 export interface Rect {
   readonly x: number;
@@ -89,13 +92,12 @@ export interface Rect {
   readonly h: number;
 }
 
-/** A walk frame of a cast member on the character sheet (4 directions × 4 frames each). */
-export function charFrameRect(key: string, dir: Direction, frame: number): Rect {
-  const { col, row } = castCell(key);
+/** A walk frame on a trainer's sheet (see {@link TrainerArt}). */
+export function charFrameRect(dir: Direction, frame: number): Rect {
   return {
-    x: col * CHAR_CELL + CHAR_DIR_COL[dir] * TILE_PX,
-    y: row * CHAR_CELL + (frame % CHAR_WALK_FRAMES) * TILE_PX,
-    w: TILE_PX,
-    h: TILE_PX,
+    x: SHEET_DIRS.indexOf(dir) * FIGURE_W,
+    y: (frame % CHAR_WALK_FRAMES) * FIGURE_H,
+    w: FIGURE_W,
+    h: FIGURE_H,
   };
 }

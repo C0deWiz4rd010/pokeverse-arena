@@ -9,7 +9,7 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
-import { RpgService, type RpgPhase } from './rpg.service';
+import { RpgService, playerLook, type RpgPhase } from './rpg.service';
 import { OverworldComponent } from './overworld/overworld';
 import { PixiOverworldComponent } from './overworld/pixi-overworld';
 import { RpgBattleComponent } from './battle/rpg-battle';
@@ -128,7 +128,7 @@ export class RpgComponent {
       const save = s.empty ? null : peekSlot(this.storage, s.slot);
       if (!save) return null;
       return {
-        look: save.appearance ?? 'boy',
+        look: playerLook(save),
         party: save.party.map((m) => ({
           uid: m.uid,
           sprite: `${SPRITE_BASE}/pokemon/${m.shiny ? 'shiny/' : ''}${m.dexId}.png`,
@@ -137,7 +137,8 @@ export class RpgComponent {
       };
     }),
   );
-  protected readonly hero = computed(() => this.details().find((d) => d)?.look ?? 'boy');
+  protected readonly defaultLook = playerLook(null);
+  protected readonly hero = computed(() => this.details().find((d) => d)?.look ?? this.defaultLook);
 
   protected create(slot: 1 | 2 | 3, nuzlocke = false): void {
     this.deleteArm.set(null);
@@ -150,6 +151,7 @@ export class RpgComponent {
     this.creating.set(null);
     this.svc.newGame(trainer.name, c.slot, c.nuzlocke);
     this.svc.setAppearance(trainer.look);
+    if (trainer.design) this.svc.setLook(trainer.design);
   }
 
   /** The overworld walks with the pad; every other layer is focus-driven. */

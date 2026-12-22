@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, DestroyRef, computed, inject, signal, viewChild, afterNextRender } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, DestroyRef, Injector, computed, inject, signal, viewChild, afterNextRender } from '@angular/core';
 import { RpgService } from '../rpg.service';
 import { StatusBadgeComponent } from '../../../core/ui/status-badge/status-badge';
 import { titleCase } from '../../../core/ui/format';
@@ -12,9 +12,11 @@ import type { ItemId } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { INPUT_HUB } from '../overworld/input-hub';
 import { PLAYER_LOOKS } from '../../../game/rpg/cast';
-import { RadioGroupDirective } from '../../../core/ui/radio-group/radio-group';
-import { LOOK_NAMES } from './identity';
+import { PRESET_LOOKS } from '../../../game/rpg/trainer/cast-looks';
+import type { TrainerLook } from '../../../game/rpg/trainer/look';
+import { sameLook } from '../../../game/rpg/trainer/look-codec';
 import { FaceComponent } from './face';
+import { LookEditorComponent } from './look-editor';
 import { LocaleNumberPipe } from '../../../core/i18n/i18n.pipes';
 import { SpeciesNamesService } from '../../../core/api/species-names';
 
@@ -25,7 +27,7 @@ const TABS: readonly Tab[] = ['party', 'bag', 'quests', 'box', 'dex'];
 @Component({
   selector: 'pv-field-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, LocaleNumberPipe, StatusBadgeComponent, RadioGroupDirective, FaceComponent],
+  imports: [TranslatePipe, LocaleNumberPipe, StatusBadgeComponent, FaceComponent, LookEditorComponent],
   templateUrl: './field-menu.html',
   styleUrl: './field-menu.scss',
 })
@@ -40,11 +42,38 @@ export class FieldMenuComponent {
   protected readonly tab = signal<Tab>('party');
   private readonly firstTab = viewChild<ElementRef<HTMLButtonElement>>('firstTab');
 
-  /** The same six looks a new adventure offers. */
-  protected readonly looks = PLAYER_LOOKS;
-  protected readonly lookNames = LOOK_NAMES;
-  protected chooseLook(key: string): void {
-    this.svc.setAppearance(key);
+  /** Open look editor: what the player wore before, for Cancel. */
+  protected readonly editing = signal<{ readonly appearance: string; readonly look: TrainerLook | undefined } | null>(null);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+
+  protected editLook(): void {
+    this.editing.set({ appearance: this.svc.appearance(), look: this.svc.game()?.look });
+    this.focusLater('pv-look-editor [role="tab"]');
+  }
+
+  /** Every choice shows at once; a preset is stored as that preset, not as a copy of it. */
+  protected wear(look: TrainerLook): void {
+    const preset = PLAYER_LOOKS.find((key) => sameLook(look, PRESET_LOOKS[key]));
+    if (preset) this.svc.setAppearance(preset);
+    else this.svc.setLook(look);
+  }
+
+  protected keepLook(): void {
+    this.editing.set(null);
+    this.focusLater('.fm-look-edit');
+  }
+
+  protected cancelLook(): void {
+    const before = this.editing();
+    if (!before) return;
+    this.svc.setAppearance(before.appearance);
+    this.svc.setLook(before.look);
+    this.keepLook();
+  }
+
+  private focusLater(selector: string): void {
+    afterNextRender(() => this.host.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
 
   constructor() {
@@ -56,7 +85,10 @@ export class FieldMenuComponent {
         level: 'menu',
         press: ({ action, repeat }) => {
           if (action !== 'cancel' && action !== 'menu') return false;
-          if (!repeat) this.svc.closeMenu();
+          if (repeat) return true;
+          // Escape leaves the look editor first, taking the changes back
+          if (this.editing()) this.cancelLook();
+          else this.svc.closeMenu();
           return true;
         },
       }),
