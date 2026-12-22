@@ -7,6 +7,9 @@ import type { NamedApiResourceList } from '../../core/dto/pokeapi.dto';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { POKEMON_TYPES, type PokemonType } from '../../core/utils/type-chart';
 import { CollectionService } from '../../core/collection/collection.service';
+import { SpeciesNamesService } from '../../core/api/species-names';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { titleCase } from '../../core/ui/format';
 import { GENERATION_COUNT, generationOfDexId } from '../../core/utils/dex';
 import {
   applyDexFilters,
@@ -35,6 +38,8 @@ export class PokedexService {
   private readonly api = inject(PokeApiClient);
   private readonly save = inject(SaveService);
   private readonly collection = inject(CollectionService);
+  private readonly species = inject(SpeciesNamesService);
+  private readonly i18n = inject(I18nService);
 
   private readonly index = signal<PokedexEntry[]>([]);
   readonly loading = signal(false);
@@ -66,6 +71,7 @@ export class PokedexService {
 
   /** Entries matching every active filter, then sorted. */
   readonly filtered = computed<PokedexEntry[]>(() => {
+    const german = this.i18n.isGerman();
     const list = applyDexFilters(this.index(), {
       query: this.query(),
       types: [...this.typeFilters()],
@@ -73,8 +79,18 @@ export class PokedexService {
       gen: this.generationFilter(),
       favOnly: this.favOnly(),
       favorites: this.favorites(),
+      aliases: (id) => this.species.searchKeys(id),
+      typeLabel: (type) => this.i18n.t(titleCase(type)),
     });
-    return sortDex(list, this.sort(), this.favorites(), this.shuffleSeed());
+    // "Name A–Z" sorts what the trainer reads: German names with German collation.
+    return sortDex(
+      list,
+      this.sort(),
+      this.favorites(),
+      this.shuffleSeed(),
+      german ? (e) => this.species.name(e.name) : undefined,
+      german ? 'de' : undefined,
+    );
   });
 
   readonly visible = computed(() => this.filtered().slice(0, this.visibleCount()));

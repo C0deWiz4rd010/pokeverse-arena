@@ -27,6 +27,9 @@ import { POKEMON_TYPES, type PokemonType } from '../../core/utils/type-chart';
 import { titleCase } from '../../core/ui/format';
 import { asSort, asView, parseTypes, type DexSort, type DexView } from './pokedex-filter';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { LocaleNumberPipe, PluralPipe } from '../../core/i18n/i18n.pipes';
+import { SpeciesNamePipe } from '../../core/api/species-names';
+import { RadioGroupDirective } from '../../core/ui/radio-group/radio-group';
 
 interface SortOption {
   readonly id: DexSort;
@@ -52,6 +55,10 @@ const VIEWS: readonly { id: DexView; label: string; glyph: string }[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslatePipe,
+    PluralPipe,
+    LocaleNumberPipe,
+    SpeciesNamePipe,
+    RadioGroupDirective,
     StateComponent,
     PokemonCardComponent,
     PokemonQuickviewComponent,
@@ -269,7 +276,8 @@ export class PokedexComponent {
         return;
     }
     event.preventDefault();
-    cards[Math.max(0, Math.min(cards.length - 1, next))]?.focus();
+    const target = cards[Math.max(0, Math.min(cards.length - 1, next))];
+    target?.querySelector<HTMLElement>('.card-link')?.focus();
   }
 
   /** How many cards sit in the first row (for up/down arrow steps). */

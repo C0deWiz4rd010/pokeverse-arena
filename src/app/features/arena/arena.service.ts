@@ -27,6 +27,7 @@ import { gauntletUnlocked } from '../../game/arena/elite-four';
 import { dummyMatch, playerTrainer } from '../../game/arena/match-setup';
 import { ArenaGauntlet } from './arena-gauntlet.service';
 import { ArenaProgressStore, type GymPayout } from './arena-progress.store';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { dailyKey } from '../../game/daily/daily';
 import { ArenaTeams, TEAM_SIZE } from './arena-teams.service';
 
@@ -67,6 +68,7 @@ export interface ArenaReward {
  */
 @Injectable({ providedIn: 'root' })
 export class ArenaService {
+  private readonly i18n = inject(I18nService);
   private readonly teams = inject(ArenaTeams);
   private readonly progressStore = inject(ArenaProgressStore);
   private readonly gauntlet = inject(ArenaGauntlet);
@@ -106,7 +108,7 @@ export class ArenaService {
   readonly ladder = computed(() => buildLadder(this.badges()));
   readonly progress = computed(() => arenaProgress(this.badges()));
   readonly gauntletOpen = computed(() => gauntletUnlocked(this.badges()));
-  readonly boostSummary = computed(() => badgeBoostSummary(this.badges()));
+  readonly boostSummary = computed(() => badgeBoostSummary(this.badges(), (s) => this.i18n.t(s)));
   readonly totalStars = computed(() => Object.values(this.stars()).reduce((a, b) => a + b, 0));
 
   readonly gauntletSetup = this.gauntlet.setup;

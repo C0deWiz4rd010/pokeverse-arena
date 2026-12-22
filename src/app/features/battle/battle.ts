@@ -39,6 +39,10 @@ import {
 } from '../../core/ui/weather-overlay/weather';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { shareOrCopy } from '../../core/ui/share';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nFormat } from '../../core/i18n/i18n-format';
+import { LocaleDatePipe } from '../../core/i18n/i18n.pipes';
+import { SpeciesNamePipe, SpeciesNamesService } from '../../core/api/species-names';
 
 type Phase = 'setup' | 'loading' | 'fighting' | 'done';
 
@@ -58,6 +62,8 @@ type Phase = 'setup' | 'loading' | 'fighting' | 'done';
     BattleFxComponent,
     StateChipsComponent,
     FieldChipsComponent,
+    SpeciesNamePipe,
+    LocaleDatePipe,
   ],
   templateUrl: './battle.html',
   styleUrl: './battle.scss',
@@ -67,6 +73,9 @@ export class BattleComponent extends BattlePresenterBase {
   private readonly pokedex = inject(PokedexService);
   protected readonly daily = inject(DailyService);
   private readonly toasts = inject(ToastService);
+  private readonly i18n = inject(I18nService);
+  private readonly format = inject(I18nFormat);
+  private readonly species = inject(SpeciesNamesService);
   /** One emoji per player turn of the current daily run (for sharing). */
   private dailyMarks: string[] = [];
   /** The daily being fought: a run past midnight keeps its day, and only its first fight counts. */
@@ -78,7 +87,6 @@ export class BattleComponent extends BattlePresenterBase {
   readonly pokemonParam = input<string | undefined>(undefined, { alias: 'pokemon' });
   /** 'daily' battles are seeded from the date and feed the streak record. */
   protected readonly mode = signal<'free' | 'daily'>('free');
-  protected readonly titleCase = titleCase;
   protected readonly abilityName = abilityName;
   protected readonly itemName = itemName;
 
@@ -86,7 +94,21 @@ export class BattleComponent extends BattlePresenterBase {
   protected readonly error = signal<string | null>(null);
 
   protected readonly playerInput = signal('');
-  protected readonly names = this.pokedex.names;
+  private readonly names = this.pokedex.names;
+  /**
+   * The name field's autocomplete: slugs, or German names in the German UI (alternate forms
+   * stay slugs — their title-cased form name could not be resolved again).
+   */
+  protected readonly suggestions = computed(() => {
+    const names = this.names();
+    if (!this.i18n.isGerman()) return names;
+    return names.map((slug) => {
+      const shown = this.species.name(slug);
+      return shown !== titleCase(slug) || !slug.includes('-') ? shown : slug;
+    });
+  });
+  /** What `?pokemon=` last wrote into the name field. */
+  private prefill: { wanted: string; shown: string } | null = null;
 
   /* Template-facing aliases onto the shared presenter signals. */
   protected readonly player = this.playerActive;
@@ -154,6 +176,12 @@ export class BattleComponent extends BattlePresenterBase {
     return this.battle?.mustStruggle(0) ?? false;
   });
   protected readonly outcomeWon = computed(() => this.winner() === 0);
+  /** The last turn's lines for the live region (the verdict is announced after them). */
+  protected readonly spokenLines = computed(() =>
+    this.turnReport().filter(
+      (l) => l.text !== 'You won the battle!' && l.text !== 'You were defeated…',
+    ),
+  );
   /** The outcome, read out by a polite live region once the battle ends. */
   protected readonly resultAnnouncement = computed(() => {
     if (this.phase() !== 'done') return '';
@@ -193,7 +221,16 @@ export class BattleComponent extends BattlePresenterBase {
     // Deep link (?pokemon=charizard, the detail page's "Battle" button): pre-fill the fighter.
     effect(() => {
       const wanted = this.pokemonParam()?.trim().toLowerCase();
-      if (wanted && /^[a-z0-9-]{1,40}$/.test(wanted)) untracked(() => this.playerInput.set(wanted));
+      if (!wanted || !/^[a-z0-9-]{1,40}$/.test(wanted)) return;
+      // German UI: show the German name, as long as it resolves back to the same Pokémon.
+      const german = this.i18n.isGerman() ? this.species.name(wanted) : null;
+      const shown = german && this.species.slugFor(german) === wanted ? german : wanted;
+      untracked(() => {
+        const last = this.prefill;
+        if (last?.wanted === wanted && this.playerInput() !== last.shown) return;
+        this.prefill = { wanted, shown };
+        this.playerInput.set(shown);
+      });
     });
   }
 
@@ -202,11 +239,13 @@ export class BattleComponent extends BattlePresenterBase {
   }
 
   protected async start(): Promise<void> {
-    const wanted = this.playerInput().trim().toLowerCase();
+    const typed = this.playerInput().trim();
     this.mode.set('free');
     this.phase.set('loading');
     this.error.set(null);
     try {
+      if (typed && this.i18n.isGerman()) await this.species.load();
+      const wanted = this.species.slugFor(typed) ?? typed.toLowerCase();
       const playerId = wanted || this.svc.randomId();
       const player = await this.svc.buildBattler(playerId);
       const opponent = await this.svc.buildBattler(this.svc.randomId(player.id));
@@ -314,13 +353,20 @@ export class BattleComponent extends BattlePresenterBase {
 
   /** Copy (or natively share) the Wordle-style result of a daily run. */
   protected async shareDaily(): Promise<void> {
-    const text = buildShareText({
-      key: this.dailyRun?.key ?? this.daily.today,
-      won: this.outcomeWon(),
-      turns: this.battle?.state.turn ?? this.dailyMarks.length,
-      streak: this.daily.streak(),
-      marks: this.dailyMarks,
-    });
+    const text = buildShareText(
+      {
+        key: this.dailyRun?.key ?? this.daily.today,
+        won: this.outcomeWon(),
+        turns: this.battle?.state.turn ?? this.dailyMarks.length,
+        streak: this.daily.streak(),
+        marks: this.dailyMarks,
+      },
+      {
+        t: (key, params) => this.i18n.t(key, params),
+        plural: (count, one, other) => this.i18n.plural(count, one, other),
+        date: (key) => (this.i18n.isGerman() ? this.format.date(key) : key),
+      },
+    );
     // The shared helper: a cancelled share sheet stays a cancel, a blocked one falls back to copy.
     const outcome = await shareOrCopy({ text });
     if (outcome === 'copied') {

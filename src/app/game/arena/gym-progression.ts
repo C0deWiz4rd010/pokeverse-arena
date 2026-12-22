@@ -46,8 +46,11 @@ export function badgeStatMultipliers(badges: ReadonlySet<PokemonType>): Record<S
   return mult;
 }
 
-/** A short "+X% Atk, +Y% Spe" summary of the active badge boosts. */
-export function badgeBoostSummary(badges: ReadonlySet<PokemonType>): string {
+/** A short "+X% Atk · +Y% Spe" summary of the active badge boosts, translated with `t`. */
+export function badgeBoostSummary(
+  badges: ReadonlySet<PokemonType>,
+  t: (text: string) => string = (text) => text,
+): string {
   const mult = badgeStatMultipliers(badges);
   const short: Record<StatKey, string> = {
     hp: 'HP',
@@ -59,8 +62,8 @@ export function badgeBoostSummary(badges: ReadonlySet<PokemonType>): string {
   };
   const parts = (Object.keys(mult) as StatKey[])
     .filter((k) => mult[k] > 1)
-    .map((k) => `+${Math.round((mult[k] - 1) * 100)}% ${short[k]}`);
-  return parts.length ? parts.join(' · ') : 'No badge boosts yet';
+    .map((k) => `+${Math.round((mult[k] - 1) * 100)}% ${t(short[k])}`);
+  return parts.length ? parts.join(' · ') : t('No badge boosts yet');
 }
 
 /** Stars for a clear: 3 = flawless (no faints), 2 = lost one, 1 = scraped through. */

@@ -102,6 +102,9 @@ export class I18nService {
 
   /** German lookup engine + dictionary, loaded lazily; a signal so views re-render when it arrives. */
   private readonly translator = signal<Translator | null>(null);
+  /** Bumped when translations change without a locale switch (the Pokémon names arrived). */
+  readonly revision = signal(0);
+  private names: readonly [ReadonlyMap<string, string>, ReadonlyMap<string, string>] | null = null;
   private loading: Promise<boolean> | null = null;
   /** The language most recently asked for; a slower, older request must not override it. */
   private requested: Locale;
@@ -180,7 +183,9 @@ export class I18nService {
     if (this.translator()) return Promise.resolve(true);
     return (this.loading ??= Promise.all([this.loader(), import('./translator')]).then(
       ([bundle, engine]) => {
-        this.translator.set(new engine.Translator(bundle));
+        const translator = new engine.Translator(bundle);
+        if (this.names) translator.setNames(...this.names);
+        this.translator.set(translator);
         return true;
       },
       () => {
@@ -267,8 +272,16 @@ export class I18nService {
 
   /** The translated template for `text`, slots unfilled (English when German is not active). */
   template(text: string): string {
+    this.revision();
     const german = this.locale() === 'de' ? this.translator() : null;
     return german ? german.translate(text) : text;
+  }
+
+  /** German Pokémon/ability and move names by English display name; `t()` then knows them in sentences. */
+  setGameNames(names: ReadonlyMap<string, string>, moves: ReadonlyMap<string, string>): void {
+    this.names = [names, moves];
+    this.translator()?.setNames(names, moves);
+    this.revision.update((r) => r + 1);
   }
 
   /** How `t()` turns slot values into text (markers, `translate` selection); used by {@link I18nFormat.parts}. */

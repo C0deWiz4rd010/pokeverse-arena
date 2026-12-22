@@ -339,6 +339,14 @@ describe('SpireComponent', () => {
     expect(svc.floor()).toBe(2);
   });
 
+  it('team HP bars are named after the Pokémon and have a value text', async () => {
+    await mount();
+    await beginRun();
+    const bar = root().querySelector('.party-bar [role=progressbar]')!;
+    expect(bar.getAttribute('aria-label')).toMatch(/^Mon \d+ HP$/);
+    expect(bar.getAttribute('aria-valuetext')).toBe('100%');
+  });
+
   it('shows relics and fainted party members in the run HUD', async () => {
     await mount();
     await beginRun();

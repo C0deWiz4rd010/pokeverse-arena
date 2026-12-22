@@ -16,13 +16,26 @@
     class="lang-btn"
     type="button"
     (click)="i18n.toggle()"
-    [attr.aria-label]="('Language' | t) + ': ' + (i18n.isGerman() ? 'Deutsch' : 'English')"
+    [attr.aria-label]="
+      (i18n.isGerman() ? 'DE' : 'EN') +
+      ' – ' +
+      ('Language' | t) +
+      ': ' +
+      (i18n.isGerman() ? 'Deutsch' : 'English')
+    "
     [attr.title]="'Switch language' | t"
   >
     <span aria-hidden="true">{{ i18n.isGerman() ? 'DE' : 'EN' }}</span>
   </button>
 
-  <button class="palette-btn" type="button" (click)="openPalette()" [attr.title]="'Search & commands (Ctrl+K)' | t" [attr.aria-label]="'Search and commands' | t" aria-keyshortcuts="Control+K Meta+K">
+  <button
+    class="palette-btn"
+    type="button"
+    (click)="openPalette()"
+    [attr.title]="'Search & commands (Ctrl+K)' | t"
+    [attr.aria-label]="('Search…' | t) + ' ' + ('Ctrl K' | t) + ' – ' + ('Search and commands' | t)"
+    aria-keyshortcuts="Control+K Meta+K"
+  >
     <pv-icon name="search" />
     <span class="pb-label">{{ 'Search…' | t }}</span>
     <kbd class="pb-kbd">{{ 'Ctrl K' | t }}</kbd>
@@ -71,12 +84,19 @@
     href="https://github.com/C0deWiz4rd010/pokeverse-arena"
     target="_blank"
     rel="noopener noreferrer"
-    [attr.aria-label]="'View source on GitHub' | t"
-  >v{{ version }}</a>
+    [attr.aria-label]="'v' + version + ' – ' + ('View source on GitHub' | t)"
+    >v{{ version }}</a
+  >
 </footer>
 
 @if (showToTop()) {
-  <button class="to-top glass" type="button" [attr.aria-label]="'Back to top' | t" [attr.title]="'Back to top' | t" (click)="scrollTop()">
+  <button
+    class="to-top glass"
+    type="button"
+    [attr.aria-label]="'Back to top' | t"
+    [attr.title]="'Back to top' | t"
+    (click)="scrollTop()"
+  >
     <span class="to-top-arrow" aria-hidden="true">↑</span>
   </button>
 }

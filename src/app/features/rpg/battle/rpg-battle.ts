@@ -41,13 +41,31 @@ import { battleScene } from '../../../game/rpg/battle-scene';
 import { timeBand } from '../../../game/rpg/time';
 import type { ItemId, PartyMon } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { tr, trNum, type I18nText } from '../../../core/i18n/i18n-params';
+import { SpeciesNamePipe, SpeciesNamesService } from '../../../core/api/species-names';
 
 interface MoveSlot { readonly move: BattleMove; readonly pp: number; readonly maxPp: number | null; }
 interface BagSlot { readonly id: ItemId; readonly name: string; readonly count: number; readonly ball: boolean; }
 type Menu = 'main' | 'fight' | 'pokemon' | 'bag' | 'done';
 
+/** A party member's name inside a sentence: the nickname as typed, else the translatable species. */
+const monLabel = (m: { readonly nickname?: string; readonly species: string }): string | I18nText =>
+  m.nickname ? titleCase(m.nickname) : tr(titleCase(m.species));
+
+const fellLine = (f: { readonly nickname?: string; readonly species: string; readonly level: number }): I18nText =>
+  tr('💀 {0} (Lv{1}) fell in battle… gone forever.', [monLabel(f), f.level]);
+
 const REDUCED =
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function addedLine(where: 'party' | 'box', shiny: boolean, name: I18nText): I18nText {
+  if (where === 'party') {
+    return shiny ? tr('✨ Shiny {0} was added to your team!', [name]) : tr('{0} was added to your team!', [name]);
+  }
+  return shiny
+    ? tr('✨ Shiny {0} was added to your storage box!', [name])
+    : tr('{0} was added to your storage box!', [name]);
+}
 
 /**
  * Classic RPG wild battle on the party-aware {@link TeamBattle} engine. Adds the
@@ -57,7 +75,7 @@ const REDUCED =
 @Component({
   selector: 'pv-rpg-battle',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, TypeBadgeComponent, StatusBadgeComponent, MoveButtonComponent, BattleFxComponent],
+  imports: [TranslatePipe, SpeciesNamePipe, TypeBadgeComponent, StatusBadgeComponent, MoveButtonComponent, BattleFxComponent],
   templateUrl: './rpg-battle.html',
   styleUrl: './rpg-battle.scss',
 })
@@ -67,7 +85,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
   private readonly api = inject(PokeApiClient);
   private readonly cry = inject(CryService);
   private readonly assets = inject(HeavyAssetPolicy);
-  protected readonly titleCase = titleCase;
+  private readonly names = inject(SpeciesNamesService);
   protected readonly abilityName = abilityName;
 
   protected readonly loading = signal(true);
@@ -80,7 +98,8 @@ export class RpgBattleComponent extends BattlePresenterBase {
   protected readonly forcedSwitch = signal(false);
 
   protected readonly foeLevel = signal(1);
-  protected readonly resultLines = signal<string[]>([]);
+  /** Stored untranslated, so a language switch re-renders them. */
+  protected readonly resultLines = signal<I18nText[]>([]);
   protected readonly playerWon = signal(false);
 
   /** Classic RPG pacing — a touch snappier than the arena match. */
@@ -160,7 +179,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
     const tb = this.tb;
     if (!tb) return [];
     return tb.state.parties[0].map((s, i) => ({
-      name: titleCase(s.battler.name),
+      name: this.names.name(s.battler.name),
       hp: s.currentHp,
       maxHp: s.maxHp,
       active: i === tb.state.active[0],
@@ -626,7 +645,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
 
     const fought = writeBackSides(party, tb.state.parties[0]);
     const hasShare = (this.svc.bag()['exp-share'] ?? 0) > 0;
-    const lines: string[] = [];
+    const lines: I18nText[] = [];
     const updated: PartyMon[] = [];
 
     for (let i = 0; i < party.length; i++) {
@@ -637,11 +656,15 @@ export class RpgBattleComponent extends BattlePresenterBase {
       const gain = won && mon.currentHp > 0 ? shareXp(this.xpReward, this.participants.has(i), hasShare) : 0;
       if (gain > 0) {
         const r = applyXp(mon.xp, mon.level, gain);
-        lines.push(`${titleCase(mon.nickname ?? mon.species)} gained ${gain} XP!${this.participants.has(i) ? '' : ' (EXP Share)'}`);
+        lines.push(
+          this.participants.has(i)
+            ? tr('{0} gained {1} XP!', [monLabel(mon), gain])
+            : tr('{0} gained {1} XP! (EXP Share)', [monLabel(mon), gain]),
+        );
         mon.xp = r.xp;
         if (r.leveledTo.length) {
           mon.level = r.level;
-          lines.push(`${titleCase(mon.nickname ?? mon.species)} grew to Lv${r.level}!`);
+          lines.push(tr('{0} grew to Lv{1}!', [monLabel(mon), r.level]));
           this.sound('levelup');
           this.buzz('success');
           // Recompute max HP at the new level and carry the gain into current HP.
@@ -663,15 +686,15 @@ export class RpgBattleComponent extends BattlePresenterBase {
     // Nuzlocke permadeath: the fainted leave the party for the memorial.
     const burial = this.svc.applyPartyWithBurial(updated);
     for (const f of burial.lost) {
-      lines.push(`💀 ${titleCase(f.nickname ?? f.species)} (Lv${f.level}) fell in battle… gone forever.`);
+      lines.push(fellLine(f));
     }
 
     // Trainer payout + win flag (+ badge).
     if (won && !this.isWild()) {
-      if (this.trainerDefeat) lines.unshift(`${this.trainerName()}: ${this.trainerDefeat}`);
-      if (this.trainerReward) lines.push(`You got ${this.trainerReward} ₽ for winning!`);
-      if (this.trainerBadge) lines.push(`🏅 You earned the ${this.trainerBadge}!`);
-      if (this.trainerEnding) lines.push(this.trainerEnding);
+      if (this.trainerDefeat) lines.unshift(tr(`${this.trainerName()}: ${this.trainerDefeat}`));
+      if (this.trainerReward) lines.push(tr('You got {0} ₽ for winning!', [trNum(this.trainerReward)]));
+      if (this.trainerBadge) lines.push(tr('🏅 You earned the {0}!', [tr(this.trainerBadge)]));
+      if (this.trainerEnding) lines.push(tr(this.trainerEnding));
       this.svc.finishTrainer(this.trainerReward, this.trainerFlag, this.trainerBadge);
     }
     this.resultLines.set(ran ? [] : lines);
@@ -724,8 +747,8 @@ export class RpgBattleComponent extends BattlePresenterBase {
     const where = this.svc.addCaught(mon);
     this.svc.bumpCatchCombo(this.svc.battleSetup()?.foeSpecies ?? foe.battler.name);
     this.resultLines.set([
-      `${mon.shiny ? '✨ Shiny ' : ''}${titleCase(foe.battler.name)} was added to your ${where === 'party' ? 'team' : 'storage box'}!`,
-      ...burial.lost.map((f) => `💀 ${titleCase(f.nickname ?? f.species)} (Lv${f.level}) fell in battle… gone forever.`),
+      addedLine(where, !!mon.shiny, tr(titleCase(foe.battler.name))),
+      ...burial.lost.map(fellLine),
     ]);
     this.ready.set(true);
   }

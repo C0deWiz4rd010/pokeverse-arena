@@ -95,7 +95,7 @@ describe('I18nService', () => {
     expect(i18n.t('Pikachu fell asleep!')).toBe('Pikachu ist eingeschlafen!');
     // the captured stat name is itself translated
     expect(i18n.t('Pikachu’s Attack fell!'.replace('’', "'"))).toBe(
-      'Pikachus Angriff ist gesunken!',
+      'Angriff von Pikachu ist gesunken!',
     );
   });
 

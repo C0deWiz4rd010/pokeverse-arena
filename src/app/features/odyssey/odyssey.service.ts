@@ -29,6 +29,8 @@ import {
   type OdysseyRunSnapshot,
 } from '../../game/run/run-snapshot';
 import { dailyKey } from '../../game/daily/daily';
+import { tr, type I18nText } from '../../core/i18n/i18n-params';
+import { titleCase } from '../../core/ui/format';
 import { scaleStats } from '../../game/tournament';
 import { SaveService } from '../../core/storage/save.service';
 import { DailyService } from '../battle/daily.service';
@@ -115,7 +117,7 @@ export class OdysseyService {
   readonly error = signal<string | null>(null);
   /** English source text (with `{0}` slots) and its parameters; the template translates it. */
   readonly toast = signal<string | null>(null);
-  readonly toastParams = signal<readonly (string | number)[]>([]);
+  readonly toastParams = signal<readonly unknown[]>([]);
   /** True when the run that just ended set a new best wave (a tie is not a record). */
   readonly newBest = signal(false);
   /** The daily march's record (today's attempt, best, streak). */
@@ -556,7 +558,7 @@ export class OdysseyService {
       this.party.set([...this.party(), mon]);
       this.hpFraction.set([...this.hpFraction(), 1]);
       this.setToast(
-        `Caught! ${mon.name} joins the march${wasNew ? ' — new starter unlocked!' : ''}.`,
+        `Caught! ${titleCase(mon.name)} joins the march${wasNew ? ' — new starter unlocked!' : ''}.`,
       );
     } catch {
       if (run === this.generation) this.setToast('Caught! It joins your starter roster.');
@@ -670,11 +672,11 @@ export class OdysseyService {
     const grant = grantRelic(this.relics(), id);
     if (grant.duplicate) {
       this.addCoins(grant.refund);
-      this.setToast(`Duplicate relic — the trader refunds ${grant.refund} coins.`);
+      this.setToast('Duplicate relic — the trader refunds {0} coins.', [grant.refund]);
       return;
     }
     this.relics.set([...grant.relics]);
-    this.setToast('Relic gained: {0}', [relicById(id)?.name ?? id]);
+    this.setToast('Relic gained: {0}', [tr(relicById(id)?.name ?? id)]);
   }
 
   /* ---------------------------------------------------------- held items */
@@ -710,7 +712,7 @@ export class OdysseyService {
     if (!choice) return;
     this.itemChoice.set(null);
     this.addCoins(ITEM_SELL_VALUE);
-    this.setToast('Sold {0} for coins.', [choice.name]);
+    this.setToast('Sold {0} for coins.', [tr(choice.name)]);
     if (choice.then === 'advance') this.afterReward();
     else this.persistRun('shop');
   }
@@ -718,11 +720,15 @@ export class OdysseyService {
   private placeItem(index: number, item: ItemId): void {
     const { party, replaced } = giveItem(this.party(), index, item);
     this.party.set(party);
-    const name = party[index]!.name;
+    const name = tr(titleCase(party[index]!.name));
     if (replaced) {
-      this.setToast('{0} swapped {1} for {2}.', [name, heldItemName(replaced), heldItemName(item)]);
+      this.setToast('{0} swapped {1} for {2}.', [
+        name,
+        tr(heldItemName(replaced)),
+        tr(heldItemName(item)),
+      ]);
     } else {
-      this.setToast('{0} now holds {1}.', [name, heldItemName(item)]);
+      this.setToast('{0} now holds {1}.', [name, tr(heldItemName(item))]);
     }
   }
 
@@ -736,7 +742,7 @@ export class OdysseyService {
     if (gain > 0) this.coins.update((c) => c + gain);
   }
 
-  private setToast(text: string | null, params: readonly (string | number)[] = []): void {
+  private setToast(text: string | null, params: readonly unknown[] = []): void {
     this.toast.set(text);
     this.toastParams.set(params);
   }
@@ -760,8 +766,13 @@ export class OdysseyService {
     );
     if (run !== this.generation) return;
     this.party.set(party.map((m, i) => results[i]?.mon ?? m));
-    const evolved = results.filter((r) => r.evolvedTo).map((r) => `${r.from} → ${r.evolvedTo}`);
-    if (evolved.length) this.setToast('✨ Evolved: {0}', [evolved.join(', ')]);
+    // Nested messages, so every species name in the list is translated.
+    const evolved = results.reduce<I18nText | null>((list, r) => {
+      if (!r.evolvedTo) return list;
+      const step = tr('{0} → {1}', [tr(titleCase(r.from)), tr(titleCase(r.evolvedTo))]);
+      return list ? tr('{0}, {1}', [list, step]) : step;
+    }, null);
+    if (evolved) this.setToast('✨ Evolved: {0}', [evolved]);
   }
 
   /** Rebuild one member at `level` (keeping its item) — the candy reward. */
@@ -772,7 +783,8 @@ export class OdysseyService {
     const r = await this.rebuiltMember(mon, level);
     if (run !== this.generation) return;
     this.party.set(this.party().map((m, i) => (i === index ? r.mon : m)));
-    if (r.evolvedTo) this.setToast(`✨ ${mon.name} evolved into ${r.evolvedTo}!`);
+    if (r.evolvedTo)
+      this.setToast(`✨ ${titleCase(mon.name)} evolved into ${titleCase(r.evolvedTo)}!`);
   }
 
   private async rebuiltMember(

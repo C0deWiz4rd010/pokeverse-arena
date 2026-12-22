@@ -177,7 +177,6 @@
 }
 .legend .chip.m05 {
   background: rgb(248, 113, 113);
-  color: #fff;
 }
 .legend .chip.m0 {
   background: rgb(71, 85, 105);
@@ -235,7 +234,8 @@
 }
 .col-head {
   font-weight: 700;
-  color: var(--c);
+  /* Lightened type colour: the dark types alone miss 4.5:1 on the surface. */
+  color: color-mix(in srgb, var(--c) 65%, #fff);
   position: sticky;
   top: 0;
   background: var(--surface-solid);
@@ -255,7 +255,7 @@
   width: auto;
   min-width: 5.2rem;
   font-weight: 700;
-  color: var(--c);
+  color: color-mix(in srgb, var(--c) 65%, #fff);
   background: var(--surface-solid);
 }
 tr.hi .row-head {
@@ -275,7 +275,6 @@ tr.hi .row-head {
 }
 .cell.m05 {
   background: rgba(248, 113, 113, 0.8);
-  color: #fff;
 }
 .cell.m0 {
   background: rgba(71, 85, 105, 0.9);
@@ -597,7 +596,6 @@ tr.hi .row-head {
 }
 .team-summary[data-grade='D'] .grade {
   background: linear-gradient(135deg, #ff8a8a, #ff6b6b);
-  color: #fff;
 }
 .score-body {
   display: grid;
@@ -686,5 +684,21 @@ tr.hi .row-head {
   .readout,
   .big.pop {
     animation: none;
+  }
+}
+
+/* Touch screens: finger-sized hit areas. */
+@include touch {
+  .tabs button,
+  .t-btn,
+  .clear-pins,
+  .member,
+  .chip.load,
+  .chip.clear,
+  .btn.add,
+  .matrix th,
+  .matrix td {
+    min-width: var(--tap);
+    min-height: var(--tap);
   }
 }

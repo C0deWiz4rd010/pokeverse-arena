@@ -141,6 +141,12 @@ export abstract class BattlePresenterBase {
   protected readonly faintSide = signal<SideIndex | null>(null);
   protected readonly floats = signal<FloatNum[]>([]);
   private floatId = 0;
+  /**
+   * The log lines of the last finished turn, for a polite live region: they arrive together once
+   * the turn has played, instead of one by one while it animates.
+   */
+  protected readonly turnReport = signal<readonly LogLine[]>([]);
+  private reported: LogLine | undefined;
 
   /* Battle-state mirrors (stages, field, volatiles) filled by {@link applyBattleState}. */
   protected readonly pStages = signal<Stages>(freshStages());
@@ -212,6 +218,16 @@ export abstract class BattlePresenterBase {
     inject(DestroyRef).onDestroy(() => this.dispose());
     // CSS animations (send-in, faint, floats) read --battle-speed; Pixi particles follow too.
     effect(() => this.applySpeed());
+    effect(() => this.reportTurn());
+  }
+
+  private reportTurn(): void {
+    const lines = this.log();
+    if (this.busy()) return;
+    const from = this.reported ? lines.lastIndexOf(this.reported) + 1 : 0;
+    if (from >= lines.length) return;
+    this.reported = lines[lines.length - 1];
+    this.turnReport.set(lines.slice(from));
   }
 
   private applySpeed(): void {
@@ -532,8 +548,23 @@ export abstract class BattlePresenterBase {
 
   /* --------------------------------------------------------------- atoms */
 
-  protected append(text: string, tone?: LogTone, params?: readonly (string | number)[]): void {
+  protected append(raw: string, tone?: LogTone, params?: readonly (string | number)[]): void {
+    const text = this.withDisplayNames(raw);
     this.log.update((l) => [...l, params ? { text, tone, params } : { text, tone }]);
+  }
+
+  /**
+   * Some engine lines name the active Pokémon by slug ("chandelure's Flash Fire…"); show the
+   * display name, which the German UI can translate.
+   */
+  private withDisplayNames(text: string): string {
+    let out = text;
+    for (const mon of [this.playerActive(), this.foeActive()]) {
+      const slug = mon?.name;
+      if (!slug || !/^[a-z0-9-]+$/.test(slug)) continue;
+      out = out.replace(new RegExp(`(?<![\\w-])${slug}(?![\\w-])`, 'g'), titleCase(slug));
+    }
+    return out;
   }
 
   protected setHp(side: SideIndex, hp: number): void {

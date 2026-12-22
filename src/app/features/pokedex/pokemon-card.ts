@@ -12,7 +12,9 @@ import {
   signal,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { padId, titleCase, typeColorVar } from '../../core/ui/format';
+import { SpeciesNamesService } from '../../core/api/species-names';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
+import { padId, typeColorVar } from '../../core/ui/format';
 import { animatedSprite, officialArtwork } from '../../core/api/pokeapi-endpoints';
 import { spriteUrl } from '../../core/utils/dex';
 import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
@@ -35,7 +37,7 @@ export interface QuickviewRequest {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslatePipe, RouterLink, TypeBadgeComponent, IconComponent],
   template: `
-    <a
+    <div
       class="card"
       [class.loaded]="loaded()"
       [class.hover]="hovering()"
@@ -47,93 +49,94 @@ export interface QuickviewRequest {
       [style.--t2]="t2()"
       [style.animation-delay]="delay()"
       [attr.data-id]="entry().id"
-      [routerLink]="['/pokemon', entry().id]"
       (pointerleave)="onLeave($event)"
       (pointerenter)="hovering.set(true)"
     >
       <span class="sheen" aria-hidden="true"></span>
       <span class="holo" aria-hidden="true"></span>
 
-      <div class="top">
+      <!-- The link covers the whole card (::after); the actions sit above it, not inside it. -->
+      <a class="card-link" [routerLink]="['/pokemon', entry().id]">
         <span class="num">{{ id() }}</span>
-        <span class="badges">
-          @if (caught()) {
-            <span
-              class="dot caught"
-              role="img"
-              [attr.title]="'Caught' | t"
-              [attr.aria-label]="'Caught' | t"
-              ><pv-icon name="check"
-            /></span>
+
+        <div class="art" [class.animating]="animating()">
+          @if (!loaded()) {
+            <span class="skeleton" aria-hidden="true"></span>
           }
-          <button
-            class="fav-btn"
-            type="button"
-            [class.on]="favorite()"
-            [attr.aria-pressed]="favorite()"
-            [attr.aria-label]="'Toggle favorite' | t"
-            (click)="onFav($event)"
-          >
-            <pv-icon name="heart" />
-          </button>
-        </span>
-      </div>
-
-      <div class="art">
-        @if (!loaded()) {
-          <span class="skeleton" aria-hidden="true"></span>
-        }
-        <img
-          class="still"
-          [src]="art()"
-          [alt]="name()"
-          [attr.width]="layout() === 'list' ? 96 : 475"
-          [attr.height]="layout() === 'list' ? 96 : 475"
-          loading="lazy"
-          decoding="async"
-          (load)="loaded.set(true)"
-          (error)="onError($event)"
-        />
-        @if (hovering() && !animFail()) {
           <img
+            class="still"
+            [src]="art()"
+            alt=""
+            [attr.width]="layout() === 'list' ? 96 : 475"
+            [attr.height]="layout() === 'list' ? 96 : 475"
+            loading="lazy"
             decoding="async"
-            class="anim"
-            [src]="animSrc()"
-            [alt]="''"
-            aria-hidden="true"
-            (error)="animFail.set(true)"
+            (load)="loaded.set(true)"
+            (error)="onError($event)"
           />
-        }
-      </div>
-
-      <span class="name">{{ name() }}</span>
-      @if (entry().types.length) {
-        <div class="types">
-          @for (t of entry().types; track t) {
-            <pv-type-badge [type]="t" size="sm" />
+          @if (animating()) {
+            <img
+              decoding="async"
+              class="anim"
+              [src]="animSrc()"
+              alt=""
+              aria-hidden="true"
+              (error)="animFail.set(true)"
+            />
           }
         </div>
-      }
 
-      <button
-        class="info"
-        type="button"
-        [attr.aria-label]="'Quick view' | t"
-        (click)="onInfo($event)"
-      >
-        <pv-icon name="search" />
-      </button>
-      <button
-        class="compare-btn"
-        type="button"
-        [class.on]="inCompare()"
-        [attr.aria-label]="'Add to compare' | t"
-        [attr.title]="'Compare' | t"
-        (click)="onCompare($event)"
-      >
-        ⇄
-      </button>
-    </a>
+        <span class="name">{{ name() }}</span>
+        @if (entry().types.length) {
+          <div class="types">
+            @for (t of entry().types; track t) {
+              <pv-type-badge [type]="t" size="sm" />
+            }
+          </div>
+        }
+      </a>
+
+      @if (caught()) {
+        <span
+          class="dot caught"
+          role="img"
+          [attr.title]="'Caught' | t"
+          [attr.aria-label]="'Caught' | t"
+          ><pv-icon name="check"
+        /></span>
+      }
+      <div class="actions">
+        <button
+          class="fav-btn"
+          type="button"
+          [class.on]="favorite()"
+          [attr.aria-pressed]="favorite()"
+          [attr.aria-label]="'Toggle favorite: {0}' | t: [name()]"
+          (click)="onFav()"
+        >
+          <pv-icon name="heart" />
+        </button>
+        <button
+          class="info"
+          type="button"
+          [attr.aria-label]="'Quick view: {0}' | t: [name()]"
+          (click)="onInfo($event)"
+        >
+          <pv-icon name="search" />
+        </button>
+        <button
+          class="compare-btn"
+          type="button"
+          [class.on]="inCompare()"
+          [attr.aria-pressed]="inCompare()"
+          [attr.aria-label]="'Add {0} to compare' | t: [name()]"
+          [attr.title]="'Compare' | t"
+          (click)="onCompare()"
+        >
+          ⇄
+        </button>
+      </div>
+    </div>
   `,
   styleUrl: './pokemon-card.scss',
 })
@@ -154,8 +157,13 @@ export class PokemonCardComponent {
   protected readonly animFail = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
+  private readonly species = inject(SpeciesNamesService);
+  private readonly assets = inject(HeavyAssetPolicy);
+  private readonly mayAnimate = this.assets.animatedSprites();
+
   protected id = () => padId(this.entry().id);
-  protected name = () => titleCase(this.entry().name);
+  protected name = () => this.species.name(this.entry().name);
+  protected animating = () => this.mayAnimate && this.hovering() && !this.animFail();
   /** The 64 px list rows get the small game sprite instead of the 475 px artwork. */
   protected art = computed(() => {
     const id = this.entry().id;
@@ -198,21 +206,15 @@ export class PokemonCardComponent {
   }
 
   protected onInfo(event: Event): void {
-    event.preventDefault();
-    event.stopPropagation();
     const card = (event.currentTarget as HTMLElement).closest('.card') as HTMLElement;
     this.quickview.emit({ entry: this.entry(), rect: card.getBoundingClientRect() });
   }
 
-  protected onFav(event: Event): void {
-    event.preventDefault();
-    event.stopPropagation();
+  protected onFav(): void {
     this.favoriteToggle.emit(this.entry().id);
   }
 
-  protected onCompare(event: Event): void {
-    event.preventDefault();
-    event.stopPropagation();
+  protected onCompare(): void {
     this.compareToggle.emit(this.entry().id);
   }
 

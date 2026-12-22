@@ -313,7 +313,7 @@ describe('PokedexComponent', () => {
       all!.click();
       fixture.detectChanges();
       expect(names()).toEqual(['Bulbasaur']);
-      expect(all!.getAttribute('aria-pressed')).toBe('true');
+      expect(all!.getAttribute('aria-checked')).toBe('true');
       expect(q('.f-count')?.textContent).toBe('2');
       // reset
       q('.btn.clear')!.click();
@@ -351,7 +351,8 @@ describe('PokedexComponent', () => {
         'Compact',
         'List',
       ]);
-      expect(views.map((v) => v.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
+      expect(views.map((v) => v.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+      expect(views.map((v) => v.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
     });
 
     it('filters by generation via the select and the HUD pips', async () => {
@@ -676,7 +677,7 @@ describe('PokedexComponent', () => {
     it('moves focus between cards with the arrow keys and favourites with "f"', async () => {
       const { qa, settle, key, store } = await setup();
       await settle();
-      const cards = () => qa('.grid .card');
+      const cards = () => qa('.grid .card-link');
       cards()[0]!.focus();
       key('ArrowRight', {}, cards()[0]!);
       expect(document.activeElement).toBe(cards()[1]);
@@ -799,5 +800,16 @@ describe('PokedexComponent', () => {
         },
       });
     });
+  });
+  it('switches the view with arrow keys like a radio group', async () => {
+    const { q, qa, settle, store, fixture } = await setup();
+    await settle();
+    expect(q('.views')?.getAttribute('role')).toBe('radiogroup');
+    const views = qa('.views .view-btn');
+    views[0]!.focus();
+    views[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(store.view()).toBe('compact');
+    expect(document.activeElement).toBe(views[1]);
   });
 });

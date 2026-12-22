@@ -5,11 +5,12 @@ import { MART_STOCK, buyPrice } from '../../../game/rpg/shop';
 import { shopDiscount } from '../../../game/rpg/boons';
 import type { ItemId } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { LocaleNumberPipe } from '../../../core/i18n/i18n.pipes';
 import { OverlayService } from '../../../core/ui/modal/overlay.service';
 
 /** Poké Mart — buy items with the player's money. */
 @Component({
-    imports: [TranslatePipe],
+    imports: [TranslatePipe, LocaleNumberPipe],
 selector: 'pv-rpg-shop',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -17,7 +18,7 @@ selector: 'pv-rpg-shop',
       <header class="shop-head">
         <strong>{{ 'Poké Mart' | t }}</strong>
         @if (discount() < 1) { <span class="boon" [attr.title]="'Boulder Badge boon' | t">{{ '🪨 Haggler −10 %' | t }}</span> }
-        <span class="money">{{ svc.money() }} ₽</span>
+        <span class="money">{{ svc.money() | pvNumber }} ₽</span>
       </header>
       <ul class="stock">
         @for (id of stock; track id) {
@@ -25,8 +26,14 @@ selector: 'pv-rpg-shop',
             <span class="name">{{ name(id) | t }}</span>
             <span class="desc">{{ desc(id) | t }}</span>
             <span class="own">×{{ svc.itemCount(id) }}</span>
-            <button type="button" class="buy" [disabled]="svc.money() < price(id) || soldOut(id)" (click)="buy(id)">
-              {{ soldOut(id) ? ('Owned' | t) : price(id) + ' ₽' }}
+            <button
+              type="button"
+              class="buy"
+              [attr.aria-label]="soldOut(id) ? ('Owned: {0}' | t: [name(id)] : true) : ('Buy {0} for {1} ₽' | t: [name(id), (price(id) | pvNumber)] : [0])"
+              [disabled]="svc.money() < price(id) || soldOut(id)"
+              (click)="buy(id)"
+            >
+              {{ soldOut(id) ? ('Owned' | t) : (price(id) | pvNumber) + ' ₽' }}
             </button>
           </li>
         }

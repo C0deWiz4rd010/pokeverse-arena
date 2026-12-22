@@ -11,10 +11,11 @@ import {
 } from '@angular/core';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { CryService } from '../../core/audio/cry.service';
-import { titleCase } from '../../core/ui/format';
 import { officialArtwork } from '../../core/api/pokeapi-endpoints';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { TranslatePartsPipe } from '../../core/i18n/i18n.pipes';
+import { SpeciesNamePipe } from '../../core/api/species-names';
 import { SaveService } from '../../core/storage/save.service';
 import { asCount } from '../../core/storage/guards';
 
@@ -25,7 +26,7 @@ export const WHOS_THAT_BEST_KEY = 'whos-that:best';
 @Component({
   selector: 'pv-whos-that',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, IconComponent, ModalDirective],
+  imports: [TranslatePipe, TranslatePartsPipe, SpeciesNamePipe, IconComponent, ModalDirective],
   template: `
     <div class="backdrop" role="presentation" data-keep-live (click)="close.emit()"></div>
     <div
@@ -52,28 +53,45 @@ export const WHOS_THAT_BEST_KEY = 'whos-that:best';
       </div>
 
       @if (answer(); as a) {
-        <div class="silhouette" [class.revealed]="revealed()">
-          <img
-            decoding="async"
-            [src]="art(a)"
-            [alt]="revealed() ? a.name : ('Mystery Pokémon' | t)"
-          />
-        </div>
+        <div class="board">
+          <div class="silhouette" [class.revealed]="revealed()">
+            <img
+              decoding="async"
+              [src]="art(a)"
+              [alt]="revealed() ? (a.name | pvSpecies) : ('Mystery Pokémon' | t)"
+            />
+          </div>
 
-        @if (revealed()) {
-          <p class="verdict" [class.right]="lastCorrect()" [class.wrong]="!lastCorrect()">
-            {{ lastCorrect() ? ("It's " | t) : ('It was ' | t)
-            }}<strong>{{ titleCase(a.name) }}</strong
-            >{{ lastCorrect() ? '!' : '.' }}
-          </p>
-          <button class="btn next" type="button" (click)="newRound()">{{ 'Next ›' | t }}</button>
-        } @else {
-          <div class="options">
-            @for (o of options(); track o.id) {
-              <button class="opt" type="button" (click)="guess(o)">{{ titleCase(o.name) }}</button>
+          <div class="answers">
+            @if (revealed()) {
+              <p
+                class="verdict"
+                role="status"
+                [class.right]="lastCorrect()"
+                [class.wrong]="!lastCorrect()"
+              >
+                @for (p of verdict() | tParts: [a.name | pvSpecies]; track $index) {
+                  @if (p.slot) {
+                    <strong>{{ p.text }}</strong>
+                  } @else {
+                    <span>{{ p.text }}</span>
+                  }
+                }
+              </p>
+              <button class="btn next" type="button" (click)="newRound()">
+                {{ 'Next ›' | t }}
+              </button>
+            } @else {
+              <div class="options">
+                @for (o of options(); track o.id) {
+                  <button class="opt" type="button" (click)="guess(o)">
+                    {{ o.name | pvSpecies }}
+                  </button>
+                }
+              </div>
             }
           </div>
-        }
+        </div>
       } @else {
         <p class="loading">{{ 'Shuffling the tall grass…' | t }}</p>
       }
@@ -87,7 +105,6 @@ export class WhosThatComponent {
 
   private readonly cry = inject(CryService);
   private readonly save = inject(SaveService);
-  protected readonly titleCase = titleCase;
 
   protected readonly answer = signal<PokedexEntry | null>(null);
   protected readonly options = signal<PokedexEntry[]>([]);
@@ -103,6 +120,10 @@ export class WhosThatComponent {
       this.pool();
       untracked(() => this.newRound());
     });
+  }
+
+  protected verdict(): string {
+    return this.lastCorrect() ? "It's {0}!" : 'It was {0}.';
   }
 
   protected art(a: PokedexEntry): string {

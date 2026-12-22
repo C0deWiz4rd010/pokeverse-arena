@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { CollectionService } from '../../core/collection/collection.service';
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
+import { GERMAN_NAMES_PROVIDER, useGerman } from '../../core/ui/german-names.testing';
 import { PokedexService } from './pokedex.service';
 
 const url = (id: number) => `https://pokeapi.co/api/v2/pokemon/${id}/`;
@@ -56,7 +57,9 @@ function setup(opts: { failList?: boolean; failType?: boolean } = {}): {
       });
     }),
   };
-  TestBed.configureTestingModule({ providers: [{ provide: PokeApiClient, useValue: api }] });
+  TestBed.configureTestingModule({
+    providers: [{ provide: PokeApiClient, useValue: api }, GERMAN_NAMES_PROVIDER],
+  });
   return { svc: TestBed.inject(PokedexService), api };
 }
 
@@ -320,5 +323,21 @@ describe('PokedexService', () => {
       svc.clearCompare();
       expect(svc.compareIds()).toEqual([]);
     });
+  });
+  it('finds German and English names and sorts by the shown name in German', async () => {
+    const { svc } = setup();
+    await svc.ensureLoaded();
+    await vi.waitFor(() => expect(svc.enriched()).toBe(true));
+    await useGerman();
+    const names = () => svc.filtered().map((e) => e.name);
+    for (const query of ['Glumanda', 'charmander', 'Feuer']) {
+      svc.setQuery(query);
+      expect(names()).toEqual(['charmander']);
+    }
+    svc.setQuery('');
+    svc.setSort('name');
+    // Bisasam, Endivie, Glumanda, Pikachu
+    expect(names()).toEqual(['bulbasaur', 'chikorita', 'charmander', 'pikachu']);
+    localStorage.clear();
   });
 });

@@ -23,7 +23,7 @@
 .own { color: var(--text-dim); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
 .buy {
   appearance: none; cursor: pointer; font: inherit; font-weight: 700;
-  grid-row: 1 / 3; padding: 0.45rem 0.8rem; border-radius: var(--radius-sm);
+  grid-column: 3; grid-row: 1 / 3; padding: 0.45rem 0.8rem; border-radius: var(--radius-sm);
   border: 1px solid color-mix(in srgb, var(--accent-3) 50%, var(--glass-border));
   background: color-mix(in srgb, var(--accent-3) 16%, transparent); color: var(--text);
 }

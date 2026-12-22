@@ -46,7 +46,7 @@
   background: linear-gradient(135deg, var(--accent-3), var(--danger));
   box-shadow: 0 0 14px color-mix(in srgb, var(--accent-3) 45%, transparent);
 }
-.daily-title h3 {
+.daily-title h2 {
   margin: 0;
   font-size: 1.05rem;
 }
@@ -926,4 +926,12 @@
 .struggle {
   grid-column: 1 / -1;
   min-height: var(--tap, 44px);
+}
+
+/* Touch screens: at least 44 x 44 px targets. */
+@media (pointer: coarse) {
+  .speed-chip {
+    min-width: var(--tap, 44px);
+    min-height: var(--tap, 44px);
+  }
 }

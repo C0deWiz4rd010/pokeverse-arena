@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { I18nText, interpolate } from '../../core/i18n/i18n-params';
 import { analyzeRatedTeam, rateTeam, teamCoverage } from './team-rating';
 
 describe('rateTeam', () => {
@@ -71,5 +72,21 @@ describe('rateTeam', () => {
   it('shares one gap logic with the coverage panel', () => {
     const team = [{ name: 'x', types: ['fire'] as const, attackTypes: ['fire', 'rock'] as const }];
     expect(rateTeam(team).coverageGaps).toEqual(teamCoverage(team).gaps);
+  });
+
+  it('keeps type names in tips as translatable slots', () => {
+    const tips = rateTeam([{ name: 'x', types: ['grass'] }]).suggestions;
+    const english = tips.map((t) => interpolate(t.text, t.params));
+    expect(english).toContain(
+      'No super-effective answer to Normal, Fire, Electric. Broaden your attacking types.',
+    );
+    const gaps = tips.find((t) => t.text.startsWith('No super-effective'))!;
+    const german = interpolate(gaps.text, gaps.params, (v) => {
+      if (!(v instanceof I18nText)) return String(v);
+      return interpolate(v.text, v.params, (w) =>
+        w instanceof I18nText ? `de:${w.text}` : String(w),
+      );
+    });
+    expect(german).toContain('de:Normal, de:Fire, de:Electric');
   });
 });

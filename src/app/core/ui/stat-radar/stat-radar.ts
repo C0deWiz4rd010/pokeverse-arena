@@ -34,7 +34,7 @@ interface RadarAxis {
       <polygon class="area" [attr.points]="area()" />
       @for (a of axes(); track a.label) {
         <circle class="dot" [attr.cx]="a.dot.x" [attr.cy]="a.dot.y" r="2.6" />
-        <text class="lbl" [attr.x]="a.text.x" [attr.y]="a.text.y">{{ a.label }}</text>
+        <text class="lbl" [attr.x]="a.text.x" [attr.y]="a.text.y">{{ a.label | t }}</text>
         <text class="val" [attr.x]="a.text.x" [attr.y]="a.text.y + 10">{{ a.value }}</text>
       }
     </svg>

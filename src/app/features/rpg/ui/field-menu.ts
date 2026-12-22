@@ -11,6 +11,8 @@ import { itemName } from '../../../game/engine';
 import type { ItemId } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { OverlayService } from '../../../core/ui/modal/overlay.service';
+import { LocaleNumberPipe } from '../../../core/i18n/i18n.pipes';
+import { SpeciesNamesService } from '../../../core/api/species-names';
 
 type Tab = 'party' | 'bag' | 'quests' | 'dex' | 'box';
 const TABS: readonly Tab[] = ['party', 'bag', 'quests', 'box', 'dex'];
@@ -19,13 +21,18 @@ const TABS: readonly Tab[] = ['party', 'bag', 'quests', 'box', 'dex'];
 @Component({
   selector: 'pv-field-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, StatusBadgeComponent],
+  imports: [TranslatePipe, LocaleNumberPipe, StatusBadgeComponent],
   templateUrl: './field-menu.html',
   styleUrl: './field-menu.scss',
 })
 export class FieldMenuComponent {
   protected readonly svc = inject(RpgService);
-  protected readonly titleCase = titleCase;
+  private readonly names = inject(SpeciesNamesService);
+
+  /** Nickname as typed, else the species name in the UI language. */
+  private label(m: { readonly nickname?: string; readonly species: string }): string {
+    return m.nickname ? titleCase(m.nickname) : this.names.name(m.species);
+  }
   protected readonly tab = signal<Tab>('party');
   private readonly firstTab = viewChild<ElementRef<HTMLButtonElement>>('firstTab');
 
@@ -85,7 +92,8 @@ export class FieldMenuComponent {
     this.svc.party().map((m, i) => ({
       i,
       uid: m.uid,
-      name: (m.shiny ? '✨' : '') + titleCase(m.nickname ?? m.species),
+      name: (m.shiny ? '✨' : '') + this.label(m),
+      plain: this.label(m),
       level: m.level,
       hp: m.currentHp,
       maxHp: m.maxHp,
@@ -103,7 +111,7 @@ export class FieldMenuComponent {
   /** Nuzlocke memorial — the fallen, grayed out in the Dex tab. */
   protected readonly fallenView = computed(() =>
     this.svc.fallen().map((f) => ({
-      name: titleCase(f.nickname ?? f.species),
+      name: this.label(f),
       level: f.level,
       sprite: `${SPRITE_BASE}/pokemon/${f.dexId}.png`,
     })),
@@ -112,7 +120,7 @@ export class FieldMenuComponent {
   protected readonly boxView = computed(() =>
     this.svc.box().map((m, i) => ({
       i,
-      name: (m.shiny ? '✨' : '') + titleCase(m.nickname ?? m.species),
+      name: (m.shiny ? '✨' : '') + this.label(m),
       level: m.level,
       sprite: m.shiny ? `${SPRITE_BASE}/pokemon/shiny/${m.dexId}.png` : `${SPRITE_BASE}/pokemon/${m.dexId}.png`,
     })),
@@ -169,7 +177,10 @@ export class FieldMenuComponent {
     this.pendingItem.set(null);
   }
 
+  /** The draft as prefilled; saving it unchanged must not turn a translated species name into a nickname. */
+  private renameFrom = '';
   protected startRename(uid: string, current: string): void {
+    this.renameFrom = current;
     this.renameUid.set(uid);
     this.renameDraft.set(current);
   }
@@ -178,7 +189,7 @@ export class FieldMenuComponent {
   }
   protected saveRename(): void {
     const uid = this.renameUid();
-    if (uid) this.svc.rename(uid, this.renameDraft());
+    if (uid && this.renameDraft() !== this.renameFrom) this.svc.rename(uid, this.renameDraft());
     this.renameUid.set(null);
   }
   protected cancelRename(): void {

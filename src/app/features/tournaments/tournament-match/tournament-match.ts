@@ -41,6 +41,7 @@ import { SeededRng } from '../../../core/utils/rng';
 import { titleCase } from '../../../core/ui/format';
 import type { MatchOutcome, PlayerMatchSetup } from '../../../game/tournament';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { SpeciesNamePipe, SpeciesNamesService } from '../../../core/api/species-names';
 
 interface TrayMon {
   readonly mon: Battler;
@@ -87,6 +88,7 @@ interface MoveSlot {
     BattleFxComponent,
     StateChipsComponent,
     FieldChipsComponent,
+    SpeciesNamePipe,
   ],
   templateUrl: './tournament-match.html',
   styleUrl: './tournament-match.scss',
@@ -125,6 +127,7 @@ export class TournamentMatchComponent extends BattlePresenterBase {
   protected override showTurnSeparators = true;
   protected override scaleVisualTimers = true;
   private readonly injector = inject(Injector);
+  private readonly species = inject(SpeciesNamesService);
 
   /** Bumped after every engine mutation so tray/move computeds refresh. */
   private readonly version = signal(0);
@@ -201,6 +204,12 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     if (this.awaitingSwitch())
       return this.pivoting() ? 'Choose who takes over!' : 'Choose your next Pokémon!';
     return '';
+  });
+
+  /** The last turn's lines for the live region; what {@link announcement} says is left out. */
+  protected readonly spokenLines = computed(() => {
+    const said = [this.announcement(), 'Match won!', 'You were knocked out…'];
+    return this.turnReport().filter((l) => !said.includes(l.text));
   });
 
   private tb: TeamBattle | null = null;
@@ -550,7 +559,7 @@ export class TournamentMatchComponent extends BattlePresenterBase {
       const active = i === tb.state.active[side];
       const fainted = s.currentHp <= 0;
       const switchable = side === 0 && benched.includes(i) && picking;
-      const name = titleCase(s.battler.name);
+      const name = this.species.name(s.battler.name);
       const hp = Math.max(0, s.currentHp);
       const [label, labelParams] = fainted
         ? (['{0} — fainted', [name]] as const)

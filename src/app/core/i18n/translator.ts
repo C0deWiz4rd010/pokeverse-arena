@@ -47,7 +47,21 @@ export class Translator {
   /** Fully evaluated (depth-0) translations only — see {@link run}. */
   private readonly memo = new Map<string, string>();
 
+  /** English display name → German name of every Pokémon (arrives after the dictionary). */
+  private names: ReadonlyMap<string, string> | null = null;
+  private moves: ReadonlyMap<string, string> | null = null;
+
   constructor(private readonly dict: GermanBundle) {}
+
+  /**
+   * Teach the translator the names of Pokémon and moves ("Go, Charizard!"). Moves only count
+   * inside a sentence: on its own, "Round" or "Return" is an ordinary word.
+   */
+  setNames(names: ReadonlyMap<string, string>, moves: ReadonlyMap<string, string>): void {
+    this.names = names;
+    this.moves = moves;
+    this.memo.clear();
+  }
 
   /** Exact dictionary hit, else a sentence pattern (`{}` slots), else the English text. */
   translate(text: string): string {
@@ -62,6 +76,8 @@ export class Translator {
   private run(text: string, depth: number): string {
     const exact = this.dict.DE[text];
     if (exact !== undefined) return exact;
+    const name = this.names?.get(text) ?? (depth > 0 ? this.moves?.get(text) : undefined);
+    if (name !== undefined) return name;
     const cached = this.memo.get(text);
     if (cached !== undefined) return cached;
 
@@ -81,6 +97,9 @@ export class Translator {
               name === '' ? next++ : /^\d+$/.test(name) ? Number(name) - 1 : p.names.indexOf(name);
             const cap = m[idx + 1];
             if (cap === undefined) return '';
+            // `{move}` is always a move, even where its name is a common word ("Rest").
+            const move = name === 'move' ? this.moves?.get(cap) : undefined;
+            if (move !== undefined) return move;
             return NO_LETTERS.test(cap) ? cap : this.run(cap, depth + 1);
           });
           break;

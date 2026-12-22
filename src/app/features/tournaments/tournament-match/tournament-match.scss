@@ -927,3 +927,13 @@
   grid-column: 1 / -1;
   min-height: var(--tap, 44px);
 }
+
+/* Touch screens: at least 44 x 44 px targets. */
+@media (pointer: coarse) {
+  .speed-chip,
+  .tray .ball,
+  .link-btn {
+    min-width: var(--tap, 44px);
+    min-height: var(--tap, 44px);
+  }
+}

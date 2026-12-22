@@ -35,8 +35,23 @@
     box-shadow 0.2s ease,
     transform 0.12s ease;
   animation: card-in 0.4s ease both;
-  text-decoration: none;
   color: var(--text);
+}
+.card-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+}
+.card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
 }
 .card.hover {
   border-color: color-mix(in srgb, var(--t1) 70%, transparent);
@@ -104,28 +119,18 @@
   opacity: 1;
 }
 
-.top {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  position: absolute;
-  top: 0.5rem;
-  left: 0;
-  padding: 0 0.7rem;
-  pointer-events: none;
-}
 .num {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.7rem;
   font-size: 0.72rem;
   font-weight: 800;
   color: color-mix(in srgb, var(--t1) 60%, var(--text-faint));
   font-variant-numeric: tabular-nums;
 }
-.badges {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  pointer-events: auto;
+/* fine pointers: the buttons float in the card's corners; touch gets a row below */
+.actions {
+  display: contents;
 }
 .dot {
   display: grid;
@@ -134,12 +139,21 @@
   height: 1.05rem;
   border-radius: 50%;
   font-size: 0.62rem;
+  position: absolute;
+  z-index: 2;
+  top: 0.74rem;
+  right: 2.5rem;
+  pointer-events: none;
 }
 .dot.caught {
   color: #0b0a1f;
   background: #5be08a;
 }
 .fav-btn {
+  position: absolute;
+  z-index: 2;
+  top: 0.5rem;
+  right: 0.7rem;
   display: grid;
   place-items: center;
   width: 1.5rem;
@@ -237,7 +251,7 @@
   opacity: 1;
   transform: none;
 }
-.card.hover .art .still {
+.card.hover .art.animating .still {
   opacity: 0;
 }
 .card.hover .art .still {
@@ -322,6 +336,7 @@
 
 .info {
   position: absolute;
+  z-index: 2;
   bottom: 0.5rem;
   right: 0.5rem;
   display: grid;
@@ -413,16 +428,18 @@
 .card.list {
   flex-direction: row;
   align-items: center;
-  gap: 0.9rem;
-  padding: 0.55rem 3rem 0.55rem 0.7rem;
+  gap: 0.6rem;
+  padding: 0.55rem 0.7rem;
   text-align: left;
 }
-.card.list .top {
+.card.list .card-link {
+  flex: 1;
+  min-width: 0;
+  flex-direction: row;
+  gap: 0.9rem;
+}
+.card.list .num {
   position: static;
-  width: auto;
-  padding: 0;
-  flex-direction: column;
-  align-items: flex-start;
   order: 3;
 }
 .card.list .art {
@@ -436,23 +453,59 @@
 .card.list .name {
   order: 2;
   flex: 1;
+  min-width: 0;
   font-size: 1rem;
+  text-align: left;
 }
 .card.list .types {
   order: 2;
 }
-.card.list .info {
-  bottom: 50%;
-  transform: translateY(50%);
+.card.list .actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: none;
 }
-@include hover-capable {
-  .card.list:hover .info {
-    transform: translateY(50%);
+.card.list .dot,
+.card.list .fav-btn,
+.card.list .info,
+.card.list .compare-btn {
+  position: relative;
+  inset: auto;
+}
+
+/* phones: types and number move under the name, so the three actions keep their room */
+@include below(sm) {
+  .card.list {
+    gap: 0.35rem;
+    padding-inline: 0.5rem 0.35rem;
+  }
+  .card.list .card-link {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    align-items: center;
+    gap: 0.1rem 0.5rem;
+  }
+  .card.list .art {
+    grid-row: 1 / span 3;
+    width: 48px;
+    height: 48px;
+  }
+  .card.list .name,
+  .card.list .types,
+  .card.list .num {
+    grid-column: 2;
+    justify-content: flex-start;
+    justify-self: start;
+    overflow-wrap: anywhere;
+  }
+  .card.list .actions {
+    gap: 0;
   }
 }
 
 /* ---- keyboard focus ring ---- */
-.card:focus-visible {
+.card:has(.card-link:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
   border-color: color-mix(in srgb, var(--t1) 70%, transparent);
@@ -461,6 +514,7 @@
 /* ---- compare button (mirror of info, bottom-left) ---- */
 .compare-btn {
   position: absolute;
+  z-index: 2;
   bottom: 0.5rem;
   left: 0.5rem;
   display: grid;
@@ -498,16 +552,37 @@
   background: var(--accent-2);
   border-color: var(--accent-2);
 }
-.card.list .compare-btn {
-  bottom: 0.5rem;
-  left: auto;
-  right: 2.6rem;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .compare-btn {
     opacity: 1;
     transform: none;
     transition: none;
+  }
+}
+
+/* ---- touch: every action visible, at least 44x44, in its own row under the link ---- */
+@include touch {
+  .card:not(.list) .actions {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    margin-top: auto;
+  }
+  .actions .fav-btn,
+  .actions .info,
+  .actions .compare-btn {
+    position: relative;
+    inset: auto;
+    flex: none;
+    width: var(--tap);
+    height: var(--tap);
+    opacity: 1;
+    transform: none;
+  }
+  .dot {
+    right: 0.7rem;
   }
 }

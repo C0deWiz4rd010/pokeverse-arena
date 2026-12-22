@@ -31,6 +31,7 @@ export interface GauntletView {
   readonly index: number;
   readonly total: number;
   readonly foeName: string;
+  readonly foeTitle: string;
 }
 
 /** What happens after a gauntlet match: keep going or the run is over (won the title / lost). */
@@ -234,7 +235,8 @@ export class ArenaGauntlet {
       stageLabel: trainer.champion ? 'Champion' : `Elite ${run.index + 1}`,
       index: run.index + 1,
       total: run.trainers.length,
-      foeName: `${trainer.name}, ${trainer.title}`,
+      foeName: trainer.name,
+      foeTitle: trainer.title,
     });
     // The fight is on screen now: leaving it unfinished counts as a loss.
     this.inProgress = true;

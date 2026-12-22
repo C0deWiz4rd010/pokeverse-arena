@@ -2,6 +2,8 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { officialArtwork } from '../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../core/ui/format';
+import { SpeciesNamesService } from '../../core/api/species-names';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { SaveService } from '../../core/storage/save.service';
 import { asStringList } from '../../core/storage/guards';
 import { normalizePokemonQuery, parseDexNumber } from '../../core/utils/search';
@@ -47,6 +49,7 @@ export type ContestPhase = 'prep' | 'stage' | 'result';
 /** The Pokémon currently on stage. */
 export interface Performer {
   readonly dex: number;
+  readonly slug: string;
   readonly name: string;
   readonly sprite: string;
   /** Its types — they decide which categories it shines in. */
@@ -93,6 +96,8 @@ function isBeyond(rank: ContestRank, other: ContestRank): boolean {
 export class ContestService {
   private readonly api = inject(PokeApiClient);
   private readonly save = inject(SaveService);
+  private readonly names = inject(SpeciesNamesService);
+  private readonly i18n = inject(I18nService);
 
   /** Keys whose last write failed: memory is then ahead of storage. */
   private readonly unsaved = new Set<string>();
@@ -222,7 +227,10 @@ export class ContestService {
     if (!query.trim()) return;
     // "#25" must not reach the API path, and "Mr. Mime" is "mr-mime" there.
     const num = parseDexNumber(query);
-    const term = num !== null ? String(num) : normalizePokemonQuery(query);
+    // A German name ("Glurak") only resolves once the name list has arrived.
+    if (this.i18n.isGerman() && !this.names.loaded()) await this.names.load();
+    const term =
+      num !== null ? String(num) : (this.names.slugFor(query) ?? normalizePokemonQuery(query));
     const seq = this.performerSeq + 1;
     try {
       if (!term) throw new Error('nothing to search for');
@@ -365,6 +373,7 @@ export class ContestService {
     const art = dto.sprites.other?.['official-artwork']?.front_default;
     this.performer.set({
       dex: dto.id,
+      slug: dto.name,
       name: titleCase(dto.name),
       sprite: art ?? officialArtwork(dto.id),
       types: (dto.types ?? []).map((t) => t.type.name),

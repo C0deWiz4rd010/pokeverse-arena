@@ -193,6 +193,18 @@ describe('TournamentMatchComponent', () => {
     expect(c.canTera()).toBe(true);
   });
 
+  it('reads a turn out once, when it has played: the log itself is not live', async () => {
+    const c = mount(setupFor([bruiser('Alpha')], [bruiser('Gamma')]));
+    await settle();
+    press('1');
+    await settle();
+    const status = el().querySelector('.sr-only[role=status]')!;
+    expect(status.textContent).toContain('used Tackle!');
+    expect(status.textContent).not.toContain('wants to battle');
+    expect(el().querySelector('.log')!.getAttribute('aria-live')).toBeNull();
+    expect(c.log().length).toBeGreaterThan(0);
+  });
+
   it('banners the special rules of the mode', () => {
     expect(
       mount(setupFor([bruiser('A')], [frail('B')], { rules: { inverse: true } })).ruleBanner(),

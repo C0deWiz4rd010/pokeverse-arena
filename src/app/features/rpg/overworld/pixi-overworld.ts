@@ -96,7 +96,7 @@ const REDUCED =
         <button class="pad-btn down" (pointerdown)="press('down', $event)" (pointerup)="release('down')" (pointerleave)="release('down')" (pointercancel)="release('down')">▼</button>
       </div>
       <div class="ab" aria-hidden="true">
-        <button class="ab-btn r" [class.on]="touchRun()" (pointerdown)="toggleRun($event)" [attr.title]="'Run' | t">🏃</button>
+        <button class="ab-btn r" [class.on]="touchRun()" (pointerdown)="toggleRun($event)" [attr.title]="'Run faster' | t">🏃</button>
         <button class="ab-btn a" (pointerdown)="interact($event)">A</button>
         <button class="ab-btn b" (pointerdown)="input.menu($event)">B</button>
       </div>

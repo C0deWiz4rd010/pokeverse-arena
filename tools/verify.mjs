@@ -1,8 +1,7 @@
 /**
- * `npm run verify`: every local quality gate, side by side — typecheck (app + specs), lint,
+ * `npm run verify`: every local quality gate, side by side, then the tests — typecheck (app + specs), lint,
  * formatting, translations, the full unit-test suite with its coverage thresholds and the
- * production build. Same checks as running the scripts one after the other, in about the time
- * of the slowest one.
+ * production build. Same checks as running the scripts one after the other, in less time.
  *
  *   npm run verify                  # everything
  *   npm run verify -- lint format   # only the named jobs
@@ -55,15 +54,12 @@ function run(name) {
 }
 
 const names = wanted.length ? wanted : Object.keys(JOBS);
-// Few cores: one heavy job at a time, so timing-sensitive tests are not starved.
-const heavy = names.filter((n) => n === 'tests' || n === 'build');
-const light = names.filter((n) => !heavy.includes(n));
-const results = [];
-if (availableParallelism() >= 8) results.push(...(await Promise.all(names.map(run))));
-else {
-  results.push(...(await Promise.all(light.map(run))));
-  for (const n of heavy) results.push(await run(n));
-}
+// The tests use every core and some are timing-sensitive: they run once the rest is done.
+// With few cores the build also waits for its turn.
+const alone = names.filter((n) => n === 'tests' || (n === 'build' && availableParallelism() < 8));
+const together = names.filter((n) => !alone.includes(n));
+const results = await Promise.all(together.map(run));
+for (const n of alone) results.push(await run(n));
 const ok = results.every(Boolean);
 console.log(ok ? '\n✔ verify passed' : '\n✘ verify failed');
 process.exit(ok ? 0 : 1);

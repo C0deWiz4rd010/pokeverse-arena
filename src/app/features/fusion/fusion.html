@@ -76,7 +76,7 @@
               (mousedown)="pick('head', s)"
             >
               <img decoding="async" [src]="sprite(s.id)" alt="" loading="lazy" />
-              <span>{{ titleCase(s.name) }}</span>
+              <span>{{ s.name | pvSpecies }}</span>
               <small>#{{ s.id }}</small>
             </li>
           }
@@ -142,7 +142,7 @@
               (mousedown)="pick('body', s)"
             >
               <img decoding="async" [src]="sprite(s.id)" alt="" loading="lazy" />
-              <span>{{ titleCase(s.name) }}</span>
+              <span>{{ s.name | pvSpecies }}</span>
               <small>#{{ s.id }}</small>
             </li>
           }
@@ -227,15 +227,15 @@
         <div class="facts">
           <span class="fact"
             ><small>{{ 'Ability' | t }}</small
-            ><strong>{{ titleCase(f.ability) | t }}</strong></span
+            ><strong>{{ abilityName(f.ability) | t }}</strong></span
           >
           <span class="fact"
             ><small>{{ 'Height' | t }}</small
-            ><strong>{{ f.heightM }} m</strong></span
+            ><strong>{{ f.heightM | pvNumber }} m</strong></span
           >
           <span class="fact"
             ><small>{{ 'Weight' | t }}</small
-            ><strong>{{ '{0} kg' | t: [f.weightKg] }}</strong></span
+            ><strong>{{ '{0} kg' | t: [f.weightKg | pvNumber] }}</strong></span
           >
           <span class="fact"
             ><small>{{ 'BST' | t }}</small
@@ -276,37 +276,37 @@
       </h2>
       <div class="dex-grid">
         @for (entry of lab.dex(); track entry.code) {
-          <button
-            class="dex-card glass"
-            type="button"
-            (click)="loadSaved(entry)"
-            [title]="'Load {0}' | t: [entry.name]"
-          >
-            <img
-              decoding="async"
-              [src]="sprite(entry.bodyId)"
-              [alt]="entry.name"
-              [style.filter]="savedFilter(entry)"
-              loading="lazy"
-            />
-            <span class="dex-name">{{ entry.name }}</span>
-            <span class="dex-meta">{{ '#{0} · BST {1}' | t: [entry.code, entry.bst] }}</span>
-            <span class="dex-types">
-              @for (t of entry.types; track t) {
-                <pv-type-badge [type]="t" size="sm" />
-              }
-            </span>
-            <span
+          <div class="dex-item">
+            <button
+              class="dex-card glass"
+              type="button"
+              (click)="loadSaved(entry)"
+              [title]="'Load {0}' | t: [entry.name]"
+            >
+              <img
+                decoding="async"
+                [src]="sprite(entry.bodyId)"
+                [alt]="entry.name"
+                [style.filter]="savedFilter(entry)"
+                loading="lazy"
+              />
+              <span class="dex-name">{{ entry.name }}</span>
+              <span class="dex-meta">{{ '#{0} · BST {1}' | t: [entry.code, entry.bst] }}</span>
+              <span class="dex-types">
+                @for (t of entry.types; track t) {
+                  <pv-type-badge [type]="t" size="sm" />
+                }
+              </span>
+            </button>
+            <button
               class="dex-remove"
-              role="button"
-              tabindex="0"
-              [attr.aria-label]="'Remove from Fusion Dex' | t"
-              (click)="removeSaved($event, entry.code)"
-              (keydown.enter)="removeSaved($event, entry.code)"
+              type="button"
+              [attr.aria-label]="'Remove {0} from the Fusion Dex' | t: [entry.name]"
+              (click)="removeSaved(entry.code)"
             >
               <pv-icon name="x" />
-            </span>
-          </button>
+            </button>
+          </div>
         }
       </div>
     </section>

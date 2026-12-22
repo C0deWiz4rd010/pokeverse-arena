@@ -6,11 +6,12 @@ import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { TournamentMatchComponent } from '../tournaments/tournament-match/tournament-match';
 import type { MatchOutcome } from '../../game/tournament';
-import { titleCase } from '../../core/ui/format';
 import { HELD_ITEMS, type Battler, type ItemId } from '../../game/engine';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { isBossFloor, type RewardOption, type ShopEntry, type SpireNode } from '../../game/spire';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { LocaleNumberPipe, LocalePercentPipe, PluralPipe } from '../../core/i18n/i18n.pipes';
+import { SpeciesNamePipe } from '../../core/api/species-names';
 
 @Component({
   selector: 'pv-spire',
@@ -22,6 +23,10 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
     TypeBadgeComponent,
     IconComponent,
     TournamentMatchComponent,
+    SpeciesNamePipe,
+    PluralPipe,
+    LocaleNumberPipe,
+    LocalePercentPipe,
   ],
   templateUrl: './spire.html',
   styleUrl: './spire.scss',
@@ -29,7 +34,6 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 export class SpireComponent {
   protected readonly svc = inject(SpireService);
   private readonly confirm = inject(ConfirmService);
-  protected readonly titleCase = titleCase;
 
   protected readonly picks = signal<Battler[]>([]);
   protected readonly canStart = computed(() => this.picks().length === 3);

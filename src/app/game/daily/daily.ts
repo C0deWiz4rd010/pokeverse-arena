@@ -1,4 +1,5 @@
 import { SeededRng } from '../../core/utils/rng';
+import { interpolate } from '../../core/i18n/i18n-params';
 import { asCount, asNullable, withDefaults, type Guard } from '../../core/storage/guards';
 import type { BattleEvent } from '../engine';
 
@@ -160,15 +161,34 @@ export interface ShareInput {
   readonly marks: readonly string[];
 }
 
+/** How the share text's sentences are worded (`I18nService` in the app, English by default). */
+export interface ShareWording {
+  t(text: string, params?: readonly unknown[]): string;
+  plural(count: number, one: string, other: string): string;
+  /** The day key as it should read. */
+  date(key: string): string;
+}
+
+const ENGLISH: ShareWording = {
+  t: (text, params) => interpolate(text, params),
+  plural: (count, one, other) => interpolate(count === 1 ? one : other, [count]),
+  date: (key) => key,
+};
+
 /** The Wordle-style share text for a finished daily battle. */
-export function buildShareText(input: ShareInput): string {
-  const head = `PokéVerse Daily #${dailyNumber(input.key)} · ${input.key}`;
-  const outcome = input.won
-    ? `🏆 Won in ${input.turns} turn${input.turns === 1 ? '' : 's'}${input.streak > 0 ? ` · 🔥 ${input.streak}-day streak` : ''}`
-    : `💀 Defeated after ${input.turns} turn${input.turns === 1 ? '' : 's'}`;
+export function buildShareText(input: ShareInput, say: ShareWording = ENGLISH): string {
+  const head = say.t('PokéVerse Daily #{0} · {1}', [dailyNumber(input.key), say.date(input.key)]);
+  let outcome = input.won
+    ? say.plural(input.turns, '🏆 Won in {0} turn', '🏆 Won in {0} turns')
+    : say.plural(input.turns, '💀 Defeated after {0} turn', '💀 Defeated after {0} turns');
+  if (input.won && input.streak > 0) {
+    outcome += ` · ${say.t('🔥 {0}-day streak', [input.streak])}`;
+  }
   const rows: string[] = [];
   for (let i = 0; i < input.marks.length; i += 10) {
     rows.push(input.marks.slice(i, i + 10).join(''));
   }
-  return [head, outcome, ...rows, 'Same seed for every trainer — PokéVerse Arena'].join('\n');
+  return [head, outcome, ...rows, say.t('Same seed for every trainer — PokéVerse Arena')].join(
+    '\n',
+  );
 }

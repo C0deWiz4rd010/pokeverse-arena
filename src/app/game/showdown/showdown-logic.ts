@@ -5,6 +5,8 @@
  * so the feature layer owns all data-fetching and Angular concerns.
  */
 
+import { interpolate } from '../../core/i18n/i18n-params';
+
 export type ShowdownStatKey =
   | 'hp'
   | 'attack'
@@ -97,9 +99,15 @@ export function distinctIds(max: number, random: () => number = Math.random): [n
   return [a, Math.min(max, b)];
 }
 
-/** A shareable, emoji-flavoured result string (Wordle-style, link-free). */
-export function shareText(streak: number, best: number): string {
+/** A shareable, emoji-flavoured result string (Wordle-style, link-free). `t` translates it. */
+export function shareText(
+  streak: number,
+  best: number,
+  t: (text: string, params?: readonly unknown[]) => string = (text, params) =>
+    interpolate(text, params),
+): string {
   const medal = streak >= 20 ? '🏆' : streak >= 10 ? '🥇' : streak >= 5 ? '🥈' : '🎯';
   const bar = '🟩'.repeat(Math.min(10, streak)) + '⬜'.repeat(Math.max(0, 10 - streak));
-  return `Stat Showdown ${medal}\nStreak: ${streak} (best ${best})\n${bar}\nPokéVerse Arena`;
+  const score = t('Streak: {0} (best {1})', [streak, best]);
+  return `${t('Stat Showdown')} ${medal}\n${score}\n${bar}\nPokéVerse Arena`;
 }

@@ -95,6 +95,14 @@ describe('ShowdownComponent', () => {
     expect(root().querySelector('.arena')).toBeNull();
   });
 
+  it('asks which has the stat as one sentence', async () => {
+    await startRound(LOW, HIGH);
+    expect(root().querySelector('.prompt')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      'Which has the Highest HP?',
+    );
+    expect(root().querySelector('.stat-label')!.textContent).toBe('Highest HP?');
+  });
+
   it('shows the persisted best streak on the intro', () => {
     TestBed.inject(SaveService).write('showdown-best', 7);
     const again = TestBed.createComponent(ShowdownComponent);

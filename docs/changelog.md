@@ -4,6 +4,44 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.1.7 — 2026-12-22
+
+🇩🇪♿ **German all the way, and usable by everyone** (phase A4 of the [plan v3.2](plan-v3.2.md)).
+
+### Added — German names
+
+- Pokémon carry their German names in every mode, in battle messages and in the Adventure. Alternate forms keep their
+  English form name.
+- Search understands both languages: "Glurak" and "Charizard" find the same Pokémon, types can be searched in German.
+- "Name A–Z" sorts by the name you see. The name field of the Battle Arena suggests and accepts German names.
+- Moves, abilities and natures have German names, on buttons, in lists and in the battle log. A dozen abilities had
+  invented German names; they now use the official ones.
+
+### Improved — German texts
+
+- Whole sentences instead of glued fragments: singular and plural, numbers, percentages and dates follow the language.
+- Share texts are written in your language.
+- The last English leftovers in Adventure menus, shop, badges and battle results are gone.
+
+### Improved — accessibility
+
+- Pokédex cards: the actions are buttons of their own next to the link, named after the Pokémon, and always visible and
+  at least 44 px large on touch screens.
+- The tournament bracket can be read by screen readers, round by round. Battle turns are announced once, after they play.
+- Single-choice buttons work with the arrow keys. HP bars, meters and buttons have unique names, headings follow an order.
+- Animated sprites stay still with reduced motion or Data Saver.
+
+### Improved — speed
+
+- The app starts with a quarter less code (393 kB instead of 525 kB): achievements load after the first page is up.
+
+### Fixed
+
+- Phones: the Pokédex search field is full width again, the list view no longer runs off the screen.
+- *Who's That Pokémon?* fits on a phone held sideways.
+- Renaming a Pokémon in the Adventure without a change no longer stores the translated name as its nickname.
+- The haptics switch explains why it is off with reduced motion, and can be switched on anyway.
+
 ## v3.1.6 — 2026-12-22
 
 🗺️🎒 **An Adventure without dead ends** (phase A3 of the [plan v3.2](plan-v3.2.md)).

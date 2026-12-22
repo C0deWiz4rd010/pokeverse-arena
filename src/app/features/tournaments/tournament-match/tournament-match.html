@@ -4,7 +4,13 @@
   [class.themed]="!!setup().accent"
   [style.--match-accent]="setup().accent"
 >
-  <p class="sr-only" role="status">{{ announcement() | t }}</p>
+  <!-- One announcement per turn (the visible log is not live). -->
+  <p class="sr-only" role="status">
+    @for (line of spokenLines(); track $index) {
+      <span>{{ line.text | t: line.params }} </span>
+    }
+    {{ announcement() | t }}
+  </p>
 
   @if (ruleBanner(); as banner) {
     <p class="rule-banner">{{ banner | t }}</p>
@@ -16,14 +22,14 @@
         decoding="async"
         class="t-ava"
         [src]="setup().player.avatar"
-        [alt]="setup().player.name"
+        [alt]="setup().player.name | t"
       />
       <span class="t-name">{{ 'You' | t }}</span>
     </div>
     <span class="vs-x">{{ 'VS' | t }}</span>
     <div class="vs-trainer foe">
-      <span class="t-name">{{ setup().foe.name }}</span>
-      <img decoding="async" class="t-ava" [src]="setup().foe.avatar" [alt]="setup().foe.name" />
+      <span class="t-name">{{ setup().foe.name | t }}</span>
+      <img decoding="async" class="t-ava" [src]="setup().foe.avatar" [alt]="setup().foe.name | t" />
     </div>
   </div>
 
@@ -62,7 +68,7 @@
     </div>
 
     @if (foeQuip(); as quip) {
-      <div class="ace-quip" role="status">{{ quip | t }}</div>
+      <div class="ace-quip">{{ quip | t }}</div>
     }
 
     <!-- Foe (top-right) -->
@@ -78,7 +84,7 @@
       @if (foeActive(); as foe) {
         <div class="meta">
           <div class="name-row">
-            <span class="name">{{ titleCase(foe.name) }}</span>
+            <span class="name">{{ foe.name | pvSpecies }}</span>
             <span class="lvl">{{ 'Lv{0}' | t: [foe.level] }}</span>
             @if (fStatus() !== 'none') {
               <pv-status-badge [status]="fStatus()" />
@@ -87,7 +93,7 @@
           <div
             class="hpbar"
             role="progressbar"
-            [attr.aria-label]="'{0} HP' | t: [titleCase(foe.name)]"
+            [attr.aria-label]="'{0} HP' | t: [foe.name | pvSpecies]"
             aria-valuemin="0"
             aria-valuemax="100"
             [attr.aria-valuenow]="fHpPct()"
@@ -128,7 +134,7 @@
           [class.send-in]="enterFoe()"
           [class.fainting]="faintSide() === 1"
           [src]="foe.sprite"
-          [alt]="foe.name"
+          [alt]="foe.name | pvSpecies"
           [style.filter]="
             foe.hue
               ? 'hue-rotate(' + foe.hue + 'deg) drop-shadow(0 8px 14px rgba(0,0,0,0.45))'
@@ -166,7 +172,7 @@
           [class.send-in]="enterMine()"
           [class.fainting]="faintSide() === 0"
           [src]="me.sprite"
-          [alt]="me.name"
+          [alt]="me.name | pvSpecies"
           [style.filter]="
             me.hue ? 'hue-rotate(' + me.hue + 'deg) drop-shadow(0 8px 14px rgba(0,0,0,0.45))' : null
           "
@@ -174,7 +180,7 @@
         />
         <div class="meta">
           <div class="name-row">
-            <span class="name">{{ titleCase(me.name) }}</span>
+            <span class="name">{{ me.name | pvSpecies }}</span>
             <span class="lvl">{{ 'Lv{0}' | t: [me.level] }}</span>
             @if (pStatus() !== 'none') {
               <pv-status-badge [status]="pStatus()" />
@@ -183,7 +189,7 @@
           <div
             class="hpbar"
             role="progressbar"
-            [attr.aria-label]="'{0} HP' | t: [titleCase(me.name)]"
+            [attr.aria-label]="'{0} HP' | t: [me.name | pvSpecies]"
             aria-valuemin="0"
             aria-valuemax="100"
             [attr.aria-valuenow]="pHpPct()"
@@ -256,7 +262,7 @@
       }
     </div>
     <div class="tray foe-tray">
-      <span class="tray-label">{{ setup().foe.name }}</span>
+      <span class="tray-label">{{ setup().foe.name | t }}</span>
       @for (m of foeTray(); track $index) {
         <img
           decoding="async"
@@ -264,9 +270,9 @@
           [class.active]="m.active"
           [class.fainted]="m.fainted"
           [src]="m.mon.sprite"
-          [alt]="m.mon.name"
+          [alt]="m.mon.name | pvSpecies"
           [style.filter]="m.mon.hue ? 'hue-rotate(' + m.mon.hue + 'deg)' : null"
-          [title]="titleCase(m.mon.name)"
+          [title]="m.mon.name | pvSpecies"
         />
       }
     </div>
@@ -276,7 +282,7 @@
   @if (!done()) {
     @if (awaitingSwitch()) {
       <p class="switch-prompt">
-        <strong>{{ titleCase(playerActive()?.name ?? '') }}</strong>
+        <strong>{{ playerActive()?.name | pvSpecies }}</strong>
         @if (pivoting()) {
           {{ 'pivoted out — pick who takes over from your team above.' | t }}
         } @else {
@@ -350,7 +356,7 @@
     </div>
   }
 
-  <ul class="log" aria-live="polite" #logEl>
+  <ul class="log" #logEl>
     @for (line of log(); track $index) {
       <li [attr.data-tone]="line.tone">{{ line.text | t: line.params }}</li>
     }

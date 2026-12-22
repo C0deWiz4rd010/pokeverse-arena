@@ -11,11 +11,23 @@ import {
   type ContestCategory,
 } from '../../game/contest/contest';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { SpeciesNamePipe } from '../../core/api/species-names';
+import { PluralPipe, TranslatePartsPipe } from '../../core/i18n/i18n.pipes';
+import { RadioGroupDirective } from '../../core/ui/radio-group/radio-group';
 
 @Component({
   selector: 'pv-contest',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PageHeaderComponent, SpinnerComponent, IconComponent],
+  imports: [
+    RadioGroupDirective,
+    TranslatePipe,
+    TranslatePartsPipe,
+    PluralPipe,
+    SpeciesNamePipe,
+    PageHeaderComponent,
+    SpinnerComponent,
+    IconComponent,
+  ],
   templateUrl: './contest.html',
   styleUrl: './contest.scss',
 })

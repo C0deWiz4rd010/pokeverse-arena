@@ -4,12 +4,12 @@ name: Deploy to GitHub Pages
 # Hash routing (withHashLocation) means deep links work without server rewrites;
 # the 404.html fallback covers any non-hash path that is requested directly.
 #
-#   verify ─┬─ build-app ─┬─ e2e ──────────┐
-#           │             └─ lighthouse    ├─ deploy   (push only)
-#           └─ pages-build ────────────────┘
+#   verify ─┐           ┌─ e2e ────────┐
+#           ├─ build ───┼─ a11y-i18n ──┼─ deploy   (push only)
+#           │           └─ lighthouse ─┘
 #
-# `build-app` compiles the production bundle once (root base href) and hands it to e2e and
-# lighthouse as an artifact; `pages-build` compiles the sub-path build that GitHub Pages serves.
+# There is one production build, with the sub-path GitHub Pages serves it from. The browser
+# checks run against exactly those files, and exactly those files are published.
 
 on:
   push:
@@ -20,24 +20,26 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-# One run per ref; a newer push supersedes an older run of the same ref. Pull-request runs
-# live in their own group, so they can never cancel a deployment of develop/main.
+# One run per ref; a newer push supersedes an older run of the same ref. Publishing has its
+# own group (see `deploy`), so develop and main never write to Pages at the same time.
 concurrency:
-  group: pages-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  BASE_PATH: /pokeverse-arena/
 
 jobs:
   verify:
     name: Typecheck, lint, format, test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: Typecheck (app + specs)
@@ -50,107 +52,155 @@ jobs:
         run: npm run i18n:check
       - name: Unit tests + coverage thresholds
         run: npm run test:ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Dependency audit (production) — critical findings block
         run: npm audit --omit=dev --audit-level=critical
       - name: Dependency audit report (high, informational)
         run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
 
-  build-app:
-    name: Production build (shared by e2e and Lighthouse)
-    needs: verify
+  build:
+    name: Production build (as served by GitHub Pages)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Build (production, scoped base href)
+        run: npm run build -- --base-href=$BASE_PATH
+      - name: SPA + Pages housekeeping
+        run: |
+          cp dist/pokeverse-arena/browser/index.html dist/pokeverse-arena/browser/404.html
+          touch dist/pokeverse-arena/browser/.nojekyll
       - uses: actions/upload-artifact@v4
         with:
           name: app-dist
           path: dist/pokeverse-arena/browser
+          include-hidden-files: true
           retention-days: 1
 
   e2e:
     name: Browser acceptance (routes x viewports, adventure, app flows, offline)
-    needs: build-app
+    needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - uses: actions/download-artifact@v4
         with:
           name: app-dist
           path: dist/pokeverse-arena/browser
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install --with-deps chromium
       - name: Run the acceptance suite against the production build
         # The flows talk to the public PokéAPI; one retry absorbs a transient network blip.
         run: node tools/accept.mjs || node tools/accept.mjs
-        env:
-          ACCEPT_PORT: 4300
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-screenshots
+          path: .ui-shots
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
 
-  lighthouse:
-    name: Lighthouse (mobile; accessibility must stay ≥ 0.95)
-    needs: build-app
-    if: github.event_name != 'pull_request'
+  a11y-i18n:
+    name: Accessibility (axe, en + de) and German text
+    needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
+      - run: npm ci
       - uses: actions/download-artifact@v4
         with:
           name: app-dist
           path: dist/pokeverse-arena/browser
-      - name: Lighthouse CI (median of 3 runs)
-        run: npx --yes @lhci/cli@0.14.x autorun
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --with-deps chromium
+      - name: axe — no serious or critical finding
+        id: axe
+        run: node tools/with-dist.mjs tools/e2e-axe.mjs || node tools/with-dist.mjs tools/e2e-axe.mjs
+      - name: No untranslated English in the German UI
+        if: ${{ !cancelled() && steps.axe.outcome != 'skipped' }}
+        run: node tools/with-dist.mjs tools/i18n-scan.mjs || node tools/with-dist.mjs tools/i18n-scan.mjs
+
+  lighthouse:
+    name: Lighthouse (mobile, median of 3)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-dist
+          path: dist/pokeverse-arena/browser
+      - name: Lighthouse CI
+        run: npx --yes @lhci/cli@0.14.0 autorun
+      - name: Scores
+        if: always()
+        run: node tools/lighthouse-summary.mjs >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lighthouse-report
           path: .lighthouseci
+          include-hidden-files: true
+          if-no-files-found: ignore
           retention-days: 7
 
-  pages-build:
-    name: Build for GitHub Pages (scoped base href)
-    needs: verify
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Build (production, scoped base href)
-        run: npm run build -- --base-href=/pokeverse-arena/
-      - name: SPA + Pages housekeeping
-        run: |
-          cp dist/pokeverse-arena/browser/index.html dist/pokeverse-arena/browser/404.html
-          touch dist/pokeverse-arena/browser/.nojekyll
-      - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist/pokeverse-arena/browser
-
   deploy:
-    needs: [pages-build, e2e]
+    needs: [verify, build, e2e, a11y-i18n, lighthouse]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    # develop and main share one site: queue, never interrupt a running deployment.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-dist
+          path: site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

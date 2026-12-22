@@ -60,9 +60,9 @@ describe('TypeLabComponent', () => {
       expect(qa('nav.tabs button')[0]!.getAttribute('aria-selected')).toBe('true');
     });
 
-    it('marks type toggles with aria-pressed', () => {
+    it('marks the explored type in a radio group', () => {
       const { qa } = setup();
-      const pressed = qa('.grid-types .t-btn[aria-pressed="true"]');
+      const pressed = qa('.grid-types[role="radiogroup"] .t-btn[aria-checked="true"]');
       expect(pressed.map((b) => b.textContent!.trim())).toEqual(['Fire']);
     });
 
@@ -148,7 +148,8 @@ describe('TypeLabComponent', () => {
       next.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
       fixture.detectChanges();
       expect(q('[data-cell="-1:1"]')!.getAttribute('tabindex')).toBe('0');
-      expect(q('[data-cell="-1:1"]')!.getAttribute('aria-label')).toBe('Fire');
+      // The visible abbreviation is hidden from screen readers, which get the full name.
+      expect(q('[data-cell="-1:1"] .sr-only')!.textContent!.trim()).toBe('Fire');
     });
 
     it('marks cells by effectiveness class', () => {

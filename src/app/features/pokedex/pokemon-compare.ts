@@ -14,7 +14,7 @@ import { RouterLink } from '@angular/router';
 import { PokedexDetailService, type QuickDetail } from './pokedex-detail.service';
 import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { IconComponent } from '../../core/ui/icon/icon';
-import { padId, titleCase } from '../../core/ui/format';
+import { padId } from '../../core/ui/format';
 import { officialArtwork } from '../../core/api/pokeapi-endpoints';
 import { defensiveProfile, POKEMON_TYPES, type PokemonType } from '../../core/utils/type-chart';
 import type { StatKey } from '../../core/utils/stat-calculator';
@@ -27,6 +27,7 @@ import {
   shapePoints,
 } from '../../core/ui/stat-radar/radar-geometry';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { SpeciesNamePipe } from '../../core/api/species-names';
 
 /** Distinct polygon colors for up to four compared Pokémon. */
 const COMPARE_COLORS = ['#6ce0ff', '#ff5d73', '#ffd166', '#56e39f'];
@@ -46,6 +47,7 @@ const STAT_ROWS: { key: StatKey; label: string }[] = [
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslatePipe,
+    SpeciesNamePipe,
     RouterLink,
     TypeBadgeComponent,
     IconComponent,
@@ -114,7 +116,7 @@ const STAT_ROWS: { key: StatKey; label: string }[] = [
           </svg>
           <div class="legend">
             @for (m of mons(); track m.id; let i = $index) {
-              <span class="leg"><i [style.background]="color(i)"></i>{{ titleCase(m.name) }}</span>
+              <span class="leg"><i [style.background]="color(i)"></i>{{ m.name | pvSpecies }}</span>
             }
           </div>
         </div>
@@ -128,14 +130,14 @@ const STAT_ROWS: { key: StatKey; label: string }[] = [
                 class="rm"
                 type="button"
                 (click)="removeId.emit(m.id)"
-                [attr.aria-label]="'Remove' | t"
+                [attr.aria-label]="'Remove {0}' | t: [m.name | pvSpecies]"
               >
                 <pv-icon name="x" />
               </button>
               <a [routerLink]="['/pokemon', m.id]"
-                ><img decoding="async" [src]="art(m)" [alt]="m.name"
+                ><img decoding="async" [src]="art(m)" [alt]="m.name | pvSpecies"
               /></a>
-              <strong>{{ titleCase(m.name) }}</strong>
+              <strong>{{ m.name | pvSpecies }}</strong>
               <span class="num">{{ padId(m.id) }}</span>
               <div class="types">
                 @for (t of m.types; track t) {
@@ -189,7 +191,6 @@ export class PokemonCompareComponent {
 
   private readonly detailSvc = inject(PokedexDetailService);
   protected readonly statRows = STAT_ROWS;
-  protected readonly titleCase = titleCase;
   protected readonly padId = padId;
 
   /* --- overlaid stat radar --- */

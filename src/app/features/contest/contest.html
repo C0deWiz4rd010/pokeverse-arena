@@ -39,8 +39,8 @@
 
             @if (svc.performer(); as p) {
               <div class="performer-card">
-                <img decoding="async" [src]="p.sprite" [alt]="p.name" width="120" height="120" />
-                <div class="who"><strong>{{ p.name }}</strong><span class="dex">#{{ p.dex }}</span></div>
+                <img decoding="async" [src]="p.sprite" [alt]="p.slug | pvSpecies" width="120" height="120" />
+                <div class="who"><strong>{{ p.slug | pvSpecies }}</strong><span class="dex">#{{ p.dex }}</span></div>
               </div>
               @if (strongCategories().length) {
                 <p class="affinity">
@@ -62,9 +62,13 @@
 
             <fieldset class="categories">
               <legend>{{ 'Contest theme' | t }}</legend>
-              <div class="cat-row">
+              <div
+                class="cat-row"
+                pvRadioGroup
+                [attr.aria-label]="'Contest theme' | t"
+              >
                 @for (c of categories; track c.key) {
-                  <button type="button" class="cat" [class.active]="svc.category() === c.key" [style.--accent]="c.accent" (click)="svc.setCategory(c.key)">
+                  <button type="button" class="cat" role="radio" [attr.aria-checked]="svc.category() === c.key" [attr.tabindex]="svc.category() === c.key ? 0 : -1" [class.active]="svc.category() === c.key" [style.--accent]="c.accent" (click)="svc.setCategory(c.key)">
                     <span class="cat-icon" aria-hidden="true"><pv-icon [name]="c.icon" /></span>
                     <span class="cat-label">{{ c.label | t }}</span>
                   </button>
@@ -93,13 +97,17 @@
             <header class="panel-head"><h2>{{ 'Poffin mix' | t }}</h2><span class="mix-count">{{ svc.mix().length }} / 4</span></header>
             <div class="mix-tray">
               @for (b of svc.mix(); track b.name) {
-                <button type="button" class="chip" (click)="svc.toggleBerry(b)" [attr.title]="'Remove' | t">{{ b.name }} <pv-icon name="x" /></button>
+                <button type="button" class="chip" (click)="svc.toggleBerry(b)" [attr.title]="'Remove' | t" [attr.aria-label]="'Remove {0}' | t: [b.name]">{{ b.name }} <pv-icon name="x" /></button>
               } @empty {
                 <p class="muted">{{ 'Pick up to four berries below. Their flavours feed the matching condition.' | t }}</p>
               }
               @if (svc.mix().length) { <button type="button" class="chip clear" (click)="svc.clearMix()">{{ 'Clear mix' | t }}</button> }
             </div>
-            <p class="hint">{{ 'Highlighting' | t }} <strong>{{ flavorForCategory(svc.category()) | t }}</strong> {{ 'berries for' | t }} <strong>{{ info(svc.category()).label | t }}</strong>.</p>
+            <p class="hint">
+              @for (p of 'Highlighting {0} berries for {1}.' | tParts: [flavorForCategory(svc.category()), info(svc.category()).label] : true; track $index) {
+                @if (p.slot) { <strong>{{ p.text }}</strong> } @else { <ng-container>{{ p.text }}</ng-container> }
+              }
+            </p>
             <p class="hint">{{ 'Each performance uses up the mixed berries; a win pays them back and the pantry restocks every day.' | t }}</p>
             <ul class="berries">
               @for (b of svc.pantry(); track b.name) {
@@ -131,7 +139,7 @@
 
             <div class="spotlight">
               @if (svc.performer(); as p) {
-                <img decoding="async" class="perf-sprite" [src]="p.sprite" [alt]="p.name" />
+                <img decoding="async" class="perf-sprite" [src]="p.sprite" [alt]="p.slug | pvSpecies" />
               }
               <!-- floating hearts + outcome banner, re-created each round to replay the animation -->
               @for (o of [svc.lastOutcome()]; track o?.round) {
@@ -140,7 +148,7 @@
                     @for (h of [1,2,3,4,5]; track h) { <span class="heart" [style.--i]="h">♥</span> }
                   </div>
                   <div class="gain" [class.big]="o.total >= 60">
-                    +{{ o.total }} <small>{{ 'hearts' | t }}</small>
+                    +{{ o.total }} <small>{{ o.total | tn: 'heart' : 'hearts' }}</small>
                     @if (o.combo > 0) { <span class="tag combo">{{ 'COMBO ×2!' | t }}</span> }
                     @if (o.jam) { <span class="tag jam">{{ 'Startled rivals!' | t }}</span> }
                     @if (o.boredom > 0) { <span class="tag bored">{{ '−{0} bored' | t: [(o.boredom)] }}</span> }
@@ -178,7 +186,11 @@
                 </button>
               }
             </div>
-            <p class="move-hint">{{ 'Chain the next category in the cycle for a' | t }} <strong>{{ '×2 combo' | t }}</strong> {{ '— but repeating a category bores the crowd.' | t }}</p>
+            <p class="move-hint">
+              @for (p of 'Chain the next category in the cycle for a {0} — but repeating a category bores the crowd.' | tParts: ['×2 combo'] : true; track $index) {
+                @if (p.slot) { <strong>{{ p.text }}</strong> } @else { <ng-container>{{ p.text }}</ng-container> }
+              }
+            </p>
           </section>
         }
       }
@@ -188,17 +200,17 @@
         @if (svc.result(); as res) {
           <section class="result" [class.win]="res.won" [style.--accent]="info(res.category).accent">
             <h2>
-              @if (res.won) { <pv-icon name="trophy" /> {{ '{0} Contest — you won!' | t: [(info(res.category).label)] }} }
+              @if (res.won) { <pv-icon name="trophy" /> {{ '{0} Contest — you won!' | t: [info(res.category).label] : true }} }
               @else { {{ 'Ribbon out of reach — you placed #{0}.' | t: [(res.playerRank)] }} }
             </h2>
-            @if (res.won) { <p class="ribbon-won"><span class="ribbon earned big" [style.--accent]="info(res.category).accent"><pv-icon [name]="info(res.category).icon" /></span> {{ '{0} Ribbon earned!' | t: [(info(res.category).label)] }}</p> }
-            @if (res.promoted) { <p class="promo"><pv-icon name="sparkles" /> {{ 'Promoted! You advance to {0}.' | t: [(svc.rankLabel())] }}</p> }
+            @if (res.won) { <p class="ribbon-won"><span class="ribbon earned big" [style.--accent]="info(res.category).accent"><pv-icon [name]="info(res.category).icon" /></span> {{ '{0} Ribbon earned!' | t: [info(res.category).label] : true }}</p> }
+            @if (res.promoted) { <p class="promo"><pv-icon name="sparkles" /> {{ 'Promoted! You advance to {0}.' | t: [svc.rankLabel()] : true }}</p> }
 
             <ol class="ranking">
               @for (e of res.ranking; track e.name; let i = $index) {
                 <li [class.me]="e.isPlayer">
                   <span class="place">{{ i + 1 }}</span>
-                  <span class="entrant">{{ e.name }}{{ e.isPlayer ? (' (you)' | t) : '' }}</span>
+                  <span class="entrant">{{ e.isPlayer ? ('{0} (you)' | t: [(svc.performer()?.slug | pvSpecies) || e.name]) : e.name }}</span>
                   <span class="appeal">{{ e.score }} ♥</span>
                 </li>
               }

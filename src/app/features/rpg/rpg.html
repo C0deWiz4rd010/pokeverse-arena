@@ -7,6 +7,9 @@
     @if (fx === 'alert') { <span class="ef-alert">!</span> }
   </div>
 }
+@if (svc.phase() !== 'title') {
+  <h1 class="sr-only">{{ 'Adventure' | t }}</h1>
+}
 @if (svc.phase() === 'title') {
   <section class="title">
     <div class="title-card">
@@ -21,7 +24,7 @@
             <span class="sc-head">{{ 'Slot {0}' | t: [(s.slot)] }}</span>
             @if (!s.empty) {
               <span class="sc-name">{{ s.name }} @if (s.nuzlocke) { <span class="sc-nuz" [attr.title]="'Nuzlocke run' | t">💀</span> }</span>
-              <span class="sc-meta">{{ s.map }}</span>
+              <span class="sc-meta">{{ s.map | t }}</span>
               <span class="sc-meta">{{ '🏅 {0} · {1} Pokémon · Lv{2}' | t: [(s.badges), (s.party), (s.topLevel)] }}</span>
               @if (s.nuzlocke && s.fallen > 0) {
                 <span class="sc-meta sc-fallen">{{ '💀 {0} fallen' | t: [(s.fallen)] }}</span>

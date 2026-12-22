@@ -30,13 +30,19 @@
       <div class="panel explorer">
         <div class="calc-pick">
           <h2>{{ 'Explore a type' | t }}</h2>
-          <div class="grid-types">
+          <div
+            class="grid-types"
+            pvRadioGroup
+            [attr.aria-label]="'Explore a type' | t"
+          >
             @for (t of types; track t) {
               <button
                 type="button"
                 class="t-btn"
+                role="radio"
                 [class.on]="focusType() === t"
-                [attr.aria-pressed]="focusType() === t"
+                [attr.aria-checked]="focusType() === t"
+                [attr.tabindex]="focusType() === t ? 0 : -1"
                 [style.--c]="typeColorVar(t)"
                 (click)="setFocusType(t)"
               >
@@ -133,7 +139,6 @@
                     [style.--c]="typeColorVar(def)"
                     [attr.data-cell]="'-1:' + c"
                     [attr.tabindex]="cellTab(-1, c)"
-                    [attr.aria-label]="titleCase(def) | t"
                     (mouseenter)="hoverDefender.set(def)"
                     (mouseleave)="hoverDefender.set(null)"
                     (focus)="onMatrixFocus(-1, c)"
@@ -142,6 +147,7 @@
                     (click)="pinDefender(def)"
                   >
                     <span aria-hidden="true">{{ (titleCase(def) | t).slice(0, 3) }}</span>
+                    <span class="sr-only">{{ titleCase(def) | t }}</span>
                   </th>
                 }
               </tr>
@@ -199,13 +205,19 @@
       <div class="panel calc">
         <div class="calc-pick">
           <h2>{{ 'Attacking move type' | t }}</h2>
-          <div class="grid-types">
+          <div
+            class="grid-types"
+            pvRadioGroup
+            [attr.aria-label]="'Attacking move type' | t"
+          >
             @for (t of types; track t) {
               <button
                 type="button"
                 class="t-btn"
+                role="radio"
                 [class.on]="calcAttacker() === t"
-                [attr.aria-pressed]="calcAttacker() === t"
+                [attr.aria-checked]="calcAttacker() === t"
+                [attr.tabindex]="calcAttacker() === t ? 0 : -1"
                 [style.--c]="typeColorVar(t)"
                 (click)="setCalcAttacker(t)"
               >
@@ -342,8 +354,9 @@
           </div>
           <div class="team-roster">
             @for (m of teamMembers(); track $index) {
-              <button class="member" type="button" (click)="removeMember($index)" [attr.title]="'Remove' | t" [attr.aria-label]="m.name ? ('Remove {0}' | t: [titleCase(m.name)]) : ('Remove' | t)">
-                @if (m.name) { <span class="m-name">{{ titleCase(m.name) }}</span> }
+              <button class="member" type="button" (click)="removeMember($index)" [attr.title]="'Remove' | t">
+                <span class="sr-only">{{ 'Remove' | t }}</span>
+                @if (m.name) { <span class="m-name">{{ m.name | pvSpecies }}</span> }
                 @for (t of m.types; track t) { <pv-type-badge [type]="t" /> }
                 <span class="rm" aria-hidden="true">✕</span>
               </button>
@@ -373,15 +386,16 @@
             <div class="score-body">
               <strong>{{ 'Coverage score {0}/100' | t: [(teamScore().score)] }}</strong>
               <span class="muted">
-                {{ '{0} unanswered weakness(es) · {1} offensive gap(s)' | t: [(teamScore().uncovered), (teamScore().gaps)] }}
+                {{ teamScore().uncovered | tn: '{0} unanswered weakness' : '{0} unanswered weaknesses' }}
+                · {{ teamScore().gaps | tn: '{0} offensive gap' : '{0} offensive gaps' }}
               </span>
               <span class="verdict-line">{{ rating().verdict | t }}</span>
             </div>
           </div>
           @if (rating().suggestions.length) {
             <ul class="tips">
-              @for (tip of rating().suggestions; track tip) {
-                <li><pv-icon name="arrow-right" /> {{ tip | t }}</li>
+              @for (tip of rating().suggestions; track $index) {
+                <li><pv-icon name="arrow-right" /> {{ tip.text | t: tip.params }}</li>
               }
             </ul>
           }

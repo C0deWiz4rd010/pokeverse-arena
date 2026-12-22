@@ -28,6 +28,9 @@ import {
   shapePoints,
 } from '../../core/ui/stat-radar/radar-geometry';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { LocaleNumberPipe } from '../../core/i18n/i18n.pipes';
+import { SpeciesNamePipe, SpeciesNamesService } from '../../core/api/species-names';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
 
 const STAT_ROWS: { key: StatKey; label: string }[] = [
   { key: 'hp', label: 'HP' },
@@ -45,7 +48,15 @@ const REDUCED =
 @Component({
   selector: 'pv-pokemon-quickview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, TypeBadgeComponent, IconComponent, ModalDirective],
+  imports: [
+    TranslatePipe,
+    SpeciesNamePipe,
+    LocaleNumberPipe,
+    RouterLink,
+    TypeBadgeComponent,
+    IconComponent,
+    ModalDirective,
+  ],
   template: `
     <div class="backdrop" role="presentation" data-keep-live (click)="close.emit()"></div>
     <div
@@ -145,12 +156,14 @@ const REDUCED =
                           class="evo-mon"
                           [class.cur]="s.id === entry().id"
                           [routerLink]="['/pokemon', s.id]"
-                          [title]="titleCase(s.name) + (s.trigger ? ' · ' + s.trigger : '')"
+                          [title]="
+                            (s.name | pvSpecies) + (s.trigger ? ' · ' + (s.trigger | t) : '')
+                          "
                         >
                           <img
                             decoding="async"
                             [src]="evoSprite(s.id)"
-                            [alt]="s.name"
+                            [alt]="s.name | pvSpecies"
                             loading="lazy"
                           />
                         </a>
@@ -183,7 +196,7 @@ const REDUCED =
               </div>
             </div>
             <div class="meta">
-              <span>{{ '{0} m · {1} kg' | t: [d.heightM, d.weightKg] }}</span>
+              <span>{{ '{0} m · {1} kg' | t: [d.heightM | pvNumber, d.weightKg | pvNumber] }}</span>
               <span class="abilities">{{ abilities(d) }}</span>
             </div>
           }
@@ -232,7 +245,7 @@ const REDUCED =
               }
             </svg>
             <div class="meta">
-              <span>{{ '{0} m · {1} kg' | t: [d.heightM, d.weightKg] }}</span>
+              <span>{{ '{0} m · {1} kg' | t: [d.heightM | pvNumber, d.weightKg | pvNumber] }}</span>
               <span class="abilities">{{ abilities(d) }}</span>
             </div>
           }
@@ -258,7 +271,6 @@ export class PokemonQuickviewComponent {
   protected readonly loaded = signal(false);
   /** Evolution family in stages (null while loading; single-stage lines hide). */
   protected readonly evo = signal<EvoStage[][] | null>(null);
-  protected readonly titleCase = titleCase;
 
   protected evoSprite(id: number): string {
     return `${SPRITE_BASE}/pokemon/${id}.png`;
@@ -309,7 +321,9 @@ export class PokemonQuickviewComponent {
   });
 
   protected num = () => padId(this.entry().id);
-  protected name = () => titleCase(this.entry().name);
+  private readonly species = inject(SpeciesNamesService);
+  private readonly mayAnimate = inject(HeavyAssetPolicy).animatedSprites();
+  protected name = () => this.species.name(this.entry().name);
   protected t1 = computed(() => typeColorVar(this.entry().types[0] ?? 'normal'));
   protected t2 = computed(() =>
     typeColorVar(this.entry().types[1] ?? this.entry().types[0] ?? 'normal'),
@@ -319,7 +333,9 @@ export class PokemonQuickviewComponent {
     const d = this.detail();
     if (this.shiny()) return officialArtwork(this.entry().id, true);
     return (
-      (REDUCED ? null : d?.sprites.animatedFront) ?? d?.sprites.default ?? this.entry().artwork
+      (this.mayAnimate ? d?.sprites.animatedFront : null) ??
+      d?.sprites.default ??
+      this.entry().artwork
     );
   });
 

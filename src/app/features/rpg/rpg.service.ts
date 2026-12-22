@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { SaveService } from '../../core/storage/save.service';
 import { SfxService } from '../../core/audio/sfx.service';
 import { BattleService } from '../battle/battle.service';
@@ -20,7 +20,8 @@ import { buryFainted, consumeEncounter } from '../../game/rpg/nuzlocke';
 import { bumpCombo, comboLabel, comboShinyMultiplier } from '../../game/rpg/combo';
 import { fishBiteBonus } from '../../game/rpg/boons';
 import { canForage, collectForage, forageDay, forageId, forageLoot } from '../../game/rpg/forage';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { I18nService, tr } from '../../core/i18n/i18n.service';
+import { SpeciesNamesService } from '../../core/api/species-names';
 import { defaultSave, sanitizeSave } from '../../game/rpg/save';
 import {
   PARTY_MAX,
@@ -125,6 +126,7 @@ export class RpgService {
   private readonly store = inject(SaveService);
   private readonly sfx = inject(SfxService);
   private readonly i18n = inject(I18nService);
+  private readonly names = inject(SpeciesNamesService);
   private readonly battle = inject(BattleService);
   private readonly api = inject(PokeApiClient);
   private readonly globalToast = inject(ToastService);
@@ -292,10 +294,15 @@ export class RpgService {
   };
 
   constructor() {
-    document.addEventListener('visibilitychange', () => {
+    const onVisibility = (): void => {
       if (document.visibilityState === 'hidden') this.flush();
-    });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', this.flush);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', this.flush);
+    });
   }
 
   /** Slot 1 stays on the legacy key so existing adventures keep working. */
@@ -413,7 +420,10 @@ export class RpgService {
       };
       this.game.set(next);
       this.persist();
-      this.showToast(`Found ${ITEMS[gi.item].name}${gi.qty > 1 ? ' ×' + gi.qty : ''}!`);
+      const found = tr(ITEMS[gi.item].name);
+      this.showToast(
+        gi.qty > 1 ? this.i18n.t('Found {0} ×{1}!', [found, gi.qty]) : this.i18n.t('Found {0}!', [found]),
+      );
       this.sfx.play('item');
       const grassItem = isTallGrass(m, t.x, t.y);
       return { moved: true, warped: false, grass: grassItem, hopped };
@@ -438,7 +448,8 @@ export class RpgService {
         next = { ...next, party: fp.party };
         this.game.set(next);
         this.persist();
-        this.showToast(`${fp.hurt[0]} is hurt by poison!`);
+        const hurt = next.party.find((p) => (p.nickname ?? p.species) === fp.hurt[0]);
+        this.showToast(`${hurt?.nickname ?? titleCase(fp.hurt[0]!)} is hurt by poison!`);
       }
     }
 
@@ -549,7 +560,11 @@ export class RpgService {
     this.phase.set('title');
     this.globalToast.show({
       title: `${name}'s Nuzlocke run is over`,
-      text: `${fallen} partner${fallen === 1 ? '' : 's'} fell along the way. The save has been laid to rest — honor them with a fresh start.`,
+      text: this.i18n.plural(
+        fallen,
+        '{0} partner fell along the way. The save has been laid to rest — honor them with a fresh start.',
+        '{0} partners fell along the way. The save has been laid to rest — honor them with a fresh start.',
+      ),
       icon: 'skull',
       kind: 'info',
     });
@@ -878,7 +893,11 @@ export class RpgService {
   }
 
   /** HUD label for the running chain, e.g. "7× pidgey" (null when hidden). */
-  readonly comboHud = computed(() => comboLabel(this.game()?.combo));
+  readonly comboHud = computed(() => {
+    const combo = this.game()?.combo;
+    const german = combo && this.i18n.isGerman();
+    return comboLabel(german ? { ...combo, species: this.names.name(combo.species) } : combo);
+  });
 
   /** A successful catch extends (or restarts) the chain. */
   bumpCatchCombo(species: string): void {

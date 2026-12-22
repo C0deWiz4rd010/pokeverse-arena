@@ -17,12 +17,18 @@
       @if (svc.busy()) {
         <div class="state"><pv-spinner [label]="'Preparing the spire…' | t" /></div>
       } @else if (svc.draftPool().length) {
-        <h3 class="h">{{ 'Draft your starting trio ({0}/3)' | t: [picks().length] }}</h3>
+        <h2 class="h">{{ 'Draft your starting trio ({0}/3)' | t: [picks().length] }}</h2>
         <div class="pool">
           @for (mon of svc.draftPool(); track mon.id) {
-            <button class="pick" type="button" [class.on]="isPicked(mon)" (click)="togglePick(mon)">
-              <img decoding="async" [src]="mon.sprite" [alt]="mon.name" loading="lazy" />
-              <span class="pk-name">{{ titleCase(mon.name) }}</span>
+            <button
+              class="pick"
+              type="button"
+              [class.on]="isPicked(mon)"
+              [attr.aria-pressed]="isPicked(mon)"
+              (click)="togglePick(mon)"
+            >
+              <img decoding="async" [src]="mon.sprite" alt="" loading="lazy" />
+              <span class="pk-name">{{ mon.name | pvSpecies }}</span>
               <span class="pk-types">
                 @for (t of mon.types; track t) {
                   <pv-type-badge [type]="t" />
@@ -50,7 +56,7 @@
               ><span>{{ 'Ascension' | t }}</span>
             </div>
             <div class="meta-stat">
-              <strong>{{ svc.meta().bankedCoins }}</strong
+              <strong>{{ svc.meta().bankedCoins | pvNumber }}</strong
               ><span>{{ 'Banked ₽' | t }}</span>
             </div>
             @if (svc.meta().chimeraWins > 0) {
@@ -91,8 +97,11 @@
             }}
             @if (svc.daily().key) {
               {{
-                'Last daily: floor {0} · best floor {1} · {2} days played'
-                  | t: [svc.daily().result, svc.daily().best, svc.daily().days]
+                svc.daily().days
+                  | tn
+                    : 'Last daily: floor {0} · best floor {1} · {2} day played'
+                    : 'Last daily: floor {0} · best floor {1} · {2} days played'
+                    : [svc.daily().result, svc.daily().best, svc.daily().days]
               }}
             }
           </p>
@@ -149,7 +158,7 @@
           ><pv-icon name="mountain" />
           {{ 'Floor {0} / {1}' | t: [svc.floor(), svc.totalFloors] }}</span
         >
-        <span class="hud-coins"><pv-icon name="gem" /> {{ svc.coins() }} ₽</span>
+        <span class="hud-coins"><pv-icon name="gem" /> {{ svc.coins() | pvNumber }} ₽</span>
         @if (svc.isDaily()) {
           <span class="hud-daily">{{ 'Daily' | t }}</span>
         }
@@ -158,7 +167,11 @@
         </button>
       </div>
 
-      <div class="climb" [attr.aria-label]="'Floor {0} of {1}' | t: [svc.floor(), svc.totalFloors]">
+      <div
+        class="climb"
+        role="img"
+        [attr.aria-label]="'Floor {0} of {1}' | t: [svc.floor(), svc.totalFloors]"
+      >
         @for (s of climb(); track s.n) {
           <span
             class="step"
@@ -180,18 +193,19 @@
             <img
               decoding="async"
               [src]="p.mon.sprite"
-              [alt]="p.mon.name"
+              [alt]="p.mon.name | pvSpecies"
               [style.filter]="p.mon.hue ? 'hue-rotate(' + p.mon.hue + 'deg)' : null"
-              [title]="titleCase(p.mon.name)"
+              [title]="p.mon.name | pvSpecies"
               loading="lazy"
             />
             <span
               class="hp"
               role="progressbar"
-              [attr.aria-label]="'HP' | t"
+              [attr.aria-label]="'{0} HP' | t: [p.mon.name | pvSpecies]"
               aria-valuemin="0"
               aria-valuemax="100"
               [attr.aria-valuenow]="p.hpPct"
+              [attr.aria-valuetext]="p.hpPct / 100 | pvPercent"
               ><span class="fill" [class.low]="p.hpPct <= 30" [style.width.%]="p.hpPct"></span
             ></span>
           </div>
@@ -214,7 +228,7 @@
 
       @if (svc.itemChoice(); as ic) {
         <section class="item-choice" [attr.aria-label]="'Choose a holder' | t">
-          <h3 class="h">{{ 'Who should hold {0}?' | t: [ic.name | t] }}</h3>
+          <h2 class="h">{{ 'Who should hold {0}?' | t: [ic.name | t] }}</h2>
           <p class="muted">
             {{ 'Everyone already holds an item — the old one is swapped out.' | t }}
           </p>
@@ -222,7 +236,7 @@
             @for (m of svc.partyMembers(); track $index; let i = $index) {
               <button class="holder" type="button" (click)="svc.chooseItemHolder(i)">
                 <img decoding="async" [src]="m.sprite" alt="" loading="lazy" />
-                <span class="h-name">{{ titleCase(m.name) }}</span>
+                <span class="h-name">{{ m.name | pvSpecies }}</span>
                 <span class="h-item">{{ itemName(m.item) | t }}</span>
               </button>
             }
@@ -235,7 +249,7 @@
 
       @switch (svc.phase()) {
         @case ('map') {
-          <h3 class="h">{{ 'Choose your path' | t }}</h3>
+          <h2 class="h">{{ 'Choose your path' | t }}</h2>
           @if (svc.busy()) {
             <div class="state"><pv-spinner /></div>
           }
@@ -260,7 +274,7 @@
         }
 
         @case ('reward') {
-          <h3 class="h">{{ 'Pick a reward' | t }}</h3>
+          <h2 class="h">{{ 'Pick a reward' | t }}</h2>
           <div class="rewards">
             @for (r of svc.rewards(); track $index) {
               <button
@@ -283,7 +297,7 @@
         }
 
         @case ('shop') {
-          <h3 class="h">{{ 'Shop' | t }}</h3>
+          <h2 class="h">{{ 'Shop' | t }}</h2>
           <div class="shop">
             @for (e of svc.shop(); track $index) {
               <button
@@ -294,7 +308,7 @@
               >
                 <span class="s-icon"><pv-icon [name]="e.icon" /></span>
                 <span class="s-label">{{ e.label | t }}</span>
-                <span class="s-cost">{{ e.cost }} ₽</span>
+                <span class="s-cost">{{ e.cost | pvNumber }} ₽</span>
               </button>
             }
           </div>

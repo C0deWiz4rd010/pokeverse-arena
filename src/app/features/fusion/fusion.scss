@@ -575,16 +575,24 @@
   place-items: center;
   width: 1.4rem;
   height: 1.4rem;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
+  background: transparent;
   color: var(--text-faint);
+  cursor: pointer;
   opacity: 0;
   transition:
     opacity 0.15s ease,
     color 0.15s ease,
     background 0.15s ease;
 }
-.dex-card:hover .dex-remove,
-.dex-card:focus-within .dex-remove {
+.dex-item {
+  position: relative;
+  display: grid;
+}
+.dex-item:hover .dex-remove,
+.dex-item:focus-within .dex-remove {
   opacity: 1;
 }
 @include hover-capable {
@@ -608,5 +616,21 @@
   }
   .parent {
     transition: none;
+  }
+}
+
+/* Touch screens: finger-sized hit areas. */
+@include touch {
+  .dice,
+  .suggest li,
+  .dex-remove,
+  .special {
+    min-width: var(--tap);
+    min-height: var(--tap);
+  }
+  .dex-remove {
+    width: var(--tap);
+    height: var(--tap);
+    opacity: 1;
   }
 }

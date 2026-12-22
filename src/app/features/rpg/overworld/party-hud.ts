@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RpgService } from '../rpg.service';
-import { titleCase } from '../../../core/ui/format';
 import { STATUS_INFO } from '../../../game/engine';
 import type { StatusCondition } from '../../../game/engine';
 import type { PartyMon } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { SpeciesNamesService } from '../../../core/api/species-names';
 
 /**
  * Compact overworld party HUD: a stacked strip of the current team showing each
@@ -17,7 +17,7 @@ selector: 'pv-ow-party-hud',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (svc.party().length) {
-      <div class="party-hud" [attr.aria-label]="'Party status' | t">
+      <div class="party-hud" role="group" [attr.aria-label]="'Party status' | t">
         @for (m of svc.party(); track m.uid) {
           <div class="ph-mon" [class.fainted]="m.currentHp <= 0" [title]="'{0} · Lv {1}' | t: [label(m), m.level]">
             <span class="ph-top">
@@ -44,9 +44,10 @@ selector: 'pv-ow-party-hud',
 })
 export class OwPartyHudComponent {
   protected readonly svc = inject(RpgService);
+  private readonly names = inject(SpeciesNamesService);
 
   protected label(m: PartyMon): string {
-    return (m.shiny ? '✨' : '') + (m.nickname ?? titleCase(m.species));
+    return (m.shiny ? '✨' : '') + (m.nickname ?? this.names.name(m.species));
   }
   protected pct(m: PartyMon): number {
     return m.maxHp > 0 ? Math.max(0, Math.round((m.currentHp / m.maxHp) * 100)) : 0;

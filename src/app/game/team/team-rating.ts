@@ -8,6 +8,7 @@ import {
   type TeamTypeAnalysis,
 } from '../../core/utils/type-chart';
 import { titleCase } from '../../core/ui/format';
+import { tr, type I18nText } from '../../core/i18n/i18n-params';
 
 /**
  * A member as the rating sees it: its typing plus, when known, the types of its chosen
@@ -94,8 +95,8 @@ export interface TeamRating {
   readonly stackedWeaknesses: StackedWeakness[];
   /** Defending types the team has no super-effective answer to. */
   readonly coverageGaps: PokemonType[];
-  /** Concrete, actionable improvement tips. */
-  readonly suggestions: string[];
+  /** Concrete, actionable improvement tips (English template + slots, see {@link tr}). */
+  readonly suggestions: I18nText[];
 }
 
 const TOTAL_TYPES = POKEMON_TYPES.length; // 18
@@ -116,7 +117,7 @@ export function rateTeam(team: readonly RatedMember[]): TeamRating {
       verdict: 'Add Pokémon to rate your squad.',
       stackedWeaknesses: [],
       coverageGaps: [],
-      suggestions: ['Add Pokémon to build a rating.'],
+      suggestions: [tr('Add Pokémon to build a rating.')],
     };
   }
 
@@ -153,29 +154,39 @@ function buildSuggestions(
   defense: number,
   stacked: StackedWeakness[],
   gaps: PokemonType[],
-): string[] {
-  const tips: string[] = [];
+): I18nText[] {
+  const tips: I18nText[] = [];
   const dangerous = stacked.filter((s) => !s.covered);
   if (dangerous.length) {
-    const list = dangerous
-      .slice(0, 3)
-      .map((s) => `${titleCase(s.type)} (×${s.count})`)
-      .join(', ');
-    tips.push(`Shared weakness with no resist: ${list}. Add a Pokémon that resists it.`);
+    const list = listOf(
+      dangerous.slice(0, 3).map((s) => tr('{0} (×{1})', [typeName(s.type), s.count])),
+    );
+    tips.push(tr('Shared weakness with no resist: {0}. Add a Pokémon that resists it.', [list]));
   } else if (stacked.length) {
     tips.push(
-      `Several members share a ${titleCase(stacked[0]!.type)} weakness — keep a resist in the back.`,
+      tr('Several members share a {0} weakness — keep a resist in the back.', [
+        typeName(stacked[0]!.type),
+      ]),
     );
   }
   if (gaps.length >= 3) {
-    tips.push(
-      `No super-effective answer to ${gaps.slice(0, 3).map(titleCase).join(', ')}. Broaden your attacking types.`,
-    );
+    const list = listOf(gaps.slice(0, 3).map(typeName));
+    tips.push(tr('No super-effective answer to {0}. Broaden your attacking types.', [list]));
   }
-  if (offense < 9) tips.push('Offensive coverage is thin — add a different STAB type.');
-  if (defense < 9) tips.push('Few resistances — add a bulky, resistant typing.');
-  if (!tips.length) tips.push('Balanced and resilient — a tournament-ready core.');
+  if (offense < 9) tips.push(tr('Offensive coverage is thin — add a different STAB type.'));
+  if (defense < 9) tips.push(tr('Few resistances — add a bulky, resistant typing.'));
+  if (!tips.length) tips.push(tr('Balanced and resilient — a tournament-ready core.'));
   return tips;
+}
+
+/** A type's English name, marked so it is translated inside a sentence. */
+function typeName(type: PokemonType): I18nText {
+  return tr(titleCase(type));
+}
+
+/** "a, b, c" whose items are each translated. */
+function listOf(items: readonly I18nText[]): I18nText {
+  return tr(items.map((_, i) => `{${i}}`).join(', '), items);
 }
 
 function verdictFor(offense: number, defense: number): string {

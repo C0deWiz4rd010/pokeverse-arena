@@ -67,15 +67,15 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
             (focus)="svc.pause(t.id)"
             (blur)="svc.resume(t.id)"
             [attr.title]="'Dismiss' | t"
-            [attr.aria-label]="'Dismiss' | t"
           >
             <span class="t-icon" aria-hidden="true"><pv-icon [name]="t.icon" /></span>
-            <span class="t-body" aria-hidden="true">
+            <span class="t-body">
               <strong>{{ t.title | t }}</strong>
               @if (t.text) {
                 <span class="t-text">{{ t.text | t }}</span>
               }
             </span>
+            <span class="sr-only"> – {{ 'Dismiss' | t }}</span>
           </button>
         }
       }

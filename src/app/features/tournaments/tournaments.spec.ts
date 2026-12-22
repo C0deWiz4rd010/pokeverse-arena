@@ -147,6 +147,43 @@ describe('TournamentsComponent', () => {
     expect(svc().status()).toBe('ready');
   });
 
+  it('the format radio group has one tab stop and follows the arrow keys', () => {
+    const radios = () => [...el().querySelectorAll<HTMLElement>('.format-card')];
+    const press = (key: string) =>
+      radios()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    expect(radios().map((r) => r.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+    press('ArrowLeft'); // wraps to the last one
+    fixture.detectChanges();
+    expect(internals().selectedFormat()).toBe('swiss');
+    expect(radios().map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
+    press('Home');
+    fixture.detectChanges();
+    expect(internals().selectedFormat()).toBe('single-elim');
+  });
+
+  it('reads the bracket as headed lists with one sentence per match', async () => {
+    await startClassic();
+    const text = el().querySelector('.bracket-text')!;
+    expect([...text.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
+      'Round of 16',
+      'Quarterfinals',
+      'Semifinals',
+      'Final',
+    ]);
+    const lines = [...text.querySelectorAll('li')].map((li) => li.textContent!);
+    expect(lines).toHaveLength(15);
+    expect(lines[0]).toMatch(/^Round of 16, match 1: .+ not played$/);
+    expect(lines.some((l) => l.includes('you against'))).toBe(true);
+    expect(el().querySelector('.tree')!.getAttribute('aria-hidden')).toBe('true');
+
+    click('.btn.battle');
+    fixture.detectChanges();
+    stub().finished.emit({ playerWon: true, playerFinalHp: [1, 1, 1] });
+    fixture.detectChanges();
+    const after = [...el().querySelectorAll('.bracket-text li')].map((li) => li.textContent!);
+    expect(after.some((l) => /: you beat /.test(l))).toBe(true);
+  });
+
   it('starting a knockout shows the bracket, pick-em strip and the Battle button', async () => {
     await startClassic();
     expect(svc().status()).toBe('ready');

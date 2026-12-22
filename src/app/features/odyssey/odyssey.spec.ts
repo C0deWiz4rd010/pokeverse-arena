@@ -139,6 +139,15 @@ describe('OdysseyComponent', () => {
     expect(text()).toContain('Last daily: wave 1');
   });
 
+  it('team HP bars are named after the Pokémon and have a value text', async () => {
+    await mount();
+    await startRun();
+    const bar = root().querySelector('.party .pm-bar[role=progressbar]')!;
+    expect(bar.getAttribute('aria-label')).toMatch(/^Mon \d+ HP$/);
+    expect(bar.getAttribute('aria-valuenow')).toBe('100');
+    expect(bar.getAttribute('aria-valuetext')).toBe('100%');
+  });
+
   it('the starter screen goes back to the hub', async () => {
     await mount();
     byText('Begin an Odyssey')!.click();

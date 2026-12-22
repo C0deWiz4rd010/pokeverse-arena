@@ -8,6 +8,9 @@ import { ToastService } from '../../core/ui/toast/toast.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { TeamBuilderComponent } from './team-builder';
 import { TeamBuilderService } from './team-builder.service';
+import { SpeciesNamesService } from '../../core/api/species-names';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
 
 const res = (name: string) => ({ name, url: '' });
 
@@ -105,6 +108,34 @@ function setup() {
   const button = (label: string) =>
     qa('button, label.btn').find((b) => b.textContent!.trim().includes(label))!;
   return { fixture, el, store, api, dex, cache, q, qa, flush, type, add, button };
+}
+
+/** German UI with a tiny species list (index = dex number - 1). */
+async function german(): Promise<void> {
+  const de: string[] = [];
+  const slugs: string[] = [];
+  for (const [id, slug, name] of [
+    [4, 'charmander', 'Glumanda'],
+    [5, 'charmeleon', 'Glutexo'],
+    [6, 'charizard', 'Glurak'],
+    [25, 'pikachu', 'Pikachu'],
+    [133, 'eevee', 'Evoli'],
+  ] as const) {
+    slugs[id - 1] = slug;
+    de[id - 1] = name;
+  }
+  const body = JSON.stringify({
+    moves: { flamethrower: 'Flammenwurf', ember: 'Glut' },
+    abilities: {},
+    slugs: Array.from(slugs, (x) => x ?? ''),
+    de: Array.from(de, (x) => x ?? ''),
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.resolve(new Response(body))),
+  );
+  await TestBed.inject(I18nService).set('de');
+  await TestBed.inject(SpeciesNamesService).load();
 }
 
 describe('TeamBuilderComponent', () => {
@@ -511,5 +542,51 @@ describe('TeamBuilderComponent', () => {
       await flush();
       expect(qa('.pending-list li')).toHaveLength(1);
     });
+  });
+});
+
+describe('TeamBuilderComponent in German', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('adds by German name, shows it, and names the remove button after the member', async () => {
+    const ctx = setup();
+    await german();
+    await ctx.add('Glurak');
+    expect(ctx.api.pokemon).toHaveBeenCalledWith('charizard');
+    expect(ctx.q('.species')?.textContent).toBe('Glurak · #6');
+    expect(ctx.q('.m-art img')?.getAttribute('alt')).toBe('Glurak');
+    expect(ctx.q('button.remove')?.getAttribute('aria-label')).toContain('Glurak');
+    expect(ctx.q('#dex-names option')?.getAttribute('value')).toBe('Glurak');
+  });
+
+  it('shows German move names and finds them by either name', async () => {
+    const ctx = setup();
+    await german();
+    await ctx.add('Glurak');
+    const shown = () => ctx.qa('.move-grid .mv-name').map((n) => n.textContent!.trim());
+    expect(shown()).toContain('Flammenwurf');
+    const search = ctx.q('.move-search input') as HTMLInputElement;
+    ctx.type(search, 'flammen');
+    expect(shown()).toEqual(['Flammenwurf']);
+    ctx.type(search, 'flamethrower');
+    expect(shown()).toEqual(['Flammenwurf']);
+  });
+
+  it('loads no animated sprite when the policy forbids it', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: HeavyAssetPolicy, useValue: { animatedSprites: () => false } }],
+    });
+    const ctx = setup();
+    await ctx.add('charizard');
+    ctx.q('article.member')!.dispatchEvent(new Event('pointerenter'));
+    await ctx.flush();
+    expect(ctx.q('.m-art .anim')).toBeNull();
   });
 });

@@ -7,7 +7,13 @@
     "
   />
 
-  <p class="sr-only" role="status">{{ resultAnnouncement() | t }}</p>
+  <!-- One announcement per turn, then the verdict (the visible log is not live). -->
+  <p class="sr-only" role="status">
+    @for (line of spokenLines(); track $index) {
+      <span>{{ line.text | t: line.params }} </span>
+    }
+    {{ resultAnnouncement() | t }}
+  </p>
 
   @switch (phase()) {
     @case ('setup') {
@@ -24,7 +30,7 @@
               (keydown.enter)="start()"
             />
             <datalist id="dex-names">
-              @for (n of names(); track n) {
+              @for (n of suggestions(); track $index) {
                 <option [value]="n"></option>
               }
             </datalist>
@@ -49,9 +55,9 @@
           <div class="daily-head">
             <span class="daily-flame" aria-hidden="true"><pv-icon name="flame" /></span>
             <div class="daily-title">
-              <h3>{{ 'Daily Challenge' | t }}</h3>
+              <h2>{{ 'Daily Challenge' | t }}</h2>
               <span class="daily-date">{{
-                '{0} · same matchup for every trainer' | t: [daily.today]
+                '{0} · same matchup for every trainer' | t: [daily.today | pvDate]
               }}</span>
             </div>
           </div>
@@ -152,7 +158,7 @@
                 }
                 <div class="info glass">
                   <div class="row">
-                    <strong>{{ titleCase(o.name) }}</strong>
+                    <strong>{{ o.name | pvSpecies }}</strong>
                     <span class="lv">{{ 'Lv{0}' | t: [o.level] }}</span>
                     @if (oppStatus() !== 'none') {
                       <pv-status-badge [status]="oppStatus()" />
@@ -179,7 +185,7 @@
                   <div
                     class="hpbar"
                     role="progressbar"
-                    [attr.aria-label]="'{0} HP' | t: [titleCase(o.name)]"
+                    [attr.aria-label]="'{0} HP' | t: [o.name | pvSpecies]"
                     aria-valuemin="0"
                     aria-valuemax="100"
                     [attr.aria-valuenow]="oppHpPct()"
@@ -202,7 +208,7 @@
                   [class.send-in]="enterFoe()"
                   [class.fainting]="faintSide() === 1"
                   [src]="o.sprite"
-                  [alt]="o.name"
+                  [alt]="o.name | pvSpecies"
                 />
                 @for (f of floats(); track f.id) {
                   @if (f.side === 1) {
@@ -227,7 +233,7 @@
                   [class.send-in]="enterMine()"
                   [class.fainting]="faintSide() === 0"
                   [src]="p.sprite"
-                  [alt]="p.name"
+                  [alt]="p.name | pvSpecies"
                 />
                 @for (f of floats(); track f.id) {
                   @if (f.side === 0) {
@@ -239,7 +245,7 @@
                 }
                 <div class="info glass">
                   <div class="row">
-                    <strong>{{ titleCase(p.name) }}</strong>
+                    <strong>{{ p.name | pvSpecies }}</strong>
                     <span class="lv">{{ 'Lv{0}' | t: [p.level] }}</span>
                     @if (playerStatus() !== 'none') {
                       <pv-status-badge [status]="playerStatus()" />
@@ -266,7 +272,7 @@
                   <div
                     class="hpbar"
                     role="progressbar"
-                    [attr.aria-label]="'{0} HP' | t: [titleCase(p.name)]"
+                    [attr.aria-label]="'{0} HP' | t: [p.name | pvSpecies]"
                     aria-valuemin="0"
                     aria-valuemax="100"
                     [attr.aria-valuenow]="playerHpPct()"
@@ -346,8 +352,8 @@
           }
         </div>
 
-        <aside class="log glass" aria-live="polite">
-          <h3 class="log-title"><pv-icon name="scroll-text" /> {{ 'Battle Log' | t }}</h3>
+        <aside class="log glass">
+          <h2 class="log-title"><pv-icon name="scroll-text" /> {{ 'Battle Log' | t }}</h2>
           <div class="log-lines" #logLines>
             @for (line of log(); track $index) {
               <p [attr.data-tone]="line.tone">{{ line.text | t: line.params }}</p>

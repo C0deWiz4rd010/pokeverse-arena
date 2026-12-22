@@ -477,3 +477,12 @@
     animation: none;
   }
 }
+
+/* Touch screens: at least 44 x 44 px targets. */
+@media (pointer: coarse) {
+  .ghost,
+  .ghost.small {
+    min-width: var(--tap, 44px);
+    min-height: var(--tap, 44px);
+  }
+}

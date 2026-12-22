@@ -202,6 +202,23 @@ describe('App shell', () => {
     expect(document.documentElement.lang).toBe('de');
   });
 
+  it('starts the achievement watcher once, after the first page is up', async () => {
+    const { AchievementWatcherService } =
+      await import('./features/profile/achievement-watcher.service');
+    const start = vi
+      .spyOn(TestBed.inject(AchievementWatcherService), 'start')
+      .mockImplementation(() => undefined);
+    vi.stubGlobal('requestIdleCallback', (run: () => void) => run());
+    const router = TestBed.inject(Router);
+    expect(start).not.toHaveBeenCalled();
+    await router.navigateByUrl('/arena');
+    await vi.waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    await router.navigateByUrl('/spire');
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(start).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
   it('shows the app version in the footer', () => {
     expect(el.querySelector('footer .version')!.textContent!.trim()).toBe(`v${APP_VERSION}`);
   });
@@ -250,5 +267,11 @@ describe('App shell', () => {
   it('keeps the footer pending until the first route renders', () => {
     const footer = el.querySelector('footer')!;
     expect(footer.classList.contains('pending')).toBe(true);
+  });
+  it('contains the visible text in the accessible name of the header and footer controls', () => {
+    const name = (sel: string) => el.querySelector(sel)!.getAttribute('aria-label')!;
+    expect(name('.lang-btn')).toContain('EN');
+    expect(name('.palette-btn')).toContain('Search… Ctrl K');
+    expect(name('.footer .version')).toContain(`v${APP_VERSION}`);
   });
 });

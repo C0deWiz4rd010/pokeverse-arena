@@ -78,6 +78,15 @@ describe('showdown-logic', () => {
     }
   });
 
+  it('shareText words the headline and score with the given translator', () => {
+    const text = shareText(3, 7, (key, params) =>
+      key === 'Stat Showdown'
+        ? 'Wertduell'
+        : `Serie: ${String(params![0])} (Bestwert ${String(params![1])})`,
+    );
+    expect(text).toContain('Wertduell 🎯\nSerie: 3 (Bestwert 7)');
+  });
+
   it('shareText reflects the streak length in the bar', () => {
     const text = shareText(3, 7);
     expect(text).toContain('Streak: 3 (best 7)');

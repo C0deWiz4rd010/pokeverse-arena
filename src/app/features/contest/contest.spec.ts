@@ -4,6 +4,8 @@ import { PokeApiClient } from '../../core/api/pokeapi.client';
 import type { PokemonDto } from '../../core/dto/pokeapi.dto';
 import { ContestComponent } from './contest';
 import { ContestService } from './contest.service';
+import { SpeciesNamesService } from '../../core/api/species-names';
+import { I18nService } from '../../core/i18n/i18n.service';
 
 const ref = (name: string) => ({ name, url: '' });
 
@@ -13,6 +15,34 @@ function pokemonDto(id: number, name: string): PokemonDto {
     name,
     sprites: { other: { 'official-artwork': { front_default: `${name}.png`, front_shiny: null } } },
   } as unknown as PokemonDto;
+}
+
+/** German UI with a tiny species list (index = dex number - 1). */
+async function german(): Promise<void> {
+  const de: string[] = [];
+  const slugs: string[] = [];
+  for (const [id, slug, name] of [
+    [4, 'charmander', 'Glumanda'],
+    [5, 'charmeleon', 'Glutexo'],
+    [6, 'charizard', 'Glurak'],
+    [25, 'pikachu', 'Pikachu'],
+    [133, 'eevee', 'Evoli'],
+  ] as const) {
+    slugs[id - 1] = slug;
+    de[id - 1] = name;
+  }
+  const body = JSON.stringify({
+    moves: { flamethrower: 'Flammenwurf', ember: 'Glut' },
+    abilities: {},
+    slugs: Array.from(slugs, (x) => x ?? ''),
+    de: Array.from(de, (x) => x ?? ''),
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.resolve(new Response(body))),
+  );
+  await TestBed.inject(I18nService).set('de');
+  await TestBed.inject(SpeciesNamesService).load();
 }
 
 describe('ContestComponent', () => {
@@ -163,5 +193,26 @@ describe('ContestComponent', () => {
     byText('Perform again')!.click();
     await flush();
     expect(text()).toContain('Backstage');
+  });
+
+  it('accepts a German performer name and shows it', async () => {
+    await mount();
+    await german();
+    await svc.choosePerformer('Pikachu');
+    await flush();
+    expect(api.pokemon).toHaveBeenCalledWith('pikachu');
+    await svc.choosePerformer('Evoli');
+    expect(api.pokemon).toHaveBeenCalledWith('eevee');
+  });
+
+  it('picks the contest theme with the arrow keys', async () => {
+    await mount();
+    const cats = () => buttons('.cat');
+    const at = cats().findIndex((c) => c.getAttribute('aria-checked') === 'true');
+    cats()[at]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flush();
+    expect(cats()[(at + 1) % 5]!.getAttribute('aria-checked')).toBe('true');
+    vi.unstubAllGlobals();
+    localStorage.clear();
   });
 });

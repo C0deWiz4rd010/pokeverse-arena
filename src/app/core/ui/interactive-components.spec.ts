@@ -47,14 +47,15 @@ describe('ToastsComponent', () => {
     expect(live.textContent).toContain('All good');
   });
 
-  it('hides the visual copy from assistive tech and labels the dismiss button', () => {
+  it('names the dismiss button after the toast it closes', () => {
     const { svc, el, refresh } = setup();
     svc.show({ title: 'Level up', icon: 'trophy', kind: 'achievement' });
     refresh();
     const btn = el.querySelector('button.toast') as HTMLButtonElement;
-    expect(btn.getAttribute('aria-label')).toBe('Dismiss');
+    // Named by its own content, so the visible text is always part of the accessible name.
+    expect(btn.getAttribute('aria-label')).toBeNull();
+    expect(btn.textContent?.replace(/\s+/g, ' ').trim()).toBe('Level up – Dismiss');
     expect(btn.getAttribute('title')).toBe('Dismiss');
-    expect(btn.querySelector('.t-body')!.getAttribute('aria-hidden')).toBe('true');
     expect(btn.querySelector('.t-icon')!.getAttribute('aria-hidden')).toBe('true');
     expect(btn.classList.contains('achievement')).toBe(true);
     expect(btn.querySelector('.t-text')).toBeNull();

@@ -17,7 +17,7 @@
     />
     <datalist id="dex-names">
       @for (n of names(); track n) {
-        <option [value]="n"></option>
+        <option [value]="i18n.isGerman() ? (n | pvSpecies) : n"></option>
       }
     </datalist>
     <button class="btn" type="submit" [disabled]="store.full() || store.adding()">
@@ -164,8 +164,8 @@
         >
           <header class="m-head">
             <div class="m-art">
-              <img decoding="async" class="still" [src]="member.artwork" [alt]="member.name" loading="lazy" />
-              @if (hoveredUid() === member.uid && !animFailed().has(member.id)) {
+              <img decoding="async" class="still" [src]="member.artwork" [alt]="member.name | pvSpecies" loading="lazy" />
+              @if (animationAllowed && hoveredUid() === member.uid && !animFailed().has(member.id)) {
                 <img decoding="async" class="anim" [src]="animatedSprite(member.id)" alt="" aria-hidden="true" (error)="onAnimError(member.id)" />
               }
             </div>
@@ -176,10 +176,10 @@
                 [attr.maxlength]="MAX_NICKNAME"
                 [value]="member.nickname"
                 (input)="onNickname(member, $event)"
-                [placeholder]="titleCase(member.name)"
-                [attr.aria-label]="'Nickname for {0}' | t: [member.name]"
+                [placeholder]="member.name | pvSpecies"
+                [attr.aria-label]="'Nickname for {0}' | t: [(member.name | pvSpecies)]"
               />
-              <span class="species">{{ titleCase(member.name) }} · #{{ member.id }}</span>
+              <span class="species">{{ member.name | pvSpecies }} · #{{ member.id }}</span>
               <div class="m-types">
                 @for (t of member.types; track t) {
                   <pv-type-badge [type]="t" />
@@ -190,7 +190,7 @@
               </div>
             </div>
             <div class="m-actions">
-              <button class="remove" type="button" (click)="removeMember(member)" [attr.aria-label]="'Remove from team' | t"><pv-icon name="x" /></button>
+              <button class="remove" type="button" (click)="removeMember(member)" [attr.aria-label]="'Remove {0} from the team' | t: [displayName(member)]"><pv-icon name="x" /></button>
               <button class="order" type="button" [disabled]="first" (click)="store.shift(member.uid, -1)" [attr.aria-label]="'Move {0} up' | t: [displayName(member)]"><span aria-hidden="true">▲</span></button>
               <button class="order" type="button" [disabled]="last" (click)="store.shift(member.uid, 1)" [attr.aria-label]="'Move {0} down' | t: [displayName(member)]"><span aria-hidden="true">▼</span></button>
             </div>
@@ -206,7 +206,7 @@
               <span>{{ 'Nature' | t }}</span>
               <select [value]="member.natureName" (change)="onNature(member, $event)">
                 @for (n of natures; track n.name) {
-                  <option [value]="n.name" [selected]="n.name === member.natureName">{{ n.name }} ({{ natureSummary(n) }})</option>
+                  <option [value]="n.name" [selected]="n.name === member.natureName">{{ n.name | t }} ({{ natureSummary(n) | t }})</option>
                 }
               </select>
             </label>
@@ -215,7 +215,7 @@
               <span>{{ 'Ability' | t }}</span>
               <select [value]="member.ability" (change)="onAbility(member, $event)">
                 @for (a of member.abilities; track a) {
-                  <option [value]="a" [selected]="a === member.ability">{{ titleCase(a) }}</option>
+                  <option [value]="a" [selected]="a === member.ability">{{ titleCase(a) | t }}</option>
                 }
               </select>
             </label>
@@ -238,7 +238,7 @@
               {{ 'Moves' | t }} <span class="m-count">{{ member.moves.length }}/{{ MAX_MOVES }}</span>
               @if (member.moves.length) {
                 <span class="chosen-moves">
-                  @for (mv of member.moves; track mv) { <em>{{ titleCase(mv) }}</em> }
+                  @for (mv of member.moves; track mv) { <em>{{ mv | pvMove }}</em> }
                 </span>
               }
             </summary>
@@ -272,7 +272,7 @@
                   [disabled]="!mv.chosen && member.moves.length >= MAX_MOVES"
                   (click)="store.toggleMove(member.uid, mv.name)"
                 >
-                  <span class="mv-name">{{ titleCase(mv.name) }}</span>
+                  <span class="mv-name">{{ mv.name | pvMove }}</span>
                   <span class="mv-meta">
                     @if (mv.info; as info) {
                       <span class="mv-type" [style.--c]="typeColorVar(info.type)">{{ titleCase(info.type) | t }}</span>
@@ -317,7 +317,7 @@
             @for (s of speedTier(); track s.member.uid) {
               <li>
                 <img decoding="async" [src]="spriteUrl(s.member.id)" alt="" width="40" height="40" loading="lazy" />
-                <span class="t-name">{{ s.member.nickname || titleCase(s.member.name) }}</span>
+                <span class="t-name">{{ s.member.nickname || (s.member.name | pvSpecies) }}</span>
                 <span class="t-speed">{{ s.speed }}</span>
               </li>
             }
@@ -351,7 +351,7 @@
             </div>
             @if (r.suggestions.length) {
               <ul class="rating-tips">
-                @for (tip of r.suggestions; track tip) { <li><pv-icon name="arrow-right" /> {{ tip | t }}</li> }
+                @for (tip of r.suggestions; track $index) { <li><pv-icon name="arrow-right" /> {{ tip.text | t: tip.params }}</li> }
               </ul>
             }
           </div>

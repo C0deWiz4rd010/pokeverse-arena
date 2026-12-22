@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { SpeciesNamesService } from '../../api/species-names';
 import { I18nService } from '../../i18n/i18n.service';
 import { TypeBadgeComponent } from '../type-badge/type-badge';
 import { IconComponent } from '../icon/icon';
@@ -54,7 +55,7 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
       <span class="mv-glow" aria-hidden="true"></span>
 
       <span class="mv-head">
-        <span class="mv-name">{{ label() | t }}</span>
+        <span class="mv-name">{{ label() }}</span>
         @if (hotkey() !== null) {
           <kbd class="mv-key" aria-hidden="true">{{ hotkey() }}</kbd>
         }
@@ -110,7 +111,7 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
       <span class="tip-head">
         <span class="tip-icon" aria-hidden="true"><pv-icon [name]="cat().icon" /></span>
         <span class="tip-titles">
-          <span class="tip-title">{{ label() | t }}</span>
+          <span class="tip-title">{{ label() }}</span>
           <span class="tip-sub">{{ titleCase(move().type) | t }} · {{ cat().label | t }}</span>
         </span>
       </span>
@@ -179,6 +180,7 @@ export class MoveButtonComponent {
   protected readonly tipId = `pv-move-tip-${MoveButtonComponent.nextId++}`;
 
   private readonly i18n = inject(I18nService);
+  private readonly names = inject(SpeciesNamesService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly tipEl = viewChild<ElementRef<HTMLElement>>('tip');
   /** Tooltip pinned open by a tap on the info toggle (touch screens). */
@@ -188,7 +190,7 @@ export class MoveButtonComponent {
   protected readonly titleCase = titleCase;
   protected readonly color = computed(() => typeColorVar(this.move().type));
   protected readonly cat = computed(() => CAT_META[this.move().damageClass]);
-  protected readonly label = computed(() => titleCase(this.move().name));
+  protected readonly label = computed(() => this.names.move(this.move().name));
   protected readonly accLabel = computed(() => {
     const a = this.move().accuracy;
     return a > 0 ? `${a}%` : '—';

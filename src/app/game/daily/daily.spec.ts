@@ -142,6 +142,31 @@ describe('daily sharing', () => {
     expect(lines[3]).toHaveLength(4);
   });
 
+  it('words the sentences with the given translator, keeping the emoji rows', () => {
+    const de: Record<string, string> = {
+      'PokéVerse Daily #{0} · {1}': 'PokéVerse Täglich #{0} · {1}',
+      '🏆 Won in {0} turns': '🏆 Gewonnen in {0} Zügen',
+      '🔥 {0}-day streak': '🔥 {0}-Tage-Serie',
+      'Same seed for every trainer — PokéVerse Arena': 'Gleicher Seed – PokéVerse Arena',
+    };
+    const fill = (text: string, params: readonly unknown[] = []) =>
+      (de[text] ?? text).replace(/\{(\d)\}/g, (_, i) => String(params[Number(i)]));
+    const text = buildShareText(
+      { key: '2026-07-03', won: true, turns: 2, streak: 2, marks: ['🟩', '🟥'] },
+      {
+        t: fill,
+        plural: (n, one, other) => fill(n === 1 ? one : other, [n]),
+        date: () => '03.07.2026',
+      },
+    );
+    expect(text.split('\n')).toEqual([
+      'PokéVerse Täglich #3 · 03.07.2026',
+      '🏆 Gewonnen in 2 Zügen · 🔥 2-Tage-Serie',
+      '🟩🟥',
+      'Gleicher Seed – PokéVerse Arena',
+    ]);
+  });
+
   it('omits the streak on a defeat', () => {
     const text = buildShareText({
       key: '2026-07-01',

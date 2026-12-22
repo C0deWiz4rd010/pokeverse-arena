@@ -16,6 +16,9 @@ import { PokedexService } from '../pokedex/pokedex.service';
 import { TeamBuilderService } from '../team-builder/team-builder.service';
 import { PokemonDetailComponent } from './pokemon-detail';
 import { PokemonDetailService } from './pokemon-detail.service';
+import { SpeciesNamesService } from '../../core/api/species-names';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
 
 const POKEMON: Pokemon = {
   id: 6,
@@ -187,6 +190,34 @@ async function render(ctx: ReturnType<typeof setup>) {
 const q = (el: HTMLElement, sel: string) => el.querySelector<HTMLElement>(sel);
 const qa = (el: HTMLElement, sel: string) => Array.from(el.querySelectorAll<HTMLElement>(sel));
 
+/** German UI with a tiny species list (index = dex number - 1). */
+async function german(): Promise<void> {
+  const de: string[] = [];
+  const slugs: string[] = [];
+  for (const [id, slug, name] of [
+    [4, 'charmander', 'Glumanda'],
+    [5, 'charmeleon', 'Glutexo'],
+    [6, 'charizard', 'Glurak'],
+    [25, 'pikachu', 'Pikachu'],
+    [133, 'eevee', 'Evoli'],
+  ] as const) {
+    slugs[id - 1] = slug;
+    de[id - 1] = name;
+  }
+  const body = JSON.stringify({
+    moves: { flamethrower: 'Flammenwurf', ember: 'Glut' },
+    abilities: {},
+    slugs: Array.from(slugs, (x) => x ?? ''),
+    de: Array.from(de, (x) => x ?? ''),
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.resolve(new Response(body))),
+  );
+  await TestBed.inject(I18nService).set('de');
+  await TestBed.inject(SpeciesNamesService).load();
+}
+
 describe('PokemonDetailComponent', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => {
@@ -249,7 +280,7 @@ describe('PokemonDetailComponent', () => {
     ctx.fixture.detectChanges();
     expect(img().getAttribute('src')).toBe('still.png');
 
-    q(ctx.el, '.icon-btn[aria-label="Shiny"]')!.click();
+    q(ctx.el, '.icon-btn[aria-label="Shiny Charizard"]')!.click();
     ctx.fixture.detectChanges();
     expect(img().getAttribute('src')).toBe('still-shiny.png');
     expect(ctx.cry.play).toHaveBeenCalledWith(6);
@@ -272,13 +303,13 @@ describe('PokemonDetailComponent', () => {
     const img = () => q(ctx.el, 'img.sprite') as HTMLImageElement;
     const segs = () => qa(ctx.el, '.sprite-controls .seg-btn');
     segs()[1]!.click(); // Back (animated)
-    q(ctx.el, '.icon-btn[aria-label="Shiny"]')!.click();
+    q(ctx.el, '.icon-btn[aria-label="Shiny Charizard"]')!.click();
     ctx.fixture.detectChanges();
     expect(img().getAttribute('src')).toBe('back-shiny.gif');
     segs()[0]!.click(); // still
     ctx.fixture.detectChanges();
     expect(img().getAttribute('src')).toBe('back-shiny.png');
-    q(ctx.el, '.icon-btn[aria-label="Shiny"]')!.click();
+    q(ctx.el, '.icon-btn[aria-label="Shiny Charizard"]')!.click();
     ctx.fixture.detectChanges();
     expect(img().getAttribute('src')).toBe('back.png');
     expect(segs()[1]!.getAttribute('aria-pressed')).toBe('true');
@@ -310,7 +341,7 @@ describe('PokemonDetailComponent', () => {
   it('plays the cry and toggles the favourite', async () => {
     const ctx = setup();
     await render(ctx);
-    q(ctx.el, '.icon-btn[aria-label="Play cry"]')!.click();
+    q(ctx.el, '.icon-btn[aria-label="Play the cry of Charizard"]')!.click();
     expect(ctx.cry.play).toHaveBeenCalledWith(6);
     const fav = q(ctx.el, '.icon-btn.fav')!;
     expect(fav.getAttribute('aria-pressed')).toBe('false');
@@ -323,7 +354,7 @@ describe('PokemonDetailComponent', () => {
   it('hides the cry button when the Pokémon has no cry', async () => {
     const ctx = setup({ pokemon: { ...POKEMON, cry: null }, species: SPECIES, evolution: EVO });
     await render(ctx);
-    expect(q(ctx.el, '.icon-btn[aria-label="Play cry"]')).toBeNull();
+    expect(q(ctx.el, '.icon-btn[aria-label="Play the cry of Charizard"]')).toBeNull();
   });
 
   it('adds to the team once, then disables the button; disabled when the team is full', async () => {
@@ -376,11 +407,11 @@ describe('PokemonDetailComponent', () => {
     const ctx = setup();
     await render(ctx);
     expect(q(ctx.el, '.g-label.male')?.textContent).toContain('87');
-    expect(q(ctx.el, '.g-label.female')?.textContent).toContain('13');
+    expect(q(ctx.el, '.g-label.female')?.textContent).toContain('12.5');
     expect(qa(ctx.el, '.rate-row strong').map((s) => s.textContent)).toEqual(['45', '50']);
     const profile = q(ctx.el, 'ul.profile')!.textContent!;
     expect(profile).toContain('Generation I');
-    expect(profile).toMatch(/Monster\s+Dragon/);
+    expect(profile).toMatch(/Monster\s+·\s+Dragon/);
     expect(profile).toContain('Mountain');
     expect(q(ctx.el, '.flag')).toBeNull();
   });
@@ -670,5 +701,66 @@ describe('PokemonDetailComponent', () => {
     button.click();
     await render(ctx);
     expect(ctx.el.textContent).not.toContain('Added!');
+  });
+});
+
+describe('PokemonDetailComponent in German', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('shows German names, numbers and profile values', async () => {
+    const ctx = setup();
+    await german();
+    await render(ctx);
+    expect(q(ctx.el, 'h1')?.textContent).toBe('Glurak');
+    expect(q(ctx.el, 'img.sprite')?.getAttribute('alt')).toBe('Glurak');
+    expect(TestBed.inject(PageTitleService).subject()).toBe('Glurak');
+    expect(q(ctx.el, '.evo-scroll')?.textContent).toContain('Glumanda');
+    expect(q(ctx.el, '.evo-scroll .sr-only')?.textContent).toContain('Glutexo');
+    expect(q(ctx.el, '.meta')?.textContent).toContain('1,7 m');
+    expect(q(ctx.el, '.meta')?.textContent).toContain('90,5 kg');
+    expect(q(ctx.el, '.g-label.female')?.textContent).toContain('12,5');
+    expect(q(ctx.el, '.profile')?.textContent).toContain('Generation I');
+  });
+
+  it('shows German move names', async () => {
+    const ctx = setup();
+    await german();
+    await render(ctx);
+    expect(qa(ctx.el, '.mname').map((n) => n.textContent)).toEqual(['Glut', 'Flammenwurf']);
+  });
+
+  it('writes Roman generation numerals and the games’ egg-group names', async () => {
+    const species = { ...SPECIES, generation: 'generation-iii', eggGroups: ['ground', 'water1'] };
+    const ctx = setup({ pokemon: POKEMON, species, evolution: EVO });
+    await render(ctx);
+    const profile = q(ctx.el, '.profile')!.textContent!;
+    expect(profile).toContain('Generation III');
+    expect(profile).toContain('Field');
+    expect(profile).toContain('Water 1');
+  });
+
+  it('keeps the still sprite when animated sprites are not allowed', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: HeavyAssetPolicy, useValue: { animatedSprites: () => false } }],
+    });
+    const ctx = setup();
+    await render(ctx);
+    expect(q(ctx.el, 'img.sprite')?.getAttribute('src')).toBe('still.png');
+    expect(ctx.el.textContent).not.toContain('Animated');
+  });
+
+  it('switches how moves are learned with the arrow keys', async () => {
+    const ctx = setup();
+    await render(ctx);
+    const tabs = () => qa(ctx.el, '.tabs [role="radio"]');
+    tabs()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    ctx.fixture.detectChanges();
+    expect(tabs()[1]!.getAttribute('aria-checked')).toBe('true');
+    expect(tabs().map((t) => t.getAttribute('tabindex'))).toEqual(['-1', '0', '-1', '-1', '-1']);
+    // The page's own ←/→ (previous / next Pokémon) stays out of it.
+    expect(ctx.navigate).not.toHaveBeenCalled();
   });
 });

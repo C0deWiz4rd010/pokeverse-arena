@@ -14,7 +14,7 @@ import { PokedexDetailService, type EvoStage, type QuickDetail } from '../pokede
 import { TypeBadgeComponent } from '../../../core/ui/type-badge/type-badge';
 import { IconComponent } from '../../../core/ui/icon/icon';
 import { CryService } from '../../../core/audio/cry.service';
-import { padId, titleCase, typeColorVar } from '../../../core/ui/format';
+import { padId, typeColorVar } from '../../../core/ui/format';
 import { officialArtwork } from '../../../core/api/pokeapi-endpoints';
 import {
   RADAR_RINGS,
@@ -25,6 +25,8 @@ import {
   shapePoints,
 } from '../../../core/ui/stat-radar/radar-geometry';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { LocaleNumberPipe } from '../../../core/i18n/i18n.pipes';
+import { SpeciesNamePipe, SpeciesNamesService } from '../../../core/api/species-names';
 import { NATIONAL_DEX_MAX, spriteUrl } from '../../../core/utils/dex';
 import { ShortcutsService } from '../../../core/ui/keyboard';
 
@@ -42,7 +44,14 @@ const DEX_MAX = NATIONAL_DEX_MAX;
 @Component({
   selector: 'pv-showcase',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, TypeBadgeComponent, IconComponent],
+  imports: [
+    TranslatePipe,
+    SpeciesNamePipe,
+    LocaleNumberPipe,
+    RouterLink,
+    TypeBadgeComponent,
+    IconComponent,
+  ],
   template: `
     <section
       class="stage"
@@ -131,8 +140,8 @@ const DEX_MAX = NATIONAL_DEX_MAX;
           <div class="panel flavor-panel">
             <p class="flavor">{{ i18n.isGerman() && d.flavorDe ? d.flavorDe : d.flavor }}</p>
             <div class="quick-facts">
-              <span>{{ d.heightM }} m</span>
-              <span>{{ '{0} kg' | t: [d.weightKg] }}</span>
+              <span>{{ d.heightM | pvNumber }} m</span>
+              <span>{{ '{0} kg' | t: [d.weightKg | pvNumber] }}</span>
               <span
                 >{{ 'BST' | t }} <strong>{{ d.baseStatTotal }}</strong></span
               >
@@ -146,7 +155,13 @@ const DEX_MAX = NATIONAL_DEX_MAX;
               >
                 <pv-icon name="volume-2" /> {{ 'Cry' | t }}
               </button>
-              <button class="chip" type="button" (click)="shiny.set(!shiny())" [class.on]="shiny()">
+              <button
+                class="chip"
+                type="button"
+                (click)="shiny.set(!shiny())"
+                [class.on]="shiny()"
+                [attr.aria-pressed]="shiny()"
+              >
                 <pv-icon name="sparkles" /> {{ 'Shiny' | t }}
               </button>
               <a class="chip" [routerLink]="['/pokemon', id()]"
@@ -194,12 +209,12 @@ const DEX_MAX = NATIONAL_DEX_MAX;
                           type="button"
                           [class.cur]="s.id === id()"
                           (click)="jump(s.id)"
-                          [title]="titleCase(s.name)"
+                          [title]="s.name | pvSpecies"
                         >
                           <img
                             decoding="async"
                             [src]="evoSprite(s.id)"
-                            [alt]="s.name"
+                            [alt]="s.name | pvSpecies"
                             loading="lazy"
                           />
                         </button>
@@ -243,7 +258,6 @@ export class ShowcaseComponent {
   protected readonly viewBox = RADAR_VIEWBOX;
   protected readonly rings = RADAR_RINGS;
   protected readonly radarStats = RADAR_STATS;
-  protected readonly titleCase = titleCase;
 
   protected readonly id = signal(25);
   protected readonly detail = signal<QuickDetail | null>(null);
@@ -258,7 +272,8 @@ export class ShowcaseComponent {
   private touchX: number | null = null;
 
   protected num = () => padId(this.id());
-  protected name = computed(() => titleCase(this.detail()?.name ?? '…'));
+  private readonly species = inject(SpeciesNamesService);
+  protected name = computed(() => this.species.name(this.detail()?.name ?? '…'));
   protected t1 = computed(() => typeColorVar(this.detail()?.types[0] ?? 'normal'));
   protected t2 = computed(() =>
     typeColorVar(this.detail()?.types[1] ?? this.detail()?.types[0] ?? 'normal'),

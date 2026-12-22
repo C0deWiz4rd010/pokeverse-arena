@@ -41,6 +41,10 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ShortcutsService } from '../../core/ui/keyboard';
 import { NATIONAL_DEX_MAX, isNationalDexId } from '../../core/utils/dex';
 import { PageTitleService } from '../../core/i18n/translated-title.strategy';
+import { MoveNamePipe, SpeciesNamePipe, SpeciesNamesService } from '../../core/api/species-names';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
+import { LocaleNumberPipe, LocalePercentPipe } from '../../core/i18n/i18n.pipes';
+import { RadioGroupDirective } from '../../core/ui/radio-group/radio-group';
 
 type MoveTab = 'level-up' | 'machine' | 'egg' | 'tutor' | 'other';
 
@@ -54,11 +58,26 @@ const ZERO_STATS: PokemonStats = {
 };
 const DEX_MAX = NATIONAL_DEX_MAX;
 
+/** Egg-group slugs whose title-cased form is not the games' name. */
+const EGG_GROUP_LABELS: Readonly<Record<string, string>> = {
+  ground: 'Field',
+  water1: 'Water 1',
+  water2: 'Water 2',
+  water3: 'Water 3',
+  humanshape: 'Human-Like',
+  indeterminate: 'Amorphous',
+};
+
 @Component({
   selector: 'pv-pokemon-detail',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RadioGroupDirective,
     TranslatePipe,
+    SpeciesNamePipe,
+    MoveNamePipe,
+    LocaleNumberPipe,
+    LocalePercentPipe,
     StateComponent,
     StatRadarComponent,
     EvolutionTreeComponent,
@@ -84,13 +103,13 @@ export class PokemonDetailComponent {
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly haptics = inject(HapticsService);
+  protected readonly names = inject(SpeciesNamesService);
+  /** Reduced motion, Data Saver and 2G keep the still sprite (no GIF download). */
+  private readonly animationAllowed = inject(HeavyAssetPolicy).animatedSprites();
 
   protected readonly shiny = signal(false);
   protected readonly back = signal(false);
-  /** Animated GIFs start off for people who asked for reduced motion (the toggle still works). */
-  protected readonly animated = signal(
-    !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches),
-  );
+  protected readonly animated = signal(this.animationAllowed);
   protected readonly sparkle = signal(0);
   protected readonly revealed = signal(false);
   protected readonly moveTab = signal<MoveTab>('level-up');
@@ -162,7 +181,9 @@ export class PokemonDetailComponent {
     return shiny ? s.shiny : s.default;
   });
 
-  protected readonly hasAnimated = computed(() => !!this.pokemon()?.sprites.animatedFront);
+  protected readonly hasAnimated = computed(
+    () => this.animationAllowed && !!this.pokemon()?.sprites.animatedFront,
+  );
   /** Whether any back sprite exists (otherwise the Front/Back toggle is hidden). */
   protected readonly hasBack = computed(() => {
     const s = this.pokemon()?.sprites;
@@ -187,7 +208,7 @@ export class PokemonDetailComponent {
   protected readonly gender = computed(() => {
     const rate = this.store.state()?.species.genderRate ?? -1;
     if (rate < 0) return null;
-    const female = Math.round((rate / 8) * 100);
+    const female = (rate / 8) * 100;
     return { female, male: 100 - female };
   });
 
@@ -231,8 +252,21 @@ export class PokemonDetailComponent {
   protected readonly visibleMoves = computed<VersionMove[]>(() => {
     const moves = this.pokemon()?.moves ?? [];
     const method = this.moveTabs.find((t) => t.id === this.moveTab())?.method ?? 'level-up';
-    return movesForVersion(moves, this.activeVersionGroup(), method);
+    // Within a level, order by the name on screen.
+    return movesForVersion(moves, this.activeVersionGroup(), method).sort(
+      (a, b) => a.level - b.level || this.names.move(a.name).localeCompare(this.names.move(b.name)),
+    );
   });
+
+  protected eggGroupLabel(slug: string): string {
+    return EGG_GROUP_LABELS[slug] ?? titleCase(slug);
+  }
+
+  /** "generation-iii" → "Generation III" (the numeral is Roman, the word is the same in German). */
+  protected generationLabel(slug: string): string {
+    const [word, numeral = ''] = slug.split('-');
+    return `${titleCase(word!)} ${numeral.toUpperCase()}`.trim();
+  }
 
   protected onVersionGroup(event: Event): void {
     this.versionGroup.set((event.target as HTMLSelectElement).value || null);
@@ -246,7 +280,7 @@ export class PokemonDetailComponent {
     const pageTitle = inject(PageTitleService);
     effect(() => {
       const p = this.pokemon();
-      pageTitle.setSubject(p ? titleCase(p.name) : null);
+      pageTitle.setSubject(p ? this.names.name(p.name) : null);
     });
     inject(DestroyRef).onDestroy(() => {
       pageTitle.setSubject(null);

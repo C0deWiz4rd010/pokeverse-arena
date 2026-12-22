@@ -23,6 +23,9 @@ import { dailySeed } from '../../core/utils/rng';
 import { searchDexEntries } from '../../core/utils/search';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { LocaleNumberPipe } from '../../core/i18n/i18n.pipes';
+import { SpeciesNamePipe, SpeciesNamesService } from '../../core/api/species-names';
 
 const REDUCED_MOTION =
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -43,6 +46,8 @@ type Slot = 'head' | 'body';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslatePipe,
+    SpeciesNamePipe,
+    LocaleNumberPipe,
     PageHeaderComponent,
     TypeBadgeComponent,
     StatBarComponent,
@@ -59,8 +64,8 @@ export class FusionComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
-
-  protected readonly titleCase = titleCase;
+  private readonly i18n = inject(I18nService);
+  private readonly speciesNames = inject(SpeciesNamesService);
 
   /** Which picker dropdown is open, and its live query text. */
   protected readonly activeSlot = signal<Slot | null>(null);
@@ -84,8 +89,8 @@ export class FusionComponent {
     return {
       head,
       body,
-      headName: titleCase(h.name),
-      bodyName: titleCase(b.name),
+      headName: this.speciesNames.name(h.name),
+      bodyName: this.speciesNames.name(b.name),
       name: spliceName(h.name, b.name),
       active: this.lab.headId() === head && this.lab.bodyId() === body,
     };
@@ -141,11 +146,11 @@ export class FusionComponent {
     // links, swaps, gallery loads) — unless the user is typing in that box.
     effect(() => {
       const h = this.lab.head();
-      if (h && this.activeSlot() !== 'head') this.headQuery.set(titleCase(h.name));
+      if (h && this.activeSlot() !== 'head') this.headQuery.set(this.speciesNames.name(h.name));
     });
     effect(() => {
       const b = this.lab.body();
-      if (b && this.activeSlot() !== 'body') this.bodyQuery.set(titleCase(b.name));
+      if (b && this.activeSlot() !== 'body') this.bodyQuery.set(this.speciesNames.name(b.name));
     });
 
     // Stage the merge animation whenever a *new* pair finishes loading,
@@ -228,7 +233,13 @@ export class FusionComponent {
   }
 
   private match(query: string): PokedexEntry[] {
-    return searchDexEntries(this.dex.entries(), query, 8);
+    return searchDexEntries(this.dex.entries(), query, 8, (e) =>
+      this.speciesNames.searchKeys(e.id),
+    );
+  }
+
+  protected abilityName(slug: string): string {
+    return titleCase(slug);
   }
 
   protected sprite(id: number): string {
@@ -243,7 +254,7 @@ export class FusionComponent {
   }
 
   protected pick(slot: Slot, entry: PokedexEntry): void {
-    (slot === 'head' ? this.headQuery : this.bodyQuery).set(titleCase(entry.name));
+    (slot === 'head' ? this.headQuery : this.bodyQuery).set(this.speciesNames.name(entry.name));
     (slot === 'head' ? this.headActive : this.bodyActive).set(-1);
     this.activeSlot.set(null);
     void this.lab.setSlot(slot, entry.id);
@@ -259,7 +270,7 @@ export class FusionComponent {
     const id = this.lab.randomId(other);
     const entry = this.dex.entryById(id);
     (slot === 'head' ? this.headQuery : this.bodyQuery).set(
-      entry ? titleCase(entry.name) : `#${id}`,
+      entry ? this.speciesNames.name(entry.name) : `#${id}`,
     );
     void this.lab.setSlot(slot, id);
   }
@@ -297,7 +308,7 @@ export class FusionComponent {
     });
     // Hash routing (GitHub Pages): the app path lives after the '#'.
     const url = `${location.href.split('#')[0]}#${this.router.serializeUrl(tree)}`;
-    const text = `⚗️ ${f.name} (#${f.code}) — ${f.types.map(titleCase).join(' / ')} · BST ${f.bst}\n${url}`;
+    const text = `⚗️ ${f.name} (#${f.code}) — ${f.types.map((t) => this.i18n.t(titleCase(t))).join(' / ')} · BST ${f.bst}\n${url}`;
     try {
       await navigator.clipboard.writeText(text);
       this.toasts.show({
@@ -329,15 +340,14 @@ export class FusionComponent {
   protected loadSaved(entry: SavedFusion): void {
     const head = this.dex.entryById(entry.headId);
     const body = this.dex.entryById(entry.bodyId);
-    this.headQuery.set(head ? titleCase(head.name) : `#${entry.headId}`);
-    this.bodyQuery.set(body ? titleCase(body.name) : `#${entry.bodyId}`);
+    this.headQuery.set(head ? this.speciesNames.name(head.name) : `#${entry.headId}`);
+    this.bodyQuery.set(body ? this.speciesNames.name(body.name) : `#${entry.bodyId}`);
     void this.lab.setPair(entry.headId, entry.bodyId);
     if (typeof scrollTo === 'function')
       scrollTo({ top: 0, behavior: REDUCED_MOTION ? 'auto' : 'smooth' });
   }
 
-  protected removeSaved(event: Event, code: string): void {
-    event.stopPropagation();
+  protected removeSaved(code: string): void {
     this.lab.remove(code);
   }
 

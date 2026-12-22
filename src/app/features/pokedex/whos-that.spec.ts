@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryService } from '../../core/audio/cry.service';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { SaveService } from '../../core/storage/save.service';
+import { GERMAN_NAMES_PROVIDER, useGerman } from '../../core/ui/german-names.testing';
 import { WHOS_THAT_BEST_KEY, WhosThatComponent } from './whos-that';
 
 const pool: PokedexEntry[] = [
@@ -33,7 +34,9 @@ function setup(entries: readonly PokedexEntry[] = pool) {
   const original = proto.newRound;
   const spy = vi.spyOn(proto, 'newRound').mockImplementationOnce(() => undefined);
   const cry = { play: vi.fn(), muted: signal(false), playing: signal<number | null>(null) };
-  TestBed.configureTestingModule({ providers: [{ provide: CryService, useValue: cry }] });
+  TestBed.configureTestingModule({
+    providers: [{ provide: CryService, useValue: cry }, GERMAN_NAMES_PROVIDER],
+  });
   const fixture = TestBed.createComponent(HostComponent);
   fixture.componentInstance.pool = entries;
   fixture.detectChanges();
@@ -135,5 +138,19 @@ describe('WhosThatComponent', () => {
     el.querySelector<HTMLButtonElement>('.x')!.click();
     el.querySelector<HTMLElement>('.backdrop')!.click();
     expect(fixture.componentInstance.closed).toBe(2);
+  });
+  it('speaks German names and a whole German sentence', async () => {
+    seedRandom();
+    const { fixture, el } = setup();
+    await useGerman();
+    fixture.detectChanges();
+    opts(el)
+      .find((b) => b.textContent!.trim() === 'Bisasam')!
+      .click();
+    fixture.detectChanges();
+    expect(el.querySelector('.verdict strong')?.textContent).toBe('Bisasam');
+    expect(el.querySelector('.verdict')!.textContent!.trim()).toContain('Bisasam!');
+    expect(el.querySelector('img')?.getAttribute('alt')).toBe('Bisasam');
+    localStorage.clear();
   });
 });

@@ -7,6 +7,7 @@ import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { RecentPokemonService } from '../../core/recent/recent-pokemon.service';
 import { CollectionService } from '../../core/collection/collection.service';
 import { PokedexService } from '../pokedex/pokedex.service';
+import { GERMAN_NAMES_PROVIDER, useGerman } from '../../core/ui/german-names.testing';
 import { CommandPaletteComponent } from './command-palette';
 
 const entry = (id: number, name: string, types: PokedexEntry['types'] = []): PokedexEntry => ({
@@ -79,7 +80,11 @@ describe('CommandPaletteComponent', () => {
       toggleShiny: vi.fn(),
     };
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: PokedexService, useValue: dex }],
+      providers: [
+        provideRouter([]),
+        { provide: PokedexService, useValue: dex },
+        GERMAN_NAMES_PROVIDER,
+      ],
     });
     router = TestBed.inject(Router);
     navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
@@ -324,5 +329,17 @@ describe('CommandPaletteComponent', () => {
       await run('Show my favorites');
       expect(navigate).toHaveBeenCalledWith(['/pokedex'], { queryParams: { fav: '1' } });
     });
+  });
+  it('finds Pokémon by German and English name in the German UI', async () => {
+    vi.useRealTimers();
+    await useGerman();
+    await open();
+    for (const query of ['glurak', 'charizard']) {
+      await type(query);
+      const hit = items().find((i) => i.querySelector('.cmd-sprite'))!;
+      expect(hit.querySelector('.cmd-label')!.textContent!.trim()).toBe('Glurak');
+      expect(hit.querySelector('.cmd-hint')!.textContent).toContain('Feuer / Flug');
+    }
+    localStorage.clear();
   });
 });

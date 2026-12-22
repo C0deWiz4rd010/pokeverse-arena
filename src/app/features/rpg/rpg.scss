@@ -185,3 +185,8 @@
 @media (prefers-reduced-motion: reduce) {
   .encounter-fx { display: none; }
 }
+
+@include touch {
+  .btn,
+  .slot-card .btn { min-height: 44px; }
+}

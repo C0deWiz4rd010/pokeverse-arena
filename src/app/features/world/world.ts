@@ -7,11 +7,24 @@ import { SpinnerComponent } from '../../core/ui/spinner/spinner';
 import { regionDexCount, type Region } from '../../game/world/regions';
 import type { BallId } from '../../game/world/encounters';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { SpeciesNamePipe } from '../../core/api/species-names';
+import { LocalePercentPipe, TranslatePartsPipe } from '../../core/i18n/i18n.pipes';
+import { RadioGroupDirective } from '../../core/ui/radio-group/radio-group';
 
 @Component({
   selector: 'pv-world',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, PageHeaderComponent, SpinnerComponent, IconComponent],
+  imports: [
+    RadioGroupDirective,
+    TranslatePipe,
+    TranslatePartsPipe,
+    LocalePercentPipe,
+    SpeciesNamePipe,
+    RouterLink,
+    PageHeaderComponent,
+    SpinnerComponent,
+    IconComponent,
+  ],
   templateUrl: './world.html',
   styleUrl: './world.scss',
 })

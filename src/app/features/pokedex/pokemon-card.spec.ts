@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
+import { GERMAN_NAMES_PROVIDER, useGerman } from '../../core/ui/german-names.testing';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
 import { PokemonCardComponent, type QuickviewRequest } from './pokemon-card';
 
 const ENTRY: PokedexEntry = {
@@ -30,7 +32,7 @@ describe('PokemonCardComponent', () => {
     expect(el.querySelector('.name')?.textContent).toBe('Charizard');
     expect(el.querySelectorAll('pv-type-badge')).toHaveLength(2);
     expect(card.getAttribute('data-id')).toBe('6');
-    expect(card.getAttribute('href')).toBe('/pokemon/6');
+    expect(el.querySelector('a.card-link')?.getAttribute('href')).toBe('/pokemon/6');
     expect(el.querySelector<HTMLImageElement>('img.still')?.getAttribute('src')).toBe(
       ENTRY.artwork,
     );
@@ -78,11 +80,10 @@ describe('PokemonCardComponent', () => {
     const click = (sel: string) => {
       const ev = new MouseEvent('click', { bubbles: true, cancelable: true });
       el.querySelector(sel)!.dispatchEvent(ev);
-      return ev;
     };
-    expect(click('.fav-btn').defaultPrevented).toBe(true);
-    expect(click('.compare-btn').defaultPrevented).toBe(true);
-    expect(click('.info').defaultPrevented).toBe(true);
+    click('.fav-btn');
+    click('.compare-btn');
+    click('.info');
     expect(favs).toEqual([6]);
     expect(cmps).toEqual([6]);
     expect(qvs).toHaveLength(1);
@@ -154,5 +155,38 @@ describe('PokemonCardComponent', () => {
     const { card } = await setup();
     expect(card.style.getPropertyValue('--t1')).toContain('fire');
     expect(card.style.getPropertyValue('--t2')).toContain('flying');
+  });
+  it('keeps the actions outside the link and names them after the Pokémon', async () => {
+    const { el } = await setup({ inCompare: true });
+    const link = el.querySelector('a.card-link')!;
+    expect(link.querySelector('button')).toBeNull();
+    const labels = [...el.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    expect(labels).toEqual([
+      'Toggle favorite: Charizard',
+      'Quick view: Charizard',
+      'Add Charizard to compare',
+    ]);
+    expect(el.querySelector('.compare-btn')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps the still sprite when animated sprites are not allowed', async () => {
+    TestBed.overrideProvider(HeavyAssetPolicy, { useValue: { animatedSprites: () => false } });
+    const { fixture, el, card } = await setup();
+    card.dispatchEvent(new Event('pointerenter'));
+    fixture.detectChanges();
+    expect(el.querySelector('img.anim')).toBeNull();
+    expect(el.querySelector('.art')?.classList.contains('animating')).toBe(false);
+  });
+
+  it('shows the German name in the German UI', async () => {
+    TestBed.configureTestingModule({ providers: [GERMAN_NAMES_PROVIDER] });
+    const { fixture, el, card } = await setup();
+    await useGerman();
+    fixture.componentRef.setInput('index', 1);
+    fixture.detectChanges();
+    expect(el.querySelector('.name')?.textContent).toBe('Glurak');
+    expect(el.querySelector('.fav-btn')?.getAttribute('aria-label')).toContain('Glurak');
+    expect(card.querySelector('a')?.getAttribute('href')).toBe('/pokemon/6');
+    localStorage.removeItem('pv:locale');
   });
 });

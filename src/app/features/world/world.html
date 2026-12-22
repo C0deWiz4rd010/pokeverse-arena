@@ -28,9 +28,20 @@
   }
   @if (svc.sighting(); as found) {
     <p class="finder-msg hit">
-      <strong>{{ found.name | t }}</strong> {{ '(#{0}) first appears in' | t: [(found.dex)] }}
-      <strong [style.color]="found.region.accent">{{ found.region.name | t }}</strong>
-      — {{ found.region.games }}.
+      @for (
+        p of '{0} (#{1}) first appears in {2} — {3}.'
+          | tParts
+            : [(found.slug | pvSpecies), found.dex, (found.region.name | t), found.region.games];
+        track $index
+      ) {
+        @if (p.slot === '0') {
+          <strong>{{ p.text }}</strong>
+        } @else if (p.slot === '2') {
+          <strong [style.color]="found.region.accent">{{ p.text }}</strong>
+        } @else {
+          <ng-container>{{ p.text }}</ng-container>
+        }
+      }
     </p>
   }
 </form>
@@ -83,13 +94,18 @@
             </span>
           </div>
           <div class="exp-controls">
-            <div class="balls" role="radiogroup" [attr.aria-label]="'Ball' | t">
+            <div
+              class="balls"
+              pvRadioGroup
+              [attr.aria-label]="'Ball' | t"
+            >
               @for (b of ballIds; track b) {
                 <button
                   type="button"
                   class="ball"
                   role="radio"
                   [attr.aria-checked]="svc.ball() === b"
+                  [attr.tabindex]="svc.ball() === b ? 0 : -1"
                   [class.on]="svc.ball() === b"
                   [class.empty]="svc.ballsLeft(b) === 0"
                   [disabled]="svc.throwing()"
@@ -107,10 +123,10 @@
                   <span class="catch-burst" aria-hidden="true">@for (i of [1,2,3,4,5,6]; track i) { <span class="cb" [style.--i]="i">✦</span> }</span>
                 }
                 @if (enc.shiny) { <span class="shiny-spark" aria-hidden="true">✨</span> }
-                <img decoding="async" [src]="enc.sprite" [class.wiggle]="svc.throwing()" [alt]="enc.displayName" width="80" height="80" />
+                <img decoding="async" [src]="enc.sprite" [class.wiggle]="svc.throwing()" [alt]="enc.slug ? (enc.slug | pvSpecies) : enc.displayName" width="80" height="80" />
               </div>
               <div class="enc-info">
-                <strong>{{ enc.displayName }} @if (enc.shiny) { <span class="shiny-tag">{{ '✨ Shiny' | t }}</span> }</strong>
+                <strong>{{ enc.slug ? (enc.slug | pvSpecies) : enc.displayName }} @if (enc.shiny) { <span class="shiny-tag">{{ '✨ Shiny' | t }}</span> }</strong>
                 <span class="enc-meta"><span class="rarity-dot"></span> {{ 'Lv{0} · {1} · catch {2}%' | t: [(enc.level), (enc.rarity | t), (svc.catchPct())] }}</span>
                 <div class="enc-actions">
                   @if (!enc.caught) {
@@ -139,10 +155,10 @@
               [class.uncaught]="!svc.isCaught(m.dex)"
               [style.--accent]="region.accent"
             >
-              <a [routerLink]="['/pokemon', m.dex]" [title]="m.name">
-                <img decoding="async" [src]="m.sprite" [alt]="m.name" loading="lazy" width="72" height="72" />
+              <a [routerLink]="['/pokemon', m.dex]" [title]="m.slug | pvSpecies">
+                <img decoding="async" [src]="m.sprite" [alt]="m.slug | pvSpecies" loading="lazy" width="72" height="72" />
                 <span class="dex">#{{ m.dex }}</span>
-                <span class="name">{{ m.name }}</span>
+                <span class="name">{{ m.slug | pvSpecies }}</span>
               </a>
             </li>
           } @empty {
@@ -176,7 +192,7 @@
               <span class="landmark"><pv-icon name="map-pin" /> {{ rp.region.landmark | t }}</span>
               <span class="num">{{ rp.caught }} / {{ rp.total }}</span>
             </span>
-            @if (rp.pct > 0) { <span class="pct-tag" [class.done]="rp.pct === 100">{{ rp.pct }}%</span> }
+            @if (rp.pct > 0) { <span class="pct-tag" [class.done]="rp.pct === 100">{{ rp.pct / 100 | pvPercent }}</span> }
           </button>
         </li>
       }

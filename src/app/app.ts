@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   inject,
   signal,
   viewChild,
@@ -11,6 +12,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { APP_VERSION } from './core/version';
 import { ThemeService } from './core/theme/theme.service';
 import { I18nService } from './core/i18n/i18n.service';
+import { SpeciesNamesService } from './core/api/species-names';
 import { SaveService } from './core/storage/save.service';
 import { UpdateService } from './core/update/update.service';
 import { installImageFallback } from './core/ui/image-fallback';
@@ -21,13 +23,18 @@ import { ConfirmHostComponent } from './core/ui/confirm/confirm-host';
 import { BottomNavComponent } from './core/ui/bottom-nav/bottom-nav';
 import { InstallPromptComponent } from './core/ui/install-prompt/install-prompt';
 import { CommandPaletteComponent } from './features/command-palette/command-palette';
-import { AchievementWatcherService } from './features/profile/achievement-watcher.service';
 import { TranslatePipe } from './core/i18n/translate.pipe';
 import { ConfirmService } from './core/ui/confirm/confirm.service';
 import { RouteFocusService } from './core/ui/route-focus/route-focus.service';
 
 /** Header nav switches from the burger dropdown to the bottom tab bar below this width. */
 const PHONE_QUERY = '(max-width: 767.98px)';
+
+/** Run when the browser has nothing better to do (Safari has no idle callback: shortly after). */
+function whenIdle(run: () => void): void {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 4000 });
+  else setTimeout(run, 1500);
+}
 
 interface NavItem {
   path: string;
@@ -60,7 +67,7 @@ interface NavItem {
 export class App {
   /** Instantiated here so the persisted accent palette applies at startup. */
   protected readonly theme = inject(ThemeService);
-  private readonly achievements = inject(AchievementWatcherService);
+  private readonly injector = inject(Injector);
   protected readonly i18n = inject(I18nService);
   private readonly confirm = inject(ConfirmService);
   protected readonly routeFocus = inject(RouteFocusService);
@@ -95,7 +102,8 @@ export class App {
   constructor() {
     // Instantiated first so its write-failed toast covers the pure game modules from the start.
     inject(SaveService);
-    this.achievements.start();
+    // German Pokémon names load by themselves whenever the UI is German.
+    inject(SpeciesNamesService);
     inject(UpdateService).start();
     const destroyRef = inject(DestroyRef);
     const removeImageFallback = installImageFallback();
@@ -104,9 +112,14 @@ export class App {
 
     // Any navigation (bottom nav, palette, in-page links, Back) closes the burger menu.
     const sub = inject(Router).events.subscribe((e) => {
-      if (e instanceof NavigationEnd) this.menuOpen.set(false);
+      if (!(e instanceof NavigationEnd)) return;
+      this.menuOpen.set(false);
+      this.watchAchievements();
     });
-    destroyRef.onDestroy(() => sub.unsubscribe());
+    destroyRef.onDestroy(() => {
+      sub.unsubscribe();
+      this.destroyed = true;
+    });
 
     // The burger only exists from md up: shrinking to phone width must not leave the
     // dropdown open without a control to close it.
@@ -135,6 +148,28 @@ export class App {
     destroyRef.onDestroy(() => {
       window.removeEventListener('scroll', onScroll);
       if (pending) cancelAnimationFrame(frame);
+    });
+  }
+
+  private watching = false;
+  private destroyed = false;
+
+  /**
+   * Achievements read the progress of every mode, which pulls in the battle engine and more. So
+   * the watcher is a chunk of its own, fetched once the first page is up. If that fails (offline),
+   * the next navigation tries again; the watcher's first check catches up on anything earned.
+   */
+  private watchAchievements(): void {
+    if (this.watching || this.destroyed) return;
+    this.watching = true;
+    whenIdle(() => {
+      if (this.destroyed) return;
+      import('./features/profile/achievement-watcher.service').then(
+        (m) => {
+          if (!this.destroyed) this.injector.get(m.AchievementWatcherService).start();
+        },
+        () => (this.watching = false),
+      );
     });
   }
 

@@ -7,6 +7,8 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { PokedexDetailService, type EvoStage, type QuickDetail } from './pokedex-detail.service';
 import { PokemonQuickviewComponent } from './pokemon-quickview';
+import { GERMAN_NAMES_PROVIDER, useGerman } from '../../core/ui/german-names.testing';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
 
 const ENTRY: PokedexEntry = {
   id: 5,
@@ -69,6 +71,7 @@ async function setup(opts: Opts = {}, inputs: Record<string, unknown> = {}) {
       provideRouter([]),
       { provide: PokedexDetailService, useValue: detailSvc },
       { provide: CryService, useValue: cry },
+      GERMAN_NAMES_PROVIDER,
     ],
   });
   if (opts.german) TestBed.inject(I18nService).locale.set('de');
@@ -228,5 +231,21 @@ describe('PokemonQuickviewComponent', () => {
     expect(fills[0]!.style.background).toContain('rgb(255, 157, 85)');
     expect(fills[3]!.style.background).toContain('rgb(255, 209, 102), rgb(155, 227, 107)');
     expect(fills[0]!.style.width).toBe(`${(58 / 180) * 100}%`);
+  });
+  it('uses German names and number format in the German UI', async () => {
+    const { fixture, el } = await setup();
+    await useGerman();
+    fixture.detectChanges();
+    expect(el.querySelector('.qv-name')?.textContent).toBe('Glutexo');
+    expect(el.querySelector('.evo-mon')?.getAttribute('title')).toBe('Glumanda');
+    expect(el.querySelector('.meta')?.textContent).toContain('1,1 m');
+    localStorage.removeItem('pv:locale');
+  });
+
+  it('shows the still art when animated sprites are not allowed', async () => {
+    TestBed.overrideProvider(HeavyAssetPolicy, { useValue: { animatedSprites: () => false } });
+    const animated = { ...DETAIL, sprites: { ...DETAIL.sprites, animatedFront: 'anim.gif' } };
+    const { el } = await setup({ detail: Promise.resolve(animated) });
+    expect(el.querySelector('.qv-art img')?.getAttribute('src')).toBe('detail.png');
   });
 });

@@ -8,9 +8,11 @@
  *
  *   npm run build && npm run accept        # set PW_CHANNEL=chrome to use installed Chrome
  *
+ * BASE_PATH=/pokeverse-arena/ tests a build made with that --base-href.
+ *
  * The checks run side by side on machines with 8+ cores (ACCEPT_PARALLEL=0/1 overrides) and
  * print their output one after the other. Accessibility and the German scan are separate:
- *   SHOTS_BASE=http://localhost:4300 npm run e2e:axe && SHOTS_BASE=http://localhost:4300 npm run i18n:scan
+ *   node tools/with-dist.mjs tools/e2e-axe.mjs && node tools/with-dist.mjs tools/i18n-scan.mjs
  */
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
@@ -19,11 +21,12 @@ const PORT = process.env.ACCEPT_PORT ?? '4300';
 const PARALLEL = process.env.ACCEPT_PARALLEL
   ? process.env.ACCEPT_PARALLEL !== '0'
   : availableParallelism() >= 8;
-const base = `http://localhost:${PORT}`;
+const path = (process.env.BASE_PATH ?? '').replace(/\/+$/, '');
+const base = `http://localhost:${PORT}${path}`;
 const server = spawn(process.execPath, ['tools/serve-dist.mjs', PORT], { stdio: 'ignore' });
 for (let i = 0; i < 50; i++) {
   if (
-    await fetch(base).then(
+    await fetch(`${base}/`).then(
       (r) => r.ok,
       () => false,
     )
@@ -36,7 +39,11 @@ const CHECKS = [
   ['routes x viewports', 'tools/ui-shots.mjs', { SHOTS_BASE: base, SHOTS_LOCALE: 'en' }],
   ['adventure flow', 'tools/e2e-adventure.mjs', { SHOTS_BASE: base }],
   ['app flows', 'tools/e2e-flows.mjs', { SHOTS_BASE: base }],
-  ['offline start', 'tools/e2e-offline.mjs', { OFFLINE_BASE: `http://pv.localhost:${PORT}` }],
+  [
+    'offline start',
+    'tools/e2e-offline.mjs',
+    { OFFLINE_BASE: `http://pv.localhost:${PORT}${path}` },
+  ],
 ];
 
 const run = ([name, file, env]) =>

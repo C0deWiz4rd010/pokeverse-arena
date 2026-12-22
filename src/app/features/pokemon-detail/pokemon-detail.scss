@@ -68,13 +68,14 @@
 
 .layout {
   display: grid;
-  grid-template-columns: 1fr;
+  /* minmax(0, …): a long German label must not widen the column past a phone screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.2rem;
   align-items: start;
 }
 @include up(lg) {
   .layout {
-    grid-template-columns: 360px 1fr;
+    grid-template-columns: 360px minmax(0, 1fr);
   }
 }
 
@@ -301,6 +302,7 @@
 
 .quick-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   justify-content: center;
   margin-top: 1rem;
@@ -339,6 +341,7 @@
 /* ---- info cards ---- */
 .info {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.2rem;
 }
 .card {
@@ -868,5 +871,22 @@
   .g-male,
   .g-female {
     transition: none;
+  }
+}
+
+/* Touch screens: finger-sized hit areas. */
+@include touch {
+  .nav-btn,
+  .icon-btn,
+  .seg-btn,
+  .tab,
+  .ability,
+  .move,
+  .retry {
+    min-width: var(--tap);
+    min-height: var(--tap);
+  }
+  .version-pick select {
+    min-height: var(--tap);
   }
 }

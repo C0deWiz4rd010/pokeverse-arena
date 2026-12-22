@@ -19,7 +19,7 @@
     </a>
 
     <div class="dash" [attr.aria-label]="'Your progress' | t">
-      <span class="dash-rank">{{ '{0} Trainer' | t: [(rank())] }}</span>
+      <span class="dash-rank">{{ '{0} Trainer' | t: [rank()] : true }}</span>
       <div class="dash-chips">
         @for (c of stats(); track c.label) {
           <span class="dash-chip" [title]="c.label | t">

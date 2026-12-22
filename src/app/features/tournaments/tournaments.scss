@@ -1194,3 +1194,12 @@
     animation: none;
   }
 }
+
+/* Touch screens: at least 44 x 44 px targets. */
+@media (pointer: coarse) {
+  .run-bar .ghost,
+  .pickem .ghost {
+    min-width: var(--tap, 44px);
+    min-height: var(--tap, 44px);
+  }
+}

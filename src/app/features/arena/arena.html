@@ -22,8 +22,8 @@
                   decoding="async"
                   class="vs-mon"
                   [src]="m.sprite"
-                  [alt]="m.name"
-                  [title]="titleCase(m.name)"
+                  [alt]="m.name | pvSpecies"
+                  [title]="m.name | pvSpecies"
                   loading="lazy"
                 />
               }
@@ -46,8 +46,8 @@
                   decoding="async"
                   class="vs-mon"
                   [src]="m.sprite"
-                  [alt]="m.name"
-                  [title]="titleCase(m.name)"
+                  [alt]="m.name | pvSpecies"
+                  [title]="m.name | pvSpecies"
                   loading="lazy"
                 />
               }
@@ -66,11 +66,11 @@
                 {{ titleCase(f.weather) | t }}
               }
               @if (f.terrain) {
-                {{ '{0} terrain' | t: [titleCase(f.terrain)] }}
+                {{ '{0} terrain' | t: [titleCase(f.terrain)] : true }}
               }
             </span>
           }
-          <span class="vs-boost"><pv-icon name="shield-check" /> {{ g.boostSummary | t }}</span>
+          <span class="vs-boost"><pv-icon name="shield-check" /> {{ svc.boostSummary() }}</span>
         </div>
 
         @if (intel(); as it) {
@@ -81,7 +81,7 @@
               [attr.aria-label]="'Estimated win chance {0}%' | t: [it.odds]"
             >
               <span class="vi-fill" [style.width.%]="it.odds"></span>
-              <span class="vi-pct">{{ it.verdict | t }} · {{ it.odds }}%</span>
+              <span class="vi-pct">{{ it.verdict | t }} · {{ it.odds / 100 | pvPercent }}</span>
             </div>
             <div class="vi-chips">
               <span
@@ -99,7 +99,7 @@
               >
               @if (it.lead; as ld) {
                 <span class="vi-chip lead" [attr.title]="'Recommended lead' | t"
-                  >★ {{ ld.name | t }}</span
+                  >★ {{ ld.name | pvSpecies }}</span
                 >
               }
             </div>
@@ -149,13 +149,13 @@
             <span class="reward-medal lit"><pv-icon [name]="r.leader.icon" /></span>
             <h2>{{ 'Gym cleared again!' | t }}</h2>
           }
-          <div class="star-row" [attr.aria-label]="'{0} of 3 stars' | t: [r.stars]">
+          <div class="star-row" role="img" [attr.aria-label]="'{0} of 3 stars' | t: [r.stars]">
             @for (on of stars(r.stars); track $index) {
               <span class="star" [class.on]="on"><pv-icon name="star" /></span>
             }
           </div>
           <p class="reward-line">“{{ r.leader.dialogue.defeat | t }}”</p>
-          <p class="reward-coins"><pv-icon name="gem" /> +{{ r.coins }} ₽</p>
+          <p class="reward-coins"><pv-icon name="gem" /> +{{ r.coins | pvNumber }} ₽</p>
           @if (r.payout === 'rematch') {
             <p class="muted">{{ 'Rematch reward: reduced, paid once per gym each day.' | t }}</p>
           } @else if (r.payout === 'none') {
@@ -188,7 +188,7 @@
         @if (svc.gauntletView(); as g) {
           <p class="leader-line gauntlet">
             <strong>{{ g.stageLabel | t }} ({{ g.index }}/{{ g.total }})</strong>
-            {{ '— {0} · No healing between matches!' | t: [g.foeName] }}
+            {{ '— {0}, {1} · No healing between matches!' | t: [g.foeName, g.foeTitle] : true }}
           </p>
         }
         <pv-tournament-match
@@ -210,7 +210,7 @@
       <pv-spinner [label]="'Approaching the gym…' | t" />
       <p class="muted">
         @if (svc.activeLeader(); as l) {
-          {{ '{0} is preparing a team of {1}-types…' | t: [l.name, titleCase(l.type)] }}
+          {{ '{0} is preparing a team of {1}-types…' | t: [l.name, titleCase(l.type)] : true }}
         } @else {
           {{ 'Preparing the challenge…' | t }}
         }
@@ -249,13 +249,13 @@
           <strong><pv-icon name="crown" /> {{ 'Arena Champion' | t }}</strong>
           <span class="muted">{{
             '{0}/{1} badges · {2}★ · {3} ₽'
-              | t: [svc.earnedCount(), svc.total(), svc.totalStars(), svc.wallet().total]
+              | t: [svc.earnedCount(), svc.total(), svc.totalStars(), svc.wallet().total | pvNumber]
           }}</span>
         } @else {
           <strong>{{ '{0} / {1} badges' | t: [svc.earnedCount(), svc.total()] }}</strong>
           <span class="muted">{{
             '{0}★ collected · {1} ₽ · Boosts: {2}'
-              | t: [svc.totalStars(), svc.wallet().total, svc.boostSummary()]
+              | t: [svc.totalStars(), svc.wallet().total | pvNumber, svc.boostSummary()]
           }}</span>
         }
         <span
@@ -265,10 +265,10 @@
             'Wallet: {0} ₽ (Arena {1} · Spire {2} · Tournaments {3})'
               | t
                 : [
-                    svc.wallet().total,
-                    svc.wallet().arena,
-                    svc.wallet().spire,
-                    svc.wallet().tournaments,
+                    svc.wallet().total | pvNumber,
+                    svc.wallet().arena | pvNumber,
+                    svc.wallet().spire | pvNumber,
+                    svc.wallet().tournaments | pvNumber,
                   ]
           }}</span
         >
@@ -309,7 +309,10 @@
           }}</span>
         } @else {
           <span class="muted">{{
-            'Earn {0} more badge(s) to unlock the gauntlet.' | t: [svc.progress().toGauntlet]
+            svc.progress().toGauntlet
+              | tn
+                : 'Earn {0} more badge to unlock the gauntlet.'
+                : 'Earn {0} more badges to unlock the gauntlet.'
           }}</span>
         }
       </div>
@@ -374,16 +377,23 @@
             </div>
             <span class="title">{{ e.leader.title | t }}</span>
             <p class="blurb">“{{ e.leader.blurb | t }}”</p>
-            <div class="scout" [attr.aria-label]="'Leader\'s team' | t">
+            <div class="scout" role="group" [attr.aria-label]="'Leader\'s team' | t">
               <span class="scout-label">{{ 'Team' | t }}</span>
               @for (m of scout(e.leader); track m.species) {
                 <span
                   class="scout-mon"
                   [class.ace]="m.ace"
-                  [title]="m.ace ? ('{0} · ace' | t: [titleCase(m.species)]) : titleCase(m.species)"
+                  [title]="
+                    m.ace ? ('{0} · ace' | t: [m.species | pvSpecies]) : (m.species | pvSpecies)
+                  "
                 >
                   @if (m.art) {
-                    <img decoding="async" [src]="m.art" [alt]="m.species" loading="lazy" />
+                    <img
+                      decoding="async"
+                      [src]="m.art"
+                      [alt]="m.species | pvSpecies"
+                      loading="lazy"
+                    />
                   } @else {
                     <span class="scout-ph" aria-hidden="true"></span>
                   }

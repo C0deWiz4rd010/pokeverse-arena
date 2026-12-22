@@ -15,7 +15,7 @@ const ROWS = [
 
 export const PLAYER_HOME: MapDef = {
   id: 'player-home',
-  name: 'Home',
+  name: 'Your House',
   width: 8,
   height: 8,
   outdoor: false,

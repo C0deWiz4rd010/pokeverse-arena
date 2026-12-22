@@ -11,6 +11,9 @@ import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { titleCase, typeColorVar } from '../../core/ui/format';
+import { SpeciesNamePipe } from '../../core/api/species-names';
+import { PluralPipe } from '../../core/i18n/i18n.pipes';
+import { RadioGroupDirective } from '../../core/ui/radio-group/radio-group';
 import {
   POKEMON_TYPES,
   defensiveProfile,
@@ -64,7 +67,15 @@ interface ProfileBucket {
 @Component({
   selector: 'pv-type-lab',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, TypeBadgeComponent, PageHeaderComponent, IconComponent],
+  imports: [
+    RadioGroupDirective,
+    TranslatePipe,
+    PluralPipe,
+    SpeciesNamePipe,
+    TypeBadgeComponent,
+    PageHeaderComponent,
+    IconComponent,
+  ],
   templateUrl: './type-lab.html',
   styleUrl: './type-lab.scss',
 })

@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { PokedexDetailService, type QuickDetail } from './pokedex-detail.service';
 import { PokemonCompareComponent } from './pokemon-compare';
+import { GERMAN_NAMES_PROVIDER, useGerman } from '../../core/ui/german-names.testing';
 
 function mon(id: number, name: string, types: string[], hp: number, speed: number): QuickDetail {
   const stats = {
@@ -47,7 +48,11 @@ async function setup(ids: number[], inputs: Record<string, unknown> = {}) {
     DB[id] ? Promise.resolve(DB[id]!) : Promise.reject(new Error('missing')),
   );
   TestBed.configureTestingModule({
-    providers: [provideRouter([]), { provide: PokedexDetailService, useValue: { load } }],
+    providers: [
+      provideRouter([]),
+      { provide: PokedexDetailService, useValue: { load } },
+      GERMAN_NAMES_PROVIDER,
+    ],
   });
   const fixture = TestBed.createComponent(PokemonCompareComponent);
   fixture.componentRef.setInput('ids', ids);
@@ -147,5 +152,15 @@ describe('PokemonCompareComponent', () => {
       expect(el.querySelectorAll('.mon-head')).toHaveLength(3);
     });
     expect(el.querySelector('.mon-head strong')?.textContent).toBe('Weedle');
+  });
+  it('names every column in German in the German UI', async () => {
+    const { fixture, el } = await setup([6]);
+    await useGerman();
+    fixture.detectChanges();
+    expect(el.querySelector('.mon-head strong')?.textContent).toBe('Glurak');
+    expect(el.querySelector('.leg')?.textContent!.trim()).toBe('Glurak');
+    expect(el.querySelector('.mon-head img')?.getAttribute('alt')).toBe('Glurak');
+    expect(el.querySelector('.rm')?.getAttribute('aria-label')).toBe('Glurak entfernen');
+    localStorage.removeItem('pv:locale');
   });
 });

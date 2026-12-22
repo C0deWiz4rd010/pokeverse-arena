@@ -132,7 +132,8 @@ describe('ArenaGauntlet', () => {
       stageLabel: 'Elite 1',
       index: 1,
       total: GAUNTLET.length,
-      foeName: `${GAUNTLET[0]!.name}, ${GAUNTLET[0]!.title}`,
+      foeName: GAUNTLET[0]!.name,
+      foeTitle: GAUNTLET[0]!.title,
     });
     const setup = g.setup()!;
     expect(setup.aiTier).toBe('elite');

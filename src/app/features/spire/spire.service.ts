@@ -46,6 +46,8 @@ import {
 } from '../../game/run/daily-run';
 import { parseSpireRun, type SpireRunSnapshot } from '../../game/run/run-snapshot';
 import { dailyKey } from '../../game/daily/daily';
+import { tr } from '../../core/i18n/i18n-params';
+import { titleCase } from '../../core/ui/format';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { CollectionService } from '../../core/collection/collection.service';
 import { SaveService } from '../../core/storage/save.service';
@@ -125,7 +127,7 @@ export class SpireService {
   readonly setup = signal<PlayerMatchSetup | null>(null);
   /** English source text plus its `{0}` parameters (the template translates it). */
   readonly toast = signal<string | null>(null);
-  readonly toastParams = signal<readonly (string | number)[]>([]);
+  readonly toastParams = signal<readonly unknown[]>([]);
   /** A held item waiting for the player to pick its holder. */
   readonly itemChoice = signal<ItemChoice | null>(null);
 
@@ -531,7 +533,11 @@ export class SpireService {
       try {
         const mon = await this.recruitBattler(dex);
         if (run !== this.generation) return;
-        const named = { ...option, label: `Recruit ${mon.name}`, blurb: 'Add it to your party.' };
+        const named = {
+          ...option,
+          label: `Recruit ${titleCase(mon.name)}`,
+          blurb: 'Add it to your party.',
+        };
         this.rewards.update((list) => list.map((o) => (o === option ? named : o)));
       } catch {
         if (run !== this.generation) return;
@@ -643,7 +649,7 @@ export class SpireService {
     if (!choice) return;
     this.itemChoice.set(null);
     this.addCoins(ITEM_SELL_VALUE);
-    this.setToast('Sold {0} for coins.', [choice.name]);
+    this.setToast('Sold {0} for coins.', [tr(choice.name)]);
     if (choice.then === 'advance') this.advanceFloor();
     else this.persistRun('shop');
   }
@@ -651,11 +657,11 @@ export class SpireService {
   private placeItem(index: number, item: ItemId): void {
     const { party, replaced } = giveItem(this.party(), index, item);
     this.party.set(party);
-    const name = party[index]!.name;
+    const name = tr(titleCase(party[index]!.name));
     if (replaced) {
-      this.setToast('{0} swapped {1} for {2}.', [name, itemName(replaced), itemName(item)]);
+      this.setToast('{0} swapped {1} for {2}.', [name, tr(itemName(replaced)), tr(itemName(item))]);
     } else {
-      this.setToast('{0} now holds {1}.', [name, itemName(item)]);
+      this.setToast('{0} now holds {1}.', [name, tr(itemName(item))]);
     }
   }
 
@@ -766,7 +772,7 @@ export class SpireService {
     this.save.write(SPIRE_DAILY_KEY, rec);
   }
 
-  private setToast(text: string | null, params: readonly (string | number)[] = []): void {
+  private setToast(text: string | null, params: readonly unknown[] = []): void {
     this.toast.set(text);
     this.toastParams.set(params);
   }
@@ -785,11 +791,13 @@ export class SpireService {
     const grant = grantRelic(this.relics(), id);
     if (grant.duplicate) {
       this.addCoins(grant.refund); // duplicate relic refunds a little
-      this.setToast('You already own {0} — it was turned into coins.', [relicById(id)?.name ?? id]);
+      this.setToast('You already own {0} — it was turned into coins.', [
+        tr(relicById(id)?.name ?? id),
+      ]);
       return;
     }
     this.relics.set([...grant.relics]);
-    this.setToast('Relic gained: {0}', [relicById(id)?.name ?? id]);
+    this.setToast('Relic gained: {0}', [tr(relicById(id)?.name ?? id)]);
   }
 
   /** Add the beaten chimera boss ace to the party, fully healed and itemless. */
@@ -804,7 +812,7 @@ export class SpireService {
     }
     this.party.set([...this.party(), { ...chimera, item: undefined }]);
     this.hpFraction.set([...this.hpFraction(), 1]);
-    this.setToast('{0} was tamed and joined your party!', [chimera.name]);
+    this.setToast('{0} was tamed and joined your party!', [tr(chimera.name)]);
   }
 
   /**
@@ -825,7 +833,7 @@ export class SpireService {
       this.party.set([...this.party(), mon]);
       this.hpFraction.set([...this.hpFraction(), 1]);
       this.collection.register(mon.id, { source: 'spire' });
-      this.setToast('{0} joined your party!', [mon.name]);
+      this.setToast('{0} joined your party!', [tr(titleCase(mon.name))]);
       return true;
     } catch {
       return false;
@@ -876,8 +884,8 @@ export class SpireService {
       if (free >= 0) {
         this.placeItem(free, item);
         this.setToast('A wandering merchant gifts {0} to {1}.', [
-          itemName(item),
-          this.party()[free]!.name,
+          tr(itemName(item)),
+          tr(titleCase(this.party()[free]!.name)),
         ]);
       } else {
         // Nobody has a free hand: the merchant pays for it instead of taking someone's item.

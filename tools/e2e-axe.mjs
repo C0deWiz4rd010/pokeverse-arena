@@ -9,10 +9,11 @@
  *
  * Env: SHOTS_BASE (default http://localhost:4200), AXE_LOCALES (default "en,de"),
  *      PW_CHANNEL (e.g. "chrome" for the installed browser).
- * The Adventure (#/adventure, the RPG) is deliberately not part of this run.
+ * The Adventure (#/adventure, the RPG) is checked screen by screen, see adventure-states.mjs.
  */
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
+import { walkAdventure } from './adventure-states.mjs';
 
 const BASE = (process.env.SHOTS_BASE ?? 'http://localhost:4200').replace(/\/+$/, '');
 const LOCALES = (process.env.AXE_LOCALES ?? 'en,de').split(',').map((l) => l.trim());
@@ -32,10 +33,9 @@ const ALL = [
   '#/contest',
   '#/showdown',
   '#/profile',
+  '#/adventure',
 ];
-const routes = (process.argv[2] ? process.argv[2].split(',') : ALL).filter(
-  (r) => !r.startsWith('#/adventure'),
-);
+const routes = process.argv[2] ? process.argv[2].split(',') : ALL;
 
 /**
  * Elements axe must not scan. Only decorative third-party/canvas output belongs here — never
@@ -92,7 +92,7 @@ async function scan(page, route, locale) {
 await waitForServer();
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
 
-for (const locale of LOCALES) {
+async function newContext(locale) {
   const ctx = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     locale: locale === 'de' ? 'de-DE' : 'en-US',
@@ -101,9 +101,23 @@ for (const locale of LOCALES) {
   });
   // I18nService reads the plain string stored under 'pv:locale' (safeGet/safeSet).
   await ctx.addInitScript((l) => localStorage.setItem('pv:locale', l), locale);
+  return ctx;
+}
+
+for (const locale of LOCALES) {
+  const ctx = await newContext(locale);
   const page = await ctx.newPage();
 
   for (const route of routes) {
+    if (route.startsWith('#/adventure')) {
+      // Its own context: the walk starts a new game.
+      const own = await newContext(locale);
+      await walkAdventure(await own.newPage(), BASE, (screen) =>
+        scan(own.pages()[0], `${route} (${screen})`, locale),
+      ).catch((e) => errors.push(`${route} [${locale}]: ${e.message.split('\n')[0]}`));
+      await own.close();
+      continue;
+    }
     await page
       .goto(`${BASE}/${route}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
       .catch((e) => warnings.push(`${route} [${locale}]: ${e.message.split('\n')[0]}`));

@@ -2,6 +2,8 @@ import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { SPRITE_BASE, idFromUrl } from '../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../core/ui/format';
+import { SpeciesNamesService } from '../../core/api/species-names';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { SaveService } from '../../core/storage/save.service';
 import { CryService } from '../../core/audio/cry.service';
 import { CollectionService } from '../../core/collection/collection.service';
@@ -29,6 +31,8 @@ import {
 
 /** A wild encounter enriched with its display name + sprite. */
 export interface ActiveEncounter extends WildEncounter {
+  /** PokéAPI slug ('' when the region list does not know the number). */
+  readonly slug: string;
   readonly displayName: string;
   readonly sprite: string;
   readonly shiny: boolean;
@@ -57,6 +61,7 @@ type Status = 'idle' | 'loading' | 'ready' | 'error';
 /** A single Pokémon that debuted in the selected region. */
 export interface RegionMember {
   readonly dex: number;
+  readonly slug: string;
   readonly name: string;
   readonly sprite: string;
 }
@@ -64,6 +69,7 @@ export interface RegionMember {
 /** The outcome of a "where does it live?" lookup. */
 export interface Sighting {
   readonly dex: number;
+  readonly slug: string;
   readonly name: string;
   readonly region: Region;
 }
@@ -90,6 +96,8 @@ export class WorldService {
   private readonly save = inject(SaveService);
   private readonly cry = inject(CryService);
   private readonly collection = inject(CollectionService);
+  private readonly names = inject(SpeciesNamesService);
+  private readonly i18n = inject(I18nService);
 
   readonly regions = REGIONS;
   readonly balls = BALLS;
@@ -189,6 +197,7 @@ export class WorldService {
     const shiny = Math.random() < 1 / SHINY_ODDS;
     this.encounter.set({
       ...enc,
+      slug: member?.slug ?? '',
       displayName: member?.name ?? `#${enc.dex}`,
       sprite: shiny
         ? shinySpriteFor(enc.dex)
@@ -228,7 +237,9 @@ export class WorldService {
         this.registerCatch(enc);
       } else if (flees) {
         this.encounter.set(null);
-        this.setToast('{0} broke free and fled!', [enc.displayName]);
+        this.setToast('{0} broke free and fled!', [
+          enc.slug ? this.names.name(enc.slug) : enc.displayName,
+        ]);
       } else {
         this.setToast(`Oh no! ${enc.displayName} broke free!`);
       }
@@ -329,11 +340,10 @@ export class WorldService {
         .map((s) => idFromUrl(s.url))
         .filter((dex) => Number.isFinite(dex) && dex >= 1 && dex <= SPECIES_MAX)
         .sort((a, b) => a - b)
-        .map<RegionMember>((dex) => ({
-          dex,
-          name: this.speciesName(gen.pokemon_species, dex),
-          sprite: spriteFor(dex),
-        }));
+        .map<RegionMember>((dex) => {
+          const slug = gen.pokemon_species.find((s) => idFromUrl(s.url) === dex)?.name ?? `#${dex}`;
+          return { dex, slug, name: titleCase(slug), sprite: spriteFor(dex) };
+        });
       this.members.set(members);
       this.status.set('ready');
     } catch {
@@ -351,8 +361,11 @@ export class WorldService {
     if (!query.trim()) return;
     // "#25" must not reach the API path, and "Mr. Mime" is "mr-mime" there.
     const num = parseDexNumber(query);
-    const term = num !== null ? String(num) : normalizePokemonQuery(query);
     try {
+      // A German name ("Glurak") only resolves once the name list has arrived.
+      if (this.i18n.isGerman()) await this.names.load();
+      const term =
+        num !== null ? String(num) : (this.names.slugFor(query) ?? normalizePokemonQuery(query));
       if (!term) throw new Error('nothing to search for');
       const dto = await this.api.pokemon(term);
       if (seq !== this.searchSeq) return;
@@ -361,7 +374,7 @@ export class WorldService {
         this.searchError.set(`${titleCase(dto.name)} roams beyond the charted regions.`);
         return;
       }
-      this.sighting.set({ dex: dto.id, name: titleCase(dto.name), region });
+      this.sighting.set({ dex: dto.id, slug: dto.name, name: titleCase(dto.name), region });
       await this.select(region);
     } catch {
       if (seq !== this.searchSeq) return;
@@ -386,10 +399,5 @@ export class WorldService {
     this.encounter.set(null);
     this.setToast(null);
     this.clearSearch();
-  }
-
-  private speciesName(species: { name: string; url: string }[], dex: number): string {
-    const match = species.find((s) => idFromUrl(s.url) === dex);
-    return titleCase(match?.name ?? `#${dex}`);
   }
 }

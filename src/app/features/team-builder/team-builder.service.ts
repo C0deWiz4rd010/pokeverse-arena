@@ -37,6 +37,8 @@ import { SaveService } from '../../core/storage/save.service';
 import { asNullable, isRecord } from '../../core/storage/guards';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { normalizePokemonQuery, parseDexNumber } from '../../core/utils/search';
+import { SpeciesNamesService } from '../../core/api/species-names';
+import { I18nService } from '../../core/i18n/i18n.service';
 
 /** A configured roster slot. */
 export interface TeamMember {
@@ -91,6 +93,8 @@ export class TeamBuilderService {
   private readonly save = inject(SaveService);
   private readonly pokedex = inject(PokedexService);
   private readonly battlers = inject(BattlerFactory);
+  private readonly names = inject(SpeciesNamesService);
+  private readonly i18n = inject(I18nService);
 
   readonly team = signal<TeamMember[]>([]);
   /** Notes about the last import (ignored EVs, items …); English, translated in the view. */
@@ -193,7 +197,9 @@ export class TeamBuilderService {
     try {
       await this.ready;
       if (this.full()) return false;
-      const dto = await this.api.pokemon(key);
+      // A German name ("Glurak") only resolves once the name list has arrived.
+      if (this.i18n.isGerman()) await this.names.load();
+      const dto = await this.api.pokemon(this.names.slugFor(nameOrId) ?? key);
       const moves = await this.defaultMoves(dto);
       if (this.full()) return false;
       this.team.update((t) => [...t, this.toMember(dto, moves)]);

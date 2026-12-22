@@ -3,7 +3,8 @@
     icon="book"
     [title]="'Pokédex' | t"
     [subtitle]="
-      '{0} of {1} Pokémon · search, filter and dive in.' | t: [store.total(), store.count()]
+      '{0} of {1} Pokémon · search, filter and dive in.'
+        | t: [store.total() | pvNumber, store.count() | pvNumber]
     "
   />
 
@@ -11,11 +12,11 @@
     <div class="dex-hud glass">
       <div class="hud-stats">
         <div class="hud-stat fav">
-          <pv-icon name="heart" /> <strong>{{ store.favCount() }}</strong>
+          <pv-icon name="heart" /> <strong>{{ store.favCount() | pvNumber }}</strong>
           <span>{{ 'Favorites' | t }}</span>
         </div>
         <div class="hud-stat caught">
-          <pv-icon name="check" /> <strong>{{ store.caughtCount() }}</strong>
+          <pv-icon name="check" /> <strong>{{ store.caughtCount() | pvNumber }}</strong>
           <span>{{ 'Caught' | t }}</span>
         </div>
       </div>
@@ -27,6 +28,13 @@
               class="pip"
               [class.on]="store.generationFilter() === g.gen"
               [title]="'Gen {0} — {1}/{2} caught, {3} ♥' | t: [g.gen, g.caught, g.total, g.fav]"
+              [attr.aria-label]="
+                'G' +
+                g.gen +
+                ' · ' +
+                ('Gen {0} — {1}/{2} caught, {3} ♥' | t: [g.gen, g.caught, g.total, g.fav])
+              "
+              [attr.aria-pressed]="store.generationFilter() === g.gen"
               (click)="store.setGeneration(store.generationFilter() === g.gen ? null : g.gen)"
             >
               <span class="pip-g">G{{ g.gen }}</span>
@@ -128,19 +136,23 @@
       </div>
       <div class="type-tools">
         @if (store.typeFilters().size > 1) {
-          <div class="seg" role="group" [attr.aria-label]="'Match any or all selected types' | t">
+          <div class="seg" pvRadioGroup [attr.aria-label]="'Match any or all selected types' | t">
             <button
               type="button"
+              role="radio"
               [class.on]="store.typeMode() === 'or'"
-              [attr.aria-pressed]="store.typeMode() === 'or'"
+              [attr.aria-checked]="store.typeMode() === 'or'"
+              [attr.tabindex]="store.typeMode() === 'or' ? 0 : -1"
               (click)="store.setTypeMode('or')"
             >
               {{ 'Any' | t }}
             </button>
             <button
               type="button"
+              role="radio"
               [class.on]="store.typeMode() === 'and'"
-              [attr.aria-pressed]="store.typeMode() === 'and'"
+              [attr.aria-checked]="store.typeMode() === 'and'"
+              [attr.tabindex]="store.typeMode() === 'and' ? 0 : -1"
               (click)="store.setTypeMode('and')"
             >
               {{ 'All' | t }}
@@ -154,7 +166,7 @@
           [attr.aria-pressed]="store.favOnly()"
           (click)="store.toggleFavOnly()"
           [attr.title]="'Favorites only' | t"
-          [attr.aria-label]="'Favorites only' | t"
+          [attr.aria-label]="store.favorites().size + ' – ' + ('Favorites only' | t)"
         >
           <pv-icon name="heart" /> {{ store.favorites().size }}
         </button>
@@ -178,9 +190,7 @@
 
   <div class="toolbar">
     <div class="tb-left">
-      <span class="result-count">{{
-        '{0} result{1}' | t: [store.total(), store.total() === 1 ? '' : 's']
-      }}</span>
+      <span class="result-count">{{ store.total() | tn: '{0} result' : '{0} results' }}</span>
       <button
         class="btn ghost game-btn"
         type="button"
@@ -197,13 +207,15 @@
         <pv-icon name="star" /> {{ '3D Showcase' | t }}
       </a>
     </div>
-    <div class="views" role="group" [attr.aria-label]="'View mode' | t">
+    <div class="views" pvRadioGroup [attr.aria-label]="'View mode' | t">
       @for (v of views; track v.id) {
         <button
           type="button"
           class="view-btn"
+          role="radio"
           [class.on]="store.view() === v.id"
-          [attr.aria-pressed]="store.view() === v.id"
+          [attr.aria-checked]="store.view() === v.id"
+          [attr.tabindex]="store.view() === v.id ? 0 : -1"
           [attr.aria-label]="v.label | t"
           [attr.title]="v.label | t"
           (click)="setView(v.id)"
@@ -229,7 +241,7 @@
     <pv-state
       kind="error"
       [title]="'Could not load the Pokédex' | t"
-      [text]="(store.error() ?? '') | t"
+      [text]="store.error() ?? '' | t"
       [actionLabel]="'Try again' | t"
       (action)="store.ensureLoaded()"
     />
@@ -314,10 +326,18 @@
             class="tray-mon"
             type="button"
             (click)="removeCompare(id)"
-            [title]="'Remove {0}' | t: [titleCase(e.name)]"
+            [title]="'Remove {0}' | t: [e.name | pvSpecies]"
+            [attr.aria-label]="'Remove {0}' | t: [e.name | pvSpecies]"
           >
-            <img decoding="async" [src]="spriteUrl(e.id)" [alt]="e.name" width="48" height="48" loading="lazy" />
-            <span class="rm-x">×</span>
+            <img
+              decoding="async"
+              [src]="spriteUrl(e.id)"
+              [alt]="e.name | pvSpecies"
+              width="48"
+              height="48"
+              loading="lazy"
+            />
+            <span class="rm-x" aria-hidden="true">×</span>
           </button>
         }
       }

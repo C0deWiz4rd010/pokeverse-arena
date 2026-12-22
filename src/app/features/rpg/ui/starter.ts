@@ -4,10 +4,10 @@ import { TypeBadgeComponent } from '../../../core/ui/type-badge/type-badge';
 import { officialArtwork } from '../../../core/api/pokeapi-endpoints';
 import type { PokemonType } from '../../../core/utils/type-chart';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { SpeciesNamePipe } from '../../../core/api/species-names';
 
 interface Starter {
   readonly species: string;
-  readonly name: string;
   readonly dex: number;
   readonly type: PokemonType;
   readonly blurb: string;
@@ -17,7 +17,7 @@ interface Starter {
 @Component({
   selector: 'pv-starter',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, TypeBadgeComponent],
+  imports: [TranslatePipe, SpeciesNamePipe, TypeBadgeComponent],
   template: `
     <div class="starter">
       <h2 class="st-title">{{ 'Choose your first partner!' | t }}</h2>
@@ -25,8 +25,8 @@ interface Starter {
       <div class="st-grid">
         @for (s of starters; track s.species) {
           <button class="st-card" type="button" [disabled]="pending()" [style.--type]="'var(--type-' + s.type + ')'" (click)="pick(s.species)">
-            <img decoding="async" [src]="art(s.dex)" [alt]="s.name" loading="lazy" />
-            <strong>{{ s.name }}</strong>
+            <img decoding="async" [src]="art(s.dex)" [alt]="s.species | pvSpecies" loading="lazy" />
+            <strong>{{ s.species | pvSpecies }}</strong>
             <pv-type-badge [type]="s.type" />
             <span class="st-blurb">{{ s.blurb | t }}</span>
           </button>
@@ -41,9 +41,9 @@ export class StarterComponent {
   protected readonly art = (dex: number) => officialArtwork(dex);
 
   protected readonly starters: Starter[] = [
-    { species: 'bulbasaur', name: 'Bulbasaur', dex: 1, type: 'grass', blurb: 'A sturdy all-rounder with strong Grass moves.' },
-    { species: 'charmander', name: 'Charmander', dex: 4, type: 'fire', blurb: 'A fierce attacker that grows into a powerhouse.' },
-    { species: 'squirtle', name: 'Squirtle', dex: 7, type: 'water', blurb: 'A tough defender with reliable Water moves.' },
+    { species: 'bulbasaur', dex: 1, type: 'grass', blurb: 'A sturdy all-rounder with strong Grass moves.' },
+    { species: 'charmander', dex: 4, type: 'fire', blurb: 'A fierce attacker that grows into a powerhouse.' },
+    { species: 'squirtle', dex: 7, type: 'water', blurb: 'A tough defender with reliable Water moves.' },
   ];
 
   /** A partner is being granted: the grant is async, so a second click must not add one. */

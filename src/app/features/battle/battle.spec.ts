@@ -2,6 +2,8 @@ import { Component, signal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { SfxService } from '../../core/audio/sfx.service';
+import { SPECIES_NAMES_DE_LOADER } from '../../core/api/species-names';
+import { GERMAN_BUNDLE_LOADER, I18nService } from '../../core/i18n/i18n.service';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { HapticsService } from '../../core/haptics/haptics.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
@@ -104,6 +106,20 @@ describe('BattleComponent', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: SfxService, useValue: { play } },
+        {
+          provide: GERMAN_BUNDLE_LOADER,
+          useValue: () => Promise.resolve({ DE: {}, DE_PATTERNS: [] }),
+        },
+        {
+          provide: SPECIES_NAMES_DE_LOADER,
+          useValue: () =>
+            Promise.resolve({
+              de: ['Bisasam', 'Bisaknosp', 'Glurak'],
+              slugs: ['bulbasaur', 'ivysaur', 'charizard'],
+              moves: { flamethrower: 'Flammenwurf' },
+              abilities: {},
+            }),
+        },
         { provide: HapticsService, useValue: { fire: () => {} } },
         { provide: ToastService, useValue: { show: toast } },
         {
@@ -172,7 +188,8 @@ describe('BattleComponent', () => {
     const c = mount();
     expect(c.phase()).toBe('setup');
     expect(el().querySelectorAll('#dex-names option')).toHaveLength(2);
-    expect(el().querySelector('.daily')!.textContent).toContain(dailyKey());
+    const day = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+    expect(el().querySelector('.daily')!.textContent).toContain(day.format(new Date(dailyKey())));
     expect(el().querySelector('.daily-hint')).not.toBeNull();
   });
 
@@ -359,6 +376,47 @@ describe('BattleComponent', () => {
     await fightToTheEnd(c);
     expect(c.resultAnnouncement()).toBe('Victory!');
     expect(el().querySelector('.sr-only[role=status]')!.textContent).toContain('Victory!');
+  });
+
+  it('reads a turn out once, when it has played: the log itself is not live', async () => {
+    roster = (id) => wall(id);
+    const c = mount();
+    await c.start();
+    await settle();
+    press('1');
+    await settle();
+    const status = el().querySelector('.sr-only[role=status]')!;
+    expect(status.textContent).toContain('used Tackle!');
+    expect(status.textContent).not.toContain('appeared');
+    expect(el().querySelector('.log')!.getAttribute('aria-live')).toBeNull();
+  });
+
+  it('the verdict is announced once, not repeated by the last log line', async () => {
+    roster = (id) => (id === 11 ? bruiser(id) : frail(id));
+    const c = mount();
+    await c.start();
+    await fightToTheEnd(c);
+    const said = el().querySelector('.sr-only[role=status]')!.textContent!;
+    expect(said).toContain('Victory!');
+    expect(said).not.toContain('You won the battle!');
+  });
+
+  it('accepts and suggests German names in the German UI', async () => {
+    vi.useRealTimers();
+    const i18n = TestBed.inject(I18nService);
+    await i18n.set('de');
+    const c = mount();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(
+        [...el().querySelectorAll<HTMLOptionElement>('#dex-names option')].map((o) => o.value),
+      ).toEqual(['Bisasam', 'Bisaknosp']);
+    });
+    const input = el().querySelector<HTMLInputElement>('input[type=text]')!;
+    input.value = 'Glurak';
+    c.setPlayerInput({ target: input } as unknown as Event);
+    void c.start();
+    await vi.waitFor(() => expect(build.mock.calls[0]?.[0]).toBe('charizard'));
   });
 
   it('cycles and persists the playback speed', () => {

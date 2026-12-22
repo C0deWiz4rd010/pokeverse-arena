@@ -185,6 +185,17 @@ describe('RpgBattleComponent', () => {
     expect(svc.game()!.party[0]!.currentHp).toBe(100);
   });
 
+  it('keeps the result lines as templates and uses plain groups for the commands', async () => {
+    start([mon('brute')], 'dummy');
+    const f = await mount();
+    expect(el(f).querySelector('.rb-cmd')!.getAttribute('role')).toBe('group');
+    await press(f, 'Fight');
+    await press(f, 'Pound');
+    const inner = f.componentInstance as unknown as { resultLines(): { text: string }[] };
+    expect(inner.resultLines()[0]!.text).toBe('{0} gained {1} XP!');
+    expect(el(f).querySelector('.rb-gains li')!.textContent).toMatch(/^Brute gained \d+ XP!$/);
+  });
+
   it('leaves the Bag with Escape', async () => {
     start([mon('weakling')]);
     const f = await mount();

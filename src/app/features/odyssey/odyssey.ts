@@ -6,8 +6,9 @@ import { IconComponent } from '../../core/ui/icon/icon';
 import { SpinnerComponent } from '../../core/ui/spinner/spinner';
 import { TournamentMatchComponent } from '../tournaments/tournament-match/tournament-match';
 import { SPRITE_BASE } from '../../core/api/pokeapi-endpoints';
-import { titleCase } from '../../core/ui/format';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { LocaleNumberPipe, LocalePercentPipe, PluralPipe } from '../../core/i18n/i18n.pipes';
+import { SpeciesNamePipe } from '../../core/api/species-names';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { heldItemName } from '../../game/odyssey/odyssey';
 
@@ -27,6 +28,10 @@ import { heldItemName } from '../../game/odyssey/odyssey';
     IconComponent,
     SpinnerComponent,
     TournamentMatchComponent,
+    SpeciesNamePipe,
+    PluralPipe,
+    LocaleNumberPipe,
+    LocalePercentPipe,
   ],
   templateUrl: './odyssey.html',
   styleUrl: './odyssey.scss',
@@ -34,7 +39,6 @@ import { heldItemName } from '../../game/odyssey/odyssey';
 export class OdysseyComponent {
   protected readonly svc = inject(OdysseyService);
   private readonly confirm = inject(ConfirmService);
-  protected readonly titleCase = titleCase;
 
   constructor() {
     // A fight left mid-battle (the page was left) counts as a loss — no free retries.

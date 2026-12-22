@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { titleCase } from '../../core/ui/format';
+import { MoveNamePipe, SpeciesNamePipe } from '../../core/api/species-names';
 import { officialArtwork } from '../../core/api/pokeapi-endpoints';
 import type { EvolutionNode } from '../../core/models/pokemon.model';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -9,7 +9,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 @Component({
   selector: 'pv-evolution-tree',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink],
+  imports: [TranslatePipe, SpeciesNamePipe, MoveNamePipe, RouterLink],
   template: `
     <div class="stage">
       <a
@@ -21,11 +21,11 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
         <img
           decoding="async"
           [src]="node().artwork"
-          [alt]="name()"
+          alt=""
           loading="lazy"
           (error)="onError($event)"
         />
-        <span>{{ name() }}</span>
+        <span>{{ node().name | pvSpecies }}</span>
       </a>
 
       @if (node().children.length) {
@@ -34,13 +34,17 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
             <div class="branch">
               <!-- The condition is real text (not aria-hidden), so screen readers hear it too. -->
               <div class="arrow">
-                <span class="sr-only">{{ 'Evolves into {0}' | t: [titleCase(child.name)] }}:</span>
+                <span class="sr-only">{{ 'Evolves into {0}' | t: [child.name | pvSpecies] }}:</span>
                 @if (child.methods?.length) {
                   <span class="trigger">
                     @for (method of child.methods; track $index; let lastMethod = $last) {
                       <span class="method">
                         @for (p of method; track $index; let lastPart = $last) {
-                          {{ p.text | t: p.params }}
+                          @if (p.text === 'Knows {0}') {
+                            {{ p.text | t: [moveSlug(p.params[0]) | pvMove] }}
+                          } @else {
+                            {{ p.text | t: p.params : true }}
+                          }
                           @if (!lastPart) {
                             <span aria-hidden="true">·</span>
                           }
@@ -198,8 +202,10 @@ export class EvolutionTreeComponent {
   readonly node = input.required<EvolutionNode>();
   readonly currentId = input<number>(0);
 
-  protected readonly titleCase = titleCase;
-  name = () => titleCase(this.node().name);
+  /** The model hands out move names title-cased; the pipe wants the slug back. */
+  protected moveSlug(name: unknown): string {
+    return String(name).toLowerCase().replace(/ /g, '-');
+  }
 
   protected onError(event: Event): void {
     const img = event.target as HTMLImageElement;

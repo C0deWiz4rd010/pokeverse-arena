@@ -11,19 +11,23 @@ abstract class LocaleMemoPipe<R> {
   protected readonly i18n = inject(I18nService);
   protected readonly format = inject(I18nFormat);
   private lastLocale: Locale | null = null;
+  private lastRevision = -1;
   private lastArgs: readonly unknown[] = [];
   private lastResult!: R;
 
   protected memo(args: readonly unknown[], compute: () => R): R {
     const locale = this.i18n.locale();
+    const revision = this.i18n.revision();
     if (
       locale === this.lastLocale &&
+      revision === this.lastRevision &&
       args.length === this.lastArgs.length &&
       args.every((a, i) => Object.is(a, this.lastArgs[i]))
     ) {
       return this.lastResult;
     }
     this.lastLocale = locale;
+    this.lastRevision = revision;
     this.lastArgs = args;
     return (this.lastResult = compute());
   }

@@ -884,3 +884,14 @@
     transition: none;
   }
 }
+
+/* Touch screens: finger-sized hit areas. */
+@include touch {
+  .cat,
+  .chip,
+  .berry,
+  .move {
+    min-width: var(--tap);
+    min-height: var(--tap);
+  }
+}

@@ -13,13 +13,13 @@
   }
   @if (svc.itemChoice(); as ic) {
     <section class="item-choice glass" [attr.aria-label]="'Choose a holder' | t">
-      <h3>{{ 'Who should hold {0}?' | t: [ic.name | t] }}</h3>
+      <h2>{{ 'Who should hold {0}?' | t: [ic.name | t] }}</h2>
       <p class="hint">{{ 'Everyone already holds an item — the old one is swapped out.' | t }}</p>
       <div class="holders">
         @for (m of svc.partyMembers(); track $index; let i = $index) {
           <button class="holder" type="button" (click)="svc.chooseItemHolder(i)">
             <img decoding="async" [src]="m.sprite" alt="" loading="lazy" />
-            <span class="h-name">{{ titleCase(m.name) }}</span>
+            <span class="h-name">{{ m.name | pvSpecies }}</span>
             <span class="h-item">{{ itemName(m.item) | t }}</span>
           </button>
         }
@@ -81,8 +81,11 @@
         @if (svc.daily().key) {
           <p class="hint daily-line">
             {{
-              'Last daily: wave {0} · best wave {1} · {2} days played'
-                | t: [svc.daily().result, svc.daily().best, svc.daily().days]
+              svc.daily().days
+                | tn
+                  : 'Last daily: wave {0} · best wave {1} · {2} day played'
+                  : 'Last daily: wave {0} · best wave {1} · {2} days played'
+                  : [svc.daily().result, svc.daily().best, svc.daily().days]
             }}
           </p>
         }
@@ -91,7 +94,7 @@
 
     @case ('starter') {
       <div class="starter glass">
-        <h3>{{ 'Choose your companion' | t }}</h3>
+        <h2>{{ 'Choose your companion' | t }}</h2>
         <p class="hint">{{ 'Level {0}, five Poké Balls, no way back.' | t: [15] }}</p>
         <div class="roster">
           @for (id of svc.starters(); track id) {
@@ -130,7 +133,7 @@
                 'Loop {0}' | t: [s.loop + 1]
               }}</span>
             }
-            <h3>{{ s.biome.name | t }}</h3>
+            <h2>{{ s.biome.name | t }}</h2>
             <span
               class="wave-kind"
               [class.boss]="s.kind === 'boss'"
@@ -192,12 +195,12 @@
     @case ('catch') {
       @if (svc.daze(); as d) {
         <div class="catch glass">
-          <h3>{{ '{0} is dazed!' | t: [titleCase(d.name)] }}</h3>
+          <h2>{{ '{0} is dazed!' | t: [d.name | pvSpecies] }}</h2>
           <img
             decoding="async"
             class="dazed"
             [src]="d.sprite"
-            [alt]="d.name"
+            [alt]="d.name | pvSpecies"
             width="140"
             height="140"
           />
@@ -234,7 +237,7 @@
 
     @case ('reward') {
       <div class="reward glass">
-        <h3>{{ 'The road provides' | t }}</h3>
+        <h2>{{ 'The road provides' | t }}</h2>
         <div class="reward-cards">
           @for (r of svc.rewards(); track $index) {
             <button
@@ -255,8 +258,8 @@
     @case ('shop') {
       <div class="shop glass">
         <header class="shop-head">
-          <h3>{{ 'Wandering Trader' | t }}</h3>
-          <span class="shop-coins"><pv-icon name="gem" /> {{ svc.coins() }}</span>
+          <h2>{{ 'Wandering Trader' | t }}</h2>
+          <span class="shop-coins"><pv-icon name="gem" /> {{ svc.coins() | pvNumber }}</span>
         </header>
         <p class="hint">
           {{ 'The guardian has fallen — spend your coins before pressing on.' | t }}
@@ -273,7 +276,7 @@
                 ><strong>{{ e.label | t }}</strong
                 ><span>{{ e.desc | t }}</span></span
               >
-              <span class="si-cost"><pv-icon name="gem" /> {{ e.cost }}</span>
+              <span class="si-cost"><pv-icon name="gem" /> {{ e.cost | pvNumber }}</span>
             </button>
           }
         </div>
@@ -291,7 +294,7 @@
 
     @case ('lost') {
       <div class="lost glass">
-        <h3>{{ 'The march ends at wave {0}' | t: [svc.wave()] }}</h3>
+        <h2>{{ 'The march ends at wave {0}' | t: [svc.wave()] }}</h2>
         @if (svc.newBest()) {
           <p class="pb">{{ '🏅 New personal best!' | t }}</p>
         }
@@ -322,24 +325,36 @@
         ><pv-icon name="target" /> {{ svc.balls() }}</span
       >
       <span class="party-coins" [attr.title]="'Coins' | t"
-        ><pv-icon name="gem" /> {{ svc.coins() }}</span
+        ><pv-icon name="gem" /> {{ svc.coins() | pvNumber }}</span
       >
       @for (p of svc.partyView(); track $index) {
         <div
           class="pm"
           [class.down]="p.hpPct <= 0"
-          [title]="'{0} · Lv {1}' | t: [titleCase(p.mon.name), p.mon.level]"
+          [title]="'{0} · Lv {1}' | t: [p.mon.name | pvSpecies, p.mon.level]"
         >
-          <img decoding="async" [src]="p.mon.sprite" [alt]="p.mon.name" loading="lazy" />
+          <img
+            decoding="async"
+            [src]="p.mon.sprite"
+            [alt]="p.mon.name | pvSpecies"
+            loading="lazy"
+          />
           <span class="pm-lv">L{{ p.mon.level }}</span>
-          <span class="pm-bar"
+          <span
+            class="pm-bar"
+            role="progressbar"
+            [attr.aria-label]="'{0} HP' | t: [p.mon.name | pvSpecies]"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-valuenow]="p.hpPct"
+            [attr.aria-valuetext]="p.hpPct / 100 | pvPercent"
             ><span class="pm-fill" [class.low]="p.hpPct <= 25" [style.width.%]="p.hpPct"></span
           ></span>
         </div>
       }
     </div>
     @if (svc.relicList().length) {
-      <div class="relics glass" [attr.aria-label]="'Relics held' | t">
+      <div class="relics glass" role="group" [attr.aria-label]="'Relics held' | t">
         @for (r of svc.relicList(); track r.id) {
           <span class="relic-chip" [title]="'{0} — {1}' | t: [r.name | t, r.blurb | t]"
             ><pv-icon [name]="r.icon" /> {{ r.name | t }}</span

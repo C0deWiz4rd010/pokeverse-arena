@@ -9,7 +9,6 @@ import { ToastService } from '../../core/ui/toast/toast.service';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { StateComponent } from '../../core/ui/state/state';
 import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
-import { titleCase } from '../../core/ui/format';
 import {
   SHOWDOWN_STATS,
   type ShowdownMon,
@@ -21,6 +20,9 @@ import {
   statValue,
 } from '../../game/showdown/showdown-logic';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { LocaleNumberPipe, TranslatePartsPipe } from '../../core/i18n/i18n.pipes';
+import { SpeciesNamePipe } from '../../core/api/species-names';
 
 const MAX_ID = 1025;
 
@@ -35,7 +37,15 @@ type Phase = 'intro' | 'loading' | 'playing' | 'reveal' | 'over' | 'error';
 @Component({
   selector: 'pv-showdown',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PageHeaderComponent, TypeBadgeComponent, StateComponent],
+  imports: [
+    TranslatePipe,
+    TranslatePartsPipe,
+    LocaleNumberPipe,
+    SpeciesNamePipe,
+    PageHeaderComponent,
+    TypeBadgeComponent,
+    StateComponent,
+  ],
   host: { '(document:keydown)': 'onKey($event)' },
   template: `
     <pv-page-header
@@ -55,7 +65,13 @@ type Phase = 'intro' | 'loading' | 'playing' | 'reveal' | 'over' | 'error';
           <li>{{ '💥 One miss ends the run — ties always count for you.' | t }}</li>
         </ul>
         <p class="best">
-          {{ 'Best streak:' | t }} <strong>{{ best() }}</strong>
+          @for (p of 'Best streak: {0}' | tParts: [best()]; track $index) {
+            @if (p.slot) {
+              <strong>{{ p.text }}</strong>
+            } @else {
+              {{ p.text }}
+            }
+          }
         </p>
         <button class="btn btn-primary big" type="button" (click)="start()">
           {{ 'Start Showdown' | t }}
@@ -82,8 +98,13 @@ type Phase = 'intro' | 'loading' | 'playing' | 'reveal' | 'over' | 'error';
       </div>
 
       <div class="prompt">
-        <span class="q">{{ 'Which has the' | t }}</span>
-        <span class="stat-label">{{ stat().label | t }}?</span>
+        @for (p of 'Which has the {0}?' | tParts: [stat().label] : true; track $index) {
+          @if (p.slot) {
+            <span class="stat-label">{{ p.text }}?</span>
+          } @else if (p.text.trim() !== '?') {
+            <span class="q">{{ p.text }}</span>
+          }
+        }
       </div>
 
       <div class="arena" [class.revealing]="phase() === 'reveal' || phase() === 'over'">
@@ -98,15 +119,21 @@ type Phase = 'intro' | 'loading' | 'playing' | 'reveal' | 'over' | 'error';
               [disabled]="phase() !== 'playing'"
               (click)="pick(side)"
             >
-              <img class="art" [src]="m.artwork" [alt]="m.name" loading="eager" decoding="async" />
-              <span class="mon-name">{{ display(m.name) }}</span>
+              <img
+                class="art"
+                [src]="m.artwork"
+                [alt]="m.name | pvSpecies"
+                loading="eager"
+                decoding="async"
+              />
+              <span class="mon-name">{{ m.name | pvSpecies }}</span>
               <span class="types">
                 @for (t of m.types; track t) {
                   <pv-type-badge [type]="t" />
                 }
               </span>
               @if (revealed()) {
-                <span class="value" [class.hi]="sideWins(side)">{{ valueOf(m) }}</span>
+                <span class="value" [class.hi]="sideWins(side)">{{ valueOf(m) | pvNumber }}</span>
               } @else {
                 <span class="tap-hint">{{ 'Tap to pick' | t }}</span>
               }
@@ -122,8 +149,13 @@ type Phase = 'intro' | 'loading' | 'playing' | 'reveal' | 'over' | 'error';
         <section class="over glass">
           <h2>{{ streak() > 0 ? ('Run over!' | t) : ('So close!' | t) }}</h2>
           <p class="final">
-            {{ 'You reached a streak of' | t }} <strong>{{ streak() }}</strong
-            >.
+            @for (p of 'You reached a streak of {0}.' | tParts: [streak()]; track $index) {
+              @if (p.slot) {
+                <strong>{{ p.text }}</strong>
+              } @else {
+                {{ p.text }}
+              }
+            }
           </p>
           @if (newBest()) {
             <p class="record">{{ '🏆 New personal best!' | t }}</p>
@@ -145,6 +177,7 @@ export class ShowdownComponent {
   private readonly save = inject(SaveService);
   private readonly haptics = inject(HapticsService);
   private readonly toast = inject(ToastService);
+  private readonly i18n = inject(I18nService);
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -187,10 +220,6 @@ export class ShowdownComponent {
 
   protected valueOf(m: ShowdownMon): number {
     return statValue(m, this.stat().key);
-  }
-
-  protected display(name: string): string {
-    return titleCase(name.replace(/-/g, ' '));
   }
 
   /** The best streak when this run started (for the end-of-run "new best" banner). */
@@ -246,7 +275,7 @@ export class ShowdownComponent {
   }
 
   protected async share(): Promise<void> {
-    const text = shareText(this.streak(), this.best());
+    const text = shareText(this.streak(), this.best(), (key, params) => this.i18n.t(key, params));
     try {
       if (typeof navigator !== 'undefined' && navigator.share) {
         await navigator.share({ text });

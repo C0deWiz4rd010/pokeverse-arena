@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { DEFAULT_IDENTITY, type ProfileState } from '../../core/models/profile';
 import { dailyFusionPair } from '../../game/fusion/fusion';
 import { dailySeed } from '../../core/utils/rng';
@@ -106,6 +107,23 @@ describe('HomeComponent', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('translates the rank inside the dashboard sentence', async () => {
+    TestBed.overrideProvider(ProfileService, {
+      useValue: {
+        state,
+        unlocked,
+        totalAchievements: 10,
+        rank: signal('Legend'),
+        identity: signal(DEFAULT_IDENTITY),
+        refresh,
+      },
+    });
+    await TestBed.inject(I18nService).set('de');
+    await mount();
+    expect(root().querySelector('.dash-rank')?.textContent).toBe('Legende-Trainer');
+    localStorage.clear();
   });
 
   it('refreshes progress and renders the trainer dashboard chips', async () => {

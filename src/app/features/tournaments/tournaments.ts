@@ -8,7 +8,6 @@ import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { SpinnerComponent } from '../../core/ui/spinner/spinner';
 import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { IconComponent } from '../../core/ui/icon/icon';
-import { titleCase } from '../../core/ui/format';
 import type { Battler } from '../../game/engine';
 import {
   ROUND_LABEL,
@@ -26,8 +25,17 @@ import {
   type BracketMatch,
   type ModeId,
   type PlayerMatchSetup,
+  type Trainer,
 } from '../../game/tournament';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { I18nService, tr } from '../../core/i18n/i18n.service';
+import {
+  LocaleNumberPipe,
+  LocalePercentPipe,
+  PluralPipe,
+  TranslatePartsPipe,
+} from '../../core/i18n/i18n.pipes';
+import { SpeciesNamePipe } from '../../core/api/species-names';
 
 @Component({
   selector: 'pv-tournaments',
@@ -40,6 +48,11 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
     SpinnerComponent,
     TypeBadgeComponent,
     IconComponent,
+    SpeciesNamePipe,
+    PluralPipe,
+    TranslatePartsPipe,
+    LocaleNumberPipe,
+    LocalePercentPipe,
   ],
   templateUrl: './tournaments.html',
   styleUrl: './tournaments.scss',
@@ -47,7 +60,7 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 export class TournamentsComponent {
   protected readonly svc = inject(TournamentService);
   private readonly confirm = inject(ConfirmService);
-  protected readonly titleCase = titleCase;
+  private readonly i18n = inject(I18nService);
   protected readonly modes = TOURNAMENT_MODES;
   protected readonly formats = TOURNAMENT_FORMATS;
   protected readonly roundLabel = ROUND_LABEL;
@@ -86,6 +99,18 @@ export class TournamentsComponent {
     if (!b) return [];
     return ROUND_ORDER.map((id) => ({ id, label: ROUND_LABEL[id], matches: b.rounds[id] }));
   });
+
+  /**
+   * The bracket as text for screen readers (the drawn tree is hidden from them): one list per
+   * round, one sentence per match.
+   */
+  protected readonly bracketText = computed(() =>
+    this.columns().map((col) => ({
+      id: col.id,
+      label: col.label,
+      lines: col.matches.map((m, i) => this.matchSentence(col.label, i + 1, m)),
+    })),
+  );
 
   protected readonly championIsPlayer = computed(() => this.svc.champion()?.isPlayer ?? false);
 
@@ -181,6 +206,27 @@ export class TournamentsComponent {
     this.selectedFormat.set(format);
   }
 
+  /** Arrow keys / Home / End move the selection and the focus inside the format radio group. */
+  protected onFormatKey(event: KeyboardEvent): void {
+    const count = this.formats.length;
+    const at = this.formats.findIndex((f) => f.id === this.selectedFormat());
+    const step: Record<string, number> = {
+      ArrowRight: at + 1,
+      ArrowDown: at + 1,
+      ArrowLeft: at - 1,
+      ArrowUp: at - 1,
+      Home: 0,
+      End: count - 1,
+    };
+    const next = step[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const index = (next + count) % count;
+    this.selectedFormat.set(this.formats[index]!.id);
+    const group = (event.target as HTMLElement).parentElement!;
+    group.querySelectorAll<HTMLElement>('[role=radio]')[index]?.focus();
+  }
+
   protected async start(mode: ModeId): Promise<void> {
     if (this.svc.savedRun()) {
       const ok = await this.confirm.ask({
@@ -260,6 +306,42 @@ export class TournamentsComponent {
   }
 
   /* -------------------------------------------------------------- helpers */
+
+  private trainerName(t: Trainer | null): string {
+    if (!t) return this.i18n.t('TBD');
+    return t.isRival ? this.i18n.t('{0} (your rival)', [t.name]) : t.name;
+  }
+
+  private matchSentence(round: string, n: number, m: BracketMatch): string {
+    const head = [tr(round), n];
+    const you = m.a?.isPlayer ? m.a : m.b?.isPlayer ? m.b : null;
+    const other = you === m.a ? m.b : m.a;
+    if (!m.played) {
+      return you
+        ? this.i18n.t('{0}, match {1}: you against {2}, not played', [
+            ...head,
+            this.trainerName(other),
+          ])
+        : this.i18n.t('{0}, match {1}: {2} against {3}, not played', [
+            ...head,
+            this.trainerName(m.a),
+            this.trainerName(m.b),
+          ]);
+    }
+    const winner = m.winner === 1 ? m.b : m.a;
+    const loser = m.winner === 1 ? m.a : m.b;
+    if (winner?.isPlayer) {
+      return this.i18n.t('{0}, match {1}: you beat {2}', [...head, this.trainerName(loser)]);
+    }
+    if (loser?.isPlayer) {
+      return this.i18n.t('{0}, match {1}: {2} beat you', [...head, this.trainerName(winner)]);
+    }
+    return this.i18n.t('{0}, match {1}: {2} beat {3}', [
+      ...head,
+      this.trainerName(winner),
+      this.trainerName(loser),
+    ]);
+  }
 
   protected hasPlayer(m: BracketMatch): boolean {
     return !!(m.a?.isPlayer || m.b?.isPlayer);

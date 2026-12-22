@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryService } from '../../../core/audio/cry.service';
 import { PokedexDetailService, type QuickDetail } from '../pokedex-detail.service';
 import { ShowcaseComponent } from './showcase';
+import { GERMAN_NAMES_PROVIDER, useGerman } from '../../../core/ui/german-names.testing';
 
 function detail(id: number, name: string): QuickDetail {
   return {
@@ -53,6 +54,7 @@ function setup() {
         useValue: { load, loadChain: () => Promise.resolve([]) },
       },
       { provide: CryService, useValue: { play: vi.fn(), playing: () => null } },
+      GERMAN_NAMES_PROVIDER,
     ],
   });
   vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
@@ -107,5 +109,14 @@ describe('ShowcaseComponent', () => {
     expect((el.querySelector('.jump input') as HTMLInputElement).value).toBe('25');
     press({ key: 'ArrowRight' });
     expect((el.querySelector('.jump input') as HTMLInputElement).value).toBe('26');
+  });
+  it('shows the German name in the German UI', async () => {
+    const { fixture, el, pending } = setup();
+    await useGerman();
+    pending.get(25)!.resolve(detail(25, 'charizard'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('.name')?.textContent).toBe('Glurak');
+    localStorage.removeItem('pv:locale');
   });
 });

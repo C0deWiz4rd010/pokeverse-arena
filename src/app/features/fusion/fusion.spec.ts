@@ -10,6 +10,8 @@ import { ToastService } from '../../core/ui/toast/toast.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { FusionComponent } from './fusion';
 import { FusionService } from './fusion.service';
+import { SpeciesNamesService } from '../../core/api/species-names';
+import { I18nService } from '../../core/i18n/i18n.service';
 
 const STAT_NAMES = [
   'hp',
@@ -54,6 +56,34 @@ const entry = (id: number): PokedexEntry => ({
   types: [],
   gen: 1,
 });
+
+/** German UI with a tiny species list (index = dex number - 1). */
+async function german(): Promise<void> {
+  const de: string[] = [];
+  const slugs: string[] = [];
+  for (const [id, slug, name] of [
+    [4, 'charmander', 'Glumanda'],
+    [5, 'charmeleon', 'Glutexo'],
+    [6, 'charizard', 'Glurak'],
+    [25, 'pikachu', 'Pikachu'],
+    [133, 'eevee', 'Evoli'],
+  ] as const) {
+    slugs[id - 1] = slug;
+    de[id - 1] = name;
+  }
+  const body = JSON.stringify({
+    moves: { flamethrower: 'Flammenwurf', ember: 'Glut' },
+    abilities: {},
+    slugs: Array.from(slugs, (x) => x ?? ''),
+    de: Array.from(de, (x) => x ?? ''),
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.resolve(new Response(body))),
+  );
+  await TestBed.inject(I18nService).set('de');
+  await TestBed.inject(SpeciesNamesService).load();
+}
 
 describe('FusionComponent', () => {
   let fixture: ComponentFixture<FusionComponent>;
@@ -372,5 +402,20 @@ describe('FusionComponent', () => {
     await lab.setSlot('head', 77);
     await flush();
     expect(root().querySelector('.error')?.textContent).toContain('Could not load that Pokémon');
+  });
+
+  it('suggests and shows German names', async () => {
+    await mount();
+    await german();
+    const input = root().querySelector<HTMLInputElement>('#head-input')!;
+    input.value = 'glur';
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    expect(root().querySelector('#head-listbox li span')?.textContent).toBe('Glurak');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await flush();
+    expect(lab.headId()).toBe(6);
+    vi.unstubAllGlobals();
+    localStorage.clear();
   });
 });

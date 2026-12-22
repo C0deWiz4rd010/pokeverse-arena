@@ -3,6 +3,8 @@
  *
  *   node tools/serve-dist.mjs [port]      # default 4300, serves dist/pokeverse-arena/browser
  *
+ * BASE_PATH=/pokeverse-arena/ serves it below that path, like GitHub Pages does.
+ *
  * Reachable as http://localhost:PORT and, so the service worker registers (it skips plain
  * localhost), as http://pv.localhost:PORT in Chromium.
  */
@@ -17,6 +19,7 @@ const ROOT = normalize(
     fileURLToPath(new URL('../dist/pokeverse-arena/browser', import.meta.url)),
 );
 const PORT = Number(process.argv[2] ?? process.env.PORT ?? 4300);
+const BASE_PATH = `/${(process.env.BASE_PATH ?? '').replace(/^\/+|\/+$/g, '')}/`.replace('//', '/');
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -36,7 +39,11 @@ const TYPES = {
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://x');
-    let file = normalize(join(ROOT, decodeURIComponent(url.pathname)));
+    if (!url.pathname.startsWith(BASE_PATH)) {
+      res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
+      return;
+    }
+    let file = normalize(join(ROOT, decodeURIComponent(url.pathname.slice(BASE_PATH.length - 1))));
     if (!file.startsWith(ROOT + sep) && file !== ROOT) {
       res.writeHead(403).end();
       return;
@@ -72,4 +79,4 @@ createServer(async (req, res) => {
   } catch (e) {
     res.writeHead(500).end(String(e));
   }
-}).listen(PORT, () => console.log(`serving ${ROOT} on :${PORT}`));
+}).listen(PORT, () => console.log(`serving ${ROOT} on :${PORT}${BASE_PATH}`));

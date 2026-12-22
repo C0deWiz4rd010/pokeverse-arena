@@ -32,7 +32,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
         [class.flash]="flash()"
         [class.pulse]="pulse()"
         [src]="art(spriteId())"
-        [alt]="caption()"
+        [alt]="caption() | t"
       />
       <p class="evo-text" role="status">{{ caption() | t }}</p>
       @if (waiting()) {

@@ -13,6 +13,8 @@ import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import type { GymLeader } from '../../game/arena/gym-leaders';
 import type { MatchOutcome } from '../../game/tournament';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { LocaleNumberPipe, LocalePercentPipe, PluralPipe } from '../../core/i18n/i18n.pipes';
+import { SpeciesNamePipe } from '../../core/api/species-names';
 
 interface ScoutMon {
   readonly species: string;
@@ -30,6 +32,10 @@ interface ScoutMon {
     TypeBadgeComponent,
     IconComponent,
     TournamentMatchComponent,
+    SpeciesNamePipe,
+    PluralPipe,
+    LocaleNumberPipe,
+    LocalePercentPipe,
   ],
   templateUrl: './arena.html',
   styleUrl: './arena.scss',

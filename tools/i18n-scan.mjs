@@ -14,11 +14,12 @@
  *   SHOTS_BASE=http://localhost:4300 npm run i18n:scan  # against `node tools/serve-dist.mjs`
  *
  * Env: SHOTS_BASE (default http://localhost:4200), PW_CHANNEL, I18N_SCAN_VERBOSE=1 lists all
- * suspicious lines instead of the first 15 per route. The Adventure (#/adventure, the RPG)
- * is deliberately not part of this run.
+ * suspicious lines instead of the first 15 per route. The Adventure (#/adventure, the RPG) is
+ * checked screen by screen, see adventure-states.mjs.
  */
 import { chromium } from 'playwright';
 import { knownEnglish } from './i18n-dict.mjs';
+import { walkAdventure } from './adventure-states.mjs';
 
 const BASE = (process.env.SHOTS_BASE ?? 'http://localhost:4200').replace(/\/+$/, '');
 const VERBOSE = process.env.I18N_SCAN_VERBOSE === '1';
@@ -38,10 +39,9 @@ const ALL = [
   '#/contest',
   '#/showdown',
   '#/profile',
+  '#/adventure',
 ];
-const routes = (process.argv[2] ? process.argv[2].split(',') : ALL).filter(
-  (r) => !r.startsWith('#/adventure'),
-);
+const routes = process.argv[2] ? process.argv[2].split(',') : ALL;
 
 const ENGLISH =
   /\b(the|and|your|you|you're|with|from|this|that|for|of|to|is|are|will|have|has|into|once|every|each|more|than|not|only|first|then|their|when|before|after|can|per|any|all|its|it's|one|new|best|win|lose)\b/i;
@@ -65,19 +65,31 @@ async function waitForServer() {
 
 await waitForServer();
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
-const ctx = await browser.newContext({
-  viewport: { width: 1280, height: 900 },
-  locale: 'de-DE',
-  reducedMotion: 'reduce',
-});
-// I18nService reads the plain string stored under 'pv:locale' (safeGet/safeSet).
-await ctx.addInitScript(() => localStorage.setItem('pv:locale', 'de'));
-const page = await ctx.newPage();
+async function newPage() {
+  const ctx = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+    locale: 'de-DE',
+    reducedMotion: 'reduce',
+  });
+  // I18nService reads the plain string stored under 'pv:locale' (safeGet/safeSet).
+  await ctx.addInitScript(() => localStorage.setItem('pv:locale', 'de'));
+  return ctx.newPage();
+}
+const page = await newPage();
 
 let missing = 0;
 let suspicious = 0;
 const failures = [];
 for (const r of routes) {
+  if (r.startsWith('#/adventure')) {
+    // Its own context: the walk starts a new game.
+    const own = await newPage();
+    await walkAdventure(own, BASE, (screen) => report(own, `${r} (${screen})`)).catch((e) =>
+      failures.push(`${r}: ${e.message.split('\n')[0]}`),
+    );
+    await own.context().close();
+    continue;
+  }
   await page
     .goto(`${BASE}/${r}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
     .catch(() => {});
@@ -87,6 +99,10 @@ for (const r of routes) {
     .catch(() => console.log(`⚠ ${r}: routed component did not appear`));
   await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(800);
+  await report(page, r);
+}
+
+async function report(page, r) {
   const { lines, lang } = await page.evaluate(() => {
     const out = new Set();
     // Text marked with another language on purpose (e.g. the "English" endonym in the

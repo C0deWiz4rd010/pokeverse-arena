@@ -360,3 +360,10 @@ pv-battle-fx { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
     .cmd:hover:not(:disabled) { transform: none; }
   }
 }
+
+@include touch {
+  .cmd,
+  .bag-row,
+  .party-row { min-height: 44px; }
+  .speed-chip { min-width: 44px; min-height: 44px; }
+}

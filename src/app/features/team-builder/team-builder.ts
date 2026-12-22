@@ -32,8 +32,10 @@ import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { copyText, downloadBlob } from '../../core/ui/share';
 import { spriteUrl } from '../../core/utils/dex';
-import { normalizePokemonQuery } from '../../core/utils/search';
+import { localNameKeys, normalizePokemonQuery } from '../../core/utils/search';
 import { GAUNTLET_TEAM_SIZE, TEAM_SIZE } from '../arena/arena-teams.service';
+import { MoveNamePipe, SpeciesNamePipe, SpeciesNamesService } from '../../core/api/species-names';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
 
 type MoveSort = 'learn' | 'power' | 'name';
 
@@ -65,6 +67,8 @@ const GENERATIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslatePipe,
+    SpeciesNamePipe,
+    MoveNamePipe,
     StateComponent,
     TypeBadgeComponent,
     SpinnerComponent,
@@ -79,7 +83,10 @@ export class TeamBuilderComponent {
   private readonly pokedex = inject(PokedexService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
-  private readonly i18n = inject(I18nService);
+  protected readonly i18n = inject(I18nService);
+  protected readonly speciesNames = inject(SpeciesNamesService);
+  /** Reduced motion, Data Saver and 2G keep the still art (no GIF download). */
+  protected readonly animationAllowed = inject(HeavyAssetPolicy).animatedSprites();
 
   protected readonly MAX_TEAM = MAX_TEAM;
   /** How many members the Arena (gym fights) and the Champion Gauntlet field. */
@@ -188,8 +195,15 @@ export class TeamBuilderComponent {
   private filteredMoves(member: TeamMember): PickerMove[] {
     const q = normalizePokemonQuery(this.moveQuery()[member.uid] ?? '');
     const info = this.store.moveInfo();
+    // Search the slug and the name on screen; sort by the latter.
+    const shown = (name: string) => this.speciesNames.move(name);
+    const byName = (a: PickerMove, b: PickerMove) => shown(a.name).localeCompare(shown(b.name));
+    const matches = (name: string) =>
+      [name, ...localNameKeys(shown(name))].some(
+        (key) => key.includes(q) || key.replace(/-/g, '').includes(q),
+      );
     const rows: PickerMove[] = member.movePool
-      .filter((name) => !q || name.includes(q) || name.replace(/-/g, '').includes(q))
+      .filter((name) => !q || matches(name))
       .map((name) => ({
         name,
         chosen: member.moves.includes(name),
@@ -206,11 +220,13 @@ export class TeamBuilderComponent {
         (a, b) =>
           methodRank(a.learn) - methodRank(b.learn) ||
           (a.learn?.level ?? 0) - (b.learn?.level ?? 0) ||
-          a.name.localeCompare(b.name),
+          byName(a, b),
       );
     } else if (sort === 'power') {
       const power = (r: PickerMove) => (r.info ? (r.info.power ?? 0) : -1);
-      rows.sort((a, b) => power(b) - power(a) || a.name.localeCompare(b.name));
+      rows.sort((a, b) => power(b) - power(a) || byName(a, b));
+    } else {
+      rows.sort(byName);
     }
     // Chosen moves always stay visible at the top.
     return [...rows.filter((r) => r.chosen), ...rows.filter((r) => !r.chosen)];
@@ -276,7 +292,7 @@ export class TeamBuilderComponent {
   }
 
   protected displayName(member: TeamMember): string {
-    return member.nickname || titleCase(member.name);
+    return member.nickname || this.speciesNames.name(member.name);
   }
 
   /** Colour a stat value the same way the stat bars do. */

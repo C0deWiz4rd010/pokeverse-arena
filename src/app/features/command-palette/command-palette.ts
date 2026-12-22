@@ -17,6 +17,7 @@ import { IconComponent } from '../../core/ui/icon/icon';
 import type { IconName } from '../../core/ui/icon/icons.data';
 import { RecentPokemonService } from '../../core/recent/recent-pokemon.service';
 import { titleCase } from '../../core/ui/format';
+import { SpeciesNamesService } from '../../core/api/species-names';
 import { dailySeed } from '../../core/utils/rng';
 import { APP_PAGES } from '../../core/pages/app-pages';
 import { randomDexId, spriteUrl } from '../../core/utils/dex';
@@ -64,6 +65,7 @@ export class CommandPaletteComponent {
   private readonly recent = inject(RecentPokemonService);
   private readonly i18n = inject(I18nService);
   private readonly collection = inject(CollectionService);
+  private readonly species = inject(SpeciesNamesService);
 
   readonly open = input.required<boolean>();
   readonly closed = output<void>();
@@ -94,7 +96,7 @@ export class CommandPaletteComponent {
         title: 'Recent',
         items: this.recent.list().map((r) => ({
           key: 'recent:' + r.id,
-          label: titleCase(r.name),
+          label: this.species.name(r.name),
           hint: '#' + r.id,
           sprite: spriteUrl(r.id),
           run: () => void this.router.navigate(['/pokemon', r.id]),
@@ -201,13 +203,15 @@ export class CommandPaletteComponent {
   /** Pokémon hits through the shared search ("mr mime", "#25", "tapu koko" …). */
   private searchPokemon(q: string): PaletteItem[] {
     const caught = this.collection.caught();
-    return searchDexEntries(this.dex.entries(), q, MAX_POKEMON_HITS).map((e) => ({
+    return searchDexEntries(this.dex.entries(), q, MAX_POKEMON_HITS, (e) =>
+      this.species.searchKeys(e.id),
+    ).map((e) => ({
       key: 'mon:' + e.id,
-      label: titleCase(e.name),
+      label: this.species.name(e.name),
       hint:
         '#' +
         e.id +
-        (e.types.length ? ' · ' + e.types.map(titleCase).join(' / ') : '') +
+        (e.types.length ? ' · ' + e.types.map((t) => this.i18n.t(titleCase(t))).join(' / ') : '') +
         (caught.has(e.id) ? ' · ✓' : ''),
       sprite: spriteUrl(e.id),
       run: () => void this.router.navigate(['/pokemon', e.id]),

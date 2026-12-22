@@ -3,7 +3,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { SfxService } from '../../core/audio/sfx.service';
 import { HapticsService } from '../../core/haptics/haptics.service';
-import type { BattleEvent, SideIndex } from '../../game/engine';
+import type { Battler, BattleEvent, SideIndex } from '../../game/engine';
 import {
   BattlePresenterBase,
   hpPercent,
@@ -39,6 +39,7 @@ type Internals = {
   pulseEnter: (side: SideIndex) => void;
   spawnFloat: (side: SideIndex, text: string, cls: string) => void;
   log: () => LogLine[];
+  playerActive: WritableSignal<Battler | null>;
   floats: () => FloatNum[];
   busy: WritableSignal<boolean>;
   skipping: () => boolean;
@@ -104,6 +105,15 @@ describe('BattlePresenterBase', () => {
   }
 
   const sounds = () => play.mock.calls.map(([name]) => name);
+
+  it('shows the display name where an engine line carries the slug', async () => {
+    const host = mount();
+    host.playerActive.set({ name: 'mr-mime' } as Battler);
+    const done = host.playEvents([{ kind: 'status', text: "mr-mime's Flash Fire activated!" }]);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(host.log().at(-1)!.text).toBe("Mr Mime's Flash Fire activated!");
+  });
 
   it('adds a "Turn N" divider for the engine turn events', async () => {
     const c = mount();

@@ -44,6 +44,7 @@ describe('ProfileComponent', () => {
   let haptics: {
     supported: boolean;
     enabled: ReturnType<typeof signal<boolean>>;
+    offByReducedMotion: ReturnType<typeof signal<boolean>>;
     toggle: ReturnType<typeof vi.fn>;
   };
   let cache: {
@@ -80,7 +81,12 @@ describe('ProfileComponent', () => {
       setMuted: vi.fn((on: boolean) => sfx.muted.set(on)),
       setVolume: vi.fn(),
     };
-    haptics = { supported: true, enabled: signal(true), toggle: vi.fn() };
+    haptics = {
+      supported: true,
+      enabled: signal(true),
+      offByReducedMotion: signal(false),
+      toggle: vi.fn(),
+    };
     cache = {
       loadState: vi.fn(() => Promise.resolve(undefined)),
       deleteState: vi.fn(() => Promise.resolve()),
@@ -254,6 +260,28 @@ describe('ProfileComponent', () => {
 
     byText('Haptic feedback')!.click();
     expect(haptics.toggle).toHaveBeenCalled();
+  });
+
+  it('says next to the switch why reduced motion left vibration off', async () => {
+    await mount();
+    const row = () => byText('Haptic feedback')!;
+    expect(row().hasAttribute('aria-describedby')).toBe(false);
+
+    haptics.enabled.set(false);
+    haptics.offByReducedMotion.set(true);
+    await flush();
+    const hint = root().querySelector(`#${row().getAttribute('aria-describedby')}`)!;
+    expect(hint.textContent).toContain('reduced motion');
+  });
+
+  it('exposes rank progress as a named progressbar and keeps the headings in order', async () => {
+    await mount();
+    const bar = root().querySelector('.rank-bar')!;
+    expect(bar.getAttribute('role')).toBe('progressbar');
+    expect(bar.getAttribute('aria-label')).toMatch(/^Rank progress \d+%$/);
+    expect(bar.getAttribute('aria-valuenow')).toMatch(/^\d+$/);
+    expect(root().querySelector('h3, h4')).toBeNull();
+    expect(root().querySelectorAll('h2.h').length).toBeGreaterThan(3);
   });
 
   it('hides the haptics switch on devices without vibration', async () => {

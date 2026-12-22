@@ -12,8 +12,8 @@
           type="button"
           (click)="go(prevId())"
           [attr.title]="'Previous (←)' | t"
-          [attr.aria-label]="'Previous Pokémon' | t"
         >
+          <span class="sr-only">{{ 'Previous Pokémon' | t }}</span>
           ‹ #{{ prevId() }}
         </button>
         <button
@@ -21,8 +21,8 @@
           type="button"
           (click)="go(nextId())"
           [attr.title]="'Next (→)' | t"
-          [attr.aria-label]="'Next Pokémon' | t"
         >
+          <span class="sr-only">{{ 'Next Pokémon' | t }}</span>
           #{{ nextId() }} ›
         </button>
       </div>
@@ -53,7 +53,7 @@
                 type="button"
                 (click)="playCry()"
                 [class.pulse]="cry.playing() === s.pokemon.id"
-                [attr.aria-label]="'Play cry' | t"
+                [attr.aria-label]="'Play the cry of {0}' | t: [(s.pokemon.name | pvSpecies)]"
               >
                 <pv-icon name="volume-2" />
               </button>
@@ -64,7 +64,7 @@
               [class.on]="isFavorite()"
               (click)="toggleFavorite()"
               [attr.aria-pressed]="isFavorite()"
-              [attr.aria-label]="'Favorite' | t"
+              [attr.aria-label]="'Favorite {0}' | t: [(s.pokemon.name | pvSpecies)]"
             >
               <pv-icon name="heart" />
             </button>
@@ -74,7 +74,7 @@
               [class.on]="shiny()"
               (click)="toggleShiny()"
               [attr.aria-pressed]="shiny()"
-              [attr.aria-label]="'Shiny' | t"
+              [attr.aria-label]="'Shiny {0}' | t: [(s.pokemon.name | pvSpecies)]"
             >
               <pv-icon name="sparkles" />
             </button>
@@ -97,7 +97,7 @@
             class="sprite"
             [class.pixel]="animated()"
             [src]="spriteSrc()"
-            [alt]="titleCase(s.pokemon.name)"
+            [alt]="s.pokemon.name | pvSpecies"
             (error)="onSpriteError($event)"
           />
         </div>
@@ -126,7 +126,7 @@
           }
         </div>
 
-        <h1>{{ titleCase(s.pokemon.name) }}</h1>
+        <h1>{{ s.pokemon.name | pvSpecies }}</h1>
         <p class="genus">
           {{ i18n.isGerman() && s.species.de?.genus ? s.species.de.genus : s.species.genus }}
         </p>
@@ -140,11 +140,11 @@
         <div class="meta">
           <div>
             <span>{{ 'Height' | t }}</span
-            ><b>{{ s.pokemon.heightM }} m</b><small>{{ metersToFeet(s.pokemon.heightM) }}</small>
+            ><b>{{ s.pokemon.heightM | pvNumber }} m</b><small>{{ metersToFeet(s.pokemon.heightM) }}</small>
           </div>
           <div>
             <span>{{ 'Weight' | t }}</span
-            ><b>{{ '{0} kg' | t: [s.pokemon.weightKg] }}</b
+            ><b>{{ '{0} kg' | t: [(s.pokemon.weightKg | pvNumber)] }}</b
             ><small>{{ kgToLbs(s.pokemon.weightKg) }}</small>
           </div>
           <div>
@@ -180,7 +180,7 @@
             class="btn ghost"
             routerLink="/battle"
             [queryParams]="{ pokemon: s.pokemon.name }"
-            [attr.title]="'Battle with {0}' | t: [titleCase(s.pokemon.name)]"
+            [attr.title]="'Battle with {0}' | t: [(s.pokemon.name | pvSpecies)]"
             ><pv-icon name="swords" /> {{ 'Battle' | t }}</a
           >
           <a
@@ -323,12 +323,16 @@
           <h2>{{ 'Profile' | t }}</h2>
           @if (gender(); as g) {
             <div class="gender">
-              <span class="g-label male">♂ {{ g.male | t }}%</span>
+              <span class="g-label male"
+                >♂ {{ g.male / 100 | pvPercent: { maximumFractionDigits: 1 } }}</span
+              >
               <div class="g-bar">
                 <span class="g-male" [style.width.%]="g.male"></span
                 ><span class="g-female" [style.width.%]="g.female"></span>
               </div>
-              <span class="g-label female">{{ g.female | t }}% ♀</span>
+              <span class="g-label female"
+                >{{ g.female / 100 | pvPercent: { maximumFractionDigits: 1 } }} ♀</span
+              >
             </div>
           } @else {
             <p class="muted small">{{ 'Genderless' | t }}</p>
@@ -358,25 +362,25 @@
           <ul class="profile">
             <li>
               <span>{{ 'Generation' | t }}</span
-              ><b>{{ titleCase(s.species.generation) }}</b>
+              ><b>{{ generationLabel(s.species.generation) }}</b>
             </li>
             <li>
               <span>{{ 'Egg groups' | t }}</span
               ><b
                 >{{ s.species.eggGroups.length ? '' : '—' }}
-                @for (eg of s.species.eggGroups; track eg) {
-                  {{ titleCase(eg) | t }}
+                @for (eg of s.species.eggGroups; track eg; let last = $last) {
+                  {{ eggGroupLabel(eg) | t }}{{ last ? '' : ' · ' }}
                 }
               </b>
             </li>
             <li>
               <span>{{ 'Color' | t }}</span
-              ><b>{{ titleCase(s.species.color) }}</b>
+              ><b>{{ titleCase(s.species.color) | t }}</b>
             </li>
             @if (s.species.habitat) {
               <li>
                 <span>{{ 'Habitat' | t }}</span
-                ><b>{{ titleCase(s.species.habitat) }}</b>
+                ><b>{{ titleCase(s.species.habitat) | t }}</b>
               </li>
             }
           </ul>
@@ -414,19 +418,25 @@
               <select (change)="onVersionGroup($event)">
                 @for (g of versionGroups(); track g) {
                   <option [value]="g" [selected]="g === activeVersionGroup()">
-                    {{ titleCase(g) }}
+                    {{ titleCase(g) | t }}
                   </option>
                 }
               </select>
             </label>
           }
-          <div class="tabs" role="group" [attr.aria-label]="'How the move is learned' | t">
+          <div
+            class="tabs"
+            pvRadioGroup
+            [attr.aria-label]="'How the move is learned' | t"
+          >
             @for (tab of moveTabs; track tab.id) {
               <button
                 type="button"
                 class="tab"
+                role="radio"
                 [class.active]="moveTab() === tab.id"
-                [attr.aria-pressed]="moveTab() === tab.id"
+                [attr.aria-checked]="moveTab() === tab.id"
+                [attr.tabindex]="moveTab() === tab.id ? 0 : -1"
                 (click)="moveTab.set(tab.id)"
               >
                 {{ tab.label | t }}
@@ -447,9 +457,9 @@
                     @if (moveTab() === 'level-up') {
                       <span class="lvl">{{ 'Lv {0}' | t: [mv.level] }}</span>
                     } @else if (moveTab() === 'other') {
-                      <span class="lvl">{{ titleCase(mv.method) }}</span>
+                      <span class="lvl">{{ titleCase(mv.method) | t }}</span>
                     }
-                    <span class="mname">{{ titleCase(mv.name) }}</span>
+                    <span class="mname">{{ mv.name | pvMove }}</span>
                     <pv-icon name="arrow-right" />
                   </button>
                   @if (expandedMove() === mv.name) {
@@ -457,7 +467,7 @@
                       @if (moveInfo()[mv.name]; as info) {
                         <div class="md-head">
                           <pv-type-badge [type]="info.type" />
-                          <span class="md-class">{{ info.damageClass }}</span>
+                          <span class="md-class">{{ info.damageClass | t }}</span>
                           <span class="md-stat">{{ 'PWR {0}' | t: [info.power ?? '—'] }}</span>
                           <span class="md-stat">{{ 'ACC {0}' | t: [info.accuracy ?? '—'] }}</span>
                           <span class="md-stat">{{ 'PP {0}' | t: [info.pp ?? '—'] }}</span>

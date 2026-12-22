@@ -2,6 +2,7 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
+import { plainResolver } from '../../core/i18n/i18n-params';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { CollectionService } from '../../core/collection/collection.service';
 import type { EvolutionChainDto } from '../../core/dto/pokeapi.dto';
@@ -249,7 +250,7 @@ describe('OdysseyService battle flow', () => {
       expect(svc.partyView()[0]!.mon.name).toBe('charmeleon');
       // Evolutions are announced together in one summary toast.
       expect(svc.toast()).toContain('Evolved');
-      expect(String(svc.toastParams()[0])).toContain('charmander → charmeleon');
+      expect(plainResolver(svc.toastParams()[0], '0')).toBe('Charmander → Charmeleon');
     });
 
     it('a fainted member stays fainted until a heal revives it', async () => {
