@@ -1,8 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
-  HostListener,
   computed,
   effect,
   inject,
@@ -30,7 +30,6 @@ import { BattleFxComponent } from '../../battle/pixi/battle-fx';
 import { BattlePresenterBase, sleep, type PresenterTimes } from '../../battle/battle-presenter';
 import { animatedSprite, officialArtwork } from '../../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../../core/ui/format';
-import { SeededRng } from '../../../core/utils/rng';
 import { applyXp, shareXp, xpYield } from '../../../game/rpg/xp';
 import { firstAlive, makePartyMon } from '../../../game/rpg/party';
 import { attemptCatch, type RpgBallId } from '../../../game/rpg/catch';
@@ -41,6 +40,7 @@ import { battleScene } from '../../../game/rpg/battle-scene';
 import { timeBand } from '../../../game/rpg/time';
 import type { ItemId, PartyMon } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { INPUT_HUB, type InputPress } from '../overworld/input-hub';
 import { tr, trNum, type I18nText } from '../../../core/i18n/i18n-params';
 import { SpeciesNamePipe, SpeciesNamesService } from '../../../core/api/species-names';
 
@@ -195,6 +195,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
 
   constructor() {
     super();
+    inject(DestroyRef).onDestroy(inject(INPUT_HUB).push({ level: 'battle', press: (p) => this.onPress(p) }));
     effect(() => {
       const setup = this.svc.battleSetup();
       if (this.started || !setup) return;
@@ -263,21 +264,20 @@ export class RpgBattleComponent extends BattlePresenterBase {
     this.version.update((v) => v + 1);
   }
 
-  @HostListener('document:keydown', ['$event'])
-  protected onKey(e: KeyboardEvent): void {
-    if (this.done() || this.busy() || this.loading()) return;
+  /** Escape / X goes back a menu; number keys pick a move. */
+  private onPress({ action, key, repeat }: InputPress): boolean {
+    if (this.done() || this.busy() || this.loading()) return false;
     const menu = this.menu();
-    if ((e.key === 'Escape' || e.key === 'x') && menu !== 'main') {
+    if (action === 'cancel' && menu !== 'main') {
       this.backToMain();
-    } else if (menu === 'fight') {
-      const n = Number(e.key);
-      const slots = this.moveSlots();
-      const usable = this.struggling() ? n === 1 : (slots[n - 1]?.pp ?? 0) > 0;
-      if (usable) {
-        e.preventDefault();
-        void this.useMove(n - 1);
-      }
+      return true;
     }
+    if (menu !== 'fight') return false;
+    const n = Number(key);
+    const usable = this.struggling() ? n === 1 : (this.moveSlots()[n - 1]?.pp ?? 0) > 0;
+    if (!usable) return false;
+    if (!repeat) void this.useMove(n - 1);
+    return true;
   }
 
   /* ------------------------------------------------------------- setup */
@@ -488,6 +488,9 @@ export class RpgBattleComponent extends BattlePresenterBase {
       return;
     }
     if (!this.svc.consumeItem(ball)) return;
+    // the saved stream: reloading and throwing again gives the same result
+    const rng = this.svc.catchRng();
+    if (!rng) return;
     this.menu.set('main');
     this.busy.set(true);
     const foe = tb.active(1);
@@ -495,7 +498,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
     const hpPct = foe.currentHp / foe.maxHp;
     // Keen Throw (Hive Badge) nudges every ball's odds.
     const rate = Math.min(255, this.foeCatchRate * catchBonus(this.svc.badges()));
-    const caught = attemptCatch(rate, hpPct, foe.status, ball, new SeededRng(`catch-${Date.now()}-${Math.random()}`));
+    const caught = attemptCatch(rate, hpPct, foe.status, ball, rng);
     if (!caught) this.checkpoint(true);
     for (let i = 0; i < 3; i++) {
       this.append('…');

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OverworldInput, type OverworldInputHost } from './input';
+import { InputHub } from './input-hub';
 
 function setup(phase = 'overworld') {
   const ctx = { blocked: false };
@@ -9,11 +10,10 @@ function setup(phase = 'overworld') {
     interact: () => { calls.interact++; },
     openMenu: () => { calls.menu++; },
     fire: (p) => { calls.fired.push(p); },
-    blocked: () => ctx.blocked,
   };
   const surface = document.createElement('div');
   document.body.appendChild(surface);
-  const input = new OverworldInput(host);
+  const input = new OverworldInput(host, new InputHub(() => ctx.blocked));
   input.attach(surface);
   return Object.assign(ctx, { input, calls, surface });
 }

@@ -16,6 +16,9 @@ gorgeous pack.
   × walk frames.
 - `facesets/nj-face-*.png` — 38 px dialogue portraits matching the characters.
 
+- `music/*.opus` — loops from the pack's `Audio/Musics`, re-encoded and levelled by
+  `tools/build-rpg-music.mjs` (the file ↔ track list is in that script).
+
 Earlier versions used Kenney's CC0 "Tiny Town" / "Tiny Dungeon" sheets
 (https://kenney.nl) — thanks to Kenney as well.
 

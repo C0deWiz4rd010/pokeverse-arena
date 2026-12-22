@@ -200,8 +200,41 @@ describe('RpgBattleComponent', () => {
     start([mon('weakling')]);
     const f = await mount();
     await press(f, 'Bag');
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await run(f, 10);
     expect(button(f, 'Fight')).toBeDefined();
+  });
+
+  it('rolls a catch from the saved stream: a reload before the throw cannot change it', async () => {
+    start([mon('weakling')]);
+    const draws: number[] = [];
+    const draw = svc.catchRng;
+    vi.spyOn(svc, 'catchRng').mockImplementation(() => {
+      const rng = draw()!;
+      const value = rng.next();
+      draws.push(value);
+      return { next: () => value } as typeof rng;
+    });
+    let f = await mount();
+    const key = 'pv:rpg:save';
+    const beforeThrow = localStorage.getItem(key)!;
+    await press(f, 'Bag');
+    await press(f, 'Poké Ball');
+    const lines = () => [...el(f).querySelectorAll('.rb-log li')].map((li) => li.textContent!.trim());
+    const outcome = (all: string[]) => all.find((l) => /Gotcha|broke free/.test(l));
+    const first = outcome(lines());
+    expect(first).toBeDefined();
+    f.destroy();
+
+    localStorage.setItem(key, beforeThrow);
+    svc.phase.set('title');
+    svc.battleSetup.set(null);
+    svc.continue(1);
+    f = await mount();
+    await press(f, 'Bag');
+    await press(f, 'Poké Ball');
+    expect(draws).toHaveLength(2);
+    expect(draws[1]).toBe(draws[0]);
+    expect(outcome(lines())).toBe(first);
   });
 });

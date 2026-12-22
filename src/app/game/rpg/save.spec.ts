@@ -87,3 +87,54 @@ describe('sanitizeSave', () => {
     expect(sanitizeSave('x')).toBeNull();
   });
 });
+
+describe('save v3: seeded randomness', () => {
+  /** A save as v3.1.8 wrote it, with every optional part in use. */
+  const v318 = () => ({
+    v: 2,
+    created: 1_790_000_000_000,
+    name: 'Ash',
+    map: 'center',
+    x: 4,
+    y: 4,
+    facing: 'up',
+    party: [
+      { uid: 'm1', species: 'charmeleon', dexId: 5, nickname: 'Flame', level: 18, xp: 6000, currentHp: 31, maxHp: 52, status: 'burn', heldItem: 'leftovers', shiny: true },
+      { uid: 'm2', species: 'pidgey', dexId: 16, level: 7, xp: 400, currentHp: 0, maxHp: 24, status: 'none' },
+    ],
+    box: [{ uid: 'm3', species: 'zubat', dexId: 41, level: 9, xp: 800, currentHp: 25, maxHp: 25, status: 'none' }],
+    bag: { 'poke-ball': 12, potion: 4, 'old-rod': 1, 'exp-share': 1 },
+    money: 8420,
+    flags: { starter: true, 'first-battle': true, 'beat-bugcatcher': true, 'got-rod': true },
+    seen: [5, 16, 41, 19],
+    caught: [5, 16, 41],
+    badges: ['Hive Badge', 'Boulder Badge'],
+    respawn: { map: 'home-town', x: 3, y: 9 },
+    appearance: 'girl',
+    doorReturn: { map: 'home-town', x: 3, y: 9, facing: 'down' },
+    repelSteps: 37,
+    nuzlocke: { usedEncounters: ['route-1'], fallen: [{ species: 'rattata', dexId: 19, level: 5 }] },
+    combo: { species: 'zubat', count: 4 },
+    forage: { day: '2026-12-21', taken: ['route-1:1,4'] },
+  });
+
+  it('loads a v3.1.8 save without losing anything', () => {
+    const out = sanitizeSave(v318())!;
+    const { rng, ...rest } = out;
+    expect(rest).toEqual({ ...v318(), v: RPG_SAVE_VERSION });
+    expect(rng.draws).toEqual({});
+  });
+
+  it('gives an old save the same seed on every load, and another adventure another one', () => {
+    const seed = sanitizeSave(v318())!.rng.seed;
+    expect(sanitizeSave(v318())!.rng.seed).toBe(seed);
+    expect(sanitizeSave({ ...v318(), created: 1_790_000_000_001 })!.rng.seed).not.toBe(seed);
+  });
+
+  it('keeps the draw counts and repairs a broken state', () => {
+    const s = { ...defaultSave('Ash', false, 99), rng: { seed: 99, draws: { encounter: 3, walk: 8 } } };
+    expect(sanitizeSave(JSON.parse(JSON.stringify(s)))!.rng).toEqual(s.rng);
+    expect(sanitizeSave({ ...s, rng: { seed: 99, draws: { fish: -2, other: 5 } } })!.rng).toEqual({ seed: 99, draws: {} });
+    expect(Number.isInteger(sanitizeSave({ ...s, rng: 'junk' })!.rng.seed)).toBe(true);
+  });
+});

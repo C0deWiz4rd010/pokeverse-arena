@@ -240,6 +240,8 @@ export interface RpgSave {
   forage?: import('./forage').ForageState;
   /** The battle in progress (absent outside battle). */
   battle?: BattleCheckpoint;
+  /** Seed and draw counts of the game's randomness (since v3). */
+  rng: import('./random').RpgRngState;
 }
 
 /* ------------------------------------------------------------------- battle */

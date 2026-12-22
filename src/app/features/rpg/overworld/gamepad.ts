@@ -1,4 +1,3 @@
-import { Injectable } from '@angular/core';
 import type { Direction } from '../../../game/rpg/rpg-types';
 
 /** One polled gamepad frame. The object is reused between frames — read it, don't keep it. */
@@ -17,17 +16,6 @@ export interface PadState {
 
 const NAV_DELAY_MS = 400;
 const NAV_REPEAT_MS = 160;
-
-/** Receives the pad whatever renderer hosts the overworld. */
-export interface PadSink {
-  applyPad(state: PadState | null): void;
-}
-
-/** Shell-level hand-over point between the poller and the mounted overworld. */
-@Injectable()
-export class RpgPadHub {
-  sink: PadSink | null = null;
-}
 
 /**
  * Polls the first connected gamepad once per animation frame. The loop only runs while a

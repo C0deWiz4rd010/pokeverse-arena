@@ -15,6 +15,8 @@
  *    shell is written at install only. Other navigations go to the network first.
  *  - Hashed JS/CSS: cache-first (immutable — a new build has new file names), in a cache
  *    that is versioned per build so every deploy starts clean.
+ *  - Music (rpg/music/*.opus): never precached; kept on first use in a small cache of its own
+ *    (cache-first), which survives deploys until the tracks themselves change.
  *  - Other same-origin files (tilesets, icons): stale-while-revalidate in a stable cache.
  *  - Sprite / avatar CDNs: cache-first, size-capped. PokéAPI JSON is *not* cached here:
  *    the app's IndexedDB cache owns it (with a 7-day TTL and a "Refresh data" action).
@@ -22,6 +24,7 @@
 
 // Replaced at build time by tools/postbuild.mjs (the values below are the dev fallbacks).
 const BUILD_ID = 'dev';
+const MUSIC_ID = 'dev';
 const PRECACHE = [];
 const PRECACHE_LAZY = [];
 // Unhashed data files the app needs offline even before it first asked for them under a worker.
@@ -31,19 +34,23 @@ const SHELL_CACHE = `pv-shell-${BUILD_ID}`;
 const ASSET_CACHE = `pv-assets-${BUILD_ID}`; // hashed chunks: tied to one build
 const STATIC_CACHE = 'pv-static-v1'; // unhashed same-origin files: survive deploys
 const DATA_CACHE = 'pv-data-v2'; // v2: no PokéAPI JSON any more (v1 is dropped on activate)
+// Its own cache, so a few MB of loops can never push data or files out of the others.
+const MUSIC_CACHE = `pv-music-${MUSIC_ID}`;
 // Soft caps so a long-lived install can't grow without bound (oldest entries go first).
 const MAX_DATA_ENTRIES = 800;
 const MAX_ASSET_ENTRIES = 200;
 const MAX_STATIC_ENTRIES = 120;
+const MAX_MUSIC_ENTRIES = 16;
 /** Trim a cache only every N writes — walking all keys on every write is wasteful. */
 const TRIM_EVERY = 25;
-const KEEP = new Set([SHELL_CACHE, ASSET_CACHE, STATIC_CACHE, DATA_CACHE]);
+const KEEP = new Set([SHELL_CACHE, ASSET_CACHE, STATIC_CACHE, DATA_CACHE, MUSIC_CACHE]);
 
 /** Only these are ours — github.io shares one origin (and CacheStorage) between projects. */
-const OWN_CACHE = /^pv-(?:shell|assets|static|data)-/;
+const OWN_CACHE = /^pv-(?:shell|assets|static|data|music)-/;
 
 const DATA_HOSTS = new Set(['raw.githubusercontent.com', 'api.dicebear.com']);
 const HASHED = /-[A-Za-z0-9_-]{8}\.(?:js|css)$/;
+const MUSIC = /\/rpg\/music\/[^/]+\.opus$/;
 
 self.addEventListener('install', (event) => {
   event.waitUntil(precache());
@@ -108,7 +115,12 @@ self.addEventListener('fetch', (event) => {
 
   // Same-origin: hashed chunks are immutable (cache-first); everything else revalidates.
   if (url.origin === self.location.origin) {
-    if (HASHED.test(url.pathname)) {
+    if (MUSIC.test(url.pathname)) {
+      // A partial (206) answer cannot be cached: leave range requests to the network.
+      if (!request.headers.has('range')) {
+        event.respondWith(cacheFirst(request, MUSIC_CACHE, MAX_MUSIC_ENTRIES, fetch));
+      }
+    } else if (HASHED.test(url.pathname)) {
       event.respondWith(cacheFirst(request, ASSET_CACHE, MAX_ASSET_ENTRIES, fetch));
     } else {
       event.respondWith(staleWhileRevalidate(request, STATIC_CACHE, MAX_STATIC_ENTRIES));
@@ -168,7 +180,7 @@ async function cacheFirst(request, cacheName, max, load) {
   try {
     const response = await load(request);
     // Opaque responses are served but never stored (see fetchCacheable).
-    if (response.ok) {
+    if (response.ok && response.status !== 206) {
       cache.put(request, response.clone()).then(() => maybeTrim(cacheName, cache, max), () => undefined);
     }
     return response;

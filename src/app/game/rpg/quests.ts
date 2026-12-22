@@ -51,3 +51,19 @@ export function questLog(g: RpgSave): QuestEntry[] {
 export function questProgress(g: RpgSave): { done: number; total: number } {
   return { done: QUESTS.reduce((n, q) => n + (q.done(g) ? 1 : 0), 0), total: QUESTS.length };
 }
+
+/** The banner's next step, derived from progress flags ('' without a game). */
+export function objectiveFor(g: RpgSave | null): string {
+  if (!g) return '';
+  if (!g.flags['starter'] || g.party.length === 0) return '▶ Choose your first Pokémon';
+  if (g.flags['beat-champion']) return '👑 CHAMPION of PokéVerse! The Hall of Fame remembers you.';
+  if (!g.badges.length) {
+    if (!g.flags['first-battle']) return '▶ Step into the tall grass to find a wild Pokémon';
+    if (!g.flags['beat-bugcatcher']) return '▶ Catch & train, then beat a Trainer';
+  }
+  if (!g.badges.includes('Hive Badge')) return '▶ Head south to Route 1 → the Oakhaven Gym';
+  if (!g.badges.includes('Boulder Badge')) return '▶ Through Route 2 & the cave → the Stonehollow Gym';
+  if (!g.badges.includes('Knuckle Badge')) return '▶ South past the ranger → Route 3 → the Sunreach Gym';
+  if (!g.badges.includes('Tide Badge')) return '▶ South from Sunreach → Route 4 → the Mistfall Gym';
+  return '▶ East from Mistfall → Victory Pass → the Elite Hall';
+}

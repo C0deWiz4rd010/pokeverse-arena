@@ -1,5 +1,10 @@
 /** UI strings extracted from templates (English source text → German). Generated once, then maintained by hand. */
 export const DE_UI: Readonly<Record<string, string>> = {
+  'Music': 'Musik',
+  'Background music in the Adventure': 'Hintergrundmusik im Abenteuer',
+  'Silent while sound effects are off': 'Stumm, solange die Soundeffekte aus sind',
+  'Off to save data on your connection. Switch it on to download it anyway.': 'Aus, um bei deiner Verbindung Daten zu sparen. Schalte sie ein, um sie trotzdem zu laden.',
+  'Music volume': 'Musiklautstärke',
   'Lab': 'Labor',
   'Highlighting {0} berries for {1}.': '{0}-Beeren für {1} sind hervorgehoben.',
   'Chain the next category in the cycle for a {0} — but repeating a category bores the crowd.': 'Nimm die nächste Kategorie im Kreis für eine {0} – aber eine wiederholte Kategorie langweilt das Publikum.',

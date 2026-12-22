@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, signal, viewChild, afterNextRender } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, DestroyRef, computed, inject, signal, viewChild, afterNextRender } from '@angular/core';
 import { RpgService } from '../rpg.service';
 import { StatusBadgeComponent } from '../../../core/ui/status-badge/status-badge';
 import { titleCase } from '../../../core/ui/format';
@@ -10,7 +10,7 @@ import { SPRITE_BASE } from '../../../core/api/pokeapi-endpoints';
 import { itemName } from '../../../game/engine';
 import type { ItemId } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { OverlayService } from '../../../core/ui/modal/overlay.service';
+import { INPUT_HUB } from '../overworld/input-hub';
 import { LocaleNumberPipe } from '../../../core/i18n/i18n.pipes';
 import { SpeciesNamesService } from '../../../core/api/species-names';
 
@@ -53,9 +53,18 @@ export class FieldMenuComponent {
   constructor() {
     // Move focus into the menu when it opens so keyboard/AT users land inside.
     afterNextRender(() => this.firstTab()?.nativeElement.focus());
+    // Escape / X closes the menu again — mirrors the key that opened it.
+    inject(DestroyRef).onDestroy(
+      inject(INPUT_HUB).push({
+        level: 'menu',
+        press: ({ action, repeat }) => {
+          if (action !== 'cancel' && action !== 'menu') return false;
+          if (!repeat) this.svc.closeMenu();
+          return true;
+        },
+      }),
+    );
   }
-
-  private readonly overlays = inject(OverlayService);
 
   /** Arrow keys / Home / End move between tabs, as in any tab list. */
   protected onTabKey(e: KeyboardEvent): void {
@@ -72,16 +81,6 @@ export class FieldMenuComponent {
     (e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
   }
 
-  /** Escape / X closes the menu again — mirrors the key that opened it. */
-  @HostListener('document:keydown', ['$event'])
-  protected onKey(e: KeyboardEvent): void {
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || this.overlays.anyOpen()) return;
-    if (e.key !== 'Escape' && e.key !== 'x' && e.key !== 'X') return;
-    const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
-    e.preventDefault();
-    this.svc.closeMenu();
-  }
   /** When using a bag item, the item awaiting a party target. */
   protected readonly pendingItem = signal<ItemId | null>(null);
   /** Inline rename: the uid being edited + its draft text. */

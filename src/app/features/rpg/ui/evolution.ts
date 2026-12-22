@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   OnDestroy,
   afterNextRender,
@@ -13,6 +14,7 @@ import { RpgService, type EvoEntry } from '../rpg.service';
 import { officialArtwork } from '../../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../../core/ui/format';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { INPUT_HUB } from '../overworld/input-hub';
 
 /**
  * Plays the queued post-battle evolutions: pulse → white flash → reveal. A tap reveals at once
@@ -73,6 +75,8 @@ export class EvolutionComponent implements OnDestroy {
   private timers: ReturnType<typeof setTimeout>[] = [];
 
   constructor() {
+    // Owns the input while it plays (tap or the focused button moves on).
+    inject(DestroyRef).onDestroy(inject(INPUT_HUB).push({ level: 'menu', press: () => false }));
     afterNextRender(() => this.runEntry(0));
     effect(() => this.button()?.nativeElement.focus());
   }

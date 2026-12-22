@@ -4,6 +4,32 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.2.0 — 2026-12-22
+
+🎵🗺️ **The Adventure gets music and a new foundation** (phase B1 of the [plan v3.2](plan-v3.2.md)).
+
+### Added — music
+
+- Every place has its tune: towns, routes, the cave, the misty coast, the summit and the gyms. Battles have theirs, gym
+  leaders and the champion a bigger one. After a battle the route's tune carries on where it stopped.
+- Music has its own switch and volume in the Trainer Profile. A tune is downloaded when it is first needed and works
+  offline afterwards. With Data Saver, music stays off until you switch it on.
+- The tracks come from the free [Ninja Adventure](https://pixel-boy.itch.io/ninja-adventure-asset-pack) pack (CC0).
+
+### Changed
+
+- Luck is part of the save: reloading no longer changes which wild Pokémon appears, what bites or whether a ball holds.
+- The map stays in place during battles, menus and shops, so it is back at once afterwards.
+- Keyboard, touch and gamepad share one set of rules. The A button also continues conversations, the run button stays on
+  after a battle, and holding a key no longer repeats a move or closes a menu at once.
+
+### Fixed
+
+- Stepping onto an item counts like any other step for Repel, poison and trainers.
+- The poison count no longer carries over to another save slot, nor does a cast fishing line.
+- Changes made while a new Pokémon was loading are no longer lost.
+- Battle keys no longer react while the command palette is open.
+
 ## v3.1.8 — 2026-12-22
 
 🧭⚡ **Find your way, faster** (phase A5 of the [plan v3.2](plan-v3.2.md)).

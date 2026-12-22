@@ -7,6 +7,7 @@ import { ThemeService } from '../../core/theme/theme.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { HapticsService } from '../../core/haptics/haptics.service';
 import { SfxService } from '../../core/audio/sfx.service';
+import { MusicService } from '../../core/audio/music.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { APP_VERSION } from '../../core/version';
 import { dailyFusionPair } from '../../game/fusion/fusion';
@@ -47,6 +48,7 @@ export class ProfileComponent {
   protected readonly locales = LOCALES;
   protected readonly haptics = inject(HapticsService);
   protected readonly sfx = inject(SfxService);
+  protected readonly music = inject(MusicService);
   private readonly confirm = inject(ConfirmService);
   private readonly cache = inject(CacheService);
   private readonly save = inject(SaveService);

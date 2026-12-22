@@ -55,6 +55,14 @@ export class SfxService {
     if (this.master) this.master.gain.value = vol;
   }
 
+  /**
+   * The app's one audio context, shared with the music (null without WebAudio). Ask only after a
+   * user gesture, or the browser creates it suspended.
+   */
+  context(): AudioContext | null {
+    return this.ensure();
+  }
+
   play(name: SfxName): void {
     if (this.muted() || this.volume() <= 0 || typeof document === 'undefined' || document.hidden)
       return;

@@ -1,10 +1,11 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { RpgService } from '../rpg.service';
 import { TypeBadgeComponent } from '../../../core/ui/type-badge/type-badge';
 import { officialArtwork } from '../../../core/api/pokeapi-endpoints';
 import type { PokemonType } from '../../../core/utils/type-chart';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { SpeciesNamePipe } from '../../../core/api/species-names';
+import { INPUT_HUB } from '../overworld/input-hub';
 
 interface Starter {
   readonly species: string;
@@ -38,6 +39,11 @@ interface Starter {
 })
 export class StarterComponent {
   private readonly svc = inject(RpgService);
+
+  constructor() {
+    // Owns the input while it is up (the cards themselves are plain buttons).
+    inject(DestroyRef).onDestroy(inject(INPUT_HUB).push({ level: 'menu', press: () => false }));
+  }
   protected readonly art = (dex: number) => officialArtwork(dex);
 
   protected readonly starters: Starter[] = [

@@ -57,6 +57,7 @@ Paths are relative to `src/app/`.
 | `pv:battle:speed` | `features/battle/battle-presenter.ts` |
 | `sfx:muted`, `sfx:volume` | `core/audio/sfx.service.ts` |
 | `cry:muted` | `core/audio/cry.service.ts` |
+| `music:enabled` (absent = on, unless Data Saver or 2G), `music:volume` | `core/audio/music.service.ts` |
 
 ## Other browser storage
 
@@ -66,7 +67,7 @@ Paths are relative to `src/app/`.
 | IndexedDB `pokeverse-arena`, store `savegame` | Only read to move a pre-3.1 team roster into `pv:team-builder:roster`, then deleted | `features/team-builder/roster-storage.ts` |
 | sessionStorage `pv:chunk-reload` | Time of the last automatic reload after a failed chunk load | `core/update/chunk-error.ts` |
 | Web Lock `pv-daily-attempt` | Stops a second tab from touching a running daily battle | `features/battle/daily.service.ts` |
-| Cache Storage `pv-shell-<build>`, `pv-assets-<build>`, `pv-static-v1`, `pv-data-v2` | Service worker caches (see [pwa.md](pwa.md)) | `public/sw.js` |
+| Cache Storage `pv-shell-<build>`, `pv-assets-<build>`, `pv-static-v1`, `pv-data-v2`, `pv-music-<tracks>` (music, filled on first use, at most 16 entries) | Service worker caches (see [pwa.md](pwa.md)) | `public/sw.js` |
 
 ## Backup, restore, reset
 

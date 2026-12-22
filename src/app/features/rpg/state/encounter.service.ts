@@ -1,0 +1,186 @@
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { SpeciesNamesService } from '../../../core/api/species-names';
+import { SfxService } from '../../../core/audio/sfx.service';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { titleCase } from '../../../core/ui/format';
+import type { SeededRng } from '../../../core/utils/rng';
+import { openCheckpoint, trainerSetup, withoutBattle } from '../../../game/rpg/battle-outcome';
+import { bumpCombo, comboLabel } from '../../../game/rpg/combo';
+import type { BattleCheckpoint, BattleSetup, MapDef, PartyMon, TrainerDef } from '../../../game/rpg/rpg-types';
+import { encounterZone, fishingZone, rollWild } from '../../../game/rpg/step';
+import { timeBand } from '../../../game/rpg/time';
+import { RpgStore } from './rpg-store';
+
+/** A cinematic transition style played as a battle begins. */
+export type EncounterFx = 'flash' | 'spiral' | 'split' | 'alert';
+
+/** Everything that leads into and out of a battle: wild rolls, fishing, trainers, combos. */
+@Injectable({ providedIn: 'root' })
+export class EncounterService {
+  private readonly store = inject(RpgStore);
+  private readonly sfx = inject(SfxService);
+  private readonly i18n = inject(I18nService);
+  private readonly names = inject(SpeciesNamesService);
+
+  /** The active battle's setup (null outside battle). */
+  readonly battleSetup = signal<BattleSetup | null>(null);
+  /** A cinematic transition overlay played as a battle begins (null when idle). */
+  readonly encounterFx = signal<EncounterFx | null>(null);
+  /** Whether the *current* wild battle may throw balls (Nuzlocke rule 1). */
+  readonly nuzCatchAllowed = signal(true);
+  private fxTimer: ReturnType<typeof setTimeout> | null = null;
+  private fishTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** HUD label for the running chain, e.g. "7× pidgey" (null when hidden). */
+  readonly comboHud = computed(() => {
+    const combo = this.store.game()?.combo;
+    const german = combo && this.i18n.isGerman();
+    return comboLabel(german ? { ...combo, species: this.names.name(combo.species) } : combo);
+  });
+
+  /**
+   * Kick off a battle behind a cinematic transition overlay. The battle phase
+   * mounts immediately (freezing movement) while the flash/wipe plays on top and
+   * auto-clears once the battle scene has faded in behind it.
+   */
+  start(setup: BattleSetup): void {
+    const g = this.store.game();
+    if (g) {
+      const opened = openCheckpoint(g, setup);
+      this.nuzCatchAllowed.set(opened.catchAllowed);
+      this.store.commit(opened.save);
+    } else {
+      this.nuzCatchAllowed.set(true);
+    }
+    this.battleSetup.set(setup);
+    const styles: EncounterFx[] = setup.kind === 'trainer' ? ['alert'] : ['flash', 'spiral', 'split'];
+    this.encounterFx.set(styles[Math.floor(Math.random() * styles.length)]!);
+    this.store.phase.set('battle');
+    this.sfx.play('encounter');
+    if (this.fxTimer) clearTimeout(this.fxTimer);
+    this.fxTimer = setTimeout(() => this.encounterFx.set(null), 950);
+  }
+
+  /** Back into a battle that was left mid-fight. */
+  resume(checkpoint: BattleCheckpoint): void {
+    this.battleSetup.set(checkpoint.setup);
+    this.nuzCatchAllowed.set(checkpoint.catchAllowed);
+    this.store.phase.set('battle');
+  }
+
+  /** Roll the step just taken; a hit starts the battle. */
+  rollStep(map: MapDef, grass: boolean): void {
+    const g = this.store.game();
+    if (!g) return;
+    const zone = encounterZone(map, g, grass);
+    if (!zone) return;
+    const rng = this.store.draw('encounter');
+    const setup = rng && rollWild(zone, g.combo, rng, timeBand());
+    if (!setup) return;
+    if (!this.store.hasFlag('first-battle')) this.store.setFlag('first-battle');
+    this.start(setup);
+  }
+
+  /** Cast the Old Rod at the faced water tile; resolves to a bite or a shrug. */
+  fish(m: MapDef): void {
+    const g = this.store.game();
+    if (!g) return;
+    if ((g.bag['old-rod'] ?? 0) <= 0) {
+      this.store.showToast('The water is calm. A fishing rod might change that…');
+      return;
+    }
+    if (!m.fishing || g.party.length === 0) {
+      this.store.showToast('Not even a nibble.');
+      return;
+    }
+    if (!g.flags['cast-rod']) this.store.setFlag('cast-rod');
+    this.store.showToast('You cast the Old Rod… …', 1400);
+    if (this.fishTimer) clearTimeout(this.fishTimer);
+    this.fishTimer = setTimeout(() => this.reelIn(m), 900);
+  }
+
+  /** Reel the line in empty (the adventure was left while waiting for a bite). */
+  cancelCast(): void {
+    if (this.fishTimer) clearTimeout(this.fishTimer);
+    this.fishTimer = null;
+  }
+
+  private reelIn(m: MapDef): void {
+    const g = this.store.game();
+    if (this.store.phase() !== 'overworld' || !g || g.map !== m.id) return;
+    const rng = this.store.draw('fish');
+    if (!rng) return;
+    // Written at once: a miss must not be re-rolled by reloading.
+    this.store.persist();
+    // Angler's Luck (Tide Badge) raises the bite rate.
+    const setup = rollWild(fishingZone(m.fishing!, g.badges), g.combo, rng);
+    if (!setup) {
+      this.store.showToast('Not even a nibble.');
+      return;
+    }
+    this.store.setFlag('hooked');
+    this.store.showToast('A bite!');
+    this.start({ ...setup, fishing: true });
+  }
+
+  /** The generator for the next thrown ball, counted and written before its result is shown. */
+  catchRng(): SeededRng | null {
+    const rng = this.store.draw('catch');
+    this.store.persist();
+    return rng;
+  }
+
+  startTrainer(trainer: TrainerDef, portrait?: string): void {
+    if (!trainer.team.length) return;
+    this.start(trainerSetup(trainer, portrait));
+    this.store.showToast(`${this.i18n.t(trainer.name)}: ${this.i18n.t(trainer.intro)}`, 3200);
+  }
+
+  /** Reward + flag (+ badge) after beating a trainer. */
+  finishTrainer(reward: number, flag?: string, badge?: string): void {
+    const g = this.store.game();
+    if (!g) return;
+    this.store.game.set({ ...g, money: g.money + reward });
+    if (flag) this.store.setFlag(flag);
+    if (badge) this.store.awardBadge(badge);
+    this.store.persist();
+  }
+
+  /** Mid-battle checkpoint (after every turn): the party as it stands plus the fight's state. */
+  saveBattle(party: PartyMon[], battle: BattleCheckpoint): void {
+    const g = this.store.game();
+    if (g) this.store.commit({ ...g, party, battle });
+  }
+
+  /** End the current battle and return to the overworld. */
+  end(): void {
+    const g = this.store.game();
+    if (g?.battle) this.store.commit(withoutBattle(g));
+    this.battleSetup.set(null);
+    this.store.phase.set('overworld');
+  }
+
+  /** A saved battle could not be rebuilt (offline): back to the title, checkpoint kept. */
+  suspend(): void {
+    this.battleSetup.set(null);
+    this.store.phase.set('title');
+    this.store.refreshSlots();
+  }
+
+  /** A successful catch extends (or restarts) the chain. */
+  bumpCatchCombo(species: string): void {
+    const g = this.store.game();
+    if (!g) return;
+    const combo = bumpCombo(g.combo, species);
+    this.store.commit({ ...g, combo });
+    if (combo.count >= 2) this.store.showToast(`🔗 Catch combo ${combo.count}×! Shiny odds rising…`, 2600);
+  }
+
+  /** A wild battle that ends without a catch snaps the chain. */
+  breakCatchCombo(): void {
+    const g = this.store.game();
+    if (!g?.combo) return;
+    if (g.combo.count >= 3) this.store.showToast(`The ${titleCase(g.combo.species)} combo broke…`, 2200);
+    this.store.commit({ ...g, combo: undefined });
+  }
+}

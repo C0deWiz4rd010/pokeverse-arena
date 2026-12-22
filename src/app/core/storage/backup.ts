@@ -6,7 +6,7 @@ import { currentVersion } from './migrations';
  * lives in localStorage (the Team Builder roster moved there in 3.1); the IndexedDB API
  * cache is deliberately excluded — it is re-fetchable.
  *
- * Format history: 1 = owned localStorage keys; 2 = also sound settings (`sfx:`), the
+ * Format history: 1 = owned localStorage keys; 2 = also sound settings (`sfx:`, `music:`), the
  * language and battle speed (plain strings, not JSON) and the roster. A format-1 file
  * still imports.
  */
@@ -18,6 +18,7 @@ const OWNED_PREFIXES = [
   'pv:',
   'arena:',
   'cry:',
+  'music:',
   'odyssey:',
   'sfx:',
   'spire:',
@@ -30,6 +31,8 @@ const RAW_STRING_KEYS: ReadonlySet<string> = new Set([
   'pv:battle:speed',
   'sfx:muted',
   'sfx:volume',
+  'music:enabled',
+  'music:volume',
   'cry:muted',
 ]);
 const MAX_RAW_STRING = 32;

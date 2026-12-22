@@ -4,10 +4,12 @@ import {
   DestroyRef,
   ElementRef,
   computed,
+  effect,
   inject,
+  linkedSignal,
   signal,
 } from '@angular/core';
-import { RpgService } from './rpg.service';
+import { RpgService, type RpgPhase } from './rpg.service';
 import { OverworldComponent } from './overworld/overworld';
 import { PixiOverworldComponent } from './overworld/pixi-overworld';
 import { RpgBattleComponent } from './battle/rpg-battle';
@@ -19,12 +21,18 @@ import { EvolutionComponent } from './ui/evolution';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { OverlayService } from '../../core/ui/modal/overlay.service';
-import { GamepadPoller, RpgPadHub, type PadState } from './overworld/gamepad';
+import { GamepadPoller, type PadState } from './overworld/gamepad';
+import { INPUT_HUB } from './overworld/input-hub';
+import { MusicService } from '../../core/audio/music.service';
+import { trackFor } from '../../game/rpg/soundtrack';
 import { drivePadLayer } from './ui/pad-navigation';
 
+/** Screens that take the overworld's place (it stays mounted underneath, hidden and paused). */
+const COVERING: ReadonlySet<RpgPhase> = new Set(['battle', 'menu', 'shop']);
+
 /**
- * Classic RPG mode shell. Shows a title screen (New Adventure / Continue) and
- * mounts the overworld while playing. Battle and menu phases hook in later.
+ * Classic RPG mode shell. Shows a title screen (New Adventure / Continue) and keeps one overworld
+ * mounted while playing, so its WebGL scene is built once; leaving to the title destroys it.
  */
 @Component({
   selector: 'pv-rpg',
@@ -42,13 +50,13 @@ import { drivePadLayer } from './ui/pad-navigation';
   ],
   templateUrl: './rpg.html',
   styleUrl: './rpg.scss',
-  providers: [RpgPadHub],
 })
 export class RpgComponent {
   protected readonly svc = inject(RpgService);
   private readonly root = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly overlays = inject(OverlayService);
-  private readonly padHub = inject(RpgPadHub);
+  private readonly hub = inject(INPUT_HUB);
+  private readonly music = inject(MusicService);
   private readonly pad = new GamepadPoller((s) => this.routePad(s));
 
   /** The whole current line, announced once (the box itself types it out letter by letter). */
@@ -61,16 +69,33 @@ export class RpgComponent {
 
   constructor() {
     this.pad.start();
-    inject(DestroyRef).onDestroy(() => this.pad.stop());
+    // The map's tune; a battle cuts in quickly, the way back is softer.
+    effect(() => {
+      const battle = this.svc.phase() === 'battle' ? this.svc.battleSetup() : null;
+      const track = trackFor({ title: this.svc.phase() === 'title', map: this.svc.map()?.id, battle });
+      this.music.play(track, { fadeMs: battle ? 250 : 900 });
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.pad.stop();
+      this.music.play(null);
+    });
   }
+
+  protected readonly covered = computed(() => COVERING.has(this.svc.phase()));
+  /** The evolution scene lies over the map: it stays visible but does not run. */
+  protected readonly paused = computed(() => this.covered() || this.svc.phase() === 'evolve');
+  /** Built the first time the map is on screen (a resumed battle comes first), dropped at the title. */
+  protected readonly overworldMounted = linkedSignal<RpgPhase, boolean>({
+    source: () => this.svc.phase(),
+    computation: (phase, previous) => phase !== 'title' && (!!previous?.value || !COVERING.has(phase)),
+  });
 
   /** The overworld walks with the pad; every other layer is focus-driven. */
   private routePad(state: PadState | null): void {
     const phase = this.svc.phase();
     const blocked = this.overlays.anyOpen();
-    const walking = phase === 'overworld' && !blocked;
-    this.padHub.sink?.applyPad(walking ? state : null);
-    if (state && !walking && !blocked) {
+    const walking = this.hub.pad(blocked ? null : state);
+    if (state && !walking && !blocked && phase !== 'overworld') {
       drivePadLayer(this.root.nativeElement, phase, state, () => this.svc.closeMenu());
     }
   }

@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SfxService } from '../../core/audio/sfx.service';
+import { MusicService } from '../../core/audio/music.service';
 import { HapticsService } from '../../core/haptics/haptics.service';
 import { CacheService } from '../../core/cache/cache.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -39,6 +40,13 @@ describe('ProfileComponent', () => {
     muted: ReturnType<typeof signal<boolean>>;
     volume: ReturnType<typeof signal<number>>;
     setMuted: ReturnType<typeof vi.fn>;
+    setVolume: ReturnType<typeof vi.fn>;
+  };
+  let music: {
+    enabled: ReturnType<typeof signal<boolean>>;
+    offByDataSaver: ReturnType<typeof signal<boolean>>;
+    volume: ReturnType<typeof signal<number>>;
+    setEnabled: ReturnType<typeof vi.fn>;
     setVolume: ReturnType<typeof vi.fn>;
   };
   let haptics: {
@@ -81,6 +89,13 @@ describe('ProfileComponent', () => {
       setMuted: vi.fn((on: boolean) => sfx.muted.set(on)),
       setVolume: vi.fn(),
     };
+    music = {
+      enabled: signal(true),
+      offByDataSaver: signal(false),
+      volume: signal(0.5),
+      setEnabled: vi.fn((on: boolean) => music.enabled.set(on)),
+      setVolume: vi.fn(),
+    };
     haptics = {
       supported: true,
       enabled: signal(true),
@@ -97,6 +112,7 @@ describe('ProfileComponent', () => {
         { provide: ToastService, useValue: toast },
         { provide: CacheService, useValue: cache },
         { provide: SfxService, useValue: sfx },
+        { provide: MusicService, useValue: music },
         { provide: HapticsService, useValue: haptics },
         { provide: PokedexService, useValue: { favorites: signal(new Set([25, 6, 1, 4])) } },
       ],
@@ -160,6 +176,39 @@ describe('ProfileComponent', () => {
     expect(bar.getAttribute('aria-valuenow')).toBe('3');
     expect(bar.getAttribute('aria-valuemax')).toBe('50');
     expect(registrar.textContent).toContain('3 / 50');
+  });
+
+  it('has its own music switch and volume, quiet while sound is muted', async () => {
+    await mount();
+    const row = () => root().querySelector<HTMLButtonElement>('.music-row')!;
+    const slider = () => root().querySelector<HTMLInputElement>('.music-vol input')!;
+    expect(row().getAttribute('aria-checked')).toBe('true');
+    expect(slider().value).toBe('50');
+    expect(slider().getAttribute('aria-label')).toBe('Music volume');
+    slider().value = '30';
+    slider().dispatchEvent(new Event('input'));
+    expect(music.setVolume).toHaveBeenCalledWith(0.3);
+    row().click();
+    await flush();
+    expect(music.setEnabled).toHaveBeenCalledWith(false);
+    expect(row().getAttribute('aria-checked')).toBe('false');
+    expect(slider().disabled).toBe(true);
+
+    music.enabled.set(true);
+    sfx.muted.set(true);
+    await flush();
+    expect(slider().disabled).toBe(true);
+    expect(row().getAttribute('aria-describedby')).toBe('music-muted-hint');
+    expect(row().textContent).toContain('Silent while sound effects are off');
+  });
+
+  it('explains music that is off to save data', async () => {
+    music.enabled.set(false);
+    music.offByDataSaver.set(true);
+    await mount();
+    const row = root().querySelector<HTMLButtonElement>('.music-row')!;
+    expect(row.getAttribute('aria-describedby')).toBe('music-data-hint');
+    expect(row.textContent).toContain('save data');
   });
 
   it('switches the single-key shortcuts off and on', async () => {

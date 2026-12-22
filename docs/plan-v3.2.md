@@ -22,7 +22,8 @@ Auftrag: das ganze Projekt prüfen, jeden Punkt im Detail verbessern, neue Featu
 | A3 RPG-Fehler | v3.1.6 | ✅ |
 | A4 Übersetzung & Barrierefreiheit | v3.1.7 | ✅ |
 | A5 Tempo, CI, Doku | v3.1.8 | ✅ |
-| B1–B4 RPG-Ausbau | v3.2.0–v3.3.0 | ⏳ |
+| B1 RPG-Fundament (+ Musik aus B2) | v3.2.0 | ✅ |
+| B2–B4 RPG-Ausbau | v3.2.1–v3.3.0 | ⏳ |
 | C1–C3 Übrige Modi | v3.4.0–v3.6.0 | ⏳ |
 
 ## Arbeitsweise

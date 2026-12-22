@@ -2,6 +2,9 @@ import { signal } from '@angular/core';
 import type { Direction } from '../../../game/rpg/rpg-types';
 import type { HapticPattern } from '../../../core/haptics/haptics.service';
 import type { PadState } from './gamepad';
+import { InputHub, type InputContext, type InputPress } from './input-hub';
+
+export { isControl, isTyping } from './input-hub';
 
 /** What the input layer needs from whichever renderer hosts it (canvas or Pixi). */
 export interface OverworldInputHost {
@@ -9,27 +12,21 @@ export interface OverworldInputHost {
   interact(): void;
   openMenu(): void;
   fire(pattern: HapticPattern): void;
-  /** True while an app overlay (command palette, dialog …) sits above the game. */
-  blocked?(): boolean;
 }
 
-const KEY_DIR: Record<string, Direction> = {
-  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
-  w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right',
-};
 const DRAG_DEAD = 22;
 const TAP_MS = 260;
 
 /**
  * Every way of steering the overworld — keyboard, on-screen pad, swipe-drag, tap-to-interact and
- * gamepad — in one place, shared by the canvas and the Pixi renderer so they behave identically.
+ * gamepad — shared by the canvas and the Pixi renderer so they behave identically. It is the
+ * {@link InputHub}'s `overworld` context; the hub does the listening and keeps layers apart.
  * Held directions are cleared whenever the browser could swallow the "up" event (blur, tab hidden,
  * pointer cancel), so the walker never keeps going on its own. The most recently pressed direction wins.
  */
 export class OverworldInput {
   private readonly held = new Set<Direction>();
   private readonly pad = new Set<Direction>();
-  private shift = false;
   private padRun = false;
   /** Sticky run toggle for touch players (keyboard holds Shift, gamepad holds X). */
   readonly touchRun = signal(false);
@@ -42,16 +39,27 @@ export class OverworldInput {
   private dragT = 0;
   private dragDir: Direction | null = null;
   private dragMoved = false;
+  private unregister: (() => void) | null = null;
 
-  constructor(private readonly host: OverworldInputHost) {}
+  constructor(
+    private readonly host: OverworldInputHost,
+    private readonly hub: InputHub = new InputHub(),
+  ) {}
+
+  private readonly context: InputContext = {
+    level: 'overworld',
+    press: (p) => this.onPress(p),
+    release: (a) => {
+      if (a === 'up' || a === 'down' || a === 'left' || a === 'right') this.held.delete(a);
+    },
+    pad: (state) => this.applyPad(state),
+    reset: () => this.clear(),
+  };
 
   /** Start listening; `surface` is the element a swipe/tap on the map is read from. */
   attach(surface: HTMLElement): void {
     this.target = surface;
-    window.addEventListener('keydown', this.onKeyDown);
-    window.addEventListener('keyup', this.onKeyUp);
-    window.addEventListener('blur', this.clear);
-    document.addEventListener('visibilitychange', this.onVisibility);
+    this.unregister = this.hub.push(this.context);
     surface.addEventListener('pointerdown', this.onPointerDown);
     surface.addEventListener('pointermove', this.onPointerMove);
     surface.addEventListener('pointerup', this.onPointerUp);
@@ -59,10 +67,8 @@ export class OverworldInput {
   }
 
   detach(): void {
-    window.removeEventListener('keydown', this.onKeyDown);
-    window.removeEventListener('keyup', this.onKeyUp);
-    window.removeEventListener('blur', this.clear);
-    document.removeEventListener('visibilitychange', this.onVisibility);
+    this.unregister?.();
+    this.unregister = null;
     const s = this.target;
     if (s) {
       s.removeEventListener('pointerdown', this.onPointerDown);
@@ -78,7 +84,6 @@ export class OverworldInput {
   readonly clear = (): void => {
     this.held.clear();
     this.pad.clear();
-    this.shift = false;
     this.padRun = false;
     this.dragActive = false;
     this.dragDir = null;
@@ -86,7 +91,7 @@ export class OverworldInput {
 
   /** True while any run input is active. */
   isRunning(): boolean {
-    return this.shift || this.padRun || this.touchRun();
+    return this.hub.running || this.padRun || this.touchRun();
   }
 
   /** The direction to walk this frame (latest key wins; the gamepad only when nothing else is held). */
@@ -102,82 +107,77 @@ export class OverworldInput {
 
   press(dir: Direction, ev?: Event): void {
     ev?.preventDefault();
-    if (this.host.phase() !== 'overworld') return;
-    this.host.fire('tap');
-    this.held.delete(dir); // re-insert so it becomes the newest
-    this.held.add(dir);
+    this.hub.touch(dir);
   }
   release(dir: Direction): void {
     this.held.delete(dir);
   }
   toggleRun(ev?: Event): void {
     ev?.preventDefault();
-    this.host.fire('select');
-    this.touchRun.update((v) => !v);
+    this.hub.touch('run');
   }
   interact(ev?: Event): void {
     ev?.preventDefault();
-    if (this.host.phase() !== 'overworld') return;
-    this.host.fire('tap');
-    this.host.interact();
+    this.hub.touch('confirm');
   }
   menu(ev?: Event): void {
     ev?.preventDefault();
-    this.host.fire('tap');
-    this.host.openMenu();
+    this.hub.touch('menu');
+  }
+
+  /** A press the hub gave to the overworld (it is the top layer). */
+  private onPress(p: InputPress): boolean {
+    const { action, source } = p;
+    if (source === 'touch') {
+      if (action === 'run') {
+        this.host.fire('select');
+        this.touchRun.update((v) => !v);
+      } else if (action === 'menu') {
+        this.host.fire('tap');
+        this.host.openMenu();
+      } else if (action && this.host.phase() === 'overworld') {
+        this.host.fire('tap');
+        if (action === 'confirm') this.host.interact();
+        else if (action !== 'cancel') this.hold(action);
+      }
+      return true;
+    }
+    if (this.host.phase() !== 'overworld') return false;
+    if (action === 'confirm') {
+      if (p.key === ' ') return false; // Space scrolls the page; Z and Enter talk
+      if (!p.repeat) this.host.interact();
+      return true;
+    }
+    if (action === 'cancel' || action === 'menu') {
+      if (!p.repeat) this.host.openMenu();
+      return true;
+    }
+    if (!action || action === 'run') return false;
+    this.hold(action);
+    return true;
+  }
+
+  /** (Re-)insert so the direction becomes the newest. */
+  private hold(dir: Direction): void {
+    this.held.delete(dir);
+    this.held.add(dir);
   }
 
   /* ------------------------------------------------------------- gamepad */
 
-  /** One frame of the shell's gamepad poller (null: no pad, or another layer owns it). */
-  applyPad(state: PadState | null): void {
+  /** One gamepad frame (null: no pad, or another layer owns it). False: not walking now. */
+  applyPad(state: PadState | null): boolean {
     this.pad.clear();
     this.padRun = state?.run ?? false;
-    if (!state || this.host.phase() !== 'overworld') return;
+    if (!state || this.host.phase() !== 'overworld') return false;
     if (state.up) this.pad.add('up');
     if (state.down) this.pad.add('down');
     if (state.left) this.pad.add('left');
     if (state.right) this.pad.add('right');
     if (state.aPressed) this.host.interact();
     else if (state.bPressed) this.host.openMenu();
+    return true;
   }
-
-  /* ------------------------------------------------------------- keyboard */
-
-  private readonly onKeyDown = (e: KeyboardEvent): void => {
-    this.shift = e.shiftKey;
-    // another layer already handled this press (the dialogue box closing on Enter, a modal …)
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (this.host.phase() !== 'overworld') return; // a dialogue/starter overlay is active
-    if (this.host.blocked?.() || isTyping(e.target)) return;
-    const confirm = e.key === 'Enter' || e.key === ' ';
-    // Enter/Space on a focused button or link belongs to that control
-    if (confirm && isControl(e.target)) return;
-    if (e.key === 'z' || e.key === 'Z' || e.key === 'Enter') {
-      e.preventDefault();
-      if (!e.repeat) this.host.interact();
-      return;
-    }
-    if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') {
-      e.preventDefault();
-      if (!e.repeat) this.host.openMenu();
-      return;
-    }
-    const dir = KEY_DIR[e.key];
-    if (dir) {
-      e.preventDefault();
-      this.held.delete(dir);
-      this.held.add(dir);
-    }
-  };
-  private readonly onKeyUp = (e: KeyboardEvent): void => {
-    this.shift = e.shiftKey;
-    const dir = KEY_DIR[e.key];
-    if (dir) this.held.delete(dir);
-  };
-  private readonly onVisibility = (): void => {
-    if (document.hidden) this.clear();
-  };
 
   /* ------------------------- swipe to steer, quick tap to interact (touch) */
 
@@ -226,15 +226,4 @@ export class OverworldInput {
     if (this.dragDir) this.held.delete(this.dragDir);
     this.dragDir = null;
   }
-}
-
-/** True when the key press belongs to a text field (never steer or interact from there). */
-export function isTyping(t: EventTarget | null): boolean {
-  const el = t as HTMLElement | null;
-  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
-}
-
-/** True when the key press lands on a control that reacts to Enter/Space itself. */
-export function isControl(t: EventTarget | null): boolean {
-  return t instanceof Element && !!t.closest('button, a[href], input, select, textarea, summary, [role="button"], [role="tab"]');
 }

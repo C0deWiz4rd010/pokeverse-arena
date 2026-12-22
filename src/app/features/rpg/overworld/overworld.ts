@@ -4,19 +4,20 @@ import {
   ElementRef,
   OnDestroy,
   afterNextRender,
+  effect,
   inject,
+  input,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { RpgService } from '../rpg.service';
-import type { Direction, MapDef } from '../../../game/rpg/rpg-types';
-import { OwPartyHudComponent } from './party-hud';
+import type { MapDef } from '../../../game/rpg/rpg-types';
 import { VOID, drawBall, drawBush, drawCharacter, drawTile } from './tile-renderer';
 import { dayGrade } from '../../../game/rpg/time';
-import { RpgPadHub } from './gamepad';
-import { RUN_STEP_MS, StepTween, fieldHeight, revealField } from './motion';
-import { OverlayService } from '../../../core/ui/modal/overlay.service';
-import { HapticsService } from '../../../core/haptics/haptics.service';
-import { OverworldInput } from './input';
+import { fieldHeight, revealField } from './motion';
+import { MovementController } from './movement-controller';
+import { OverworldHudComponent } from './overworld-hud';
+import { blurWithin, injectOverworld } from './renderer-host';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
@@ -36,48 +37,29 @@ const STEP_MS = 140;
 
 /**
  * Tile-based overworld: a `<canvas>` camera that follows the player with smooth
- * grid-step movement, plus keyboard (arrows/WASD, Z/Enter interact, Esc menu) and
- * on-screen controls for touch. The render loop only runs while mounted (the shell
- * mounts this component solely during the `overworld` phase).
+ * grid-step movement; keyboard, gamepad and touch come from {@link OverworldInput}.
+ * `paused` stops the render loop while another screen covers the map.
  */
 @Component({
   selector: 'pv-overworld',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, OwPartyHudComponent],
+  imports: [TranslatePipe, OverworldHudComponent],
   template: `
     <div class="ow" #wrap>
       <canvas #cv class="ow-canvas" role="img" [attr.aria-label]="'Adventure map' | t"></canvas>
-
-      @if (svc.map(); as m) {
-        <div class="ow-loc">{{ m.name | t }}@if (svc.nuzlocke()) { <span class="ow-wx" [attr.title]="'Nuzlocke run' | t">💀</span> }@if (svc.comboHud(); as ch) { <span class="ow-wx" [attr.title]="'Catch combo' | t">🔗 {{ ch }}</span> }</div>
-      }
-      @if (svc.toast(); as t) {
-        <div class="ow-toast" role="status">{{ t }}</div>
-      }
-      <pv-ow-party-hud />
-      <button class="ow-menu" type="button" (click)="svc.openMenu()" [attr.aria-label]="'Menu' | t">☰</button>
-
-      <!-- touch controls -->
-      <div class="pad" aria-hidden="true">
-        <button class="pad-btn up" (pointerdown)="press('up', $event)" (pointerup)="release('up')" (pointerleave)="release('up')" (pointercancel)="release('up')">▲</button>
-        <button class="pad-btn left" (pointerdown)="press('left', $event)" (pointerup)="release('left')" (pointerleave)="release('left')" (pointercancel)="release('left')">◀</button>
-        <button class="pad-btn right" (pointerdown)="press('right', $event)" (pointerup)="release('right')" (pointerleave)="release('right')" (pointercancel)="release('right')">▶</button>
-        <button class="pad-btn down" (pointerdown)="press('down', $event)" (pointerup)="release('down')" (pointerleave)="release('down')" (pointercancel)="release('down')">▼</button>
-      </div>
-      <div class="ab" aria-hidden="true">
-        <button class="ab-btn r" [class.on]="touchRun()" (pointerdown)="toggleRun($event)" [attr.title]="'Run faster' | t">🏃</button>
-        <button class="ab-btn a" (pointerdown)="interact($event)">A</button>
-        <button class="ab-btn b" (pointerdown)="input.menu($event)">B</button>
-      </div>
+      <pv-ow-hud [controls]="controls" />
     </div>
   `,
   styleUrl: './overworld.scss',
 })
 export class OverworldComponent implements OnDestroy {
-  protected readonly svc = inject(RpgService);
-  private readonly haptics = inject(HapticsService);
+  private readonly svc = inject(RpgService);
+  private readonly sfx = inject(SfxService);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly wrap = viewChild.required<ElementRef<HTMLDivElement>>('wrap');
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('cv');
+  /** Another screen covers the map: no frames, no input, until it comes back. */
+  readonly paused = input(false);
 
   private ctx: CanvasRenderingContext2D | null = null;
   private raf = 0;
@@ -91,57 +73,70 @@ export class OverworldComponent implements OnDestroy {
   private cssH = 0;
   private frame = 0;
 
-  // visual (tweened) position; logical position lives in the service.
-  private readonly step = new StepTween(REDUCED);
   /** Today's ripeness of the map's berry bushes, re-read only when something changed. */
   private bushes: { x: number; y: number; ripe: boolean }[] = [];
   private bushKey = '';
   private night = '';
   private nightAlpha = 0;
   private clockAt = -1e9;
-  private readonly sfx = inject(SfxService);
-  protected readonly input = new OverworldInput({
-    phase: () => this.svc.phase(),
-    interact: () => this.svc.interact(),
-    openMenu: () => this.svc.openMenu(),
-    fire: (p) => { this.haptics.fire(p); this.sfx.play(p === 'select' ? 'select' : 'tap'); },
-    blocked: () => this.overlays.anyOpen(),
-  });
-  private readonly overlays = inject(OverlayService);
-  private readonly padHub = inject(RpgPadHub, { optional: true });
-  /** Sticky run toggle for touch players (keyboard holds Shift, gamepad holds X). */
-  protected readonly touchRun = this.input.touchRun;
+  private readonly overworld = injectOverworld();
+  protected readonly controls = this.overworld.input;
+  private readonly movement = new MovementController(
+    this.overworld.world,
+    this.controls,
+    { reduced: REDUCED, walkMs: STEP_MS },
+    { stepped: () => this.sfx.play('step') },
+  );
+  private wasPaused = false;
+  private ready = false;
 
   private readonly onResize = (): void => this.resize();
 
   constructor() {
+    effect(() => {
+      const paused = this.paused();
+      untracked(() => this.setPaused(paused));
+    });
     afterNextRender(() => {
-      const p = this.svc.player();
-      if (p) this.step.place(p.x, p.y);
-      if (this.padHub) this.padHub.sink = this.input;
+      this.movement.snap();
       this.ctx = this.canvas().nativeElement.getContext('2d');
       this.resize();
       revealField(this.wrap().nativeElement);
       window.addEventListener('resize', this.onResize);
-      this.input.attach(this.wrap().nativeElement);
-      this.loop();
+      this.controls.attach(this.wrap().nativeElement);
+      this.ready = true;
+      if (!this.paused()) this.loop();
     });
   }
 
   ngOnDestroy(): void {
     cancelAnimationFrame(this.raf);
     window.removeEventListener('resize', this.onResize);
-    this.input.detach();
-    if (this.padHub?.sink === this.input) this.padHub.sink = null;
+    this.controls.detach();
   }
 
-  protected press(dir: Direction, ev?: Event): void { this.input.press(dir, ev); }
-  protected release(dir: Direction): void { this.input.release(dir); }
-  protected toggleRun(ev?: Event): void { this.input.toggleRun(ev); }
-  protected interact(ev?: Event): void { this.input.interact(ev); }
+  private setPaused(paused: boolean): void {
+    if (paused === this.wasPaused) return;
+    this.wasPaused = paused;
+    if (!this.ready) return;
+    cancelAnimationFrame(this.raf);
+    if (paused) {
+      blurWithin(this.element);
+      this.controls.clear();
+      return;
+    }
+    // warps, whiteout, slot change: re-read where the game is now
+    this.movement.snap();
+    this.cacheMapId = '';
+    this.bushKey = '';
+    this.resize();
+    revealField(this.wrap().nativeElement);
+    this.loop();
+  }
 
   private resize(): void {
     const el = this.wrap().nativeElement;
+    if (this.ready && !el.clientWidth) return; // hidden while paused
     const cv = this.canvas().nativeElement;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.cssW = el.clientWidth;
@@ -160,33 +155,9 @@ export class OverworldComponent implements OnDestroy {
   private loop = (): void => {
     this.raf = requestAnimationFrame(this.loop);
     this.frame++;
-    this.update();
+    this.movement.update(performance.now());
     this.render();
   };
-
-  private update(): void {
-    if (this.step.active) {
-      this.step.update(performance.now());
-      return;
-    }
-    // pick a held direction and try to walk (frozen while an overlay is up)
-    if (this.svc.phase() !== 'overworld') return;
-    const dir = this.input.next();
-    if (!dir) return;
-    this.svc.face(dir);
-    const before = this.svc.player();
-    if (!before) return;
-    const res = this.svc.commitStep(dir);
-    if (res.warped) {
-      const np = this.svc.player()!;
-      this.step.place(np.x, np.y);
-    } else if (res.moved) {
-      this.sfx.play('step');
-      const np = this.svc.player()!;
-      const ms = this.input.isRunning() ? RUN_STEP_MS : STEP_MS;
-      this.step.start(before.x, before.y, np.x, np.y, ms, performance.now());
-    }
-  }
 
   /** Rasterise every static tile once; water animates live over the blit. */
   private buildTileCache(map: MapDef, ts: number): void {
@@ -217,8 +188,8 @@ export class OverworldComponent implements OnDestroy {
     if (!ctx || !map || !player) return;
 
     const ts = this.ts;
-    const originX = this.cssW / 2 - (this.step.x + 0.5) * ts;
-    const originY = this.cssH / 2 - (this.step.y + 0.5) * ts;
+    const originX = this.cssW / 2 - (this.movement.tween.x + 0.5) * ts;
+    const originY = this.cssH / 2 - (this.movement.tween.y + 0.5) * ts;
 
     ctx.fillStyle = VOID;
     ctx.fillRect(0, 0, this.cssW, this.cssH);

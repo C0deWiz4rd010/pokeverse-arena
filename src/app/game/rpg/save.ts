@@ -15,15 +15,17 @@ import { ITEMS } from './items-catalog';
 import { NIGHT_CATCH_FLAG } from './quests';
 import { getMap } from './maps';
 import { RESIDUAL_STATUSES } from '../engine/status';
+import { SeededRng } from '../../core/utils/rng';
+import { freshRng, type RngStream, type RpgRngState } from './random';
 
-export const RPG_SAVE_VERSION = 2;
+export const RPG_SAVE_VERSION = 3;
 
 /** Where a brand-new game begins (the player's bedroom). */
 export const START = { map: 'player-home', x: 3, y: 4, facing: 'down' as const };
 /** Default whiteout return point (home-town Pokémon Center area), aligned with the authored map. */
 export const DEFAULT_RESPAWN = { map: 'home-town', x: 9, y: 9 };
 
-export function defaultSave(name = 'Red', nuzlocke = false): RpgSave {
+export function defaultSave(name = 'Red', nuzlocke = false, seed?: number): RpgSave {
   return {
     v: RPG_SAVE_VERSION,
     created: Date.now(),
@@ -42,6 +44,7 @@ export function defaultSave(name = 'Red', nuzlocke = false): RpgSave {
     caught: [],
     badges: [],
     respawn: { ...DEFAULT_RESPAWN },
+    rng: freshRng(seed),
   };
 }
 
@@ -75,8 +78,32 @@ export function migrateSave(raw: Record<string, unknown>): Record<string, unknow
     const done = out['caught'].some((id) => [41, 163, 198, 170, 131].includes(id as number));
     if (done) out['flags'] = { ...out['flags'], [NIGHT_CATCH_FLAG]: true };
   }
-  out['v'] = Math.max(v, 2);
+  // v 3: randomness is seeded from the save.
+  if (v < 3) out['rng'] = seedFromSave(out);
+  out['v'] = Math.max(v, 3);
   return out;
+}
+
+/**
+ * The seed for a save that has none. Derived from what the save already holds, so reloading before
+ * the next write can't pick another one, and two adventures don't share it.
+ */
+function seedFromSave(s: Record<string, unknown>): RpgRngState {
+  const uids = (Array.isArray(s['party']) ? s['party'] : []).map((m) => (isObj(m) ? String(m['uid']) : ''));
+  return freshRng(SeededRng.hashString(`${String(s['created'])}|${String(s['name'])}|${uids.join()}`));
+}
+
+const STREAMS: readonly RngStream[] = ['encounter', 'fish', 'catch', 'walk'];
+
+function sanitizeRng(raw: unknown, save: Record<string, unknown>): RpgRngState {
+  if (!isObj(raw) || !Number.isInteger(raw['seed'])) return seedFromSave(save);
+  const draws: Partial<Record<RngStream, number>> = {};
+  const stored = isObj(raw['draws']) ? raw['draws'] : {};
+  for (const stream of STREAMS) {
+    const n = Math.floor(num(stored[stream], 0));
+    if (n > 0) draws[stream] = n;
+  }
+  return { seed: (raw['seed'] as number) >>> 0, draws };
 }
 
 /* ---------------------------------------------------------------- sanitise */
@@ -247,6 +274,7 @@ export function sanitizeSave(raw: unknown): RpgSave | null {
     caught: intList(s['caught']),
     badges: (Array.isArray(s['badges']) ? s['badges'] : []).filter((b): b is string => typeof b === 'string'),
     respawn,
+    rng: sanitizeRng(s['rng'], s),
   };
   sanitizeExtras(out);
   return out;

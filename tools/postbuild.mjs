@@ -7,6 +7,8 @@
  *    dictionary, feature code) — fetched best effort, so pages never visited still open
  *    offline. Bigger chunks (the PixiJS / Three.js engines) are cached on first use instead
  *    of costing every first-time visitor a few extra megabytes.
+ * Music (rpg/music/*.opus) is in neither list; its own cache is named after the tracks' content,
+ * so it survives deploys until a track changes.
  */
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -35,6 +37,13 @@ for (const file of (await readdir(dir)).sort()) {
 const hash = createHash('sha1');
 for (const f of [...refs, ...lazy].sort()) hash.update(await readFile(join(dir, f)));
 hash.update(html);
+const music = createHash('sha1');
+const musicDir = join(dir, 'rpg', 'music');
+for (const f of (await readdir(musicDir)).sort()) {
+  music.update(f).update(await readFile(join(musicDir, f)));
+}
+const musicId = music.digest('hex').slice(0, 10);
+hash.update(musicId);
 // The worker itself too: a changed sw.js must never install into the running build's caches.
 const swPath = join(dir, 'sw.js');
 let sw = await readFile(swPath, 'utf8');
@@ -42,6 +51,7 @@ hash.update(sw);
 const buildId = hash.digest('hex').slice(0, 10);
 const stamps = [
   [/const BUILD_ID = '[^']*';/, `const BUILD_ID = '${buildId}';`],
+  [/const MUSIC_ID = '[^']*';/, `const MUSIC_ID = '${musicId}';`],
   [/const PRECACHE = \[[^\]]*\];/, `const PRECACHE = ${JSON.stringify(shell)};`],
   [/const PRECACHE_LAZY = \[[^\]]*\];/, `const PRECACHE_LAZY = ${JSON.stringify(lazy)};`],
 ];

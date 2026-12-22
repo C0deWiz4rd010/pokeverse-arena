@@ -54,19 +54,27 @@
       </div>
     </div>
   </section>
-} @else if (svc.phase() === 'battle') {
-  <div class="rpg-stage"><pv-rpg-battle /></div>
-} @else if (svc.phase() === 'menu') {
-  <div class="rpg-stage"><pv-field-menu /></div>
-} @else if (svc.phase() === 'shop') {
-  <div class="rpg-stage"><pv-rpg-shop /></div>
 } @else {
-  <!-- overworld, with dialogue / starter overlays on top -->
-  <div class="rpg-stage">
+  @if (svc.phase() === 'battle') {
+    <div class="rpg-stage"><pv-rpg-battle /></div>
+  } @else if (svc.phase() === 'menu') {
+    <div class="rpg-stage"><pv-field-menu /></div>
+  } @else if (svc.phase() === 'shop') {
+    <div class="rpg-stage"><pv-rpg-shop /></div>
+  }
+}
+<!-- read at the title too, so leaving there drops the overworld -->
+@if (overworldMounted()) {
+  <!-- overworld, with dialogue / starter overlays on top; hidden (not destroyed) under other screens -->
+  <div class="rpg-stage ow-stage" [hidden]="covered()" [attr.inert]="covered() ? '' : null">
     @if (svc.objective(); as obj) { <p class="rpg-objective">{{ obj | t }}</p> }
     <div class="ow-host">
-      @if (useCanvas()) { <pv-overworld /> } @else { <pv-pixi-overworld (failed)="useCanvas.set(true)" /> }
-      @if (svc.dialogue()) { <pv-dialogue-box /> }
+      @if (useCanvas()) {
+        <pv-overworld [paused]="paused()" [attr.inert]="paused() ? '' : null" />
+      } @else {
+        <pv-pixi-overworld [paused]="paused()" [attr.inert]="paused() ? '' : null" (failed)="useCanvas.set(true)" />
+      }
+      @if (svc.dialogue() && !covered()) { <pv-dialogue-box /> }
       @if (svc.phase() === 'starter') { <pv-starter /> }
       @if (svc.phase() === 'evolve') { <pv-evolution /> }
     </div>

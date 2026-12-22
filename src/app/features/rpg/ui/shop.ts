@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, HostListener, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
 import { RpgService } from '../rpg.service';
 import { ITEMS } from '../../../game/rpg/items-catalog';
 import { MART_STOCK, buyPrice } from '../../../game/rpg/shop';
@@ -6,7 +6,7 @@ import { shopDiscount } from '../../../game/rpg/boons';
 import type { ItemId } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { LocaleNumberPipe } from '../../../core/i18n/i18n.pipes';
-import { OverlayService } from '../../../core/ui/modal/overlay.service';
+import { INPUT_HUB } from '../overworld/input-hub';
 
 /** Poké Mart — buy items with the player's money. */
 @Component({
@@ -46,16 +46,18 @@ selector: 'pv-rpg-shop',
 export class ShopComponent {
   protected readonly svc = inject(RpgService);
   protected readonly stock = MART_STOCK;
-  private readonly overlays = inject(OverlayService);
-
-  /** Escape / X leaves the shop, mirroring the field menu. */
-  @HostListener('document:keydown', ['$event'])
-  protected onKey(e: KeyboardEvent): void {
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || this.overlays.anyOpen()) return;
-    if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') {
-      e.preventDefault();
-      this.svc.closeMenu();
-    }
+  constructor() {
+    // Escape / X leaves the shop, mirroring the field menu.
+    inject(DestroyRef).onDestroy(
+      inject(INPUT_HUB).push({
+        level: 'menu',
+        press: ({ action, repeat }) => {
+          if (action !== 'cancel' && action !== 'menu') return false;
+          if (!repeat) this.svc.closeMenu();
+          return true;
+        },
+      }),
+    );
   }
 
   /** Haggler (Boulder Badge) trims every price by 10 %. */

@@ -166,6 +166,49 @@
     />
   </label>
 
+  <button
+    type="button"
+    class="setting-row music-row"
+    [class.on]="music.enabled()"
+    role="switch"
+    [attr.aria-checked]="music.enabled()"
+    [attr.aria-describedby]="
+      sfx.muted() ? 'music-muted-hint' : music.offByDataSaver() ? 'music-data-hint' : null
+    "
+    (click)="music.setEnabled(!music.enabled())"
+  >
+    <span class="setting-info">
+      <span class="setting-icon"><pv-icon name="volume-2" /></span>
+      <span>
+        <strong>{{ 'Music' | t }}</strong>
+        <span class="setting-sub">{{ 'Background music in the Adventure' | t }}</span>
+        @if (sfx.muted()) {
+          <span class="setting-sub" id="music-muted-hint">{{
+            'Silent while sound effects are off' | t
+          }}</span>
+        } @else if (music.offByDataSaver()) {
+          <span class="setting-sub" id="music-data-hint">{{
+            'Off to save data on your connection. Switch it on to download it anyway.' | t
+          }}</span>
+        }
+      </span>
+    </span>
+    <span class="switch" aria-hidden="true"><span class="knob"></span></span>
+  </button>
+  <label class="vol-row music-vol" [class.off]="sfx.muted() || !music.enabled()">
+    <span>{{ 'Volume' | t }}</span>
+    <input
+      type="range"
+      min="0"
+      max="100"
+      step="5"
+      [value]="music.volume() * 100"
+      [disabled]="sfx.muted() || !music.enabled()"
+      [attr.aria-label]="'Music volume' | t"
+      (input)="music.setVolume(+$any($event.target).value / 100)"
+    />
+  </label>
+
   @if (haptics.supported) {
     <button
       type="button"

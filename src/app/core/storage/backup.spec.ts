@@ -34,6 +34,7 @@ describe('backup', () => {
     expect(isOwnedKey('pv:rpg:save')).toBe(true);
     expect(isOwnedKey('arena:badges')).toBe(true);
     expect(isOwnedKey('sfx:volume')).toBe(true);
+    expect(isOwnedKey('music:volume')).toBe(true);
     expect(isOwnedKey('other-site:token')).toBe(false);
     expect(isOwnedKey('pv:rpg:save:corrupt')).toBe(false);
     expect(isOwnedKey('pv:rpg:save:future')).toBe(false);
