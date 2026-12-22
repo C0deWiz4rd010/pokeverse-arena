@@ -12,8 +12,15 @@ import {
 } from '@angular/core';
 import { RpgService } from '../rpg.service';
 import type { MapDef } from '../../../game/rpg/rpg-types';
-import { VOID, drawBall, drawBush, drawCharacter, drawTile } from './tile-renderer';
-import { dayGrade } from '../../../game/rpg/time';
+import { VOID, drawOp, drawRect, loadSheets, paintScene, type Painted, type Sheets } from './tile-renderer';
+import { TILE_PX, charFrameRect, type Rect } from './atlas';
+import { buildScene } from './scene';
+import type { ScenePlan } from './plan';
+import { BERRY_DOTS, ITEM_BALL } from './props';
+import { crittersOf, critterFrame, type CritterState } from './critter-sprites';
+import { EMOTES, type EmoteKey } from '../../../game/rpg/cast';
+import { themeFor, type Theme } from '../../../game/rpg/regions';
+import { mixColor, outdoorGrade } from './grade';
 import { fieldHeight, revealField } from './motion';
 import { MovementController } from './movement-controller';
 import { OverworldHudComponent } from './overworld-hud';
@@ -23,21 +30,18 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 
 const REDUCED =
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** Player look → [body, cap] colours for the shape-drawn fallback renderer. */
-const LOOK_COLORS: Record<string, readonly [string, string]> = {
-  boy: ['#6ce0ff', '#c5524a'],
-  girl: ['#ff8fb8', '#e23b6b'],
-  clerk: ['#8de0a8', '#3f9d5a'],
-  leader: ['#ffcf6b', '#c46bff'],
-  prof: ['#eef2ff', '#8a8fa8'],
-  nurse: ['#ffd1e0', '#ff5d73'],
-  oldman: ['#c9a27e', '#d8d8e0'],
-};
 const STEP_MS = 140;
 
+interface Scene {
+  readonly mapId: string;
+  readonly plan: ScenePlan;
+  readonly theme: Theme;
+  readonly painted: Painted;
+  readonly critters: CritterState[];
+}
+
 /**
- * Tile-based overworld: a `<canvas>` camera that follows the player with smooth
- * grid-step movement; keyboard, gamepad and touch come from {@link OverworldInput}.
+ * Tile-based overworld: a `<canvas>` camera that follows the player in grid steps; keyboard, gamepad and touch come from {@link OverworldInput}.
  * `paused` stops the render loop while another screen covers the map.
  */
 @Component({
@@ -63,21 +67,19 @@ export class OverworldComponent implements OnDestroy {
 
   private ctx: CanvasRenderingContext2D | null = null;
   private raf = 0;
-  private ts = 32;
-  /** Offscreen cache of the map's static tiles (rebuilt on map/zoom change). */
-  private tileCache: HTMLCanvasElement | null = null;
-  private cacheMapId = '';
-  private cacheTs = 0;
-  private waterTiles: { x: number; y: number }[] = [];
+  /** Screen pixels per art pixel. */
+  private zoom = 3;
+  private sheets: Sheets | null = null;
+  private scene: Scene | null = null;
   private cssW = 0;
   private cssH = 0;
-  private frame = 0;
+  private emotes = new Map<string, { key: EmoteKey; until: number }>();
 
   /** Today's ripeness of the map's berry bushes, re-read only when something changed. */
   private bushes: { x: number; y: number; ripe: boolean }[] = [];
   private bushKey = '';
-  private night = '';
-  private nightAlpha = 0;
+  private sky = 0xffffff;
+  private fire = 0;
   private clockAt = -1e9;
   private readonly overworld = injectOverworld();
   protected readonly controls = this.overworld.input;
@@ -97,6 +99,15 @@ export class OverworldComponent implements OnDestroy {
       const paused = this.paused();
       untracked(() => this.setPaused(paused));
     });
+    effect(() => {
+      const approach = this.svc.approach();
+      if (approach) untracked(() => this.emote(approach.npcId, 'alert', approach.alertMs));
+    });
+    // until the art is in, the field stays dark; a failed load is retried on the next visit
+    void loadSheets().then(
+      (sheets) => (this.sheets = sheets),
+      () => undefined,
+    );
     afterNextRender(() => {
       this.movement.snap();
       this.ctx = this.canvas().nativeElement.getContext('2d');
@@ -115,6 +126,11 @@ export class OverworldComponent implements OnDestroy {
     this.controls.detach();
   }
 
+  /** Pop an emote bubble over an NPC (by id) or the player. */
+  emote(who: string, key: EmoteKey, ms: number): void {
+    this.emotes.set(who, { key, until: performance.now() + ms });
+  }
+
   private setPaused(paused: boolean): void {
     if (paused === this.wasPaused) return;
     this.wasPaused = paused;
@@ -127,7 +143,7 @@ export class OverworldComponent implements OnDestroy {
     }
     // warps, whiteout, slot change: re-read where the game is now
     this.movement.snap();
-    this.cacheMapId = '';
+    this.scene = null;
     this.bushKey = '';
     this.resize();
     revealField(this.wrap().nativeElement);
@@ -145,7 +161,7 @@ export class OverworldComponent implements OnDestroy {
     cv.height = Math.round(this.cssH * dpr);
     cv.style.width = `${this.cssW}px`;
     cv.style.height = `${this.cssH}px`;
-    this.ts = Math.max(26, Math.floor(this.cssW / 13));
+    this.zoom = Math.max(2, Math.round(this.cssH / (13 * TILE_PX)));
     if (this.ctx) {
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       this.ctx.imageSmoothingEnabled = false;
@@ -154,77 +170,92 @@ export class OverworldComponent implements OnDestroy {
 
   private loop = (): void => {
     this.raf = requestAnimationFrame(this.loop);
-    this.frame++;
     this.movement.update(performance.now());
     this.render();
   };
 
-  /** Rasterise every static tile once; water animates live over the blit. */
-  private buildTileCache(map: MapDef, ts: number): void {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const cv = document.createElement('canvas');
-    cv.width = Math.max(1, Math.round(map.width * ts * dpr));
-    cv.height = Math.max(1, Math.round(map.height * ts * dpr));
-    const cctx = cv.getContext('2d');
-    if (!cctx) return;
-    cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.waterTiles = [];
-    for (let ty = 0; ty < map.height; ty++) {
-      for (let tx = 0; tx < map.width; tx++) {
-        const kind = map.tiles[ty]![tx]!;
-        if (kind === 'water') this.waterTiles.push({ x: tx, y: ty });
-        drawTile(cctx, kind, tx * ts, ty * ts, ts, 0);
-      }
+  private sceneOf(sheets: Sheets, map: MapDef): Scene {
+    if (this.scene?.mapId !== map.id) {
+      const plan = buildScene(map);
+      this.scene = { mapId: map.id, plan, theme: themeFor(map.id), painted: paintScene(sheets, plan), critters: crittersOf(map) };
     }
-    this.tileCache = cv;
-    this.cacheMapId = map.id;
-    this.cacheTs = ts;
+    return this.scene;
   }
 
   private render(): void {
     const ctx = this.ctx;
     const map = this.svc.map();
     const player = this.svc.player();
+    const sheets = this.sheets;
     if (!ctx || !map || !player) return;
-
-    const ts = this.ts;
-    const originX = this.cssW / 2 - (this.movement.tween.x + 0.5) * ts;
-    const originY = this.cssH / 2 - (this.movement.tween.y + 0.5) * ts;
 
     ctx.fillStyle = VOID;
     ctx.fillRect(0, 0, this.cssW, this.cssH);
+    if (!sheets) return;
+    const scene = this.sceneOf(sheets, map);
+    const z = this.zoom;
+    const tween = this.movement.tween;
+    const originX = Math.round(this.cssW / 2 - (tween.x + 0.5) * TILE_PX * z);
+    const originY = Math.round(this.cssH / 2 - (tween.y + 0.5) * TILE_PX * z);
 
-    // Static tiles come from a per-map offscreen cache; only water re-renders
-    // each frame (its shimmer animates), so big maps cost one blit + entities.
-    if (this.cacheMapId !== map.id || this.cacheTs !== ts) this.buildTileCache(map, ts);
-    if (this.tileCache) {
-      ctx.drawImage(this.tileCache, 0, 0, this.tileCache.width, this.tileCache.height, originX, originY, map.width * ts, map.height * ts);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(originX, originY);
+    ctx.scale(z, z);
+    const { painted, plan } = scene;
+    ctx.drawImage(painted.below, painted.x, painted.y);
+    for (const c of scene.critters) {
+      const f = critterFrame(c, 0);
+      drawRect(ctx, sheets, 'animals', f.rect, f.x - f.rect.w / 2, f.y - f.rect.h);
     }
-    for (const w of this.waterTiles) {
-      drawTile(ctx, 'water', originX + w.x * ts, originY + w.y * ts, ts, this.frame);
-    }
+    this.things(ctx, sheets, map, scene);
+    this.walkers(ctx, sheets, map, plan, player.facing);
+    ctx.drawImage(painted.above, painted.x, painted.y);
+    ctx.restore();
+    this.drawShade(ctx, scene, originX, originY);
+  }
 
-    // Ground items not yet picked up.
+  /** Ground items not yet picked up, and the berry bushes. */
+  private things(ctx: CanvasRenderingContext2D, sheets: Sheets, map: MapDef, scene: Scene): void {
     const flags = this.svc.game()?.flags;
-    for (const it of map.items) {
-      if (flags?.[it.flag]) continue;
-      drawBall(ctx, originX + it.x * ts, originY + it.y * ts, ts);
-    }
+    const prop = (at: { sx: number; sy: number }, x: number, y: number): void =>
+      drawRect(ctx, sheets, 'props', { x: at.sx, y: at.sy, w: TILE_PX, h: TILE_PX }, x * TILE_PX, y * TILE_PX);
+    for (const it of map.items) if (!flags?.[it.flag]) prop(ITEM_BALL, it.x, it.y);
     this.refreshBushes(map);
-    for (const b of this.bushes) drawBush(ctx, originX + b.x * ts, originY + b.y * ts, ts, b.ripe);
-
-    // NPCs at their runtime tiles (wanderers move; statics mirror the map def).
-    const npcPositions = this.svc.npcPos();
-    for (const npc of map.npcs) {
-      const at = npcPositions[npc.id] ?? npc;
-      const [body, cap] = LOOK_COLORS[npc.sprite] ?? LOOK_COLORS['boy']!;
-      drawCharacter(ctx, originX + at.x * ts, originY + at.y * ts, ts, at.facing, body, cap);
+    const [col, row] = scene.theme.kind === 'outdoor' ? scene.theme.bush : [1, 10];
+    for (const b of this.bushes) {
+      drawOp(ctx, sheets, { s: 'nature', sx: col * TILE_PX, sy: row * TILE_PX, w: TILE_PX, h: TILE_PX, x: b.x * TILE_PX, y: b.y * TILE_PX, tint: b.ripe ? undefined : 0x9aa39a });
+      if (b.ripe) prop(BERRY_DOTS, b.x, b.y);
     }
+  }
 
-    // player at camera centre
-    const [body, cap] = LOOK_COLORS[this.svc.appearance()] ?? LOOK_COLORS['boy']!;
-    drawCharacter(ctx, this.cssW / 2 - ts / 2, this.cssH / 2 - ts / 2, ts, player.facing, body, cap);
-    this.drawDayNight(ctx);
+  /** NPCs and the player, lower rows in front, with grass over their feet and emotes above. */
+  private walkers(ctx: CanvasRenderingContext2D, sheets: Sheets, map: MapDef, plan: ScenePlan, facing: 'up' | 'down' | 'left' | 'right'): void {
+    const positions = this.svc.npcPos();
+    const now = performance.now();
+    const all = map.npcs.map((npc) => {
+      const at = positions[npc.id] ?? npc;
+      return { id: npc.id, look: npc.sprite, x: at.x, y: at.y, facing: at.facing };
+    });
+    const tween = this.movement.tween;
+    all.push({ id: 'player', look: this.svc.appearance(), x: tween.x, y: tween.y, facing });
+    all.sort((a, b) => a.y - b.y);
+    for (const a of all) {
+      const x = Math.round(a.x * TILE_PX), y = Math.round(a.y * TILE_PX);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.ellipse(x + 8, y + 14.5, 5, 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const rect: Rect = charFrameRect(a.look, a.facing, 0);
+      drawRect(ctx, sheets, 'chars', rect, x, y);
+      const cover = plan.cover;
+      if (cover && map.tiles[Math.round(a.y)]?.[Math.round(a.x)] === 'tallgrass') drawOp(ctx, sheets, cover, x, y + 9);
+      const emote = this.emotes.get(a.id);
+      if (emote && emote.until > now) {
+        const i = Math.max(0, EMOTES.findIndex(([k]) => k === emote.key));
+        drawRect(ctx, sheets, 'emotes', { x: i * TILE_PX, y: 0, w: TILE_PX, h: TILE_PX }, x, y - TILE_PX + 1);
+      }
+    }
   }
 
   private refreshBushes(map: MapDef): void {
@@ -234,22 +265,71 @@ export class OverworldComponent implements OnDestroy {
     this.bushes = (map.forage ?? []).map((f) => ({ x: f.x, y: f.y, ripe: this.svc.canForageAt(f.x, f.y) }));
   }
 
-  /** The same multiply grade the Pixi renderer lays over the scene. */
-  private drawDayNight(ctx: CanvasRenderingContext2D): void {
+  /** The same mood, night, cave gloom and glows the Pixi renderer lays over the scene. */
+  private drawShade(ctx: CanvasRenderingContext2D, scene: Scene, originX: number, originY: number): void {
+    const { theme } = scene;
     const now = performance.now();
     if (now - this.clockAt > 1000) {
       this.clockAt = now;
       const d = new Date();
-      const grade = dayGrade(d.getHours() + d.getMinutes() / 60);
-      this.night = `#${grade.color.toString(16).padStart(6, '0')}`;
-      this.nightAlpha = grade.alpha;
+      const grade = outdoorGrade(d.getHours() + d.getMinutes() / 60);
+      this.sky = grade.color;
+      this.fire = grade.fire;
     }
-    if (this.nightAlpha <= 0) return;
+    const multiply = (color: string, alpha: number): void => {
+      if (alpha <= 0) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, this.cssW, this.cssH);
+      ctx.restore();
+    };
+    const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
+    if (theme.kind === 'outdoor') {
+      if (theme.mood) multiply(hex(theme.mood.color), theme.mood.alpha);
+      if (this.sky !== 0xffffff) multiply(hex(this.sky), 1);
+    } else if (theme.kind === 'interior') {
+      if (this.sky !== 0xffffff) multiply(hex(mixColor(0xffffff, this.sky, 0.2)), 1);
+    } else {
+      const x = this.cssW / 2, y = this.cssH / 2;
+      const r = TILE_PX * this.zoom * 11;
+      const fade = ctx.createRadialGradient(x, y, r * 0.12, x, y, r);
+      fade.addColorStop(0, 'rgba(6,4,14,0)');
+      fade.addColorStop(0.3, 'rgba(6,4,14,0.66)');
+      fade.addColorStop(1, 'rgba(6,4,14,0.88)');
+      ctx.fillStyle = fade;
+      ctx.fillRect(0, 0, this.cssW, this.cssH);
+    }
+    this.drawLights(ctx, scene, originX, originY);
+  }
+
+  private drawLights(ctx: CanvasRenderingContext2D, scene: Scene, originX: number, originY: number): void {
+    const night = scene.theme.kind === 'outdoor' ? this.fire : scene.theme.kind === 'interior' ? this.fire * 0.7 : 0;
+    const z = this.zoom;
     ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.globalAlpha = this.nightAlpha;
-    ctx.fillStyle = this.night;
-    ctx.fillRect(0, 0, this.cssW, this.cssH);
+    ctx.globalCompositeOperation = 'lighter';
+    if (scene.theme.kind === 'outdoor' && night > 0.05) {
+      // a faint light the walker carries, so they stay readable at night
+      const x = this.cssW / 2, y = this.cssH / 2, r = TILE_PX * z * 1.6;
+      const own = ctx.createRadialGradient(x, y, 0, x, y, r);
+      own.addColorStop(0, `rgba(190,200,255,${night * 0.18})`);
+      own.addColorStop(1, 'rgba(190,200,255,0)');
+      ctx.fillStyle = own;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (const l of scene.plan.lights) {
+      const alpha = (l.always ? 0.3 + night * 0.4 : night * (l.power ?? 0.75)) * 0.85;
+      if (alpha <= 0.02) continue;
+      const x = originX + l.x * z, y = originY + l.y * z, r = l.r * z;
+      if (x < -r || y < -r || x > this.cssW + r || y > this.cssH + r) continue;
+      const rgb = `${(l.color >> 16) & 255},${(l.color >> 8) & 255},${l.color & 255}`;
+      const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
+      glow.addColorStop(0, `rgba(${rgb},${alpha})`);
+      glow.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = glow;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
     ctx.restore();
   }
 }

@@ -1,7 +1,18 @@
 import { TILE_PX } from './atlas';
-import { dayGrade } from '../../../game/rpg/time';
+import type { Theme } from '../../../game/rpg/regions';
+import type { Light } from './plan';
+import { mixColor, outdoorGrade } from './grade';
 import type { MapDef, WeatherKind } from '../../../game/rpg/rpg-types';
 import { REDUCED, clearLayer, type Pixi, type PApplication, type PContainer, type PSprite, type PGraphics, type PTexture } from './pixi-types';
+
+/** Where the camera put the world, and the walker, on screen. */
+export interface Lens {
+  readonly x: number;
+  readonly y: number;
+  readonly zoom: number;
+  readonly playerX: number;
+  readonly playerY: number;
+}
 
 /** Upper bound on live dust/leaf particles. */
 const MAX_PARTICLES = 120;
@@ -15,7 +26,6 @@ export class AmbienceFx {
   private fx: PContainer | null = null; // screen-space overlays (vignette/light/night/ambient)
   private ambientLayer: PContainer | null = null; // fireflies
   private vignette: PSprite | null = null;
-  private light: PSprite | null = null;
   private nightTint: PGraphics | null = null;
   private parts: { node: PContainer; vx: number; vy: number; life: number; max: number; grav: number }[] = [];
   private readonly ambient: { s: PSprite; vx: number; vy: number; ph: number }[] = [];
@@ -26,6 +36,15 @@ export class AmbienceFx {
   private snow: { s: PSprite; vy: number; ph: number }[] = [];
   private petalLayer: PContainer | null = null;
   private petals: { g: PSprite; vx: number; vy: number; ph: number }[] = [];
+  /** Window, lantern and crystal glows, in map pixels, above the night tint. */
+  private lights: PContainer | null = null;
+  private glows: { s: PSprite; always: boolean; power: number; ph: number }[] = [];
+  /** A faint light the walker carries, so they stay readable at night. */
+  private carried: PSprite | null = null;
+  private moodTint: PGraphics | null = null;
+  private darkness: PSprite | null = null;
+  private theme: Theme | null = null;
+  private night = 0;
   /** Frame-rate independent step: 1 = one 60 fps frame. */
   private dt = 1;
   private frame = 0;
@@ -35,35 +54,28 @@ export class AmbienceFx {
   constructor(
     private readonly PIXI: Pixi,
     private readonly app: PApplication,
-    private readonly world: PContainer,
     private readonly particlesLayer: PContainer, // world-space particles
   ) {
     if (!REDUCED) {
-      this.grade();
       this.buildOverlays();
     }
   }
 
-  private width(): number { return this.app.renderer.width / this.app.renderer.resolution; }
-  private height(): number { return this.app.renderer.height / this.app.renderer.resolution; }
+  private width(): number { return this.app.screen.width; }
+  private height(): number { return this.app.screen.height; }
 
-  /** A gentle filmic colour-grade — richer greens/blues, a touch of contrast. */
-  private grade(): void {
-    const grade = new this.PIXI.ColorMatrixFilter();
-    grade.saturate(0.16, true);
-    grade.brightness(1.03, true);
-    grade.contrast(0.06, true);
-    this.world.filters = [grade];
-  }
-
-  /** Weather and petals belong to the map: rebuild them with it. */
-  setMap(map: MapDef): void {
+  /** Weather, petals, mist, darkness and lights belong to the map: rebuild them with it. */
+  setMap(map: MapDef, theme: Theme, lights: readonly Light[]): void {
+    this.theme = theme;
     this.buildWeather(map.weather);
     this.buildPetals(map);
+    this.buildLights(lights);
+    this.layoutMood();
+    if (this.darkness) this.darkness.visible = theme.kind === 'cave';
   }
 
   /** One frame: `dt` in 60 fps frames, `frame` the scene's animation clock. */
-  update(dt: number, frame: number): void {
+  update(dt: number, frame: number, lens: Lens): void {
     this.dt = dt;
     this.frame = frame;
     this.updateParticles();
@@ -71,6 +83,7 @@ export class AmbienceFx {
     this.updateAmbient();
     this.updateWeather();
     this.updatePetals();
+    this.updateLights(lens);
   }
 
   /** Sustained slow frames switch the pretty-but-optional effects off. */
@@ -82,10 +95,8 @@ export class AmbienceFx {
 
   private degrade(): void {
     this.lowQuality = true;
-    this.world.filters = [];
     if (this.ambientLayer) this.ambientLayer.visible = false;
     if (this.petalLayer) this.petalLayer.visible = false;
-    if (this.light) this.light.visible = false;
     const r = this.app.renderer;
     if (r.resolution > 1) { r.resize(r.screen.width, r.screen.height, 1); this.resize(); }
   }
@@ -98,15 +109,15 @@ export class AmbienceFx {
   }
 
   private readonly radialCache = new Map<string, PTexture>();
-  private radial(size: number, inner: string, outer: string): PTexture {
-    const key = `${size}|${inner}|${outer}`;
+  private radial(size: number, inner: string, outer: string, from = 0): PTexture {
+    const key = `${size}|${inner}|${outer}|${from}`;
     const hit = this.radialCache.get(key);
     if (hit) return hit;
     const c = document.createElement('canvas');
     c.width = c.height = size;
     const g = c.getContext('2d')!;
     const grd = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    grd.addColorStop(0, inner);
+    grd.addColorStop(from, inner);
     grd.addColorStop(1, outer);
     g.fillStyle = grd;
     g.fillRect(0, 0, size, size);
@@ -115,27 +126,34 @@ export class AmbienceFx {
     return tex;
   }
 
-  /** Screen-space overlays: night tint, weather tint, sun light, vignette, fireflies. */
+  /** Screen-space overlays: night tint, weather tint, vignette, fireflies. */
   private buildOverlays(): void {
     const pixi = this.PIXI;
     this.fx = new pixi.Container();
     this.fx.eventMode = 'none';
     this.nightTint = new pixi.Graphics();
     this.nightTint.blendMode = 'multiply';
-    this.nightTint.alpha = 0;
-    this.light = new pixi.Sprite(this.radial(256, 'rgba(255,238,200,0.55)', 'rgba(255,238,200,0)'));
-    this.light.anchor.set(0.5);
-    this.light.blendMode = 'add';
-    this.light.alpha = 0.18;
-    this.vignette = new pixi.Sprite(this.radial(256, 'rgba(0,0,0,0)', 'rgba(0,0,0,1)'));
-    this.vignette.alpha = 0.5;
+    // only the far corners darken
+    this.vignette = new pixi.Sprite(this.radial(256, 'rgba(0,0,0,0)', 'rgba(0,0,0,1)', 0.62));
+    this.vignette.alpha = 0.18;
     this.ambientLayer = new pixi.Container();
     this.weatherTint = new pixi.Graphics();
     this.weatherTint.blendMode = 'screen';
     this.weatherTint.alpha = 0;
     this.weatherLayer = new pixi.Container();
     this.weatherLayer.eventMode = 'none';
-    this.fx.addChild(this.nightTint, this.weatherTint, this.light, this.vignette, this.ambientLayer, this.weatherLayer);
+    this.moodTint = new pixi.Graphics();
+    this.moodTint.blendMode = 'multiply';
+    this.darkness = new pixi.Sprite(this.cavern());
+    this.darkness.anchor.set(0.5);
+    this.darkness.visible = false;
+    this.lights = new pixi.Container();
+    this.lights.eventMode = 'none';
+    this.carried = new pixi.Sprite(this.radial(64, 'rgba(190,200,255,0.8)', 'rgba(190,200,255,0)'));
+    this.carried.anchor.set(0.5);
+    this.carried.blendMode = 'add';
+    this.carried.visible = false;
+    this.fx.addChild(this.moodTint, this.nightTint, this.darkness, this.carried, this.lights, this.weatherTint, this.vignette, this.ambientLayer, this.weatherLayer);
     this.app.stage.addChild(this.fx);
     // ambient firefly/pollen pool
     for (let i = 0; i < 14; i++) {
@@ -152,26 +170,85 @@ export class AmbienceFx {
 
   /** Re-fit every full-screen overlay after the renderer changed size. */
   resize(): void {
-    if (!this.vignette || !this.light || !this.nightTint) return;
+    if (!this.vignette || !this.nightTint) return;
     const w = this.width(), h = this.height();
     this.vignette.width = w; this.vignette.height = h;
     this.nightTint.clear().rect(0, 0, w, h).fill(0xffffff);
-    this.light.width = this.light.height = Math.max(w, h) * 1.15;
-    this.light.x = w / 2; this.light.y = h / 2;
     for (const a of this.ambient) { if (a.s.x === 0 && a.s.y === 0) { a.s.x = Math.random() * w; a.s.y = Math.random() * h; } }
     this.layoutWeather();
+    this.layoutMood();
+    this.darkness!.width = this.darkness!.height = Math.max(w, h) * 2.2;
+  }
+
+  /** Cave gloom with a hole around the walker. */
+  private cavern(): PTexture {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const g = c.getContext('2d')!;
+    const fade = g.createRadialGradient(256, 256, 0, 256, 256, 256);
+    fade.addColorStop(0, 'rgba(6,4,14,0)');
+    fade.addColorStop(0.1, 'rgba(6,4,14,0.08)');
+    fade.addColorStop(0.34, 'rgba(6,4,14,0.66)');
+    fade.addColorStop(1, 'rgba(6,4,14,0.88)');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, 512, 512);
+    const tex = this.PIXI.Texture.from(c);
+    this.radialCache.set('cavern', tex);
+    return tex;
+  }
+
+  private layoutMood(): void {
+    if (!this.moodTint) return;
+    this.moodTint.clear();
+    const mood = this.theme?.kind === 'outdoor' ? this.theme.mood : undefined;
+    if (mood) this.moodTint.rect(0, 0, this.width(), this.height()).fill({ color: mood.color, alpha: mood.alpha });
+  }
+
+  private buildLights(lights: readonly Light[]): void {
+    if (!this.lights) return;
+    clearLayer(this.lights);
+    this.glows = lights.map((l, i) => {
+      const s = new this.PIXI.Sprite(this.radial(64, 'rgba(255,255,255,0.85)', 'rgba(255,255,255,0)'));
+      s.anchor.set(0.5);
+      s.position.set(l.x, l.y);
+      s.width = s.height = l.r * 2;
+      s.tint = l.color;
+      s.blendMode = 'add';
+      s.alpha = 0;
+      this.lights!.addChild(s);
+      return { s, always: !!l.always, power: l.power ?? 0.75, ph: i * 1.7 };
+    });
+  }
+
+  private updateLights(lens: Lens): void {
+    if (this.darkness?.visible) this.darkness.position.set(lens.playerX, lens.playerY);
+    if (!this.lights) return;
+    const carried = this.carried!;
+    carried.visible = this.theme?.kind === 'outdoor' && this.night > 0.05;
+    if (carried.visible) {
+      carried.position.set(lens.playerX, lens.playerY);
+      carried.width = carried.height = TILE_PX * lens.zoom * 3.2;
+      carried.alpha = this.night * 0.22;
+    }
+    this.lights.position.set(lens.x, lens.y);
+    this.lights.scale.set(lens.zoom);
+    for (const g of this.glows) {
+      const base = g.always ? 0.3 + this.night * 0.4 : this.night * g.power;
+      g.s.visible = base > 0.02;
+      g.s.alpha = base * (0.93 + Math.sin(this.frame / 22 + g.ph) * 0.07);
+    }
   }
 
   private updateDayNight(): void {
     if (!this.nightTint || REDUCED) return;
-    const hr = this.hourNow();
-    // [tintColor, tintAlpha, fireflyVisibility]
-    const { color, alpha, fire } = dayGrade(hr);
-    // ease toward target
-    this.nightTint.tint = color;
+    const { color, fire } = outdoorGrade(this.hourNow());
+    const kind = this.theme?.kind;
+    this.night = kind === 'outdoor' ? fire : kind === 'interior' ? fire * 0.7 : 0;
+    // rooms only take a shade of the sky; caves have their own dark
+    const sky = kind === 'outdoor' ? color : kind === 'interior' ? mixColor(0xffffff, color, 0.2) : 0xffffff;
+    if (sky !== this.nightTint.tint) this.nightTint.tint = sky;
+    this.nightTint.visible = sky !== 0xffffff;
     const k = this.ease(0.04);
-    this.nightTint.alpha += (alpha - this.nightTint.alpha) * k;
-    this.light!.alpha += ((0.12 + fire * 0.22) - this.light!.alpha) * k;
     this.fireflyVis += (fire - this.fireflyVis) * k;
   }
   private fireflyVis = 0;
@@ -221,14 +298,6 @@ export class AmbienceFx {
 
   /* ------------------------------------------------------------- weather */
 
-  /** Ambient petal/leaf tint per region — sakura at home, sand in the desert… */
-  private petalColor(mapId: string): number {
-    if (/home|verdant/.test(mapId)) return 0xffc2d6; // sakura pink
-    if (/sunreach|route-3/.test(mapId)) return 0xf3c877; // desert amber
-    if (/mistfall|route-4/.test(mapId)) return 0xa9d6ef; // sea mist
-    return 0x9fd77a; // fresh leaf green
-  }
-
   /** A sparse pool of drifting petals gives outdoor maps a living breeze. */
   private buildPetals(map: MapDef): void {
     if (REDUCED || !this.fx) return;
@@ -241,7 +310,7 @@ export class AmbienceFx {
     this.petals = [];
     if (!map.outdoor || map.weather === 'rain' || map.weather === 'snow' || map.weather === 'sandstorm') return;
     const w = this.width(), h = this.height();
-    const color = this.petalColor(map.id);
+    const color = this.theme?.kind === 'outdoor' ? this.theme.petal : 0x9fd77a;
     for (let i = 0; i < 10; i++) {
       const g = new this.PIXI.Sprite(this.PIXI.Texture.WHITE);
       g.anchor.set(0.5);
@@ -337,7 +406,7 @@ export class AmbienceFx {
         : this.weather === 'sandstorm' ? 0.2
         : this.weather === 'sun' ? 0.1
         : 0;
-      this.weatherTint.alpha += (target - this.weatherTint.alpha) * this.ease(0.05);
+      this.weatherTint.alpha += (target * (1 - this.night * 0.75) - this.weatherTint.alpha) * this.ease(0.05);
     }
     for (const r of this.rain) {
       r.g.y += r.vy * this.dt; r.g.x += r.vx * this.dt;

@@ -14,38 +14,39 @@
   cursor: pointer;
   min-height: 4.4rem;
 }
+/* the name plate sits on the box's upper edge */
+.dbox.named { padding-top: 1.1rem; }
 .speaker {
-  display: inline-block;
-  margin-bottom: 0.25rem;
+  position: absolute;
+  left: 0.8rem;
+  top: -0.8rem;
+  padding: 0.1rem 0.75rem;
+  border-radius: 999px;
   font-weight: 800;
   font-size: 0.82rem;
-  color: var(--accent-3);
+  color: #0b0a1f;
+  background: var(--accent-3);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
 }
-
-/* JRPG faceset portrait: framed, pixel-crisp, pops in with the box. */
-.dbox.with-face { padding-left: 4.6rem; }
-.face {
+.dbox.with-face { padding-left: 6rem; min-height: 6rem; }
+.dbox.with-face .speaker { left: 6rem; }
+pv-face {
+  --face: 4.75rem;
   position: absolute;
-  left: 0.7rem;
-  top: 0.7rem;
-  width: 3.2rem;
-  height: 3.2rem;
-  display: grid;
-  place-items: center;
+  left: 0.55rem;
+  bottom: 0.55rem;
   border-radius: var(--radius-sm);
-  border: 2px solid color-mix(in srgb, var(--accent-3) 55%, var(--glass-border));
-  background: color-mix(in srgb, var(--accent) 14%, #0b0a1f);
+  border: 2px solid color-mix(in srgb, var(--accent-3) 65%, var(--glass-border));
+  background-color: color-mix(in srgb, var(--accent) 14%, #0b0a1f);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-  overflow: hidden;
   animation: face-in 0.22s ease both;
 }
-.face img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  image-rendering: pixelated;
-}
 @keyframes face-in { from { opacity: 0; transform: translateY(5px) scale(0.9); } to { opacity: 1; transform: none; } }
+@include below(sm) {
+  .dbox.with-face { padding-left: 4.9rem; min-height: 5rem; }
+  .dbox.with-face .speaker { left: 4.9rem; }
+  pv-face { --face: 3.8rem; }
+}
 .text { margin: 0; font-size: 0.95rem; line-height: 1.45; color: var(--text); }
 .caret { opacity: 0; }
 .caret.show { opacity: 1; animation: dcaret 0.8s steps(1) infinite; }
@@ -63,7 +64,7 @@
 @keyframes dcaret { 50% { opacity: 0; } }
 @keyframes dnext { 50% { transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) {
-  .caret.show, .next, .face { animation: none; }
+  .caret.show, .next, pv-face { animation: none; }
 }
 @include touch {
   .choices button { min-height: 44px; }

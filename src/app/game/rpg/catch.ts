@@ -46,6 +46,30 @@ export function catchChance(
   return Math.max(0.02, Math.min(0.98, a));
 }
 
+/** Most wobbles a ball makes before it clicks shut or bursts open. */
+export const MAX_SHAKES = 3;
+
+export interface CatchRoll {
+  readonly caught: boolean;
+  /** Wobbles to show: a catch wobbles fully; the closer a miss was, the more it wobbles. */
+  readonly shakes: number;
+}
+
+/** One ball, one draw from the stream: the same draw decides the result and the wobbles. */
+export function rollCatch(
+  catchRate: number,
+  hpPct: number,
+  status: StatusCondition,
+  ball: RpgBallId,
+  rng: SeededRng,
+): CatchRoll {
+  const chance = catchChance(catchRate, hpPct, status, ball);
+  const roll = rng.next();
+  if (roll < chance) return { caught: true, shakes: MAX_SHAKES };
+  const closeness = 1 - (roll - chance) / (1 - chance);
+  return { caught: false, shakes: Math.max(0, Math.min(MAX_SHAKES, Math.floor(closeness * (MAX_SHAKES + 1)))) };
+}
+
 export function attemptCatch(
   catchRate: number,
   hpPct: number,
@@ -53,5 +77,5 @@ export function attemptCatch(
   ball: RpgBallId,
   rng: SeededRng,
 ): boolean {
-  return rng.next() < catchChance(catchRate, hpPct, status, ball);
+  return rollCatch(catchRate, hpPct, status, ball, rng).caught;
 }

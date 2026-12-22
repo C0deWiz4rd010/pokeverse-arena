@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyXp, levelFromXp, shareXp, xpForLevel, xpProgress, xpYield } from './xp';
+import { applyXp, levelFromXp, shareXp, xpForLevel, xpProgress, xpYield, xpSegments } from './xp';
 
 describe('xp curve', () => {
   it('uses medium-fast n^3 thresholds', () => {
@@ -67,5 +67,20 @@ describe('shareXp', () => {
 
   it('never goes negative', () => {
     expect(shareXp(-50, true, true)).toBe(0);
+  });
+});
+
+describe('xpSegments', () => {
+  it('fills one stretch while the level stays', () => {
+    const [only, ...rest] = xpSegments(125, 5, 45);
+    expect(rest).toEqual([]);
+    expect(only).toEqual({ level: 5, from: 0, to: 49, levelUp: false });
+  });
+
+  it('runs full once per level gained, then stops part way', () => {
+    const segments = xpSegments(125, 5, 400);
+    expect(segments.map((s) => [s.level, s.levelUp])).toEqual([[5, true], [6, true], [7, true], [8, false]]);
+    expect(segments.slice(0, -1).every((s) => s.to === 100)).toBe(true);
+    expect(segments.at(-1)!.to).toBeLessThan(100);
   });
 });

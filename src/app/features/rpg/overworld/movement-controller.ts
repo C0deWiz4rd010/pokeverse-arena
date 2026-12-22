@@ -53,9 +53,12 @@ export class MovementController {
   }
 
   update(now: number): void {
+    // When a step ends between two frames, the next one starts where it ended: no hitch.
+    let start = now;
     if (this.tween.active) {
       this.tween.update(now);
-      return;
+      if (this.tween.active) return;
+      start = now - this.tween.endedAt < 50 ? this.tween.endedAt : now;
     }
     if (this.world.phase() !== 'overworld') return;
     const dir = this.input.next();
@@ -72,7 +75,8 @@ export class MovementController {
     } else if (res.moved) {
       const hopped = !!res.hopped;
       const ms = hopped && this.timing.hopMs ? this.timing.hopMs : this.input.isRunning() ? RUN_STEP_MS : this.timing.walkMs;
-      this.tween.start(before.x, before.y, after.x, after.y, ms, now, hopped);
+      this.tween.start(before.x, before.y, after.x, after.y, ms, start, hopped);
+      this.tween.update(now);
       this.hooks.stepped?.(before, after, hopped);
     }
   }

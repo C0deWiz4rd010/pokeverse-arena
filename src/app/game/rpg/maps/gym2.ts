@@ -30,7 +30,7 @@ export const GYM2: MapDef = {
       x: 4,
       y: 1,
       facing: 'down',
-      sprite: 'leader',
+      sprite: 'miner',
       kind: 'trainer',
       script: [],
       trainer: {

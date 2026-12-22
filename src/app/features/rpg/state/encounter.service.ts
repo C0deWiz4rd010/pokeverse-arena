@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { SpeciesNamesService } from '../../../core/api/species-names';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
@@ -7,12 +7,26 @@ import type { SeededRng } from '../../../core/utils/rng';
 import { openCheckpoint, trainerSetup, withoutBattle } from '../../../game/rpg/battle-outcome';
 import { bumpCombo, comboLabel } from '../../../game/rpg/combo';
 import type { BattleCheckpoint, BattleSetup, MapDef, PartyMon, TrainerDef } from '../../../game/rpg/rpg-types';
-import { encounterZone, fishingZone, rollWild } from '../../../game/rpg/step';
+import type { NpcRuntime } from '../../../game/rpg/npc-walk';
+import { encounterZone, fishingZone, rollWild, type trainerInSight } from '../../../game/rpg/step';
 import { timeBand } from '../../../game/rpg/time';
 import { RpgStore } from './rpg-store';
+import { WorldService } from './world.service';
 
 /** A cinematic transition style played as a battle begins. */
 export type EncounterFx = 'flash' | 'spiral' | 'split' | 'alert';
+
+/** A trainer who has seen the player and is on the way over. */
+export interface Approach {
+  readonly npcId: string;
+  /** How long the "!" stands over their head before they set off. */
+  readonly alertMs: number;
+}
+
+/** Timing of a spotted trainer: the bubble, one step, the breath before the battle (ms). */
+export const APPROACH = { alert: 650, step: 190, pause: 220, reducedAlert: 250 } as const;
+
+const reducedMotion = (): boolean => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Everything that leads into and out of a battle: wild rolls, fishing, trainers, combos. */
 @Injectable({ providedIn: 'root' })
@@ -21,6 +35,7 @@ export class EncounterService {
   private readonly sfx = inject(SfxService);
   private readonly i18n = inject(I18nService);
   private readonly names = inject(SpeciesNamesService);
+  private readonly world = inject(WorldService);
 
   /** The active battle's setup (null outside battle). */
   readonly battleSetup = signal<BattleSetup | null>(null);
@@ -30,6 +45,18 @@ export class EncounterService {
   readonly nuzCatchAllowed = signal(true);
   private fxTimer: ReturnType<typeof setTimeout> | null = null;
   private fishTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * Set while a spotted trainer comes over; the player stands still meanwhile. Nothing of it is
+   * saved: a reload finds the unbeaten trainer still looking and starts over.
+   */
+  readonly approach = signal<Approach | null>(null);
+  private approachTimer: ReturnType<typeof setTimeout> | null = null;
+  private approachHome: NpcRuntime | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.cancelApproach());
+  }
 
   /** HUD label for the running chain, e.g. "7× pidgey" (null when hidden). */
   readonly comboHud = computed(() => {
@@ -132,8 +159,49 @@ export class EncounterService {
 
   startTrainer(trainer: TrainerDef, portrait?: string): void {
     if (!trainer.team.length) return;
+    // the taunt is spoken on the battle's VS screen
     this.start(trainerSetup(trainer, portrait));
-    this.store.showToast(`${this.i18n.t(trainer.name)}: ${this.i18n.t(trainer.intro)}`, 3200);
+  }
+
+  /** "!", then the trainer walks up to the player, then the battle. */
+  spotted(seen: NonNullable<ReturnType<typeof trainerInSight>>): void {
+    const g = this.store.game();
+    const from = this.world.npcPos()[seen.npcId];
+    if (this.approach() || !g || !from || !seen.trainer.team.length) return;
+    const reduced = reducedMotion();
+    const alertMs = reduced ? APPROACH.reducedAlert : APPROACH.alert;
+    this.approachHome = from;
+    this.approach.set({ npcId: seen.npcId, alertMs });
+    this.sfx.play('encounter');
+
+    const dx = Math.sign(g.x - from.x), dy = Math.sign(g.y - from.y);
+    let steps = reduced ? 0 : Math.abs(g.x - from.x) + Math.abs(g.y - from.y) - 1;
+    let at = from;
+    const walk = (): void => {
+      if (steps-- > 0) {
+        at = { ...at, x: at.x + dx, y: at.y + dy };
+        this.world.npcPos.update((all) => ({ ...all, [seen.npcId]: at }));
+        this.approachTimer = setTimeout(walk, APPROACH.step);
+        return;
+      }
+      this.approachTimer = setTimeout(() => {
+        this.startTrainer(seen.trainer, seen.portrait);
+        // back to their post behind the battle screen, so no path stays blocked afterwards
+        this.cancelApproach();
+      }, reduced ? 0 : APPROACH.pause);
+    };
+    this.approachTimer = setTimeout(walk, alertMs);
+  }
+
+  /** Call off the trainer on the way (the adventure was left or restarted). */
+  cancelApproach(): void {
+    if (this.approachTimer) clearTimeout(this.approachTimer);
+    this.approachTimer = null;
+    const pending = this.approach();
+    const home = this.approachHome;
+    if (pending && home) this.world.npcPos.update((all) => ({ ...all, [pending.npcId]: home }));
+    this.approachHome = null;
+    this.approach.set(null);
   }
 
   /** Reward + flag (+ badge) after beating a trainer. */

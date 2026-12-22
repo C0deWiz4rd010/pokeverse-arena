@@ -40,7 +40,7 @@ export const STONEHOLLOW: MapDef = {
       x: 9,
       y: 4,
       facing: 'left',
-      sprite: 'boy',
+      sprite: 'rival',
       kind: 'trainer',
       script: [],
       trainer: {
@@ -60,7 +60,7 @@ export const STONEHOLLOW: MapDef = {
       x: 10,
       y: 2,
       facing: 'down',
-      sprite: 'oldman',
+      sprite: 'gentleman',
       kind: 'talk',
       wander: 2,
       script: [

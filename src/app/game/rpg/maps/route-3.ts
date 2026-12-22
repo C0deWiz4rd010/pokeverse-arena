@@ -38,7 +38,7 @@ export const ROUTE_3: MapDef = {
       x: 8,
       y: 5,
       facing: 'left',
-      sprite: 'leader',
+      sprite: 'ranger',
       kind: 'trainer',
       script: [],
       trainer: {
@@ -59,7 +59,7 @@ export const ROUTE_3: MapDef = {
       x: 3,
       y: 10,
       facing: 'right',
-      sprite: 'girl',
+      sprite: 'spark',
       kind: 'trainer',
       script: [],
       trainer: {

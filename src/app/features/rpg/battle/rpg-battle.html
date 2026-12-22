@@ -1,19 +1,14 @@
-<div class="rb">
+<div class="rb" [class.is-loading]="loading()">
   @if (loading()) {
-    <div class="rb-loading">{{ 'A wild Pokémon appeared…' | t }}</div>
+    <div class="rb-loading">{{ (isWild() ? 'A wild Pokémon appeared…' : 'A Trainer wants to battle…') | t }}</div>
   } @else {
-    <div class="rb-field" [attr.data-scene]="scene().scene" [attr.data-weather]="scene().weather" [class.night]="scene().night">
-      <div class="rb-bg" aria-hidden="true"><span class="sky"></span><span class="scenery"></span><span class="orb"></span><span class="precip"></span></div>
+    <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+    <div class="rb-field" [class.quake]="(punch()?.power ?? 0) > 0.6" [style.--power]="punch()?.power ?? 0" (click)="fastForward()">
+      <pv-battle-backdrop [scene]="scene()" />
       <pv-battle-fx />
-      <button class="speed-chip" type="button" (click)="cycleSpeed()" [attr.title]="'Battle speed' | t" [attr.aria-label]="'Battle speed {0}×' | t: [speed()]">{{ speed() }}×</button>
-      @if (vsShown() && vsFace(); as face) {
-        <div class="vs-banner" aria-hidden="true">
-          <img decoding="async" class="vs-face" [src]="face" alt="" />
-          <span class="vs-text"><strong>{{ trainerName() | t }}</strong> {{ 'wants to battle!' | t }}</span>
-        </div>
-      }
+
       <!-- Foe -->
-      <div class="fighter foe" [class.shake]="shakeSide() === 1" [class.flash]="flashSide() === 1">
+      <div class="fighter foe" [class.hit]="punch()?.side === 1" [class.shake]="shakeSide() === 1" [class.flash]="flashSide() === 1" [class.in-ball]="ball() && ball()!.stage !== 'throw' && ball()!.stage !== 'break'" [attr.data-status]="fStatus()">
         @if (foeActive(); as foe) {
           <div class="info">
             <div class="row">
@@ -22,9 +17,23 @@
               @if (fStatus() !== 'none') { <pv-status-badge [status]="fStatus()" /> }
             </div>
             <div class="types">@for (t of foe.types; track t) { <pv-type-badge [type]="t" /> }</div>
-            <div class="hpbar" role="progressbar" [attr.aria-label]="'HP of {0}' | t: [(foe.name | pvSpecies)]" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="fHpPct()" [attr.aria-valuetext]="'{0}% HP' | t: [fHpPct()]"><span class="fill" [class.mid]="fHpPct() <= 55 && fHpPct() > 25" [class.low]="fHpPct() <= 25" [style.width.%]="fHpPct()"></span></div>
+            <div class="hpbar" role="progressbar" [attr.aria-label]="'HP of {0}' | t: [(foe.name | pvSpecies)]" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="fHpPct()" [attr.aria-valuetext]="'{0}% HP' | t: [fHpPct()]"><span class="ghost" [style.width.%]="fHpPct()"></span><span class="fill" [class.mid]="fHpPct() <= 55 && fHpPct() > 25" [class.low]="fHpPct() <= 25" [style.width.%]="fHpPct()"></span></div>
+            @if (!isWild()) { <pv-team-balls [balls]="foeBalls()" /> }
+            <pv-state-chips [chips]="fStateChips()" />
+            @if (fStageChips().length) { <div class="stages">@for (s of fStageChips(); track s.label) { <span [class.down]="s.value < 0">{{ s.label | t }} {{ s.value > 0 ? '▲' : '▼' }}{{ s.value > 0 ? s.value : -s.value }}</span> }</div> }
           </div>
-          <img decoding="async" class="sprite" [class.send-in]="enterFoe()" [class.fainting]="faintSide() === 1" [class.gone]="down()[1] && faintSide() !== 1" [src]="foeAnim()" (error)="$any($event.target).src = foe.sprite" [alt]="foe.name | pvSpecies" />
+          <div class="stage">
+            <span class="platform"></span>
+            <img decoding="async" class="sprite" [class.send-in]="enterFoe()" [class.fainting]="faintSide() === 1" [class.gone]="down()[1] && faintSide() !== 1" [src]="foeAnim()" (error)="$any($event.target).src = foe.sprite" [alt]="foe.name | pvSpecies" />
+            @if (ball(); as b) {
+              <span class="ball-path" [attr.data-stage]="b.stage" aria-hidden="true">
+                @for (n of [b.n]; track n) { <span class="thrown" [attr.data-ball]="b.kind"></span> }
+                @if (b.stage === 'absorb' || b.stage === 'break') { <span class="burst"></span> }
+                @if (b.stage === 'click') { <span class="stars"><i></i><i></i><i></i></span> }
+              </span>
+            }
+            @if (arrow(); as a) { @if (a.side === 1) { @for (id of [a.id]; track id) { <span class="arrows" [class.down]="!a.up" aria-hidden="true"><i></i><i></i><i></i></span> } } }
+          </div>
         }
         @for (f of floats(); track f.id) {
           @if (f.side === 1) { <span class="dmg-float {{ f.cls }}" aria-hidden="true">{{ f.text | t }}</span> }
@@ -32,35 +41,95 @@
       </div>
 
       <!-- Player -->
-      <div class="fighter mine" [class.shake]="shakeSide() === 0" [class.flash]="flashSide() === 0">
+      <div class="fighter mine" [class.hit]="punch()?.side === 0" [class.shake]="shakeSide() === 0" [class.flash]="flashSide() === 0" [attr.data-status]="pStatus()">
         @for (f of floats(); track f.id) {
           @if (f.side === 0) { <span class="dmg-float {{ f.cls }}" aria-hidden="true">{{ f.text | t }}</span> }
         }
         @if (playerActive(); as me) {
-          <img decoding="async" class="sprite" [class.send-in]="enterMine()" [class.fainting]="faintSide() === 0" [class.gone]="down()[0] && faintSide() !== 0" [src]="playerAnim()" (error)="$any($event.target).src = me.sprite" [alt]="me.name | pvSpecies" />
+          <div class="stage">
+            <span class="platform"></span>
+            <img decoding="async" class="sprite" [class.send-in]="enterMine()" [class.fainting]="faintSide() === 0" [class.gone]="down()[0] && faintSide() !== 0" [src]="playerAnim()" (error)="$any($event.target).src = me.sprite" [alt]="me.name | pvSpecies" />
+            @if (arrow(); as a) { @if (a.side === 0) { @for (id of [a.id]; track id) { <span class="arrows" [class.down]="!a.up" aria-hidden="true"><i></i><i></i><i></i></span> } } }
+          </div>
           <div class="info">
             <div class="row">
               <strong>{{ me.name | pvSpecies }}</strong>
               <span class="lv">{{ 'Lv{0}' | t: [(me.level)] }}</span>
               @if (pStatus() !== 'none') { <pv-status-badge [status]="pStatus()" /> }
             </div>
-            <div class="hpbar" role="progressbar" [attr.aria-label]="'HP of {0}' | t: [(me.name | pvSpecies)]" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="pHpPct()" [attr.aria-valuetext]="'{0} of {1} HP' | t: [pHp(), pMax()]"><span class="fill" [class.mid]="pHpPct() <= 55 && pHpPct() > 25" [class.low]="pHpPct() <= 25" [style.width.%]="pHpPct()"></span><span class="kp">{{ pHp() }} / {{ pMax() }}</span></div>
+            <div class="hpbar" role="progressbar" [attr.aria-label]="'HP of {0}' | t: [(me.name | pvSpecies)]" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="pHpPct()" [attr.aria-valuetext]="'{0} of {1} HP' | t: [pHp(), pMax()]"><span class="ghost" [style.width.%]="pHpPct()"></span><span class="fill" [class.mid]="pHpPct() <= 55 && pHpPct() > 25" [class.low]="pHpPct() <= 25" [style.width.%]="pHpPct()"></span><span class="kp">{{ pHp() }} / {{ pMax() }}</span></div>
+            @if (!isWild()) { <pv-team-balls [balls]="mineBalls()" /> }
+            <pv-state-chips [chips]="pStateChips()" />
+            @if (pStageChips().length) { <div class="stages">@for (s of pStageChips(); track s.label) { <span [class.down]="s.value < 0">{{ s.label | t }} {{ s.value > 0 ? '▲' : '▼' }}{{ s.value > 0 ? s.value : -s.value }}</span> }</div> }
           </div>
         }
       </div>
+
+      @if (callout(); as c) {
+        @for (id of [c.id]; track id) { <span class="callout" [attr.data-tone]="c.tone" aria-hidden="true">{{ c.text | t }}</span> }
+      }
     </div>
 
-    <ul #logLines class="rb-log" aria-live="polite">
-      @for (line of log(); track $index) { <li [attr.data-tone]="line.tone">{{ line.text | t }}</li> }
-    </ul>
+    <div class="rb-bar">
+      <!-- focusable so keyboard users can scroll back through it -->
+      <ul #logLines class="rb-log" tabindex="0" [attr.aria-label]="'Battle log' | t">
+        @for (line of log(); track $index) { <li [attr.data-tone]="line.tone">{{ line.text | t }}</li> }
+      </ul>
+      <button class="chip speed-chip" type="button" (click)="cycleSpeed()" [attr.title]="'Battle speed' | t" [attr.aria-label]="'Battle speed {0}×' | t: [speed()]">{{ speed() }}×</button>
+      <button class="chip skip-chip" type="button" [disabled]="!busy() || skipping()" (click)="fastForward()" [attr.title]="'Skip' | t" [attr.aria-label]="'Skip' | t">⏩</button>
+    </div>
+    <!-- one announcement per turn, once it has played -->
+    <p class="sr-only rb-report" aria-live="polite">@for (line of turnReport(); track $index) { {{ line.text | t }} }</p>
 
     @if (done()) {
-      <div #panel class="rb-result" role="status">
-        @if (resultLines().length) {
-          <ul class="rb-gains">@for (l of resultLines(); track $index) { <li>{{ l.text | t: l.params }}</li> }</ul>
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+      <div #panel class="rb-result" (click)="fastForward()">
+        @if (trainerSays(); as says) {
+          <figure class="rb-says">
+            @if (trainerFace(); as face) { <pv-face [key]="face" /> }
+            <blockquote><strong>{{ trainerName() | t }}</strong> {{ says.text | t }}</blockquote>
+          </figure>
         }
+        @if (caughtCard(); as c) {
+          <article class="caught">
+            <img decoding="async" [src]="c.sprite" alt="" width="96" height="96" />
+            <div class="caught-info">
+              <p class="caught-head">
+                <span class="no">#{{ c.dexId }}</span>
+                <strong>{{ c.species | pvSpecies }}</strong>
+                <span class="lv">{{ 'Lv{0}' | t: [c.level] }}</span>
+                @if (c.first) { <span class="new">{{ 'New entry!' | t }}</span> }
+              </p>
+              <div class="types">@for (t of c.types; track t) { <pv-type-badge [type]="$any(t)" /> }</div>
+              @if (c.boxed) { <p class="boxed">📦 {{ 'Your team is full, so it went to the box.' | t }}</p> }
+              <label class="nick">
+                <span>{{ 'Nickname' | t }}</span>
+                <input type="text" maxlength="12" autocomplete="off" spellcheck="false" [placeholder]="c.species | pvSpecies" [value]="nickname()" (input)="onNickname($event)" (keydown.enter)="close()" />
+              </label>
+            </div>
+          </article>
+        }
+        @if (xpCards().length) {
+          <ul class="xp-cards" aria-hidden="true">
+            @for (c of xpCards(); track c.uid) {
+              <li class="xp-card" [class.up]="c.levelUp">
+                <img decoding="async" [src]="c.sprite" alt="" width="48" height="48" />
+                <div class="xp-main">
+                  <p><strong>{{ c.name }}</strong> <span class="lv">{{ 'Lv{0}' | t: [c.level] }}</span> <span class="gain">{{ '+{0} XP' | t: [c.gain] }}</span></p>
+                  <span class="xp-track"><span [class.moving]="c.moving" [style.width.%]="c.pct"></span></span>
+                  @if (c.stats.length) {
+                    <p class="gains">@for (s of c.stats; track s.label) { <span>{{ s.label | t }} +{{ s.value }}</span> }</p>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        }
+        <ul class="rb-gains" aria-live="polite">
+          @for (l of resultLines(); track $index) { <li [class.sr-only]="$index < xpLineCount()">{{ l.text | t: l.params }}</li> }
+        </ul>
         @if (ready()) {
-          <button class="cmd primary" type="button" (click)="close()">{{ 'Continue ›' | t }}</button>
+          <button class="cmd primary continue" type="button" (click)="close()">{{ 'Continue ›' | t }}</button>
         }
       </div>
     } @else if (menu() === 'fight') {
@@ -70,8 +139,7 @@
         } @else {
         @for (slot of moveSlots(); track slot.move.name; let i = $index) {
           <div class="move-slot">
-            <pv-move-button [move]="slot.move" [defenderTypes]="foeActive()?.types" [disabled]="busy() || slot.pp <= 0" [hotkey]="i + 1" (picked)="useMove(i)" />
-            @if (slot.maxPp !== null) { <span class="pp" [class.empty]="slot.pp <= 0">{{ 'PP {0}/{1}' | t: [(slot.pp), (slot.maxPp)] }}</span> }
+            <pv-move-button [move]="slot.move" [ppLeft]="slot.maxPp !== null ? slot.pp : null" [defenderTypes]="foeActive()?.types" [disabled]="busy() || slot.pp <= 0" [hotkey]="i + 1" (picked)="useMove(i)" />
           </div>
         }
         }
@@ -81,7 +149,7 @@
       <div #panel class="rb-bag">
         @for (it of bagSlots(); track it.id) {
           <button class="bag-row" type="button" [disabled]="busy()" (click)="useBagItem(it.id)">
-            <span class="bi-name">{{ it.name | t }}</span>
+            <span class="bi-name">@if (it.ball) { <span class="mini-ball" [attr.data-ball]="it.id" aria-hidden="true"></span> }{{ it.name | t }}</span>
             <span class="bi-count">×{{ it.count }}</span>
           </button>
         } @empty {
@@ -109,10 +177,29 @@
       </div>
     } @else {
       <div #panel class="rb-cmd" role="group" [attr.aria-label]="'Battle commands' | t">
-        <button class="cmd" type="button" [disabled]="busy()" (click)="openFight()">{{ 'Fight' | t }}</button>
+        <button class="cmd fight" type="button" [disabled]="busy()" (click)="openFight()">{{ 'Fight' | t }}</button>
         <button class="cmd" type="button" [disabled]="busy() || switchList().length < 2" (click)="openPokemon()">{{ 'Pokémon' | t }}</button>
         <button class="cmd" type="button" [disabled]="busy() || !bagSlots().length" (click)="openBag()">{{ 'Bag' | t }}</button>
         <button class="cmd" type="button" [disabled]="busy() || !isWild()" (click)="run()">{{ 'Run' | t }}</button>
+      </div>
+    }
+
+    @if (vsShown()) {
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
+      <div class="vs" (click)="endIntro()">
+        <div class="vs-side me">
+          <pv-face [key]="playerLook()" />
+          <strong>{{ playerName() }}</strong>
+          <pv-team-balls [balls]="mineBalls()" />
+        </div>
+        <span class="vs-mark" aria-hidden="true">VS</span>
+        <div class="vs-side them">
+          @if (trainerFace(); as face) { <pv-face [key]="face" /> }
+          <strong>{{ trainerName() | t }}</strong>
+          <pv-team-balls [balls]="foeBalls()" />
+        </div>
+        @if (trainerIntro()) { <p class="vs-line">{{ trainerIntro() | t }}</p> }
+        <button class="cmd primary vs-go" type="button" (click)="endIntro()">{{ 'Fight' | t }} ›</button>
       </div>
     }
   }

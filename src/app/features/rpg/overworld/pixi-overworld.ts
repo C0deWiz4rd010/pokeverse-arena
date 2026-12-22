@@ -18,15 +18,20 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { AtlasTextures } from './atlas-textures';
 import { MapBuilder } from './map-builder';
 import { Actors } from './actors';
+import { buildScene } from './scene';
+import { crittersOf, critterFrame, type CritterState } from './critter-sprites';
+import { themeFor } from '../../../game/rpg/regions';
+import type { EmoteKey } from '../../../game/rpg/cast';
 import { AmbienceFx } from './ambience-fx';
 import { Camera } from './camera';
 import { MovementController } from './movement-controller';
 import { OverworldHudComponent } from './overworld-hud';
 import { blurWithin, injectOverworld } from './renderer-host';
 import { HOP_STEP_MS, fieldHeight, revealField } from './motion';
-import { REDUCED, clearLayer, type PApplication, type PContainer } from './pixi-types';
+import { REDUCED, clearLayer, type PApplication, type PContainer, type PSprite, type Pixi } from './pixi-types';
 
 const STEP_MS = 150;
+const IDLE_AFTER_MS = 600;
 /** Phones / small laptops: render at 1x and keep effects lean. */
 const lowEnd = (): boolean => {
   const n = navigator as Navigator & { deviceMemory?: number };
@@ -41,6 +46,12 @@ interface Scene {
   readonly map: MapBuilder;
   readonly actors: Actors;
   readonly fx: AmbienceFx;
+  readonly PIXI: Pixi;
+}
+
+interface CritterSprite {
+  readonly state: CritterState;
+  readonly s: PSprite;
 }
 
 /**
@@ -83,6 +94,9 @@ export class PixiOverworldComponent implements OnDestroy {
   private builtMapId = '';
   private builtRipe = '';
   private seenGame: unknown = null;
+  private critters: CritterSprite[] = [];
+  /** Where the camera looks, trailing the walker a little. */
+  private focus: { x: number; y: number } | null = null;
   private readonly camera = new Camera();
   private readonly overworld = injectOverworld();
   protected readonly controls = this.overworld.input;
@@ -102,6 +116,8 @@ export class PixiOverworldComponent implements OnDestroy {
     },
   );
   private frame = 0;
+  /** When the walker, a trainer or the camera last moved: a still scene runs at half rate. */
+  private movedAt = 0;
 
   private ro: ResizeObserver | null = null;
   private io: IntersectionObserver | null = null;
@@ -116,6 +132,11 @@ export class PixiOverworldComponent implements OnDestroy {
     effect(() => {
       const paused = this.paused();
       untracked(() => this.setPaused(paused));
+    });
+    effect(() => {
+      // a trainer has spotted the walker: the bubble pops before they come over
+      const approach = this.svc.approach();
+      if (approach) untracked(() => this.emote(approach.npcId, 'alert', approach.alertMs));
     });
     afterNextRender(() => void this.init());
   }
@@ -147,6 +168,11 @@ export class PixiOverworldComponent implements OnDestroy {
 
   /* ------------------------------------------------------- pause / resume */
 
+  /** Pop an emote bubble over an NPC (by id) or the player. */
+  emote(who: string, key: EmoteKey, ms: number): void {
+    this.scene?.actors.emote(who, key, ms);
+  }
+
   private syncRun(): void {
     const t = this.app?.ticker;
     if (!t) return;
@@ -176,6 +202,7 @@ export class PixiOverworldComponent implements OnDestroy {
       const map = this.svc.map();
       if (map && (this.staleKey() !== this.builtKey || this.ripeKey() !== this.builtRipe)) this.rebuildMap();
       scene.actors.updateNpcs(this.svc.npcPos(), 1);
+      this.focus = null;
       const facing = this.svc.player()?.facing;
       if (facing) scene.actors.turnPlayer(facing);
       this.tick(1);
@@ -214,20 +241,23 @@ export class PixiOverworldComponent implements OnDestroy {
       if (this.destroyed) return;
 
       const world = new PIXI.Container();
-      const tiles = new PIXI.Container();
+      const ground = new PIXI.Container();
+      const decor = new PIXI.Container();
       const particles = new PIXI.Container();
       const entities = new PIXI.Container();
-      const canopy = new PIXI.Container();
-      // canopy sits above entities so players walk behind treetops
-      world.addChild(tiles, particles, entities, canopy);
+      const over = new PIXI.Container();
+      decor.sortableChildren = over.sortableChildren = entities.sortableChildren = true;
+      // crowns and roofs sit above the entities, so walkers pass behind them
+      world.addChild(ground, decor, particles, entities, over);
       app.stage.addChild(world);
       this.scene = {
         textures,
         world,
         entities,
-        map: new MapBuilder(PIXI, textures, tiles, canopy, entities),
+        PIXI,
+        map: new MapBuilder(PIXI, textures, ground, decor, over, entities),
         actors: new Actors(PIXI, textures, entities),
-        fx: new AmbienceFx(PIXI, app, world, particles),
+        fx: new AmbienceFx(PIXI, app, particles),
       };
 
       this.controls.attach(host);
@@ -271,10 +301,32 @@ export class PixiOverworldComponent implements OnDestroy {
     this.builtKey = this.staleKey();
     this.builtRipe = this.ripeKey();
     this.seenGame = this.svc.game();
+    this.focus = null;
     clearLayer(scene.entities);
-    scene.map.build(map, this.svc.game()?.flags ?? {}, (x, y) => this.svc.canForageAt(x, y));
-    scene.actors.spawn(map, this.svc.npcPos(), this.svc.appearance(), this.movement.tween, player.facing);
-    scene.fx.setMap(map);
+    const plan = buildScene(map);
+    const theme = themeFor(map.id);
+    scene.map.build(map, plan, theme, this.svc.game()?.flags ?? {}, (x, y) => this.svc.canForageAt(x, y));
+    scene.actors.spawn(map, plan.cover, this.svc.npcPos(), this.svc.appearance(), this.movement.tween, player.facing);
+    this.critters = crittersOf(map).map((state) => {
+      const s = new scene.PIXI.Sprite();
+      s.anchor.set(0.5, 1);
+      scene.entities.addChild(s);
+      return { state, s };
+    });
+    this.moveCritters(performance.now());
+    scene.fx.setMap(map, theme, plan.lights);
+  }
+
+  private moveCritters(now: number): void {
+    const scene = this.scene;
+    if (!scene) return;
+    for (const c of this.critters) {
+      const f = critterFrame(c.state, REDUCED ? 0 : now / 1000);
+      c.s.texture = scene.textures.cut('animals', f.rect);
+      c.s.position.set(f.x, f.y - f.lift);
+      c.s.scale.x = f.right ? -1 : 1;
+      c.s.zIndex = f.y - 8;
+    }
   }
 
   /* ------------------------------------------------------------- loop */
@@ -290,7 +342,8 @@ export class PixiOverworldComponent implements OnDestroy {
     if (!app || !scene) return;
     // capped, so a tab-switch never teleports things
     const dt = Math.min(delta, 3);
-    scene.fx.watchFps(delta);
+    // only a frame at full rate says something about the device
+    if (!app.ticker.maxFPS) scene.fx.watchFps(delta);
     if (this.svc.map() && this.staleKey() !== this.builtKey) {
       this.movement.snap();
       this.rebuildMap();
@@ -304,19 +357,41 @@ export class PixiOverworldComponent implements OnDestroy {
     scene.actors.setFrame(this.frame);
     const tween = this.movement.tween;
     // live-swap the player's look when customization changes
-    scene.actors.setLook(this.svc.appearance(), tween.active);
-    this.movement.update(performance.now());
-    scene.actors.updatePlayer(tween);
+    scene.actors.setLook(this.svc.appearance());
+    const now = performance.now();
+    this.movement.update(now);
+    scene.actors.updatePlayer(tween, this.controls.isRunning());
     scene.map.animate(this.frame);
-    scene.fx.update(dt, this.frame);
     scene.actors.updateNpcs(this.svc.npcPos(), REDUCED ? 1 : 1 - Math.pow(1 - 0.18, dt));
+    this.moveCritters(now);
 
-    const w = app.renderer.width / app.renderer.resolution;
-    const h = app.renderer.height / app.renderer.resolution;
-    const cam = this.camera.follow(tween.x, tween.y, w, h, performance.now());
+    const w = app.screen.width;
+    const h = app.screen.height;
+    // the camera trails softly; a warp or a jump of more than two tiles cuts straight there
+    const focus = this.focus;
+    if (REDUCED || !focus || Math.abs(focus.x - tween.x) + Math.abs(focus.y - tween.y) > 2.5) {
+      this.focus = { x: tween.x, y: tween.y };
+    } else {
+      const k = 1 - Math.pow(1 - 0.22, dt);
+      focus.x += (tween.x - focus.x) * k;
+      focus.y += (tween.y - focus.y) * k;
+    }
+    const cam = this.camera.follow(this.focus!.x, this.focus!.y, w, h, now);
+    const settling = !!this.focus && Math.abs(this.focus.x - tween.x) + Math.abs(this.focus.y - tween.y) > 0.02;
+    if (tween.active || settling || this.svc.approach()) this.movedAt = now;
+    // standing around needs only the ambience, which looks the same at 30 frames a second
+    app.ticker.maxFPS = now - this.movedAt < IDLE_AFTER_MS ? 0 : 30;
     scene.world.scale.set(this.camera.zoom);
     scene.world.position.set(cam.x, cam.y);
     scene.map.cull(cam.view);
+    const zoom = this.camera.zoom;
+    scene.fx.update(dt, this.frame, {
+      x: cam.x,
+      y: cam.y,
+      zoom,
+      playerX: cam.x + (tween.x + 0.5) * 16 * zoom,
+      playerY: cam.y + (tween.y + 0.5) * 16 * zoom,
+    });
   }
 
   protected readonly banner = signal('');

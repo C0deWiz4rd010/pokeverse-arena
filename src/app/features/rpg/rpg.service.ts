@@ -49,6 +49,8 @@ export class RpgService {
   readonly encounterFx = this.encounters.encounterFx;
   readonly nuzCatchAllowed = this.encounters.nuzCatchAllowed;
   readonly comboHud = this.encounters.comboHud;
+  /** A spotted trainer is on the way: no walking, talking or menu until the battle starts. */
+  readonly approach = this.encounters.approach;
 
   readonly party = this.team.party;
   readonly box = this.team.box;
@@ -78,6 +80,7 @@ export class RpgService {
   newGame(name = 'Red', slot: SaveSlot = this.slot(), nuzlocke = false): void {
     this.slot.set(slot);
     this.encounters.cancelCast();
+    this.encounters.cancelApproach();
     this.store.commit(defaultSave(name, nuzlocke, this.seed()));
     this.world.reset();
     this.phase.set('overworld');
@@ -90,6 +93,7 @@ export class RpgService {
     const g = this.store.load(slot);
     if (!g) return;
     this.encounters.cancelCast();
+    this.encounters.cancelApproach();
     this.world.reset();
     // Left mid-fight: straight back into it.
     if (g.battle) {
@@ -97,11 +101,22 @@ export class RpgService {
     } else {
       this.phase.set('overworld');
       this.settleWipe();
+      // left while a trainer was on the way: they are still looking
+      this.lookOut();
     }
+  }
+
+  /** The unbeaten trainer who sees the player now, if any, sets off. */
+  private lookOut(): void {
+    const m = this.map();
+    if (!m || this.phase() !== 'overworld' || !this.party().length) return;
+    const seen = this.world.spotter(m);
+    if (seen) this.encounters.spotted(seen);
   }
 
   exitToTitle(): void {
     this.encounters.cancelCast();
+    this.encounters.cancelApproach();
     this.persist();
     this.phase.set('title');
     this.store.refreshSlots();
@@ -122,6 +137,7 @@ export class RpgService {
   readonly canStep = this.world.canStep.bind(this.world);
   /** Commit a step in `dir`, then let encounters, villagers and trainers take their turn. */
   commitStep(dir: Direction): StepResult {
+    if (this.approach()) return { moved: false, warped: false, grass: false };
     const m = this.map();
     const { walked, quiet, ...result } = this.world.move(dir);
     if (!walked || !m) return result;
@@ -130,10 +146,7 @@ export class RpgService {
     const walk = this.store.draw('walk');
     if (!quiet) this.encounters.rollStep(m, result.grass);
     if (walk) this.world.wander(m, { x: at.x, y: at.y }, () => walk.next());
-    if (this.phase() === 'overworld' && this.party().length > 0) {
-      const seen = this.world.spotter(m);
-      if (seen) this.startTrainer(seen.trainer, seen.portrait);
-    }
+    this.lookOut();
     return result;
   }
 
@@ -141,7 +154,7 @@ export class RpgService {
   interact(): void {
     const g = this.game();
     const m = this.map();
-    if (!g || !m) return;
+    if (!g || !m || this.approach()) return;
     this.world.ensureNpcs(m);
     const it = interactionAt(g, m, this.npcPos());
     switch (it.kind) {
@@ -336,7 +349,7 @@ export class RpgService {
 
   // --- menus, bag
   openMenu(): void {
-    if (this.phase() === 'overworld') this.phase.set('menu');
+    if (this.phase() === 'overworld' && !this.approach()) this.phase.set('menu');
   }
 
   closeMenu(): void {

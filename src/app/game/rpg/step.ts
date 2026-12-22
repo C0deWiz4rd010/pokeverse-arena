@@ -149,7 +149,7 @@ export function trainerInSight(
   save: RpgSave,
   map: MapDef,
   npcs: NpcPositions,
-): { trainer: TrainerDef; portrait: string } | null {
+): { trainer: TrainerDef; portrait: string; npcId: string } | null {
   for (const npc of map.npcs) {
     const trainer = npc.trainer;
     if (npc.kind !== 'trainer' || !trainer || !trainer.sight || save.flags[trainer.flag]) continue;
@@ -160,7 +160,7 @@ export function trainerInSight(
       const ty = at.y + d.dy * step;
       const tile = tileAt(map, tx, ty);
       if (!tile || !TILE[tile].walkable || npcAtRuntime(map, npcs, tx, ty)) break;
-      if (save.x === tx && save.y === ty) return { trainer, portrait: npc.sprite };
+      if (save.x === tx && save.y === ty) return { trainer, portrait: npc.sprite, npcId: npc.id };
     }
   }
   return null;

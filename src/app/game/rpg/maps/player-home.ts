@@ -1,10 +1,11 @@
 import type { MapDef } from '../rpg-types';
 import { parseTiles } from './legend';
 
-// 8×8 bedroom. '@' start is (3,4); the door (3,6) leads out to Verdant Town.
+// 8×8 bedroom. '@' start is (3,4); the door (3,6) leads out to Verdant Town. The bed fills the
+// two solid tiles (1,1)–(1,2) of the left corner.
 const ROWS = [
   '########',
-  '#..rr..#',
+  '#C.rr..#',
   '#C.rr.C#',
   '#......#',
   '#......#',

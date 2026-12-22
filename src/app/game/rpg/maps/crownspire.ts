@@ -40,7 +40,7 @@ export const CROWNSPIRE: MapDef = {
       x: 8,
       y: 3,
       facing: 'down',
-      sprite: 'oldman',
+      sprite: 'knight',
       kind: 'talk',
       script: [
         { say: 'Sol: Beyond that door wait the Elite duo — and above them, Champion Aria.', speaker: 'Gatekeeper Sol' },
@@ -52,7 +52,7 @@ export const CROWNSPIRE: MapDef = {
       x: 4,
       y: 8,
       facing: 'right',
-      sprite: 'girl',
+      sprite: 'blonde',
       kind: 'talk',
       wander: 2,
       script: [

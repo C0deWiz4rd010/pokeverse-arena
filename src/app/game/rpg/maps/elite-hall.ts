@@ -40,7 +40,7 @@ export const ELITE_HALL: MapDef = {
       x: 2,
       y: 10,
       facing: 'right',
-      sprite: 'leader',
+      sprite: 'vampire',
       kind: 'trainer',
       script: [],
       trainer: {
@@ -62,7 +62,7 @@ export const ELITE_HALL: MapDef = {
       x: 6,
       y: 7,
       facing: 'left',
-      sprite: 'leader',
+      sprite: 'sultan',
       kind: 'trainer',
       script: [],
       trainer: {
@@ -84,7 +84,7 @@ export const ELITE_HALL: MapDef = {
       x: 4,
       y: 2,
       facing: 'down',
-      sprite: 'leader',
+      sprite: 'champion',
       kind: 'trainer',
       script: [],
       trainer: {

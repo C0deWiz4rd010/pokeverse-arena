@@ -61,14 +61,16 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
         }
         <!-- in the row (not absolutely placed), so it never covers the category icon -->
         @if (eff(); as e) {
-          <span class="mv-eff" [attr.data-tier]="e.tier">{{ effShort(e.mult) }}</span>
+          <span class="mv-eff" aria-hidden="true" [attr.data-tier]="e.tier">{{
+            effShort(e.mult)
+          }}</span>
         }
         <span class="mv-cat" [attr.data-cat]="move().damageClass" [title]="cat().label | t">
           <pv-icon [name]="cat().icon" />
         </span>
       </span>
 
-      <span class="mv-foot">
+      <span class="mv-foot" aria-hidden="true">
         <pv-type-badge [type]="move().type" />
         <span class="mv-stats">
           <span class="stat" [attr.title]="'Power' | t"

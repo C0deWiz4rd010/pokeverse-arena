@@ -26,6 +26,13 @@ import { INPUT_HUB } from './overworld/input-hub';
 import { MusicService } from '../../core/audio/music.service';
 import { trackFor } from '../../game/rpg/soundtrack';
 import { drivePadLayer } from './ui/pad-navigation';
+import { NewAdventureComponent, type NewTrainer } from './ui/new-adventure';
+import { TitleSceneComponent } from './ui/title-scene';
+import { FaceComponent } from './ui/face';
+import { peekSlot } from './ui/identity';
+import { SaveService } from '../../core/storage/save.service';
+import { SPRITE_BASE } from '../../core/api/pokeapi-endpoints';
+import { questProgress } from '../../game/rpg/quests';
 
 /** Screens that take the overworld's place (it stays mounted underneath, hidden and paused). */
 const COVERING: ReadonlySet<RpgPhase> = new Set(['battle', 'menu', 'shop']);
@@ -47,6 +54,9 @@ const COVERING: ReadonlySet<RpgPhase> = new Set(['battle', 'menu', 'shop']);
     StarterComponent,
     EvolutionComponent,
     IconComponent,
+    NewAdventureComponent,
+    TitleSceneComponent,
+    FaceComponent,
   ],
   templateUrl: './rpg.html',
   styleUrl: './rpg.scss',
@@ -57,6 +67,7 @@ export class RpgComponent {
   private readonly overlays = inject(OverlayService);
   private readonly hub = inject(INPUT_HUB);
   private readonly music = inject(MusicService);
+  private readonly storage = inject(SaveService);
   private readonly pad = new GamepadPoller((s) => this.routePad(s));
 
   /** The whole current line, announced once (the box itself types it out letter by letter). */
@@ -81,14 +92,65 @@ export class RpgComponent {
     });
   }
 
-  protected readonly covered = computed(() => COVERING.has(this.svc.phase()));
-  /** The evolution scene lies over the map: it stays visible but does not run. */
-  protected readonly paused = computed(() => this.covered() || this.svc.phase() === 'evolve');
+  /** A battle covers the map only once it can draw itself: until then there is no blank frame. */
+  protected readonly battleReady = linkedSignal<boolean, boolean>({
+    source: () => this.svc.phase() === 'battle',
+    computation: () => false,
+  });
+  protected readonly covered = computed(() => {
+    const phase = this.svc.phase();
+    if (phase === 'battle') return this.battleReady() || !this.overworldMounted();
+    return COVERING.has(phase);
+  });
+  /** The map does not run under other screens, nor under the evolution scene. */
+  protected readonly paused = computed(() => COVERING.has(this.svc.phase()) || this.svc.phase() === 'evolve');
   /** Built the first time the map is on screen (a resumed battle comes first), dropped at the title. */
   protected readonly overworldMounted = linkedSignal<RpgPhase, boolean>({
     source: () => this.svc.phase(),
     computation: (phase, previous) => phase !== 'title' && (!!previous?.value || !COVERING.has(phase)),
   });
+  /** Just back from a battle: the map opens out of the dark instead of snapping in. */
+  protected readonly returned = linkedSignal<RpgPhase, boolean>({
+    source: () => this.svc.phase(),
+    computation: (phase, previous) =>
+      previous?.source === 'battle' ? phase !== 'battle' && phase !== 'title' : phase !== 'battle' && !!previous?.value,
+  });
+
+  /* ------------------------------------------------------------- title */
+
+  /** The empty slot a new adventure is being set up for. */
+  protected readonly creating = signal<{ readonly slot: 1 | 2 | 3; readonly nuzlocke: boolean } | null>(null);
+  protected readonly badgeSlots = [0, 1, 2, 3];
+
+  /** What the slot cards show beyond the store's summary: look, party and progress. */
+  protected readonly details = computed(() =>
+    this.svc.slots().map((s) => {
+      const save = s.empty ? null : peekSlot(this.storage, s.slot);
+      if (!save) return null;
+      return {
+        look: save.appearance ?? 'boy',
+        party: save.party.map((m) => ({
+          uid: m.uid,
+          sprite: `${SPRITE_BASE}/pokemon/${m.shiny ? 'shiny/' : ''}${m.dexId}.png`,
+        })),
+        ...questProgress(save),
+      };
+    }),
+  );
+  protected readonly hero = computed(() => this.details().find((d) => d)?.look ?? 'boy');
+
+  protected create(slot: 1 | 2 | 3, nuzlocke = false): void {
+    this.deleteArm.set(null);
+    this.creating.set({ slot, nuzlocke });
+  }
+
+  protected start(trainer: NewTrainer): void {
+    const c = this.creating();
+    if (!c) return;
+    this.creating.set(null);
+    this.svc.newGame(trainer.name, c.slot, c.nuzlocke);
+    this.svc.setAppearance(trainer.look);
+  }
 
   /** The overworld walks with the pad; every other layer is focus-driven. */
   private routePad(state: PadState | null): void {

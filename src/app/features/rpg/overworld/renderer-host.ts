@@ -21,7 +21,7 @@ export function injectOverworld(): { input: OverworldInput; world: MovementWorld
     inject(INPUT_HUB),
   );
   const world: MovementWorld = {
-    phase: () => svc.phase(),
+    phase: () => (svc.approach() ? 'approach' : svc.phase()),
     player: () => svc.player(),
     face: (dir) => svc.face(dir),
     commitStep: (dir) => svc.commitStep(dir),

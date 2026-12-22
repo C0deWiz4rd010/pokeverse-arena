@@ -45,7 +45,7 @@ export const SUNREACH: MapDef = {
       x: 9,
       y: 6,
       facing: 'left',
-      sprite: 'oldman',
+      sprite: 'monk',
       kind: 'talk',
       wander: 2,
       script: [
@@ -58,7 +58,7 @@ export const SUNREACH: MapDef = {
       x: 3,
       y: 6,
       facing: 'right',
-      sprite: 'girl',
+      sprite: 'shadow',
       kind: 'trainer',
       script: [],
       trainer: {

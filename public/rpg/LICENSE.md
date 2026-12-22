@@ -7,21 +7,20 @@ are from the **Ninja Adventure Asset Pack** by **pixel-boy & AAA**
 no attribution required. Credit is given here voluntarily with thanks; it is a
 gorgeous pack.
 
-- `tilesets/nj-world.png` — outdoor master tileset (houses, trees, cliffs,
-  paths, fences, props). Mirrored from the CC0 pack via
-  github.com/sparklinlabs/superpowers-asset-packs (`ninja-adventure/`).
-- `tilesets/nj-interior.png`, `tilesets/nj-wall.png` — interior floors and
-  room-frame walls, from github.com/pixel-boy/NinjaAdventure (`content/map/`).
-- `tilesets/nj-char-*.png` — 16 px characters, 4 columns (down/up/left/right)
-  × walk frames.
-- `facesets/nj-face-*.png` — 38 px dialogue portraits matching the characters.
-
+- `sheets/*.png` — atlases and tilesets built from the full pack (downloaded from itch.io) by
+  `tools/build-rpg-atlas.mjs`: characters and portraits (order: `src/app/game/rpg/cast.ts`), animals,
+  emotes, floors, nature, houses, water, relief, camp, world map, volcano, small animations, interior floors and walls, a bed, ground details, tall-grass beds,
+  palms and recoloured roofs.
 - `music/*.opus` — loops from the pack's `Audio/Musics`, re-encoded and levelled by
   `tools/build-rpg-music.mjs` (the file ↔ track list is in that script).
+
+The battle backgrounds in `backdrops/` are **Various Backgrounds** by **Stealthix**
+(https://stealthix.itch.io/various-backgrounds), also **CC0 1.0**.
 
 Earlier versions used Kenney's CC0 "Tiny Town" / "Tiny Dungeon" sheets
 (https://kenney.nl) — thanks to Kenney as well.
 
-Water and tall-grass sway are still rendered procedurally on top of the tiles.
+Water glints and a few small props (healing sign, item ball, flowers, torch, snow caps) are drawn
+by the app itself on top of the tiles.
 Pokémon battle sprites come from PokéAPI (fan/educational use), as elsewhere in
 the app; Pokémon overworld sprites are intentionally **not** used.

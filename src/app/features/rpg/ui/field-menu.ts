@@ -11,6 +11,10 @@ import { itemName } from '../../../game/engine';
 import type { ItemId } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { INPUT_HUB } from '../overworld/input-hub';
+import { PLAYER_LOOKS } from '../../../game/rpg/cast';
+import { RadioGroupDirective } from '../../../core/ui/radio-group/radio-group';
+import { LOOK_NAMES } from './identity';
+import { FaceComponent } from './face';
 import { LocaleNumberPipe } from '../../../core/i18n/i18n.pipes';
 import { SpeciesNamesService } from '../../../core/api/species-names';
 
@@ -21,7 +25,7 @@ const TABS: readonly Tab[] = ['party', 'bag', 'quests', 'box', 'dex'];
 @Component({
   selector: 'pv-field-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, LocaleNumberPipe, StatusBadgeComponent],
+  imports: [TranslatePipe, LocaleNumberPipe, StatusBadgeComponent, RadioGroupDirective, FaceComponent],
   templateUrl: './field-menu.html',
   styleUrl: './field-menu.scss',
 })
@@ -36,16 +40,9 @@ export class FieldMenuComponent {
   protected readonly tab = signal<Tab>('party');
   private readonly firstTab = viewChild<ElementRef<HTMLButtonElement>>('firstTab');
 
-  /** Selectable player looks (reuse the CC0 character facesets as avatars). */
-  protected readonly looks: readonly { readonly key: string; readonly name: string }[] = [
-    { key: 'boy', name: 'Red' },
-    { key: 'girl', name: 'Leaf' },
-    { key: 'clerk', name: 'Ace' },
-    { key: 'leader', name: 'Blaze' },
-  ];
-  protected lookFace(key: string): string {
-    return `rpg/facesets/nj-face-${key}.png`;
-  }
+  /** The same six looks a new adventure offers. */
+  protected readonly looks = PLAYER_LOOKS;
+  protected readonly lookNames = LOOK_NAMES;
   protected chooseLook(key: string): void {
     this.svc.setAppearance(key);
   }
@@ -99,6 +96,8 @@ export class FieldMenuComponent {
       hpPct: Math.round((m.currentHp / m.maxHp) * 100),
       status: m.status,
       xpPct: xpProgress(m.xp, m.level).pct,
+      xpLeft: xpProgress(m.xp, m.level).span - xpProgress(m.xp, m.level).into,
+      sprite: `${SPRITE_BASE}/pokemon/${m.shiny ? 'shiny/' : ''}${m.dexId}.png`,
       fainted: m.currentHp <= 0,
       held: m.heldItem ? itemName(m.heldItem) : null,
     })),

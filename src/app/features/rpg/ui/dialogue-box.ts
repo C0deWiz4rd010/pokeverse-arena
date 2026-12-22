@@ -10,25 +10,22 @@ import {
 import { RpgService } from '../rpg.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { INPUT_HUB, type InputPress } from '../overworld/input-hub';
+import { isCast } from '../../../game/rpg/cast';
+import { FaceComponent } from './face';
 
 const REDUCED =
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Character keys that ship a Ninja Adventure faceset in public/rpg/facesets. */
-const FACE_KEYS = new Set(['boy', 'girl', 'prof', 'nurse', 'clerk', 'leader', 'oldman']);
-
 /** Classic dialogue box with a typewriter reveal and choice options. */
 @Component({
-    imports: [TranslatePipe],
+    imports: [TranslatePipe, FaceComponent],
 selector: 'pv-dialogue-box',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (svc.dialogue(); as d) {
       <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
-      <div class="dbox" [class.with-face]="!!faceUrl()" (click)="onAdvance()">  <!-- keyboard advance (Z/Enter/Space) comes from the input hub; screen readers get the full line from the shell -->
-        @if (faceUrl(); as f) {
-          <span class="face" aria-hidden="true"><img decoding="async" [src]="f" alt="" /></span>
-        }
+      <div class="dbox" [class.with-face]="!!face()" [class.named]="!!d.speaker" (click)="onAdvance()">  <!-- keyboard advance (Z/Enter/Space) comes from the input hub; screen readers get the full line from the shell -->
+        @if (face(); as f) { <pv-face [key]="f" /> }
         @if (d.speaker) { <span class="speaker">{{ d.speaker | t }}</span> }
         <p class="text" aria-hidden="true">{{ shown() }}<span class="caret" [class.show]="!revealed()">▌</span></p>
 
@@ -57,10 +54,10 @@ export class DialogueBoxComponent implements OnDestroy {
 
   protected readonly hasChoices = computed(() => !!this.svc.dialogue()?.choices?.length);
 
-  /** Faceset portrait URL for known character keys (hidden for anything else). */
-  protected readonly faceUrl = computed(() => {
+  /** The speaker's portrait, when it is somebody from the cast. */
+  protected readonly face = computed(() => {
     const key = this.svc.dialogue()?.portrait;
-    return key && FACE_KEYS.has(key) ? `rpg/facesets/nj-face-${key}.png` : null;
+    return isCast(key) ? key : null;
   });
 
   constructor() {

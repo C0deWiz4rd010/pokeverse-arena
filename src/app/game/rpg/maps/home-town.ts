@@ -45,7 +45,7 @@ export const HOME_TOWN: MapDef = {
       x: 10,
       y: 4,
       facing: 'down',
-      sprite: 'boy',
+      sprite: 'youngster',
       kind: 'talk',
       wander: 2,
       script: [
@@ -58,7 +58,7 @@ export const HOME_TOWN: MapDef = {
       x: 8,
       y: 9,
       facing: 'left',
-      sprite: 'girl',
+      sprite: 'gardener',
       kind: 'talk',
       wander: 2,
       script: [
@@ -94,7 +94,7 @@ export const HOME_TOWN: MapDef = {
       x: 6,
       y: 11,
       facing: 'up',
-      sprite: 'boy',
+      sprite: 'frog',
       kind: 'trainer',
       script: [],
       trainer: {

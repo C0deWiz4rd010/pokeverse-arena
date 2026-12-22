@@ -33,10 +33,19 @@ describe('MovementController', () => {
     expect(log).toEqual(['face right', 'turned right', 'stepped 3>4']);
     movement.update(75);
     expect([movement.tween.x, movement.tween.active]).toEqual([3.5, true]);
+    state.dir = null;
     movement.update(150);
     expect([movement.tween.x, movement.tween.active, state.x]).toEqual([4, false, 4]);
-    movement.update(151);
+  });
+
+  it('starts the next step where the last one ended while the direction stays held', () => {
+    const { state, movement } = setup();
+    state.dir = 'right';
+    movement.update(0);
+    movement.update(160);
     expect(state.x).toBe(5);
+    // 10 ms of the second step have already passed
+    expect(movement.tween.x).toBeCloseTo(4 + 10 / 150);
   });
 
   it('keeps the 140 ms pause without a glide under reduced motion', () => {
@@ -56,6 +65,7 @@ describe('MovementController', () => {
     run.state.dir = 'right';
     run.state.run = true;
     run.movement.update(0);
+    run.state.dir = null;
     run.movement.update(RUN_STEP_MS);
     expect(run.movement.tween.active).toBe(false);
     for (const [hopMs, done] of [[260, false], [undefined, true]] as const) {
@@ -63,6 +73,7 @@ describe('MovementController', () => {
       hop.state.dir = 'right';
       hop.state.result = { moved: true, warped: false, grass: false, hopped: true };
       hop.movement.update(0);
+      hop.state.dir = null;
       hop.movement.update(150);
       expect(hop.movement.tween.active).toBe(!done);
     }

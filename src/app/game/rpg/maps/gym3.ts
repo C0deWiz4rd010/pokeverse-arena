@@ -30,7 +30,7 @@ export const GYM3: MapDef = {
       x: 4,
       y: 1,
       facing: 'down',
-      sprite: 'leader',
+      sprite: 'ember',
       kind: 'trainer',
       script: [],
       trainer: {

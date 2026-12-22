@@ -14,6 +14,11 @@
   color: var(--text);
   background: color-mix(in srgb, var(--bg) 70%, #000);
   border: 1px solid var(--glass-border);
+  /* one line, clear of the menu button */
+  max-width: calc(100% - 4.8rem);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ow-wx { margin-left: 0.35rem; font-size: 0.9rem; }
 
@@ -41,6 +46,23 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ow-banner { animation: none; transform: translateX(-50%); }
+}
+
+/* narrow fields: the place chip and the party take the top, so the area name goes into the free
+   middle above the walker, on one line and over everything else */
+@media (max-width: 600px) {
+  .ow-banner {
+    top: 31%;
+    z-index: 6;
+    width: max-content;
+    max-width: calc(100% - 1rem);
+    padding: 0.35rem 1rem;
+    font-size: 0.95rem;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .ow-menu {

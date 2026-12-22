@@ -1,18 +1,29 @@
-import { CHAR_WALK_FRAMES, TILE_PX } from './atlas';
+import { CHAR_WALK_FRAMES, TILE_PX, charFrameRect } from './atlas';
+import { EMOTES, type EmoteKey } from '../../../game/rpg/cast';
 import type { Direction, MapDef } from '../../../game/rpg/rpg-types';
 import type { NpcPositions } from '../../../game/rpg/npc-walk';
 import type { AtlasTextures } from './atlas-textures';
+import type { SpriteOp } from './plan';
 import type { StepTween } from './motion';
 import { REDUCED, type Pixi, type PContainer, type PSprite } from './pixi-types';
 
-/** The player and the NPCs: walk sprites, poses and their movement between tiles. */
+interface Actor {
+  readonly c: PContainer;
+  readonly body: PSprite;
+  readonly cover: PSprite;
+  key: string;
+  dir: Direction;
+  emote: { s: PSprite; until: number; born: number } | null;
+}
+
+/** The player and the NPCs: walk sprites, poses, emote bubbles and their movement between tiles. */
 export class Actors {
-  private player: PContainer | null = null;
-  /** Per-character animation state: sheet key, facing and gait. */
-  private readonly charMeta = new Map<PContainer, { key: string; dir: Direction; moving: boolean }>();
-  /** npc id → container, so wanderers can glide to their runtime tile. */
-  private readonly npcSprites = new Map<string, PContainer>();
+  private player: Actor | null = null;
+  /** npc id → actor, so wanderers can glide to their runtime tile. */
+  private readonly npcs = new Map<string, Actor>();
   private frame = 0;
+  private cover: SpriteOp | null = null;
+  private map: MapDef | null = null;
 
   constructor(
     private readonly PIXI: Pixi,
@@ -21,18 +32,23 @@ export class Actors {
   ) {}
 
   /** Put the map's cast on the (already cleared) layer; NPCs before the player. */
-  spawn(map: MapDef, positions: NpcPositions, look: string, at: { x: number; y: number }, facing: Direction): void {
-    this.npcSprites.clear();
-    this.charMeta.clear();
-    // NPCs (runtime positions — wanderers glide between tiles)
+  spawn(
+    map: MapDef,
+    cover: SpriteOp | null,
+    positions: NpcPositions,
+    look: string,
+    at: { x: number; y: number },
+    facing: Direction,
+  ): void {
+    this.npcs.clear();
+    this.cover = cover;
+    this.map = map;
     for (const npc of map.npcs) {
       const p = positions[npc.id] ?? npc;
-      const s = this.makeChar(npc.sprite, p.x, p.y, npc.facing);
-      this.npcSprites.set(npc.id, s);
-      this.layer.addChild(s);
+      const a = this.make(npc.sprite, p.x, p.y, npc.facing);
+      this.npcs.set(npc.id, a);
     }
-    this.player = this.makeChar(look, at.x, at.y, facing);
-    this.layer.addChild(this.player);
+    this.player = this.make(look, at.x, at.y, facing);
   }
 
   /** Advance the walk cycle clock. */
@@ -40,84 +56,120 @@ export class Actors {
     this.frame = frame;
   }
 
-  /** Live-swap the player's look when customization changes (sheets preloaded). */
-  setLook(look: string, moving: boolean): void {
-    if (!this.player) return;
-    const meta = this.charMeta.get(this.player);
-    if (meta && meta.key !== look && this.textures.hasChar(look)) {
-      meta.key = look;
-      this.pose(this.player, null, moving);
+  /** Live-swap the player's look when customization changes. */
+  setLook(look: string): void {
+    if (this.player && this.player.key !== look) {
+      this.player.key = look;
+      this.pose(this.player, null, false);
     }
   }
 
   turnPlayer(dir: Direction): void {
-    this.pose(this.player, dir, false);
+    if (this.player) this.pose(this.player, dir, false);
   }
 
-  updatePlayer(step: StepTween): void {
+  updatePlayer(step: StepTween, running: boolean): void {
     const player = this.player;
     if (!player) return;
     const stepping = step.active;
-    player.x = (step.x + 0.5) * TILE_PX;
-    player.y = (step.y + 0.5) * TILE_PX;
-    // Real walk frames while stepping; the sprite arcs over ledges while the
-    // shadow stays grounded.
-    this.pose(player, null, stepping);
-    const s = this.sprite(player);
-    if (s && !REDUCED) {
-      if (stepping && step.hopped) s.y = -Math.sin(step.t * Math.PI) * 7;
-      else s.y = stepping ? -Math.abs(Math.sin(this.frame / 5)) * 1 : 0;
-    }
+    this.place(player, (step.x + 0.5) * TILE_PX, (step.y + 0.5) * TILE_PX);
+    this.pose(player, null, stepping, running ? 4 : 7);
+    // a ledge hop arcs while the shadow stays on the ground
+    player.body.y = !REDUCED && stepping && step.hopped ? -Math.round(Math.sin(step.t * Math.PI) * 9) : 0;
+    this.grass(player, step.active && step.hopped ? null : { x: step.x, y: step.y });
+    this.emotes(player);
   }
 
   /** Glide NPC sprites toward their runtime tiles (wanderers move; statics sit). `ease` 1 snaps. */
   updateNpcs(positions: NpcPositions, ease: number): void {
-    for (const [id, s] of this.npcSprites) {
+    for (const [id, a] of this.npcs) {
       const p = positions[id];
-      if (!p) continue;
-      const tx = (p.x + 0.5) * TILE_PX;
-      const ty = (p.y + 0.5) * TILE_PX;
-      const dx = tx - s.x;
-      const dy = ty - s.y;
-      s.x += dx * ease;
-      s.y += dy * ease;
-      if (Math.abs(tx - s.x) < 0.4) s.x = tx;
-      if (Math.abs(ty - s.y) < 0.4) s.y = ty;
-      // wanderers face their travel direction and cycle walk frames mid-glide
-      const gliding = ease < 1 && Math.abs(dx) + Math.abs(dy) > 1.2;
-      const dir: Direction | null = !gliding ? null : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
-      this.pose(s, dir, gliding);
+      if (p) {
+        const tx = (p.x + 0.5) * TILE_PX;
+        const ty = (p.y + 0.5) * TILE_PX;
+        const dx = tx - a.c.x;
+        const dy = ty - a.c.y;
+        let x = a.c.x + dx * ease, y = a.c.y + dy * ease;
+        if (Math.abs(tx - x) < 0.4) x = tx;
+        if (Math.abs(ty - y) < 0.4) y = ty;
+        this.place(a, x, y);
+        // wanderers face their travel direction and cycle walk frames mid-glide
+        const gliding = ease < 1 && Math.abs(dx) + Math.abs(dy) > 1.2;
+        const dir: Direction | null = !gliding
+          ? p.facing
+          : Math.abs(dx) > Math.abs(dy)
+            ? dx < 0 ? 'left' : 'right'
+            : dy < 0 ? 'up' : 'down';
+        this.pose(a, dir, gliding);
+        this.grass(a, p);
+      }
+      this.emotes(a);
     }
   }
 
-  /** A character = soft drop shadow + a 4-direction walk sprite, in one container. */
-  private makeChar(key: string, x: number, y: number, facing: Direction = 'down'): PContainer {
-    const pixi = this.PIXI;
-    const c = new pixi.Container();
-    c.x = (x + 0.5) * TILE_PX;
-    c.y = (y + 0.5) * TILE_PX;
-    const shadow = new pixi.Graphics().ellipse(0, TILE_PX * 0.38, TILE_PX * 0.3, TILE_PX * 0.12).fill({ color: 0x000000, alpha: 0.32 });
-    const s = new pixi.Sprite(this.textures.char(key, facing, 0));
-    s.anchor.set(0.5, 0.5);
-    c.addChild(shadow, s);
-    this.charMeta.set(c, { key, dir: facing, moving: false });
-    return c;
+  /** Pop an emote bubble above an NPC or the player for `ms`. */
+  emote(who: string, key: EmoteKey, ms: number): void {
+    const a = who === 'player' ? this.player : this.npcs.get(who);
+    if (!a) return;
+    a.emote?.s.destroy();
+    const i = Math.max(0, EMOTES.findIndex(([k]) => k === key));
+    const s = new this.PIXI.Sprite(this.textures.rect('emotes', i * TILE_PX, 0, TILE_PX, TILE_PX));
+    s.anchor.set(0.5, 1);
+    s.y = -TILE_PX / 2 + 1;
+    a.c.addChild(s);
+    const now = performance.now();
+    a.emote = { s, born: now, until: now + ms };
   }
 
-  /** The walk sprite inside a character container. */
-  private sprite(c: PContainer | null): PSprite | null {
-    return (c?.children[1] as PSprite | undefined) ?? null;
+  private emotes(a: Actor): void {
+    const e = a.emote;
+    if (!e) return;
+    const now = performance.now();
+    if (now >= e.until) {
+      e.s.destroy();
+      a.emote = null;
+      return;
+    }
+    // a little pop on arrival
+    const age = now - e.born;
+    e.s.y = -TILE_PX / 2 + 1 - (REDUCED || age > 180 ? 0 : Math.round(Math.sin((age / 180) * Math.PI) * 4));
+  }
+
+  /** Tall grass hides the feet of whoever stands in it. */
+  private grass(a: Actor, at: { x: number; y: number } | null): void {
+    a.cover.visible = !!at && !!this.cover && this.map?.tiles[Math.round(at.y)]?.[Math.round(at.x)] === 'tallgrass';
+  }
+
+  private place(a: Actor, x: number, y: number): void {
+    a.c.position.set(x, y);
+    a.c.zIndex = y;
+  }
+
+  /** A character = soft drop shadow + a 4-direction walk sprite + grass over the feet. */
+  private make(key: string, x: number, y: number, facing: Direction): Actor {
+    const c = new this.PIXI.Container();
+    const shadow = new this.PIXI.Graphics().ellipse(0, TILE_PX * 0.4, TILE_PX * 0.3, TILE_PX * 0.12).fill({ color: 0x000000, alpha: 0.28 });
+    const body = new this.PIXI.Sprite(this.textures.cut('chars', charFrameRect(key, facing, 0)));
+    body.anchor.set(0.5, 0.5);
+    const cover = new this.PIXI.Sprite();
+    const op = this.cover;
+    if (op) {
+      cover.texture = this.textures.rect(op.s, op.sx, op.sy, op.w, op.h);
+      if (op.tint !== undefined) cover.tint = op.tint;
+    }
+    cover.position.set(-TILE_PX / 2, 1);
+    cover.visible = false;
+    c.addChild(shadow, body, cover);
+    const actor: Actor = { c, body, cover, key, dir: facing, emote: null };
+    this.place(actor, (x + 0.5) * TILE_PX, (y + 0.5) * TILE_PX);
+    this.layer.addChild(c);
+    return actor;
   }
 
   /** Point a character in a direction and step its walk cycle (frame 0 = idle). */
-  private pose(c: PContainer | null, dir: Direction | null, moving: boolean): void {
-    if (!c) return;
-    const meta = this.charMeta.get(c);
-    const s = this.sprite(c);
-    if (!meta || !s) return;
-    meta.dir = dir ?? meta.dir;
-    meta.moving = moving;
-    const frame = moving && !REDUCED ? Math.floor(this.frame / 7) % CHAR_WALK_FRAMES : 0;
-    s.texture = this.textures.char(meta.key, meta.dir, frame);
+  private pose(a: Actor, dir: Direction | null, moving: boolean, pace = 7): void {
+    a.dir = dir ?? a.dir;
+    const frame = moving && !REDUCED ? Math.floor(this.frame / pace) % CHAR_WALK_FRAMES : 0;
+    a.body.texture = this.textures.cut('chars', charFrameRect(a.key, a.dir, frame));
   }
 }

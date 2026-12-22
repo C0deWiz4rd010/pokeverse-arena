@@ -4,6 +4,44 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.2.1 — 2026-12-22
+
+🎨⚔️ **A new look for the Adventure** (phase B2 of the [plan v3.2](plan-v3.2.md)).
+
+### Added — the world
+
+- Every region has its own look: spring meadow, deep wood, rocky heights, desert, misty swamp, snow and the paved
+  Crownspire. The cave is dark, with light around you and glowing crystals.
+- Whole buildings: a red Pokémon Center, a blue Mart, houses, the lab and a different front for every gym. Rooms have
+  furniture, and windows and lanterns glow at night.
+- 40 different people instead of seven, and cats, dogs, chickens, frogs and other animals in towns and on routes.
+- A trainer who spots you shows a “!”, walks up to you and then challenges you.
+
+### Added — battles
+
+- A scene for every place that changes with the time of day.
+- Catching shows the throw and up to three wobbles. Afterwards you can give your catch a nickname right away.
+- The XP bar fills live, over several levels, and lists the stats you gained.
+- Trainer battles open with both portraits; small balls show how many Pokémon each side has left.
+- Hits shake the scene by how hard they land, and the HP bar shows what was just lost. Skip a turn with one tap.
+
+### Added — you
+
+- A new adventure starts with your look (six to choose from) and your name.
+- The title screen is a scene, and save slots show your portrait, team and progress.
+
+### Changed
+
+- Walking no longer hitches between tiles, and the camera follows softly.
+- Tall grass covers your feet.
+- With reduced motion the new effects are skipped or shortened.
+- Screen readers hear a move's details once instead of twice.
+- The map uses less processor time while you stand still.
+
+### Fixed
+
+- On phones with a sharp display the view was centred on the wrong spot, so your character stood in the upper left.
+
 ## v3.2.0 — 2026-12-22
 
 🎵🗺️ **The Adventure gets music and a new foundation** (phase B1 of the [plan v3.2](plan-v3.2.md)).

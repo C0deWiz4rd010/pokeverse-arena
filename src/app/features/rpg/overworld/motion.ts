@@ -45,6 +45,11 @@ export class StepTween {
     this.active = true;
   }
 
+  /** When the current (or last) step is over. */
+  get endedAt(): number {
+    return this.start_ + this.duration;
+  }
+
   update(now: number): void {
     if (!this.active) return;
     this.t = Math.min(1, (now - this.start_) / this.duration);

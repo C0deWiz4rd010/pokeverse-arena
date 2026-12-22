@@ -11,5 +11,6 @@ export const REDUCED =
 
 /** Remove and destroy a layer's nodes (the shared textures stay). */
 export function clearLayer(layer: PContainer): void {
-  for (const child of layer.removeChildren()) child.destroy({ children: true });
+  // a Graphics keeps its context and GPU buffers unless told to drop them
+  for (const child of layer.removeChildren()) child.destroy({ children: true, context: true });
 }

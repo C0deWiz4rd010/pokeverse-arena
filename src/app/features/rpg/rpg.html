@@ -11,10 +11,19 @@
   <h1 class="sr-only">{{ 'Adventure' | t }}</h1>
 }
 @if (svc.phase() === 'title') {
+  @if (creating(); as c) {
+    <h1 class="sr-only">{{ 'Adventure' | t }}</h1>
+    <div class="title">
+      <pv-new-adventure [nuzlocke]="c.nuzlocke" (started)="start($event)" (back)="creating.set(null)" />
+    </div>
+  } @else {
   <section class="title">
     <div class="title-card">
-      <span class="title-eyebrow"><pv-icon name="scroll-text" /> {{ 'Story Mode' | t }}</span>
-      <h1 class="title-name">{{ 'PokéVerse' | t }} <span class="grad">{{ 'Adventure' | t }}</span></h1>
+      <header class="title-hero">
+        <pv-title-scene [hero]="hero()" />
+        <span class="title-eyebrow"><pv-icon name="scroll-text" /> {{ 'Story Mode' | t }}</span>
+        <h1 class="title-name">{{ 'PokéVerse' | t }} <span class="grad">{{ 'Adventure' | t }}</span></h1>
+      </header>
       <p class="title-sub">
         {{ 'A classic, top-down RPG. Pick a starter, explore Verdant Town, battle in the tall grass, catch Pokémon and earn your first badge.' | t }}
       </p>
@@ -23,9 +32,27 @@
           <div class="slot-card" [class.empty]="s.empty">
             <span class="sc-head">{{ 'Slot {0}' | t: [(s.slot)] }}</span>
             @if (!s.empty) {
-              <span class="sc-name">{{ s.name }} @if (s.nuzlocke) { <span class="sc-nuz" [attr.title]="'Nuzlocke run' | t">💀</span> }</span>
-              <span class="sc-meta">{{ s.map | t }}</span>
+              @let d = details()[s.slot - 1];
+              <div class="sc-who">
+                <pv-face [key]="d?.look ?? 'boy'" />
+                <span class="sc-id">
+                  <span class="sc-name">{{ s.name }} @if (s.nuzlocke) { <span class="sc-nuz" role="img" [attr.aria-label]="'Nuzlocke run' | t" [attr.title]="'Nuzlocke run' | t">💀</span> }</span>
+                  <span class="sc-meta">{{ s.map | t }}</span>
+                </span>
+              </div>
+              <div class="sc-party" aria-hidden="true">
+                @for (p of d?.party ?? []; track p.uid) { <img decoding="async" [src]="p.sprite" alt="" width="32" height="32" /> }
+              </div>
+              <div class="sc-badges" aria-hidden="true">
+                @for (i of badgeSlots; track i) { <span class="pip" [class.on]="i < s.badges"></span> }
+              </div>
               <span class="sc-meta">{{ '🏅 {0} · {1} Pokémon · Lv{2}' | t: [(s.badges), (s.party), (s.topLevel)] }}</span>
+              @if (d) {
+                <div class="sc-progress">
+                  <span class="bar" aria-hidden="true"><span [style.width.%]="(d.done / d.total) * 100"></span></span>
+                  <span class="sc-meta">{{ '{0} / {1} complete' | t: [(d.done), (d.total)] }}</span>
+                </div>
+              }
               @if (s.nuzlocke && s.fallen > 0) {
                 <span class="sc-meta sc-fallen">{{ '💀 {0} fallen' | t: [(s.fallen)] }}</span>
               }
@@ -37,14 +64,14 @@
               </div>
             } @else {
               <span class="sc-meta dim">{{ 'Empty' | t }}</span>
-              <button class="btn primary" type="button" (click)="svc.newGame('Red', s.slot)">
+              <button class="btn primary" type="button" (click)="create(s.slot)">
                 <pv-icon name="sparkles" /> {{ 'New Adventure' | t }}
               </button>
               <button
                 class="btn ghost nuz"
                 type="button"
                 [attr.title]="'Hardcore: only the first wild Pokémon per route may be caught, fainted partners are gone forever, and a full wipe erases the save.' | t"
-                (click)="svc.newGame('Red', s.slot, true)"
+                (click)="create(s.slot, true)"
               >
                 <pv-icon name="skull" /> {{ 'Nuzlocke' | t }}
               </button>
@@ -54,9 +81,11 @@
       </div>
     </div>
   </section>
+  }
 } @else {
   @if (svc.phase() === 'battle') {
-    <div class="rpg-stage"><pv-rpg-battle /></div>
+    <!-- while the fight loads, the map stays on screen underneath -->
+    <div class="rpg-stage" [class.loading]="!battleReady()"><pv-rpg-battle (shown)="battleReady.set(true)" /></div>
   } @else if (svc.phase() === 'menu') {
     <div class="rpg-stage"><pv-field-menu /></div>
   } @else if (svc.phase() === 'shop') {
@@ -74,6 +103,7 @@
       } @else {
         <pv-pixi-overworld [paused]="paused()" [attr.inert]="paused() ? '' : null" (failed)="useCanvas.set(true)" />
       }
+      @if (returned()) { <span class="ow-return" aria-hidden="true" (animationend)="returned.set(false)"></span> }
       @if (svc.dialogue() && !covered()) { <pv-dialogue-box /> }
       @if (svc.phase() === 'starter') { <pv-starter /> }
       @if (svc.phase() === 'evolve') { <pv-evolution /> }

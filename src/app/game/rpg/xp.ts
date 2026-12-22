@@ -62,3 +62,26 @@ export function xpProgress(xp: number, level: number): { into: number; span: num
   const into = Math.max(0, Math.min(span, xp - base));
   return { into, span, pct: Math.round((into / span) * 100) };
 }
+
+/** One stretch of the XP bar: it fills from `from` to `to` percent while at `level`. */
+export interface XpSegment {
+  readonly level: number;
+  readonly from: number;
+  readonly to: number;
+  /** The stretch ends in a level-up. */
+  readonly levelUp: boolean;
+}
+
+/** The bar's way from the old totals to the new ones, one stretch per level. */
+export function xpSegments(oldXp: number, oldLevel: number, gained: number): XpSegment[] {
+  const start = Math.max(oldXp, xpForLevel(oldLevel));
+  const end = applyXp(oldXp, oldLevel, gained);
+  const out: XpSegment[] = [];
+  for (let level = oldLevel; level <= end.level; level++) {
+    const from = level === oldLevel ? xpProgress(start, level).pct : 0;
+    const levelUp = level < end.level;
+    const to = levelUp ? 100 : level >= 100 ? 100 : xpProgress(end.xp, level).pct;
+    out.push({ level, from, to, levelUp });
+  }
+  return out;
+}

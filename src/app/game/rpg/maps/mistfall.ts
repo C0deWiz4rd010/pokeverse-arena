@@ -44,7 +44,7 @@ export const MISTFALL: MapDef = {
       x: 10,
       y: 7,
       facing: 'left',
-      sprite: 'oldman',
+      sprite: 'boxer',
       kind: 'talk',
       wander: 2,
       script: [
@@ -57,7 +57,7 @@ export const MISTFALL: MapDef = {
       x: 3,
       y: 10,
       facing: 'right',
-      sprite: 'girl',
+      sprite: 'diver',
       kind: 'trainer',
       script: [],
       trainer: {

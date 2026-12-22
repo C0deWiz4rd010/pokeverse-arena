@@ -23,8 +23,11 @@ Auftrag: das ganze Projekt prüfen, jeden Punkt im Detail verbessern, neue Featu
 | A4 Übersetzung & Barrierefreiheit | v3.1.7 | ✅ |
 | A5 Tempo, CI, Doku | v3.1.8 | ✅ |
 | B1 RPG-Fundament (+ Musik aus B2) | v3.2.0 | ✅ |
-| B2–B4 RPG-Ausbau | v3.2.1–v3.3.0 | ⏳ |
+| B2 Grafik & Spielgefühl | v3.2.1 | ✅ |
+| B2b Passende Figuren (Wunsch) | v3.2.2 | ⏳ |
+| B3–B4 RPG-Ausbau | v3.2.3–v3.3.0 | ⏳ |
 | C1–C3 Übrige Modi | v3.4.0–v3.6.0 | ⏳ |
+| D1–D2 Roguelite-Modus „Rissjäger“ (neu) | v3.7.0–v3.7.1 | ⏳ |
 
 ## Arbeitsweise
 
@@ -144,7 +147,21 @@ Die Infrastruktur steht, hat aber kaum Nutzer. Verdrahten:
 - **Kampf:** Gebietshintergrund, Treffer-Stopp, Geister-KP, Ballwurf mit drei Wacklern, XP-Balken, Runde überspringen.
 - **Musik:** Stück je Ort, Kampf, Arena, Sieg; Überblendung; eigener Lautstärkeregler; startet erst nach einer Eingabe.
 
-## B3 – Systeme mit Tiefe (v3.2.2)
+## B2b – Passende Figuren (v3.2.2)
+
+*Wunsch vom 2026-12-22: Die Figuren aus dem Ninja-Paket (Ninjas, Masken, Mönche) passen nicht zu Pokémon-Trainern.*
+
+- **Eigener Figuren-Baukasten** (`tools/build-trainers.mjs`, reine Daten in `game/rpg/trainer-parts.ts`): Trainer aus Schichten
+  – Haut, Frisur, Kopfbedeckung, Oberteil, Hose, Rucksack, Bart, Brille – mit eigenen Farben, 16×23 px statt 16×16,
+  vier Richtungen mit Laufschritten. Selbst gezeichnet, also ohne Lizenzfragen und beliebig erweiterbar.
+- **Alle 40 Rollen neu**: erkennbare Trainerklassen (Wanderer, Camper, Schwimmer, Karateka, Skifahrer, Forscher …), Arenaleiter und
+  Liga in den Farben ihres Typs, Schwester, Verkäufer und Professor auf einen Blick erkennbar.
+- **Porträts aus demselben Baukasten**, damit Figur und Bild immer zusammenpassen.
+- **Eigene Figur gestalten**: Hautton, Frisur, Haarfarbe, Mütze, Jacke und Rucksack frei wählbar, auch später im Menü.
+  Alte Spielstände behalten ein passendes Aussehen.
+- Freie Pakete von itch.io und OpenGameArt werden vorher verglichen und genutzt, wenn sie besser passen.
+
+## B3 – Systeme mit Tiefe (v3.2.3)
 1. **Attacken lernen:** Auswahl beim Levelaufstieg, Attacken-Erinnerer, gespeicherte Attacken und AP (`BattlerFactory.fromLoadout`).
 2. **Wesen, Fähigkeiten, Zusammenfassung** je Pokémon.
 3. **Weltkarte + Schnellreise** zwischen besuchten Centern (Ninja-Weltkarte, `respawn`).
@@ -172,6 +189,32 @@ Die Ideen aus K1–K6 bleiben gültig (Details in `docs/audit/2026-12-ideas.md`)
 **C2 – Wissen & Teilen (v3.5.0):** Formen-Labor (Megas, Regionalformen) · Schadensrechner · Squad Doctor · Typen-Training · Team-Link mit QR und Wappen · Showdown-Text · Zwei Spieler an einem Gerät.
 
 **C3 – Fortschritt & Komfort (v3.6.0):** gemeinsamer Lauf-Controller für Spire/Odyssey (Doppelcode weg) · Münz-Shop nur für Kosmetik (erst Farm-Lücken schließen, `spent` in `wallet.ts`) · Forschungssterne · Kampf-Tagebuch mit Statistik · **Wochenpass** *(neu)*: sieben geseedete Aufgaben quer durch alle Modi, verpasste Tage nachholbar, kein Druck · Einstellungsseite · Save-Kapseln · spielbares Tutorial · „Was ist neu“.
+
+---
+
+# Teil D – Neuer Roguelite-Modus „Rissjäger“ (v3.7.0 → v3.7.1)
+
+*Wunsch vom 2026-12-22, bewusst erst nach Teil C.* Spire (15 Etagen) und Odyssey (endlos) sind Rundenkämpfe, die
+Kristalltiefen (B4) gehören zum Adventure. Der neue Modus soll sich deshalb klar anders spielen: **in Echtzeit, von oben,
+in der Grafik des Adventures.** Der Name ist ein Arbeitstitel, das Konzept darf vor D1 noch umgeworfen werden.
+
+**D1 – Kern (v3.7.0)**
+- Du steuerst **ein Pokémon selbst** durch geseedete Räume (12–15 Minuten je Lauf): laufen, ausweichen, vier Attacken mit
+  Abklingzeit. Typen, Werte und Attackendaten kommen aus der vorhandenen Datenbasis, Feuer brennt, Elektro springt über.
+- **Nach jedem Raum eine von drei Gaben**; Gaben desselben Typs verstärken sich (Sets), Items verändern Attacken.
+- **Drei Zonen** mit Weggabelung (Kampf, Elite, Händler, Rast, Rätsel) und je einem Boss mit angesagten Angriffsmustern.
+- Reine Simulation mit festem Takt in `game/rift/` (Seed + Eingaben = gleicher Lauf), Pixi zeichnet nur. Dadurch testbar,
+  fortsetzbar und für einen Tageslauf geeignet.
+- Tastatur, Gamepad und Handy (Stick links, Attacken rechts, automatisches Zielen).
+
+**D2 – Dauerhafter Fortschritt (v3.7.1)**
+- **Lager** zwischen den Läufen: Splitter schalten Start-Pokémon, Gaben und kleine Boni frei; auch ein verlorener Lauf
+  bringt etwas.
+- Risikostufen mit eigenen Regeln, Tageslauf für alle gleich, Sammelbuch der Gaben, Erfolge, Übergabe an die Sammlung.
+- Zugänglichkeit: Tempo regelbar, Treffer-Hilfe, reduzierte Bewegung ohne Wackeln, Muster nie nur über Farbe.
+
+**Fertig heißt:** gleicher Seed und gleiche Eingaben ergeben denselben Lauf; 60 fps bei 4-facher Drosselung mit 80 Gegnern;
+ein Lauf übersteht das Neuladen; auf 375 px mit zwei Daumen spielbar.
 
 ---
 

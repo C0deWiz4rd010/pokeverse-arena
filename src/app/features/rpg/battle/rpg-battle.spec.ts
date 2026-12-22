@@ -6,6 +6,7 @@ import { BattleService } from '../../battle/battle.service';
 import { PokeApiClient } from '../../../core/api/pokeapi.client';
 import { CryService } from '../../../core/audio/cry.service';
 import { SfxService } from '../../../core/audio/sfx.service';
+import { MusicService } from '../../../core/audio/music.service';
 import { HeavyAssetPolicy } from '../../../core/update/heavy-assets';
 import type { Battler } from '../../../game/engine';
 import { makePartyMon } from '../../../game/rpg/party';
@@ -43,6 +44,7 @@ describe('RpgBattleComponent', () => {
       providers: [
         { provide: SfxService, useValue: { play: vi.fn() } },
         { provide: CryService, useValue: { play: vi.fn() } },
+        { provide: MusicService, useValue: { duck: vi.fn() } },
         {
           provide: HeavyAssetPolicy,
           useValue: { animatedSprites: () => false, heavyFx: () => false, lean: () => true },
@@ -236,5 +238,73 @@ describe('RpgBattleComponent', () => {
     expect(draws).toHaveLength(2);
     expect(draws[1]).toBe(draws[0]);
     expect(outcome(lines())).toBe(first);
+  });
+  /** Every ball of the stream lands (or not) as the test says. */
+  const throwing = (value: number) => vi.spyOn(svc, 'catchRng').mockReturnValue({ next: () => value } as never);
+
+  it('wobbles as often as the roll earned, then shows the dex card and takes a nickname', async () => {
+    start([mon('weakling')]);
+    throwing(0);
+    const f = await mount();
+    await press(f, 'Bag');
+    await press(f, 'Poké Ball');
+    const wobbles = [...el(f).querySelectorAll('.rb-log li')].map((li) => li.textContent!.trim()).filter((l) => l.startsWith('…'));
+    expect(wobbles).toEqual(['… … …']);
+    expect(el(f).querySelector('.caught .new')).not.toBeNull();
+    const input = el(f).querySelector<HTMLInputElement>('.caught input')!;
+    input.value = 'Sparky';
+    input.dispatchEvent(new Event('input'));
+    await press(f, 'Continue');
+    expect(svc.game()!.party.map((m) => m.nickname)).toContain('Sparky');
+    expect(svc.phase()).toBe('overworld');
+  });
+
+  it('breaks free at once on a hopeless throw, and the foe takes its turn', async () => {
+    start([mon('weakling')]);
+    throwing(0.9999);
+    const f = await mount();
+    await press(f, 'Bag');
+    await press(f, 'Poké Ball');
+    const lines = [...el(f).querySelectorAll('.rb-log li')].map((li) => li.textContent!.trim());
+    expect(lines).not.toContain('…');
+    expect(lines.some((l) => l.includes('broke free'))).toBe(true);
+    expect(el(f).querySelector('.ball-path')).toBeNull();
+    expect(button(f, 'Fight')).toBeDefined();
+  });
+
+  it('fills an XP card through several levels and skips to the end with one tap', async () => {
+    start([mon('brute', 100, { level: 5, xp: 125 })]);
+    svc.startEncounter({ kind: 'wild', foeSpecies: 'dummy', foeLevel: 60, foeCatchRate: 100 });
+    const f = await mount();
+    await press(f, 'Fight');
+    button(f, 'Pound')!.click();
+    await vi.advanceTimersByTimeAsync(3000);
+    f.detectChanges();
+    el(f).querySelector<HTMLElement>('.rb-result')!.click();
+    await run(f, 100);
+    const level = svc.game()!.party[0]!.level;
+    expect(level).toBeGreaterThan(6);
+    expect(el(f).querySelector('.xp-card .lv')!.textContent).toContain(String(level));
+    expect(button(f, 'Continue')).toBeDefined();
+  });
+
+  it('opens a trainer fight with the versus screen and ends it with the defeat line', async () => {
+    svc.newGame('Ash', 1);
+    svc.game.set({ ...svc.game()!, party: [mon('brute')], flags: { starter: true } });
+    svc.startTrainer(
+      { name: 'Lass Mia', team: [{ species: 'dummy', level: 5 }], reward: 100, intro: 'Hi!', defeat: 'Oh no!', flag: 'beat-x' },
+      'girl',
+    );
+    const f = TestBed.createComponent(RpgBattleComponent);
+    await run(f, 100);
+    expect(el(f).querySelector('.vs')!.textContent).toContain('Ash');
+    expect(el(f).querySelectorAll('.vs pv-face')).toHaveLength(2);
+    el(f).querySelector<HTMLElement>('.vs')!.click();
+    await run(f);
+    expect(el(f).querySelector('.vs')).toBeNull();
+    expect(button(f, 'Run')!.disabled).toBe(true);
+    await press(f, 'Fight');
+    await press(f, 'Pound');
+    expect(el(f).querySelector('.rb-says')!.textContent).toContain('Oh no!');
   });
 });

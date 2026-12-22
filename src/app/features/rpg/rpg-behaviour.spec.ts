@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SfxService } from '../../core/audio/sfx.service';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { BattleService } from '../battle/battle.service';
-import { ToastService } from '../../core/ui/toast/toast.service';
 import { SeededRng } from '../../core/utils/rng';
 import { ledgeLanding } from '../../game/rpg/movement';
 import { getMap } from '../../game/rpg/maps';
@@ -184,12 +183,34 @@ describe('RpgService behaviour', () => {
   describe('trainers', () => {
     const sam = () => getMap('home-town')!.npcs.find((n) => n.id === 'Bug Catcher Sam')!;
 
-    it('is spotted along a trainer line of sight', () => {
+    it('is spotted along a trainer line of sight, and the battle starts once they have come over', () => {
+      vi.useFakeTimers();
       dice(0.99);
       const svc = game(at('route-1', 6, 6));
       svc.commitStep('up');
+      expect(svc.approach()?.npcId).toBe('Lass Mia');
+      expect(svc.phase()).toBe('overworld');
+      expect(svc.commitStep('up').moved).toBe(false);
+      vi.advanceTimersByTime(3000);
+      vi.useRealTimers();
+      expect(svc.approach()).toBeNull();
       expect(svc.phase()).toBe('battle');
-      expect(svc.battleSetup()).toMatchObject({ kind: 'trainer', trainerName: 'Lass Mia', winFlag: 'beat-lass', reward: 360, portrait: 'girl' });
+      expect(svc.battleSetup()).toMatchObject({ kind: 'trainer', trainerName: 'Lass Mia', winFlag: 'beat-lass', reward: 360, portrait: 'lass' });
+    });
+
+    it('is seen again after leaving while the trainer was on the way, and only once', () => {
+      vi.useFakeTimers();
+      dice(0.99);
+      const svc = game(at('route-1', 6, 6));
+      svc.commitStep('up');
+      svc.exitToTitle();
+      vi.advanceTimersByTime(3000);
+      expect(svc.battleSetup()).toBeNull();
+      svc.continue(1);
+      expect(svc.approach()?.npcId).toBe('Lass Mia');
+      vi.advanceTimersByTime(3000);
+      vi.useRealTimers();
+      expect(svc.battleSetup()).toMatchObject({ trainerName: 'Lass Mia' });
     });
 
     it('walks past a beaten trainer', () => {
@@ -202,11 +223,9 @@ describe('RpgService behaviour', () => {
     it('challenges on talking and pays reward, flag and badge', () => {
       const s = sam();
       const svc = game(at('home-town', s.x, s.y - 1));
-      const show = vi.spyOn(TestBed.inject(ToastService), 'show');
       svc.interact();
       expect(svc.phase()).toBe('battle');
-      // The overworld bubble is hidden by then, so the taunt goes to the app's toasts.
-      expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: 'Bug Catcher Sam: My bugs are hungry for a battle!' }), 3200);
+      expect(svc.battleSetup()).toMatchObject({ trainerName: 'Bug Catcher Sam' });
       const money = svc.money();
       svc.finishTrainer(240, 'beat-bugcatcher', 'Hive Badge');
       expect(svc.money()).toBe(money + 240);
@@ -229,7 +248,7 @@ describe('RpgService behaviour', () => {
       svc.choose(0);
       expect(svc.phase()).toBe('battle');
       expect(svc.dialogue()).toBeNull();
-      expect(svc.battleSetup()).toMatchObject({ reward: 120, winFlag: 'beat-bugcatcher', badge: undefined, ending: undefined, portrait: 'boy' });
+      expect(svc.battleSetup()).toMatchObject({ reward: 120, winFlag: 'beat-bugcatcher', badge: undefined, ending: undefined, portrait: 'frog' });
     });
 
     it('can turn a rematch down', () => {

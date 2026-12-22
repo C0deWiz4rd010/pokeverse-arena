@@ -1,6 +1,6 @@
 /**
  * Adventure happy-path E2E: drives the running dev server with Playwright
- * through new game → starter → first wild battle → run → menu save, and fails
+ * through new game → trainer look and name → starter → first wild battle → run → menu save, and fails
  * on any console/page error along the way.
  *
  * Usage:
@@ -38,11 +38,14 @@ await page.evaluate(() => localStorage.removeItem('pv:rpg:save'));
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(900);
 
-// 1 — Title → New Adventure.
+// 1 — Title → New Adventure → look and name (prefilled, one tap starts).
 const newGame = page.locator('button', { hasText: /New Adventure/i }).first();
 if (!(await newGame.count())) fail('title: no New Adventure button');
 else {
   await newGame.click();
+  const start = page.locator('.cr-start');
+  await start.waitFor({ timeout: 10000 }).catch(() => fail('new game: no look/name step'));
+  await start.click().catch(() => {});
   log('new game started');
 }
 
