@@ -20,6 +20,7 @@ import { titleCase } from '../../core/ui/format';
 import { SpeciesNamesService } from '../../core/api/species-names';
 import { dailySeed } from '../../core/utils/rng';
 import { APP_PAGES } from '../../core/pages/app-pages';
+import { PAGE_DETAILS } from '../../core/pages/page-details';
 import { randomDexId, spriteUrl } from '../../core/utils/dex';
 import { searchDexEntries } from '../../core/utils/search';
 import { CollectionService } from '../../core/collection/collection.service';
@@ -43,7 +44,7 @@ interface PaletteGroup {
 }
 
 /** Every page from the shared registry (one list for nav, Home and palette). */
-const PAGES = APP_PAGES;
+const PAGES = APP_PAGES.map((p) => ({ ...p, keywords: PAGE_DETAILS[p.path]?.keywords ?? '' }));
 
 const MAX_POKEMON_HITS = 8;
 

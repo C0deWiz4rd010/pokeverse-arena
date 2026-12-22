@@ -18,6 +18,8 @@ module.exports = tseslint.config(
       '@angular-eslint/directive-selector': ['error', { type: 'attribute', prefix: 'pv', style: 'camelCase' }],
       '@angular-eslint/component-selector': ['error', { type: 'element', prefix: ['pv', 'app'], style: 'kebab-case' }],
       '@typescript-eslint/no-explicit-any': 'error',
+      // A switch over a union must name every member or have a `default`.
+      '@typescript-eslint/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: true }],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       // Cosmetic Angular naming rules (renaming would change component APIs).
       '@angular-eslint/no-input-rename': 'off',
@@ -64,6 +66,8 @@ module.exports = tseslint.config(
         setTimeout: 'readonly', clearTimeout: 'readonly', setInterval: 'readonly', clearInterval: 'readonly',
         document: 'readonly', window: 'readonly', navigator: 'readonly', location: 'readonly', performance: 'readonly',
         requestAnimationFrame: 'readonly', NodeFilter: 'readonly', localStorage: 'readonly', indexedDB: 'readonly', caches: 'readonly',
+        // Asset generators run parts of their code inside a browser page.
+        Image: 'readonly', btoa: 'readonly', OfflineAudioContext: 'readonly', AudioEncoder: 'readonly', AudioData: 'readonly',
       },
     },
     rules: { 'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }] },

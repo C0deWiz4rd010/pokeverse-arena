@@ -19,11 +19,14 @@ import { IconComponent } from '../icon/icon';
 import type { IconName } from '../icon/icons.data';
 import { HapticsService } from '../../haptics/haptics.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { NAV_GROUPS, type NavGroupId } from '../../pages/app-pages';
 
 export interface BottomNavItem {
   path: string;
   label: string;
   icon: IconName;
+  /** Heading the sheet lists it under (none: listed without one). */
+  group?: NavGroupId;
 }
 
 /** Routes with their own tab slot; every other nav destination lives in the More sheet. */
@@ -115,20 +118,30 @@ function pathOf(url: string): string {
         (pvModalClose)="closeSheet()"
       >
         <div class="sheet-grip" aria-hidden="true"></div>
-        <div class="sheet-grid">
-          @for (item of items(); track item.path) {
-            <a
-              class="sheet-item"
-              [routerLink]="item.path"
-              routerLinkActive="active"
-              ariaCurrentWhenActive="page"
-              (click)="pick()"
-            >
-              <span class="sheet-icon"><pv-icon [name]="item.icon" [size]="22" /></span>
-              <span>{{ item.label | t }}</span>
-            </a>
+        @for (section of sections(); track section.id) {
+          @if (section.label) {
+            <h2 class="sheet-heading" [id]="'pv-more-' + section.id">{{ section.label | t }}</h2>
           }
-        </div>
+          <ul
+            class="sheet-grid"
+            [attr.aria-labelledby]="section.label ? 'pv-more-' + section.id : null"
+          >
+            @for (item of section.items; track item.path) {
+              <li>
+                <a
+                  class="sheet-item"
+                  [routerLink]="item.path"
+                  routerLinkActive="active"
+                  ariaCurrentWhenActive="page"
+                  (click)="pick()"
+                >
+                  <span class="sheet-icon"><pv-icon [name]="item.icon" [size]="22" /></span>
+                  <span>{{ item.label | t }}</span>
+                </a>
+              </li>
+            }
+          </ul>
+        }
       </div>
     }
   `,
@@ -142,6 +155,18 @@ export class BottomNavComponent {
   private readonly router = inject(Router);
   protected readonly sheet = signal(false);
   private readonly path = signal(pathOf(this.router.url));
+
+  /** The sheet's content: the navigation groups with their headings. */
+  protected readonly sections = computed(() => {
+    const items = this.items();
+    const groups: { id: string; label: string; items: BottomNavItem[] }[] = NAV_GROUPS.map((g) => ({
+      id: g.id,
+      label: g.label,
+      items: items.filter((i) => i.group === g.id),
+    }));
+    const rest = { id: 'other', label: '', items: items.filter((i) => !i.group) };
+    return [...groups, rest].filter((s) => s.items.length > 0);
+  });
 
   /** The current page is a sheet-only destination (Arena, Spire, Profile …). */
   protected readonly moreActive = computed(() => {

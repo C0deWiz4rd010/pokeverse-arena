@@ -14,23 +14,12 @@ import {
   stabForSide,
 } from './damage';
 import { freshField, freshVolatiles } from './battle-types';
-import type { Battler, BattleMove, BattleSide } from './battle-types';
+import type { Battler, BattleSide } from './battle-types';
 import { freshStages } from './stat-stages';
+import { makeEmber, makeMove } from '../../../testing/battle';
 
-const tackle: BattleMove = {
-  name: 'Tackle',
-  type: 'normal',
-  power: 40,
-  accuracy: 100,
-  damageClass: 'physical',
-};
-const ember: BattleMove = {
-  name: 'Ember',
-  type: 'fire',
-  power: 40,
-  accuracy: 100,
-  damageClass: 'special',
-};
+const tackle = makeMove();
+const ember = makeEmber();
 
 function battler(overrides: Partial<Battler> = {}): Battler {
   return {

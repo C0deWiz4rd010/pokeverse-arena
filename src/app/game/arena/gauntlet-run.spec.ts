@@ -2,22 +2,16 @@ import { describe, expect, it } from 'vitest';
 import type { Battler } from '../engine';
 import { GAUNTLET } from './elite-four';
 import { parseGauntletRun } from './gauntlet-run';
+import { flatStats, makeBattler, makeMove } from '../../../testing/battle';
 
-const mon = (id: number): Battler => ({
-  id,
-  name: `m${id}`,
-  level: 75,
-  types: ['normal'],
-  stats: {
-    hp: 200,
-    attack: 50,
-    defense: 50,
-    'special-attack': 50,
-    'special-defense': 50,
-    speed: 50,
-  },
-  moves: [{ name: 'tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number): Battler =>
+  makeBattler({
+    id,
+    name: `m${id}`,
+    level: 75,
+    stats: flatStats(200, 50),
+    moves: [makeMove({ name: 'tackle' })],
+  });
 
 describe('parseGauntletRun', () => {
   const good = {

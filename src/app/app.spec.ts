@@ -7,6 +7,7 @@ import { App } from './app';
 import { I18nService } from './core/i18n/i18n.service';
 import { ConfirmService } from './core/ui/confirm/confirm.service';
 import { APP_VERSION } from './core/version';
+import { NAV_PAGES } from './core/pages/app-pages';
 
 interface AppInternals {
   paletteOpen: () => boolean;
@@ -120,16 +121,15 @@ describe('App shell', () => {
     TestBed.inject(ConfirmService).answer(false);
   });
 
-  it('renders every destination in the main nav with a title', () => {
+  it('renders every destination of the registry in the main nav', () => {
     const links = Array.from(el.querySelectorAll('nav#site-nav a'));
-    expect(links).toHaveLength(14);
-    expect(links.map((a) => a.getAttribute('href'))).toContain('/pokedex');
-    expect(links.map((a) => a.getAttribute('href'))).toContain('/profile');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(NAV_PAGES.map((p) => p.path));
     for (const a of links) {
-      expect(a.getAttribute('title')).toBeTruthy();
       expect(a.querySelector('.nav-icon')!.getAttribute('aria-hidden')).toBe('true');
     }
     expect(el.querySelector('nav#site-nav')!.getAttribute('aria-label')).toBe('Main');
+    // the burger stays in the DOM; CSS shows it only while the header is compact
+    expect(el.querySelector('header')!.classList.contains('compact')).toBe(false);
   });
 
   it('feeds the same destinations to the bottom nav and mounts toasts + install prompt', () => {

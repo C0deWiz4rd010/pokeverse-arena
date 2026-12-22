@@ -5,22 +5,15 @@ import { League } from './league';
 import { makeTrainer } from './trainers';
 import { parseTournamentRun, type TournamentRunSnapshot } from './tournament-run';
 import type { Trainer } from './types';
+import { flatStats, makeBattler, makeMove } from '../../../testing/battle';
 
-const mon = (id: number): Battler => ({
-  id,
-  name: `m${id}`,
-  level: 50,
-  types: ['normal'],
-  stats: {
-    hp: 100,
-    attack: 60,
-    defense: 60,
-    'special-attack': 60,
-    'special-defense': 60,
-    speed: 60,
-  },
-  moves: [{ name: 'tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number): Battler =>
+  makeBattler({
+    id,
+    name: `m${id}`,
+    stats: flatStats(100, 60),
+    moves: [makeMove({ name: 'tackle' })],
+  });
 
 const field = (n: number): Trainer[] =>
   Array.from({ length: n }, (_, i) => makeTrainer(i, i === 0, [mon(i + 1)]));

@@ -14,22 +14,15 @@ import {
   type OdysseyReward,
 } from '../../game/odyssey/odyssey';
 import { OdysseyService, type DazeState } from './odyssey.service';
+import { flatStats, makeBattler } from '../../../testing/battle';
 
-const mon = (id: number | string, level = 15, name?: string): Battler => ({
-  id: typeof id === 'number' ? id : 0,
-  name: name ?? (typeof id === 'string' ? id : `mon-${id}`),
-  level,
-  types: ['normal'],
-  stats: {
-    hp: 100,
-    attack: 60,
-    defense: 60,
-    'special-attack': 60,
-    'special-defense': 60,
-    speed: 60,
-  },
-  moves: [{ name: 'Tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number | string, level = 15, name?: string): Battler =>
+  makeBattler({
+    id: typeof id === 'number' ? id : 0,
+    name: name ?? (typeof id === 'string' ? id : `mon-${id}`),
+    level,
+    stats: flatStats(100, 60),
+  });
 
 const reward = (kind: OdysseyReward['kind'], payload: number | string): OdysseyReward => ({
   kind,

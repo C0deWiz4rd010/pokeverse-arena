@@ -10,22 +10,15 @@ import {
   type OdysseyShopEntry,
 } from '../../game/odyssey/odyssey';
 import { OdysseyService } from './odyssey.service';
+import { flatStats, makeBattler } from '../../../testing/battle';
 
-const mon = (id: number): Battler => ({
-  id,
-  name: `mon-${id}`,
-  level: 5,
-  types: ['normal'],
-  stats: {
-    hp: 100,
-    attack: 60,
-    defense: 60,
-    'special-attack': 60,
-    'special-defense': 60,
-    speed: 60,
-  },
-  moves: [{ name: 'Tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number): Battler =>
+  makeBattler({
+    id,
+    name: `mon-${id}`,
+    level: 5,
+    stats: flatStats(100, 60),
+  });
 
 const reward = (kind: OdysseyReward['kind'], payload: number | string): OdysseyReward => ({
   kind,

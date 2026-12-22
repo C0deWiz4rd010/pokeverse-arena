@@ -44,6 +44,13 @@ const SORTS: SortOption[] = [
   { id: 'fav', label: 'Favorites' },
   { id: 'random', label: 'Shuffle' },
 ];
+/** Cards a phone renders in its first frame on a cold load; the rest follow while idle. */
+const FIRST_CARDS = 12;
+const whenIdle = (run: () => void) =>
+  typeof requestIdleCallback === 'function'
+    ? requestIdleCallback(run, { timeout: 500 })
+    : setTimeout(run, 50);
+
 const VIEWS: readonly { id: DexView; label: string; glyph: string }[] = [
   { id: 'gallery', label: 'Gallery', glyph: '▦' },
   { id: 'compact', label: 'Compact', glyph: '▤' },
@@ -122,6 +129,20 @@ export class PokedexComponent {
   /** The query string this page wrote last — its own echo is not applied again. */
   private lastWritten: string | null = null;
 
+  /** Grows in steps after the first cards are up. Only on a phone's first load: a later visit
+   *  renders everything at once, so Back can restore the scroll position. */
+  private readonly renderLimit = signal(
+    this.store.count() === 0 &&
+      typeof matchMedia !== 'undefined' &&
+      matchMedia('(max-width: 767px)').matches
+      ? FIRST_CARDS
+      : Number.POSITIVE_INFINITY,
+  );
+  protected readonly cards = computed(() => this.store.visible().slice(0, this.renderLimit()));
+  protected readonly allRendered = computed(
+    () => this.cards().length >= this.store.visible().length,
+  );
+
   private readonly sentinel = viewChild<ElementRef<HTMLElement>>('sentinel');
 
   constructor() {
@@ -143,6 +164,16 @@ export class PokedexComponent {
       });
       io.observe(el);
       onCleanup(() => io.disconnect());
+    });
+    effect((onCleanup) => {
+      if (this.allRendered()) return;
+      const shown = this.cards().length;
+      if (!shown) return;
+      let live = true;
+      whenIdle(() => {
+        if (live) this.renderLimit.set(shown + FIRST_CARDS);
+      });
+      onCleanup(() => (live = false));
     });
     // Keep the URL in sync with the live filter/sort/view state (shareable).
     effect(() => this.writeUrl());

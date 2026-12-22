@@ -2,12 +2,12 @@
 
 # ⚡ PokéVerse Arena
 
-**A modular Pokémon platform & browser game built on the [PokéAPI](https://pokeapi.co/).**
+**A Pokémon fan project: Pokédex, tools and several games in the browser, built on the [PokéAPI](https://pokeapi.co/).**
 
 Advanced interactive Pokédex · Type Lab · Team Builder · Turn-based Battles ·
 Arena · Tournaments · Ascension Spire · Odyssey · World Explorer · Fusion Lab · Contests
 
-Built with **Angular 22** · **Signals** · **PixiJS** · **Three.js** · **IndexedDB**
+Built with **Angular 22** · **Signals** · **PixiJS** · **Three.js** · **IndexedDB** · English and German
 
 </div>
 
@@ -41,7 +41,8 @@ Built with **Angular 22** · **Signals** · **PixiJS** · **Three.js** · **Inde
 - **Tournaments** — ten modes in knockout, round-robin or Swiss formats with a persistent rival, pick'em and history;
   auto-sim or play each 3-v-3 match yourself (switching, Tera, pivots).
 - **Ascension Spire** — a seeded 15-floor roguelike climb with relics, shops and chimera bosses. **Odyssey** — an endless
-  biome march where every catch unlocks a starter. Both resume after a reload ("Continue run").
+  seeded march through eight biomes: daze-catch foes, level and evolve on the way, and unlock every catch as a starter.
+  Both resume after a reload ("Continue run").
 - **Stat Showdown** — a quick higher-or-lower duel on base stats with a streak and a shareable result.
 - **World Explorer** — roam the nine regions, browse each one's native Pokédex and
   find where any Pokémon first appeared.
@@ -54,9 +55,6 @@ Built with **Angular 22** · **Signals** · **PixiJS** · **Three.js** · **Inde
 - **Adventure (RPG)** — a top-down tile-world story with four gyms, quests,
   fishing, one-way ledges, shiny wilds, day/night encounters, save slots and
   gamepad support.
-- **Odyssey** — an endless seeded roguelike march through eight biomes:
-  daze-catch every foe, level and evolve on the move, and permanently unlock
-  every caught species as a starter.
 - **Deutsch / English** — the whole UI in both languages, switchable any time (`DE | EN`), including NPC dialogue,
   battle log, items, quests and German Pokédex entries.
 - **Sound & haptics** — synthesised sound effects (volume/mute in the profile) and vibration on hits, catches and level-ups.
@@ -65,47 +63,59 @@ Built with **Angular 22** · **Signals** · **PixiJS** · **Three.js** · **Inde
 - **Responsive & accessible** — fluid layouts from 320 px phones (portrait and landscape) to ultrawide, safe areas,
   focus-trapped dialogs, WCAG-AA contrast, `prefers-reduced-motion` respected throughout.
 
-## 🧱 Tech stack
-
-| Layer | Tech |
-| ----- | ---- |
-| Framework | Angular 22 (standalone, signals) |
-| Language | TypeScript 6 (strict, `noUncheckedIndexedAccess`, strict templates) |
-| 2D game | PixiJS 8 (lazy) |
-| Motion | CSS animations + View Transitions |
-| 3D hero | Three.js (lazy) |
-| Storage | IndexedDB via `idb` |
-| Tests | Vitest (1,378 tests, ≥ 94 % line coverage enforced) · Playwright acceptance suite (routes, adventure, app flows, offline) |
-
-See [`docs/tech-decisions.md`](docs/tech-decisions.md) for the reasoning behind
-every choice, and [`docs/architecture.md`](docs/architecture.md) for the layout.
-
-## 🚀 Getting started
+## 🚀 Quick start
 
 ```bash
-npm install
-npm start          # dev server on http://localhost:4200
-npm test           # unit tests (Vitest)
-npm run verify     # typecheck + lint + format check + translations + tests/coverage + production build
-npm run format     # Prettier
-npm run build      # production build
-npm run accept     # browser acceptance on the production build (routes × viewports, adventure, app flows, offline)
+npm ci
+npm start          # http://localhost:4200
 ```
+
+| Script | What it does |
+| ------ | ------------ |
+| `npm start` | Dev server |
+| `npm test` | Unit tests (Vitest), watch mode |
+| `npm run test:ci` | Unit tests once, with coverage thresholds |
+| `npm run typecheck` | `tsc` for app and specs |
+| `npm run lint` | Version check, then ESLint |
+| `npm run format` / `format:check` | Prettier |
+| `npm run i18n:check` / `i18n:scan` | German dictionary check / scan of the built app |
+| `npm run build` | Production build (plus service worker stamping) |
+| `npm run serve:dist` | Serve the build |
+| `npm run verify` | All of the above gates and the build |
+| `npm run accept` | Browser acceptance on the build |
+| `npm run e2e`, `e2e:flows`, `e2e:offline`, `e2e:axe` | Single browser checks |
+| `npm run shots` | Screenshots of every route |
+| `npm run perf:overworld` | Adventure frame-time measurement |
+
+Contributing, conventions and release steps: [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## 🧱 Architecture
+
+Angular 22 standalone components with signals, pure game logic in `src/app/game/`, PixiJS and Three.js loaded lazily,
+saves in `localStorage` and an IndexedDB cache for PokéAPI data. See [docs/architecture.md](docs/architecture.md).
 
 ## 📚 Documentation
 
 - [`docs/architecture.md`](docs/architecture.md) — folder structure, principles, data flow.
-- [`docs/features/`](docs/features/README.md) — one document per feature (what it does, files, how it works, decisions, tests).
-- [`docs/tech-decisions.md`](docs/tech-decisions.md) — library choices.
-- [`docs/pwa.md`](docs/pwa.md) — PWA, accessibility & mobile.
-- [`docs/mobile-first.md`](docs/mobile-first.md) — responsive tokens, breakpoints and mixins.
-- [`docs/i18n.md`](docs/i18n.md) — the English/German translation layer.
-- [`docs/acceptance.md`](docs/acceptance.md) — quality gates, acceptance suite, reference numbers.
-- [`docs/deployment.md`](docs/deployment.md) — GitHub Pages and the CI pipeline.
-- [`docs/roadmap.md`](docs/roadmap.md) — milestones; [`docs/improvement-plan.md`](docs/improvement-plan.md) — the v3.0.x quality plan.
+- [`docs/features/`](docs/features/README.md) — one document per feature.
+- [`docs/storage.md`](docs/storage.md) — everything the app stores in the browser.
+- [`docs/i18n.md`](docs/i18n.md) — the English/German layer.
+- [`docs/pwa.md`](docs/pwa.md), [`docs/mobile-first.md`](docs/mobile-first.md), [`docs/tech-decisions.md`](docs/tech-decisions.md).
+- [`docs/acceptance.md`](docs/acceptance.md) — quality gates. [`docs/deployment.md`](docs/deployment.md) — CI and Pages.
+- [`docs/roadmap.md`](docs/roadmap.md) and the current [plan](docs/plan-v3.2.md).
 - [`docs/changelog.md`](docs/changelog.md) — release notes; [`docs/archive/`](docs/archive/) — finished plans.
 
-## 🙏 Credits
+## 🙏 Data and credits
 
-Data from the wonderful free [PokéAPI](https://pokeapi.co/). Pokémon and Pokémon
-character names are trademarks of Nintendo. This is a non-commercial fan project.
+- Pokémon data, sprites and cries: [PokéAPI](https://pokeapi.co/) and its sprite and cry repositories.
+- Avatars: [DiceBear](https://www.dicebear.com/).
+- Icons: [Lucide](https://lucide.dev) (ISC).
+- Adventure art and sound: CC0 packs, listed file by file in [public/rpg/LICENSE.md](public/rpg/LICENSE.md).
+
+## Legal
+
+This is an unofficial, non-commercial fan project. It is not affiliated with, endorsed by or sponsored by Nintendo,
+Game Freak, Creatures or The Pokémon Company. Pokémon and Pokémon character names are trademarks of their owners.
+
+No licence has been chosen for this repository, so no permission to reuse its code is granted beyond what the law
+and the hosting service allow. Third-party material keeps its own licence.

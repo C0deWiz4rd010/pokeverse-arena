@@ -16,9 +16,8 @@ import { PokedexService } from '../pokedex/pokedex.service';
 import { TeamBuilderService } from '../team-builder/team-builder.service';
 import { PokemonDetailComponent } from './pokemon-detail';
 import { PokemonDetailService } from './pokemon-detail.service';
-import { SpeciesNamesService } from '../../core/api/species-names';
-import { I18nService } from '../../core/i18n/i18n.service';
 import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
+import { german } from '../../../testing/german';
 
 const POKEMON: Pokemon = {
   id: 6,
@@ -189,34 +188,6 @@ async function render(ctx: ReturnType<typeof setup>) {
 
 const q = (el: HTMLElement, sel: string) => el.querySelector<HTMLElement>(sel);
 const qa = (el: HTMLElement, sel: string) => Array.from(el.querySelectorAll<HTMLElement>(sel));
-
-/** German UI with a tiny species list (index = dex number - 1). */
-async function german(): Promise<void> {
-  const de: string[] = [];
-  const slugs: string[] = [];
-  for (const [id, slug, name] of [
-    [4, 'charmander', 'Glumanda'],
-    [5, 'charmeleon', 'Glutexo'],
-    [6, 'charizard', 'Glurak'],
-    [25, 'pikachu', 'Pikachu'],
-    [133, 'eevee', 'Evoli'],
-  ] as const) {
-    slugs[id - 1] = slug;
-    de[id - 1] = name;
-  }
-  const body = JSON.stringify({
-    moves: { flamethrower: 'Flammenwurf', ember: 'Glut' },
-    abilities: {},
-    slugs: Array.from(slugs, (x) => x ?? ''),
-    de: Array.from(de, (x) => x ?? ''),
-  });
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(() => Promise.resolve(new Response(body))),
-  );
-  await TestBed.inject(I18nService).set('de');
-  await TestBed.inject(SpeciesNamesService).load();
-}
 
 describe('PokemonDetailComponent', () => {
   beforeEach(() => localStorage.clear());

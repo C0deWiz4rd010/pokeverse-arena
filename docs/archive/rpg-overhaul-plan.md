@@ -1,10 +1,12 @@
 # RPG Overhaul — "High-End Pixel Action-RPG" (PixiJS + CC0 art + onboarding)
 
+> **Finished and archived.**
+
 ## Context
 The RPG mode works mechanically (overworld, wild/trainer battles, catching, XP,
 gym/badge) but two things fail the user: (1) **battles feel impossible to trigger**
 — encounters are gated behind `party.length > 0` in
-[rpg.service.ts `commitStep`](src/app/features/rpg/rpg.service.ts) and the only way to
+[rpg.service.ts `commitStep`](../../src/app/features/rpg/rpg.service.ts) and the only way to
 get a starter is to find Prof. Oak's Lab, which the onboarding barely signposts; and
 (2) the **canvas overworld looks basic**, not the "high-end pixel action-RPG" the user
 wants. This overhaul keeps the proven pure logic and rebuilds **presentation +
@@ -56,7 +58,7 @@ catch, save) and the `RpgService` API unchanged — this is presentation + conte
 **Battle FX augment — `features/rpg/battle/rpg-battle.*`:**
 - Add the existing `<pv-battle-fx>` Pixi layer (as tournament-match does) and call
   `cast()`/`impact()` for type-coloured attack bursts + impact particles.
-- Animated sprites via `animatedSprite()` ([pokeapi-endpoints.ts](src/app/core/api/pokeapi-endpoints.ts)) with static fallback;
+- Animated sprites via `animatedSprite()` ([pokeapi-endpoints.ts](../../src/app/core/api/pokeapi-endpoints.ts)) with static fallback;
   **hitstop** (micro-pause on hit), stronger screen-shake, and an entry transition
   continuous with the overworld wipe. (Floating numbers / send-out / faint already exist.)
 
@@ -80,7 +82,7 @@ helpers, intro script, first-battle guarantee), `features/rpg/battle/rpg-battle.
 (battle FX), `game/rpg/maps/*` (intro tweaks, arrows), `docs/features/rpg.md`.
 
 ## Reuse
-PixiJS lazy-import pattern + `pv-battle-fx` ([battle-fx.ts](src/app/features/battle/pixi/battle-fx.ts)); `animatedSprite`/`officialArtwork`/`SPRITE_BASE`;
+PixiJS lazy-import pattern + `pv-battle-fx` ([battle-fx.ts](../../src/app/features/battle/pixi/battle-fx.ts)); `animatedSprite`/`officialArtwork`/`SPRITE_BASE`;
 `CryService`; `RpgService` + all `game/rpg/**` logic; `SeededRng`; CSS tokens; the
 existing D-pad overlay + reduced-motion patterns.
 

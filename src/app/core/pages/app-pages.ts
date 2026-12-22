@@ -1,11 +1,22 @@
 import type { IconName } from '../ui/icon/icons.data';
 
-/** A Home feature card for a page. */
-export interface HomeCard {
-  readonly title: string;
-  readonly text: string;
-  readonly accent: string;
+/** The groups of the main navigation. */
+export type NavGroupId = 'pokedex' | 'battle' | 'adventure' | 'lab' | 'profile';
+
+export interface NavGroup {
+  readonly id: NavGroupId;
+  readonly label: string;
+  readonly icon: IconName;
 }
+
+/** Main navigation groups, in the order they are shown. */
+export const NAV_GROUPS: readonly NavGroup[] = [
+  { id: 'pokedex', label: 'Pokédex', icon: 'book' },
+  { id: 'battle', label: 'Battle', icon: 'swords' },
+  { id: 'adventure', label: 'Adventure', icon: 'scroll-text' },
+  { id: 'lab', label: 'Lab', icon: 'flask-conical' },
+  { id: 'profile', label: 'Profile', icon: 'crown' },
+];
 
 /** One page of the app. English source texts; every consumer translates them. */
 export interface AppPage {
@@ -17,18 +28,15 @@ export interface AppPage {
   readonly icon: IconName;
   /** One-line description (command palette). */
   readonly hint: string;
-  /** Extra search words, so e.g. "fight" finds Battle. */
-  readonly keywords: string;
-  /** Listed in the main navigation. */
-  readonly inNav: boolean;
-  /** Card on the Home page (omitted = no card). */
-  readonly home?: HomeCard;
+  /** Group of the main navigation (omitted = not listed there). */
+  readonly group?: NavGroupId;
 }
 
 /**
- * The single page registry: the command palette and the Home feature cards are derived from
- * it (and the shell navigation can be), so a new page is one entry here instead of four
- * hand-kept lists that drift apart.
+ * The page registry: header, bottom sheet, command palette and Home cards are all derived from it.
+ * It is part of the startup bundle, so the texts only Home and the palette need live in
+ * `page-details.ts` (same paths, checked by the spec). Within a navigation group the pages keep the
+ * order they have here.
  */
 export const APP_PAGES: readonly AppPage[] = [
   {
@@ -37,8 +45,6 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Home',
     icon: 'zap',
     hint: 'Landing & progress',
-    keywords: 'start home landing',
-    inNav: false,
   },
   {
     path: '/pokedex',
@@ -46,27 +52,15 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Pokédex',
     icon: 'book',
     hint: 'Browse & filter all Pokémon',
-    keywords: 'dex search browse list',
-    inNav: true,
-    home: {
-      title: 'Interactive Pokédex',
-      text: 'Type-themed cards, quick-view, shiny mode, compare tray & a living dex to fill.',
-      accent: 'var(--accent)',
-    },
+    group: 'pokedex',
   },
   {
-    path: '/type-lab',
-    navLabel: 'Type Lab',
-    title: 'Type Lab',
-    icon: 'flask-conical',
-    hint: 'Type chart & matchup calculator',
-    keywords: 'effectiveness weakness chart',
-    inNav: true,
-    home: {
-      title: 'Type Lab',
-      text: 'A pinnable chart, calculator and a full team-coverage analyzer.',
-      accent: 'var(--type-psychic)',
-    },
+    path: '/showcase',
+    navLabel: '3D Showcase',
+    title: 'Pokédex Showcase',
+    icon: 'star',
+    hint: 'Immersive 3D dex, one Pokémon at a time',
+    group: 'pokedex',
   },
   {
     path: '/team-builder',
@@ -74,13 +68,15 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Team Builder',
     icon: 'wrench',
     hint: 'Build & export teams',
-    keywords: 'team moves nature build',
-    inNav: true,
-    home: {
-      title: 'Team Builder',
-      text: 'Build six, tune natures & moves, and read coverage, speed tiers and ratings.',
-      accent: 'var(--type-fighting)',
-    },
+    group: 'lab',
+  },
+  {
+    path: '/type-lab',
+    navLabel: 'Type Lab',
+    title: 'Type Lab',
+    icon: 'flask-conical',
+    hint: 'Type chart & matchup calculator',
+    group: 'lab',
   },
   {
     path: '/battle',
@@ -88,13 +84,7 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Battle',
     icon: 'swords',
     hint: 'Seeded 1v1 battles',
-    keywords: 'fight duel versus',
-    inNav: true,
-    home: {
-      title: 'Battle Engine',
-      text: 'Deterministic turns with status, weather, abilities, items — and a PixiJS arena.',
-      accent: 'var(--type-fire)',
-    },
+    group: 'battle',
   },
   {
     path: '/arena',
@@ -102,13 +92,7 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Arena',
     icon: 'castle',
     hint: 'Gym leaders & badges',
-    keywords: 'gym badge leader champion',
-    inNav: true,
-    home: {
-      title: 'Arena',
-      text: 'Climb a designed gym ladder, then face the Champion Gauntlet for badges.',
-      accent: 'var(--type-rock)',
-    },
+    group: 'battle',
   },
   {
     path: '/tournaments',
@@ -116,13 +100,7 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Tournaments',
     icon: 'trophy',
     hint: 'Brackets & standings',
-    keywords: 'bracket cup elimination',
-    inNav: true,
-    home: {
-      title: 'Tournaments',
-      text: 'Single-elim, round-robin & Swiss formats with seeding, standings and prizes.',
-      accent: 'var(--accent-3)',
-    },
+    group: 'battle',
   },
   {
     path: '/spire',
@@ -130,13 +108,7 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Ascension Spire',
     icon: 'mountain',
     hint: 'Roguelike climb',
-    keywords: 'roguelike relic climb tower',
-    inNav: true,
-    home: {
-      title: 'Ascension Spire',
-      text: 'A seeded roguelike climb — relics, shops, bosses and meta-progression.',
-      accent: 'var(--type-dragon)',
-    },
+    group: 'battle',
   },
   {
     path: '/odyssey',
@@ -144,13 +116,7 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Odyssey',
     icon: 'map-pin',
     hint: 'Endless biome roguelike',
-    keywords: 'roguelike pokerogue waves catch endless biome',
-    inNav: true,
-    home: {
-      title: 'Odyssey',
-      text: 'An endless biome march — daze-catch every foe and grow your starter roster forever.',
-      accent: 'var(--type-water)',
-    },
+    group: 'battle',
   },
   {
     path: '/world',
@@ -158,13 +124,7 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'World Explorer',
     icon: 'map',
     hint: 'Regions & expeditions',
-    keywords: 'region kanto expedition catch',
-    inNav: true,
-    home: {
-      title: 'World Explorer',
-      text: 'Roam regions, fill a per-region dex through animated catch expeditions.',
-      accent: 'var(--type-grass)',
-    },
+    group: 'pokedex',
   },
   {
     path: '/fusion',
@@ -172,22 +132,7 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Fusion Lab',
     icon: 'dna',
     hint: 'Splice two Pokémon into one',
-    keywords: 'fuse fusion splice dna hybrid chimera lab',
-    inNav: true,
-    home: {
-      title: 'Fusion Lab',
-      text: 'Splice any two Pokémon into a new species — name, typing, stats & palette.',
-      accent: 'var(--type-poison)',
-    },
-  },
-  {
-    path: '/showcase',
-    navLabel: 'Showcase',
-    title: 'Pokédex Showcase',
-    icon: 'star',
-    hint: 'Immersive 3D dex, one Pokémon at a time',
-    keywords: 'showcase 3d dex immersive stage radar carousel',
-    inNav: false,
+    group: 'lab',
   },
   {
     path: '/contest',
@@ -195,13 +140,7 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Contest Hall',
     icon: 'sparkles',
     hint: 'Poffins & appeal rounds',
-    keywords: 'berry poffin beauty',
-    inNav: true,
-    home: {
-      title: 'Contest Hall',
-      text: 'A live appeal mini-game with combos, jamming, ranks and ribbons.',
-      accent: 'var(--type-fairy)',
-    },
+    group: 'lab',
   },
   {
     path: '/showdown',
@@ -209,13 +148,7 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Stat Showdown',
     icon: 'dices',
     hint: 'Higher-or-lower stat duel',
-    keywords: 'higher lower stats quiz minigame duel',
-    inNav: true,
-    home: {
-      title: 'Stat Showdown',
-      text: 'A quick higher-or-lower duel — guess the stronger stat and stack a streak.',
-      accent: 'var(--type-electric)',
-    },
+    group: 'battle',
   },
   {
     path: '/adventure',
@@ -223,13 +156,7 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Adventure',
     icon: 'scroll-text',
     hint: 'Top-down RPG story',
-    keywords: 'rpg story overworld quest',
-    inNav: true,
-    home: {
-      title: 'Adventure (RPG)',
-      text: 'A classic tile-world story: pick a starter, catch in the grass, earn a badge.',
-      accent: 'var(--type-ground)',
-    },
+    group: 'adventure',
   },
   {
     path: '/profile',
@@ -237,23 +164,23 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Trainer Profile',
     icon: 'crown',
     hint: 'Stats, saves & identity',
-    keywords: 'trainer save stats',
-    inNav: true,
-    home: {
-      title: 'Trainer Profile',
-      text: 'Your rank, records and achievements across every mode, in one place.',
-      accent: 'var(--accent-2)',
-    },
+    group: 'profile',
   },
 ];
 
-/** Pages for the main navigation, in registry order. */
-export const NAV_PAGES: readonly AppPage[] = APP_PAGES.filter((p) => p.inNav);
+/** A navigation group with its pages. */
+export interface NavSection extends NavGroup {
+  readonly pages: readonly AppPage[];
+}
 
-/** Pages that have a Home feature card, in registry order. */
-export const HOME_PAGES: readonly (AppPage & { readonly home: HomeCard })[] = APP_PAGES.filter(
-  (p): p is AppPage & { readonly home: HomeCard } => !!p.home,
-);
+/** The main navigation: header, burger panel and bottom sheet are all built from this. */
+export const NAV_SECTIONS: readonly NavSection[] = NAV_GROUPS.map((g) => ({
+  ...g,
+  pages: APP_PAGES.filter((p) => p.group === g.id),
+}));
+
+/** Pages of the main navigation, group by group. */
+export const NAV_PAGES: readonly AppPage[] = NAV_SECTIONS.flatMap((s) => s.pages);
 
 /** Look up a page by its path. */
 export function pageByPath(path: string): AppPage | undefined {

@@ -14,6 +14,7 @@ import { TournamentMatchComponent } from '../tournaments/tournament-match/tourna
 import { ArenaProgressStore } from './arena-progress.store';
 import { ArenaComponent } from './arena';
 import { ArenaService } from './arena.service';
+import { flatStats, makeBattler } from '../../../testing/battle';
 
 /** The interactive match is covered by its own spec; here it is just a hook to report outcomes. */
 @Component({
@@ -26,22 +27,14 @@ class StubMatch {
   readonly settled = output<MatchOutcome>();
 }
 
-const mon = (id: number | string, level: number): Battler => ({
-  id: typeof id === 'number' ? id : 1,
-  name: String(id),
-  level,
-  types: ['normal'],
-  stats: {
-    hp: 100,
-    attack: 50,
-    defense: 50,
-    'special-attack': 50,
-    'special-defense': 50,
-    speed: 50,
-  },
-  moves: [{ name: 'Tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-  sprite: 'x.png',
-});
+const mon = (id: number | string, level: number): Battler =>
+  makeBattler({
+    id: typeof id === 'number' ? id : 1,
+    name: String(id),
+    level,
+    stats: flatStats(100, 50),
+    sprite: 'x.png',
+  });
 
 describe('ArenaComponent', () => {
   let fixture: ComponentFixture<ArenaComponent>;

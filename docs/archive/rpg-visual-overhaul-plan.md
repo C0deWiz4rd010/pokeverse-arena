@@ -1,5 +1,8 @@
 # RPG Visual Overhaul — "Ultimate Modern Look"
 
+> **Finished and archived.** The phases are shipped; the two stretch ideas (more tileset packs, Pixi bloom) are part of
+> [plan v3.2](../plan-v3.2.md), part B.
+
 The RPG mode is mechanically mature (v3.1: full story to Champion, PixiJS WebGL
 overworld, battle FX, weather, day/night, Nuzlocke). This overhaul is **purely
 presentation**: make it look modern, cool and beautiful across all five axes —

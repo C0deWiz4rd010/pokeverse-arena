@@ -1,21 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Battle } from './battle';
 import type { Battler, BattleMove } from './battle-types';
+import { makeEmber, makeMove } from '../../../testing/battle';
 
-const tackle: BattleMove = {
-  name: 'Tackle',
-  type: 'normal',
-  power: 40,
-  accuracy: 100,
-  damageClass: 'physical',
-};
-const ember: BattleMove = {
-  name: 'Ember',
-  type: 'fire',
-  power: 40,
-  accuracy: 100,
-  damageClass: 'special',
-};
+const tackle = makeMove();
+const ember = makeEmber();
 const quickAttack: BattleMove = {
   name: 'Quick Attack',
   type: 'normal',

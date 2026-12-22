@@ -4,21 +4,12 @@ PokéVerse Arena ships to GitHub Pages from a GitHub Actions workflow.
 
 ## How it works
 
-[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs on every
-push to `develop` or `main` (and on manual dispatch):
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs on pushes and pull requests to `develop` and
+`main`, and on manual dispatch. There is **one** production build, with `--base-href=/pokeverse-arena/`; the browser
+checks test exactly those files and exactly those files are published. `index.html` is copied to `404.html` (so a
+non-hash deep link still loads the app) and `.nojekyll` is added.
 
-1. **Build** (`pages-build`) — `npm ci` then
-   `npm run build -- --base-href=/pokeverse-arena/`, so every asset resolves under
-   the repository sub-path.
-2. **SPA + Pages housekeeping** — copies `index.html` to `404.html` (so any
-   non-hash deep link still loads the app) and adds `.nojekyll` (so Pages serves
-   every file untouched).
-3. **Upload + deploy** — publishes `dist/pokeverse-arena/browser` with the
-   official `upload-pages-artifact` / `deploy-pages` actions.
-
-Because routing uses `withHashLocation()`, in-app deep links (`/#/pokedex/...`)
-work on Pages without any server rewrites, and the relative manifest / icon /
-`sw.js` references resolve correctly under the sub-path.
+Routing uses `withHashLocation()`, so in-app links (`/#/pokedex/...`) need no server rewrites.
 
 ## One-time repository setup
 
@@ -38,18 +29,21 @@ https://<owner>.github.io/pokeverse-arena/
 ## CI jobs
 
 ```
-verify ─┬─ build-app ─┬─ e2e ──────────┐
-        │             └─ lighthouse    ├─ deploy   (push to develop / main only)
-        └─ pages-build ────────────────┘
+verify ─┐           ┌─ e2e ────────┐
+        ├─ build ───┼─ a11y-i18n ──┼─ deploy   (not on pull requests)
+        │           └─ lighthouse ─┘
 ```
 
 | Job | What it enforces |
 | --- | ---------------- |
-| `verify` | Typecheck (app + specs), ESLint (`--max-warnings 0`), Prettier, translations + duplicate-key check, unit tests with the coverage thresholds, `npm audit` (critical findings block; high ones are reported) |
-| `build-app` | One production build (root base href) shared with `e2e` and `lighthouse` as an artifact |
-| `e2e` | The browser acceptance suite ([acceptance.md](acceptance.md)) — **required**; one automatic retry absorbs a PokéAPI blip |
-| `lighthouse` | Mobile audit, median of 3 runs; accessibility ≥ 0.95 is an error, performance / best practices / SEO are warnings. The report is kept as a workflow artifact (not published anywhere) |
-| `pages-build` | The `/pokeverse-arena/` build that GitHub Pages serves |
-| `deploy` | Needs `pages-build` **and** `e2e`; pushes to `develop` and `main` both publish the site |
+| `verify` | Typecheck (app + specs), lint (with the version check), Prettier, translations, unit tests with coverage thresholds, `npm audit` of production dependencies (critical blocks; high is reported) |
+| `build` | The production build for the Pages sub-path, shared by the jobs below |
+| `e2e` | The browser acceptance suite ([acceptance.md](acceptance.md)); one retry absorbs a PokéAPI blip |
+| `a11y-i18n` | axe in English and German, and the scan for untranslated text |
+| `lighthouse` | Mobile audit, median of 3; accessibility ≥ 0.95, best practices ≥ 0.95 and SEO ≥ 0.9 are errors; performance has a floor per page (home 0.75, Team Builder 0.65, Pokédex 0.55, errors) |
+| `deploy` | Needs all of the above; runs for `develop` and `main`, queued so that two branches never publish at once |
 
-Dependabot (`.github/dependabot.yml`) proposes npm and Actions updates weekly; Angular and TypeScript majors are left to a deliberate upgrade.
+A newer push cancels the older run of the same ref. Node comes from `.nvmrc`.
+
+Dependabot (`.github/dependabot.yml`) proposes npm and Actions updates weekly against `develop`; Angular and
+TypeScript majors are upgraded by hand.

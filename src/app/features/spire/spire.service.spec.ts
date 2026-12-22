@@ -4,22 +4,14 @@ import { BattlerFactory } from '../../core/battle/battler-factory';
 import type { Battler } from '../../game/engine';
 import { TOTAL_FLOORS, type RewardOption, type SpireNode } from '../../game/spire';
 import { SpireService } from './spire.service';
+import { flatStats, makeBattler } from '../../../testing/battle';
 
-const mon = (id: number, name = `mon-${id}`): Battler => ({
-  id,
-  name,
-  level: 50,
-  types: ['normal'],
-  stats: {
-    hp: 100,
-    attack: 60,
-    defense: 60,
-    'special-attack': 60,
-    'special-defense': 60,
-    speed: 60,
-  },
-  moves: [{ name: 'Tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number, name = `mon-${id}`): Battler =>
+  makeBattler({
+    id,
+    name,
+    stats: flatStats(100, 60),
+  });
 
 const node = (type: SpireNode['type']): SpireNode => ({
   id: `n-${type}`,

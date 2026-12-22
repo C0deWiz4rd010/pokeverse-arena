@@ -9,21 +9,10 @@ import {
   type BattleSide,
 } from './battle-types';
 import { freshStages } from './stat-stages';
+import { makeEmber, makeMove } from '../../../testing/battle';
 
-const tackle: BattleMove = {
-  name: 'Tackle',
-  type: 'normal',
-  power: 40,
-  accuracy: 100,
-  damageClass: 'physical',
-};
-const ember: BattleMove = {
-  name: 'Ember',
-  type: 'fire',
-  power: 40,
-  accuracy: 100,
-  damageClass: 'special',
-};
+const tackle = makeMove();
+const ember = makeEmber();
 const quickKo: BattleMove = {
   name: 'Quick KO',
   type: 'normal',

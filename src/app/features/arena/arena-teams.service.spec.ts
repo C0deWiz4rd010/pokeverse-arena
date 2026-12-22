@@ -8,23 +8,16 @@ import { LEADER_LADDER } from '../../game/arena/gym-leaders';
 import type { Battler } from '../../game/engine';
 import { TeamBuilderService } from '../team-builder/team-builder.service';
 import { ArenaTeams, GAUNTLET_TEAM_SIZE, TEAM_SIZE } from './arena-teams.service';
+import { flatStats, makeBattler } from '../../../testing/battle';
 
-const battler = (id: string | number, level: number): Battler => ({
-  id: typeof id === 'number' ? id : 1,
-  name: String(id),
-  level,
-  types: ['normal'],
-  stats: {
-    hp: 100,
-    attack: 50,
-    defense: 50,
-    'special-attack': 50,
-    'special-defense': 50,
-    speed: 50,
-  },
-  moves: [{ name: 'Tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-  ability: 'blaze',
-});
+const battler = (id: string | number, level: number): Battler =>
+  makeBattler({
+    id: typeof id === 'number' ? id : 1,
+    name: String(id),
+    level,
+    stats: flatStats(100, 50),
+    ability: 'blaze',
+  });
 
 describe('ArenaTeams', () => {
   let saved: BattlerLoadout[];

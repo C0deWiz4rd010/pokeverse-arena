@@ -16,23 +16,16 @@ import type { MatchOutcome, PlayerMatchSetup } from '../../game/tournament';
 import { TournamentMatchComponent } from '../tournaments/tournament-match/tournament-match';
 import { OdysseyComponent } from './odyssey';
 import { OdysseyService } from './odyssey.service';
+import { flatStats, makeBattler } from '../../../testing/battle';
 
-const mon = (id: number | string, level = 15): Battler => ({
-  id: typeof id === 'number' ? id : 0,
-  name: typeof id === 'number' ? `mon-${id}` : id,
-  level,
-  types: ['normal'],
-  sprite: `sprite-${id}.png`,
-  stats: {
-    hp: 100,
-    attack: 60,
-    defense: 60,
-    'special-attack': 60,
-    'special-defense': 60,
-    speed: 60,
-  },
-  moves: [{ name: 'Tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number | string, level = 15): Battler =>
+  makeBattler({
+    id: typeof id === 'number' ? id : 0,
+    name: typeof id === 'number' ? `mon-${id}` : id,
+    level,
+    sprite: `sprite-${id}.png`,
+    stats: flatStats(100, 60),
+  });
 
 @Component({
   selector: 'pv-tournament-match',

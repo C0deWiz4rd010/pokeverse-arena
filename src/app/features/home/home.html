@@ -1,11 +1,14 @@
 <section class="hero container">
   <div class="hero-copy">
-    <span class="eyebrow"><pv-icon name="zap" /> {{ 'Gotta build \'em all' | t }}</span>
+    <span class="eyebrow"><pv-icon name="zap" /> {{ "Gotta build 'em all" | t }}</span>
     <h1>
       {{ 'Welcome to' | t }} <span class="gradient-text">{{ 'PokéVerse Arena' | t }}</span>
     </h1>
     <p class="lead">
-      {{ 'A modular Pokémon platform & browser game powered by the PokéAPI. Explore an advanced Pokédex, analyze type matchups, build dream teams and battle them in a seeded, deterministic arena.' | t }}
+      {{
+        'A modular Pokémon platform & browser game powered by the PokéAPI. Explore an advanced Pokédex, analyze type matchups, build dream teams and battle them in a seeded, deterministic arena.'
+          | t
+      }}
     </p>
     <div class="cta">
       <a class="btn btn-primary" routerLink="/pokedex">{{ 'Open the Pokédex' | t }}</a>
@@ -14,7 +17,10 @@
 
     <a class="next-step" [routerLink]="nextStep().path">
       <span class="ns-icon"><pv-icon [name]="nextStep().icon" /></span>
-      <span class="ns-text"><small>{{ 'What\'s next' | t }}</small><strong>{{ nextStep().label | t }}</strong></span>
+      <span class="ns-text"
+        ><small>{{ "What's next" | t }}</small
+        ><strong>{{ nextStep().label | t }}</strong></span
+      >
       <span class="ns-go" aria-hidden="true">→</span>
     </a>
 
@@ -23,7 +29,8 @@
       <div class="dash-chips">
         @for (c of stats(); track c.label) {
           <span class="dash-chip" [title]="c.label | t">
-            <pv-icon [name]="c.icon" /> <strong>{{ c.value }}</strong> <small>{{ c.label | t }}</small>
+            <pv-icon [name]="c.icon" /> <strong>{{ c.value }}</strong>
+            <small>{{ c.label | t }}</small>
           </span>
         }
       </div>
@@ -43,11 +50,17 @@
       <span class="tc-copy">
         <small>{{ 'Daily Challenge' | t }}</small>
         <strong>
-          @if (daily.wonToday()) { {{ 'Cleared — streak safe ✓' | t }} }
-          @else if (daily.playedToday()) { {{ 'Attempt spent — rematch for fun' | t }} }
-          @else { {{ 'One counted attempt. Ready?' | t }} }
+          @if (daily.wonToday()) {
+            {{ 'Cleared — streak safe ✓' | t }}
+          } @else if (daily.playedToday()) {
+            {{ 'Attempt spent — rematch for fun' | t }}
+          } @else {
+            {{ 'One counted attempt. Ready?' | t }}
+          }
         </strong>
-        <span class="tc-meta">{{ '🔥 {0} streak · best {1}' | t: [(daily.streak()), (daily.best())] }}</span>
+        <span class="tc-meta">{{
+          '🔥 {0} streak · best {1}' | t: [daily.streak(), daily.best()]
+        }}</span>
       </span>
       <span class="tc-sprites" aria-hidden="true">
         <img decoding="async" [src]="sprite(daily.matchup.playerId)" alt="" loading="lazy" />
@@ -57,11 +70,18 @@
       <span class="tc-go" aria-hidden="true">→</span>
     </a>
 
-    <button class="glass today-card who-card" type="button" [class.revealed]="whoRevealed()" (click)="onWho()">
+    <button
+      class="glass today-card who-card"
+      type="button"
+      [class.revealed]="whoRevealed()"
+      (click)="onWho()"
+    >
       <span class="tc-flair" aria-hidden="true"><pv-icon name="ghost" /></span>
       <span class="tc-copy">
-        <small>{{ 'Who\'s that Pokémon?' | t }}</small>
-        <strong>{{ whoRevealed() ? ('Revealed — tap to open!' | t) : ('Daily silhouette — tap it!' | t) }}</strong>
+        <small>{{ "Who's that Pokémon?" | t }}</small>
+        <strong>{{
+          whoRevealed() ? ('Revealed — tap to open!' | t) : ('Daily silhouette — tap it!' | t)
+        }}</strong>
         <span class="tc-meta">{{ 'A new mystery every day' | t }}</span>
       </span>
       <span class="tc-sprites" aria-hidden="true">
@@ -70,10 +90,14 @@
       <span class="tc-go" aria-hidden="true">{{ whoRevealed() ? '→' : '?' }}</span>
     </button>
 
-    <a class="glass today-card lab-card" routerLink="/fusion" [queryParams]="{ head: special.head, body: special.body }">
+    <a
+      class="glass today-card lab-card"
+      routerLink="/fusion"
+      [queryParams]="{ head: special.head, body: special.body }"
+    >
       <span class="tc-flair" aria-hidden="true"><pv-icon name="flask-conical" /></span>
       <span class="tc-copy">
-        <small>{{ 'Today\'s Lab Special' | t }}</small>
+        <small>{{ "Today's Lab Special" | t }}</small>
         <strong>{{ 'A fresh splice awaits' | t }}</strong>
         <span class="tc-meta">{{ 'Same seeded pair for every trainer' | t }}</span>
       </span>
@@ -110,7 +134,7 @@
         class="glass feature"
         [routerLink]="f.path"
         [style.--accent]="f.accent"
-        [style.animation-delay]="(i * 45) + 'ms'"
+        [style.animation-delay]="i * 45 + 'ms'"
         (pointermove)="onCardMove($event)"
         (pointerleave)="onCardLeave($event)"
       >

@@ -271,7 +271,7 @@
       [class.compact]="store.view() === 'compact'"
       [class.list]="store.view() === 'list'"
     >
-      @for (entry of store.visible(); track entry.id; let i = $index) {
+      @for (entry of cards(); track entry.id; let i = $index) {
         <pv-pokemon-card
           [entry]="entry"
           [index]="i"
@@ -286,7 +286,9 @@
         />
       }
     </div>
-    <div #sentinel class="sentinel" aria-hidden="true"></div>
+    @if (allRendered()) {
+      <div #sentinel class="sentinel" aria-hidden="true"></div>
+    }
     @if (store.hasMore()) {
       <div class="more">
         <button class="btn" type="button" (click)="store.loadMore()">{{ 'Load more' | t }}</button>

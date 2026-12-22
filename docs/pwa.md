@@ -21,8 +21,8 @@ of the installed app (see v1.12.0 in the changelog), so rotation follows the sys
 ### Caching strategy
 
 - **Install:** the shell — `index.html` and every script/style it references — must arrive completely, or the install fails and the
-  previous version keeps serving. Then, best effort, every other chunk up to 300 kB (lazy routes, the German dictionary), so pages never
-  visited still open offline. The PixiJS and Three.js engines are cached on first use instead.
+  previous version keeps serving. Then, best effort, every other chunk up to 300 kB (lazy routes, the German dictionary) and the
+  Pokédex index (`data/dex-index.json`), so pages never visited still open offline. The PixiJS and Three.js engines are cached on first use instead.
 - **Updates:** a new version waits until the player accepts the *Update available* toast (`SKIP_WAITING` message), so chunks are never
   swapped under a running tab.
 - **Navigations:** network-first with a 4 s timeout, falling back to the cached shell.

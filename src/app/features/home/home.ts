@@ -16,7 +16,7 @@ import { DailyService } from '../battle/daily.service';
 import { dailyFusionPair } from '../../game/fusion/fusion';
 import { SeededRng, dailySeed } from '../../core/utils/rng';
 import { NATIONAL_DEX_MAX, spriteUrl } from '../../core/utils/dex';
-import { HOME_PAGES } from '../../core/pages/app-pages';
+import { HOME_PAGES } from '../../core/pages/page-details';
 import { GAUNTLET_UNLOCK_BADGES } from '../../game/arena/elite-four';
 import type { IconName } from '../../core/ui/icon/icons.data';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';

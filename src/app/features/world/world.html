@@ -5,7 +5,7 @@
 />
 
 <form class="finder" (submit)="$event.preventDefault(); search()">
-  <label class="sr-only" for="world-search">{{ 'Find a Pokémon\'s home region' | t }}</label>
+  <label class="sr-only" for="world-search">{{ "Find a Pokémon's home region" | t }}</label>
   <div class="finder-row">
     <span class="finder-icon" aria-hidden="true"><pv-icon name="search" /></span>
     <input
@@ -30,8 +30,7 @@
     <p class="finder-msg hit">
       @for (
         p of '{0} (#{1}) first appears in {2} — {3}.'
-          | tParts
-            : [(found.slug | pvSpecies), found.dex, (found.region.name | t), found.region.games];
+          | tParts: [found.slug | pvSpecies, found.dex, found.region.name | t, found.region.games];
         track $index
       ) {
         @if (p.slot === '0') {
@@ -64,23 +63,30 @@
     @if (svc.activeRegion(); as region) {
       <section class="region-view">
         <header class="region-banner" [style.--accent]="region.accent">
-          <button type="button" class="back" [disabled]="svc.throwing()" (click)="svc.back()">{{ '‹ All regions' | t }}</button>
+          <button type="button" class="back" [disabled]="svc.throwing()" (click)="svc.back()">
+            {{ '‹ All regions' | t }}
+          </button>
           <div class="banner-main">
             <span class="emblem" aria-hidden="true"><pv-icon [name]="region.icon" /></span>
             <div class="banner-text">
               <h2>{{ region.name | t }}</h2>
               <p class="tagline">{{ region.tagline | t }}</p>
               <p class="meta">
-                <span class="chip">{{ 'Gen {0}' | t: [(region.generation)] }}</span>
+                <span class="chip">{{ 'Gen {0}' | t: [region.generation] }}</span>
                 <span class="chip">{{ region.games }}</span>
-                <span class="chip">{{ '{0} native Pokémon' | t: [(svc.count())] }}</span>
+                <span class="chip">{{ '{0} native Pokémon' | t: [svc.count()] }}</span>
               </p>
             </div>
           </div>
           <p class="blurb">{{ region.blurb | t }}</p>
           <div class="region-prog">
-            <div class="rp-track"><span class="rp-fill" [style.width.%]="svc.regionCompletion()"></span></div>
-            <span class="rp-num">{{ '{0} / {1} caught · {2}%' | t: [(svc.regionCaughtCount()), (svc.count()), (svc.regionCompletion())] }}</span>
+            <div class="rp-track">
+              <span class="rp-fill" [style.width.%]="svc.regionCompletion()"></span>
+            </div>
+            <span class="rp-num">{{
+              '{0} / {1} caught · {2}%'
+                | t: [svc.regionCaughtCount(), svc.count(), svc.regionCompletion()]
+            }}</span>
           </div>
         </header>
 
@@ -89,16 +95,19 @@
           <div class="exp-head">
             <strong><pv-icon name="map-pin" /> {{ 'Expedition' | t }}</strong>
             <span class="exp-head-right">
-              @if (svc.shinyCount() > 0) { <span class="shiny-chip" [attr.title]="'Shiny Pokémon caught' | t">✨ {{ svc.shinyCount() }}</span> }
-              <span class="exp-prog">{{ '{0} / {1} registered · {2}%' | t: [(svc.regionCaughtCount()), (svc.count()), (svc.regionCompletion())] }}</span>
+              @if (svc.shinyCount() > 0) {
+                <span class="shiny-chip" [attr.title]="'Shiny Pokémon caught' | t"
+                  >✨ {{ svc.shinyCount() }}</span
+                >
+              }
+              <span class="exp-prog">{{
+                '{0} / {1} registered · {2}%'
+                  | t: [svc.regionCaughtCount(), svc.count(), svc.regionCompletion()]
+              }}</span>
             </span>
           </div>
           <div class="exp-controls">
-            <div
-              class="balls"
-              pvRadioGroup
-              [attr.aria-label]="'Ball' | t"
-            >
+            <div class="balls" pvRadioGroup [attr.aria-label]="'Ball' | t">
               @for (b of ballIds; track b) {
                 <button
                   type="button"
@@ -110,40 +119,106 @@
                   [class.empty]="svc.ballsLeft(b) === 0"
                   [disabled]="svc.throwing()"
                   (click)="svc.setBall(b)"
-                >{{ svc.balls[b].label | t }} <span class="ball-count">×{{ svc.ballsLeft(b) }}</span></button>
+                >
+                  {{ svc.balls[b].label | t }}
+                  <span class="ball-count">×{{ svc.ballsLeft(b) }}</span>
+                </button>
               }
             </div>
-            <button type="button" class="btn" [disabled]="svc.throwing()" (click)="svc.roam()">{{ 'Roam ›' | t }}</button>
+            <button type="button" class="btn" [disabled]="svc.throwing()" (click)="svc.roam()">
+              {{ 'Roam ›' | t }}
+            </button>
           </div>
 
           @if (svc.encounter(); as enc) {
-            <div class="encounter" [class.caught]="enc.caught" [class.throwing]="svc.throwing()" [class.shiny]="enc.shiny" [class]="'rarity-' + enc.rarity">
+            <div
+              class="encounter"
+              [class.caught]="enc.caught"
+              [class.throwing]="svc.throwing()"
+              [class.shiny]="enc.shiny"
+              [class]="'rarity-' + enc.rarity"
+            >
               <div class="enc-sprite">
                 @if (enc.caught) {
-                  <span class="catch-burst" aria-hidden="true">@for (i of [1,2,3,4,5,6]; track i) { <span class="cb" [style.--i]="i">✦</span> }</span>
+                  <span class="catch-burst" aria-hidden="true">
+                    @for (i of [1, 2, 3, 4, 5, 6]; track i) {
+                      <span class="cb" [style.--i]="i">✦</span>
+                    }
+                  </span>
                 }
-                @if (enc.shiny) { <span class="shiny-spark" aria-hidden="true">✨</span> }
-                <img decoding="async" [src]="enc.sprite" [class.wiggle]="svc.throwing()" [alt]="enc.slug ? (enc.slug | pvSpecies) : enc.displayName" width="80" height="80" />
+                @if (enc.shiny) {
+                  <span class="shiny-spark" aria-hidden="true">✨</span>
+                }
+                <img
+                  decoding="async"
+                  [src]="enc.sprite"
+                  [class.wiggle]="svc.throwing()"
+                  [alt]="enc.slug ? (enc.slug | pvSpecies) : enc.displayName"
+                  width="80"
+                  height="80"
+                />
               </div>
               <div class="enc-info">
-                <strong>{{ enc.slug ? (enc.slug | pvSpecies) : enc.displayName }} @if (enc.shiny) { <span class="shiny-tag">{{ '✨ Shiny' | t }}</span> }</strong>
-                <span class="enc-meta"><span class="rarity-dot"></span> {{ 'Lv{0} · {1} · catch {2}%' | t: [(enc.level), (enc.rarity | t), (svc.catchPct())] }}</span>
+                <strong
+                  >{{ enc.slug ? (enc.slug | pvSpecies) : enc.displayName }}
+                  @if (enc.shiny) {
+                    <span class="shiny-tag">{{ '✨ Shiny' | t }}</span>
+                  }
+                </strong>
+                <span class="enc-meta"
+                  ><span class="rarity-dot"></span>
+                  {{
+                    'Lv{0} · {1} · catch {2}%' | t: [enc.level, enc.rarity | t, svc.catchPct()]
+                  }}</span
+                >
                 <div class="enc-actions">
                   @if (!enc.caught) {
-                    <button type="button" class="btn" [disabled]="svc.throwing() || svc.ballsLeft(svc.ball()) === 0" (click)="svc.throwBall()">
-                      {{ svc.throwing() ? ('Wobble…' | t) : ('Throw {0}' | t: [(svc.balls[svc.ball()].label | t)]) }}
+                    <button
+                      type="button"
+                      class="btn"
+                      [disabled]="svc.throwing() || svc.ballsLeft(svc.ball()) === 0"
+                      (click)="svc.throwBall()"
+                    >
+                      {{
+                        svc.throwing()
+                          ? ('Wobble…' | t)
+                          : ('Throw {0}' | t: [svc.balls[svc.ball()].label | t])
+                      }}
                     </button>
-                    <button type="button" class="ghost" [disabled]="svc.throwing()" (click)="svc.roam()">{{ 'Next' | t }}</button>
-                    <button type="button" class="ghost" [disabled]="svc.throwing()" (click)="svc.fleeEncounter()">{{ 'Leave' | t }}</button>
+                    <button
+                      type="button"
+                      class="ghost"
+                      [disabled]="svc.throwing()"
+                      (click)="svc.roam()"
+                    >
+                      {{ 'Next' | t }}
+                    </button>
+                    <button
+                      type="button"
+                      class="ghost"
+                      [disabled]="svc.throwing()"
+                      (click)="svc.fleeEncounter()"
+                    >
+                      {{ 'Leave' | t }}
+                    </button>
                   } @else {
-                    <button type="button" class="btn" (click)="svc.roam()">{{ 'Roam again ›' | t }}</button>
+                    <button type="button" class="btn" (click)="svc.roam()">
+                      {{ 'Roam again ›' | t }}
+                    </button>
                   }
                 </div>
               </div>
             </div>
           }
-          @if (svc.expeditionToast(); as t) { <p class="exp-toast" role="status">{{ t | t: svc.toastParams() }}</p> }
-          <p class="exp-hint">{{ 'Balls are limited: the pouch restocks once a day, and catches earn more — uncommon finds a Great Ball, rare ones an Ultra Ball.' | t }}</p>
+          @if (svc.expeditionToast(); as t) {
+            <p class="exp-toast" role="status">{{ t | t: svc.toastParams() }}</p>
+          }
+          <p class="exp-hint">
+            {{
+              'Balls are limited: the pouch restocks once a day, and catches earn more — uncommon finds a Great Ball, rare ones an Ultra Ball.'
+                | t
+            }}
+          </p>
         </section>
 
         <ul class="dex-grid">
@@ -156,7 +231,14 @@
               [style.--accent]="region.accent"
             >
               <a [routerLink]="['/pokemon', m.dex]" [title]="m.slug | pvSpecies">
-                <img decoding="async" [src]="m.sprite" [alt]="m.slug | pvSpecies" loading="lazy" width="72" height="72" />
+                <img
+                  decoding="async"
+                  [src]="m.sprite"
+                  [alt]="m.slug | pvSpecies"
+                  loading="lazy"
+                  width="72"
+                  height="72"
+                />
                 <span class="dex">#{{ m.dex }}</span>
                 <span class="name">{{ m.slug | pvSpecies }}</span>
               </a>
@@ -172,27 +254,39 @@
   @default {
     <div class="world-hud glass">
       <span class="wh-label"><pv-icon name="book" /> {{ 'World Dex' | t }}</span>
-      <div class="wh-bar"><span class="wh-fill" [style.width.%]="(svc.worldCaught() / svc.worldTotal) * 100"></span></div>
-      <span class="wh-num">{{ '{0} / {1} registered' | t: [(svc.worldCaught()), (svc.worldTotal)] }}</span>
+      <div class="wh-bar">
+        <span class="wh-fill" [style.width.%]="(svc.worldCaught() / svc.worldTotal) * 100"></span>
+      </div>
+      <span class="wh-num">{{
+        '{0} / {1} registered' | t: [svc.worldCaught(), svc.worldTotal]
+      }}</span>
     </div>
 
     <ul class="region-grid">
       @for (rp of svc.regionProgress(); track rp.region.id; let i = $index) {
-        <li class="region-card" [style.--accent]="rp.region.accent" [style.animation-delay]="(i * 40) + 'ms'">
+        <li
+          class="region-card"
+          [style.--accent]="rp.region.accent"
+          [style.animation-delay]="i * 40 + 'ms'"
+        >
           <button type="button" (click)="select(rp.region)">
             <span class="ring" [style.--pct]="rp.pct" aria-hidden="true">
               <span class="emblem"><pv-icon [name]="rp.region.icon" /></span>
             </span>
             <span class="head">
               <strong class="name">{{ rp.region.name | t }}</strong>
-              <span class="gen">{{ 'Gen {0}' | t: [(rp.region.generation)] }}</span>
+              <span class="gen">{{ 'Gen {0}' | t: [rp.region.generation] }}</span>
             </span>
             <span class="tagline">{{ rp.region.tagline | t }}</span>
             <span class="foot">
               <span class="landmark"><pv-icon name="map-pin" /> {{ rp.region.landmark | t }}</span>
               <span class="num">{{ rp.caught }} / {{ rp.total }}</span>
             </span>
-            @if (rp.pct > 0) { <span class="pct-tag" [class.done]="rp.pct === 100">{{ rp.pct / 100 | pvPercent }}</span> }
+            @if (rp.pct > 0) {
+              <span class="pct-tag" [class.done]="rp.pct === 100">{{
+                rp.pct / 100 | pvPercent
+              }}</span>
+            }
           </button>
         </li>
       }

@@ -4,33 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import type { PokemonDto } from '../../core/dto/pokeapi.dto';
 import { FUSION_MAX_ID, FusionService } from './fusion.service';
+import { makePokemonDto } from '../../../testing/pokemon-dto';
 
-const STAT_NAMES = [
-  'hp',
-  'attack',
-  'defense',
-  'special-attack',
-  'special-defense',
-  'speed',
-] as const;
-
-function dto(id: number, name: string, type: string, base = 50): PokemonDto {
-  return {
-    id,
-    name,
-    height: 10,
-    weight: 100,
-    base_experience: 100,
-    order: id,
-    is_default: true,
-    sprites: { front_default: null, front_shiny: null, back_default: null, back_shiny: null },
-    types: [{ slot: 1, type: { name: type, url: '' } }],
-    abilities: [{ slot: 1, is_hidden: false, ability: { name: 'static', url: '' } }],
-    stats: STAT_NAMES.map((s) => ({ base_stat: base, effort: 0, stat: { name: s, url: '' } })),
-    moves: [],
-    species: { name, url: `https://pokeapi.co/api/v2/pokemon-species/${id}/` },
-  };
-}
+const dto = (id: number, name: string, type: string, base = 50) =>
+  makePokemonDto({ id, name, types: [type], base });
 
 describe('FusionService', () => {
   let api: { pokemon: ReturnType<typeof vi.fn> };

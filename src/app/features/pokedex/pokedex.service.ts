@@ -8,6 +8,7 @@ import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { POKEMON_TYPES, type PokemonType } from '../../core/utils/type-chart';
 import { CollectionService } from '../../core/collection/collection.service';
 import { SpeciesNamesService } from '../../core/api/species-names';
+import { DEX_INDEX_LOADER } from '../../core/api/dex-index';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { titleCase } from '../../core/ui/format';
 import { GENERATION_COUNT, generationOfDexId } from '../../core/utils/dex';
@@ -24,11 +25,19 @@ import {
 const PAGE_SIZE = 48;
 const GENERATIONS = Array.from({ length: GENERATION_COUNT }, (_, i) => i + 1);
 const COMPARE_MAX = 4;
+const SPECIES_COUNT_URL = `${POKEAPI_BASE}/pokemon-species?limit=1`;
+const SPECIES_COUNT_TTL_MS = 24 * 60 * 60 * 1000;
+
+function toEntry(id: number, name: string, types: PokemonType[]): PokedexEntry {
+  // The debut generation follows from the dex number — no generation requests.
+  return { id, name, artwork: officialArtwork(id), types, gen: generationOfDexId(id) };
+}
 
 /**
- * Pokédex state container. Loads a lightweight id+name index once (the debut generation
- * follows from the dex number, no request needed), enriches it with types (one batch of
- * cached calls), then runs all search, multi-type/generation filtering, sorting and
+ * Pokédex state container. Loads the precomputed id+name+type index once (one same-origin file;
+ * the debut generation follows from the dex number). If that file is missing or broken, the
+ * species list comes from PokéAPI and is enriched with types (one batch of cached calls). Then it
+ * runs all search, multi-type/generation filtering, sorting and
  * favourites **client-side** over the in-memory index. Artwork is derived from the id, so
  * the grid needs no per-card fetches. Filter state is set idempotently from the URL (the
  * page's source of truth), so Back and deep links restore exactly what they show.
@@ -40,6 +49,7 @@ export class PokedexService {
   private readonly collection = inject(CollectionService);
   private readonly species = inject(SpeciesNamesService);
   private readonly i18n = inject(I18nService);
+  private readonly loadDexIndex = inject(DEX_INDEX_LOADER);
 
   private readonly index = signal<PokedexEntry[]>([]);
   readonly loading = signal(false);
@@ -168,24 +178,8 @@ export class PokedexService {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const list = await this.api.get<NamedApiResourceList>(
-        `${POKEAPI_BASE}/pokemon?limit=100000&offset=0`,
-      );
-      const entries = list.results
-        .map((r) => {
-          const id = idFromUrl(r.url);
-          // The debut generation follows from the dex number — no generation requests.
-          return {
-            id,
-            name: r.name,
-            artwork: officialArtwork(id),
-            types: [],
-            gen: generationOfDexId(id),
-          };
-        })
-        .filter((e) => e.id <= 10000)
-        .sort((a, b) => a.id - b.id);
-      this.index.set(entries);
+      if (await this.loadStaticIndex()) return;
+      this.index.set(await this.fetchEntries());
       void this.enrichIndex();
     } catch {
       this.error.set('Could not load the Pokédex. Check your connection and retry.');
@@ -194,7 +188,53 @@ export class PokedexService {
     }
   }
 
-  /** One-time enrichment: stamp every entry with its `types` (18 cached type lists). */
+  /** The precomputed index, already typed. `false` when the file is missing or broken. */
+  private async loadStaticIndex(): Promise<boolean> {
+    try {
+      const list = await this.loadDexIndex();
+      this.index.set(list.map((e, i) => toEntry(i + 1, e.name, e.types)));
+      this.enriched.set(true);
+      void this.addNewSpecies(list.length);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The species list from PokéAPI (names only, no types yet). */
+  private async fetchEntries(): Promise<PokedexEntry[]> {
+    const list = await this.api.get<NamedApiResourceList>(
+      `${POKEAPI_BASE}/pokemon?limit=100000&offset=0`,
+    );
+    return list.results
+      .map((r) => toEntry(idFromUrl(r.url), r.name, []))
+      .filter((e) => e.id <= 10000)
+      .sort((a, b) => a.id - b.id);
+  }
+
+  /**
+   * The file is as old as the build: ask PokéAPI for its species count (cached for a day) and,
+   * when it knows more, append the newcomers and fetch their types. Offline or failing, the
+   * index stays as it is.
+   */
+  private async addNewSpecies(known: number): Promise<void> {
+    try {
+      const { count } = await this.api.get<NamedApiResourceList>(
+        SPECIES_COUNT_URL,
+        SPECIES_COUNT_TTL_MS,
+      );
+      if (!(count > known)) return;
+      const added = (await this.fetchEntries()).filter((e) => e.id > known);
+      if (!added.length) return;
+      this.index.update((entries) => [...entries, ...added]);
+      this.enriched.set(false);
+      await this.enrichIndex();
+    } catch {
+      /* the next visit asks again */
+    }
+  }
+
+  /** Fallback and newcomers only: stamp every entry with its `types` (18 cached type lists). */
   async enrichIndex(): Promise<void> {
     if (this.enriched() || this.enriching || !this.index().length) return;
     this.enriching = true;

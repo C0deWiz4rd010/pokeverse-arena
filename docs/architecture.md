@@ -9,7 +9,8 @@ engines (PixiJS, Three.js) and the German dictionary are separate chunks. TypeSc
 ```
 src/app/
   core/
-    api/        PokeApiClient (throttled, retrying, deduplicated, 404 memo), endpoint builders
+    api/        PokeApiClient (throttled, retrying, deduplicated, 404 memo), endpoint builders, German species names,
+                precomputed Pokédex index (public/data/dex-index.json)
     battle/     BattlerFactory — builds engine-ready Battlers from PokéAPI data (shared by every battle mode)
     cache/      CacheService — IndexedDB response cache (TTL sweep, LRU memory mirror) + the savegame store
     storage/    EnvelopeStore + SaveService (versioned `pv:` saves, legacy-key import), migrations, backup,
@@ -21,8 +22,10 @@ src/app/
     haptics/    HapticsService (named vibration patterns)
     theme/      accent palettes        update/  chunk-load + new-version handling, idle preloading
     ui/         shared components: pvModal directive, pv-state, toasts, badges, move button, stat bar/radar,
-                bottom nav, install prompt, weather overlay, field banner …
+                site navigation, bottom nav, install prompt, weather overlay, field banner …
     utils/      type chart, stat calculator, natures, seeded RNG
+    pages/      APP_PAGES (page registry: navigation) and PAGE_DETAILS (search words, Home cards; lazy)
+    collection/ recent/   species caught in any mode; recently viewed Pokémon
   game/         pure, deterministic, unit-tested game logic — no Angular imports
     engine/     BattleCore (shared turn mechanics) + Battle (1v1) / TeamBattle (parties) hosts, damage, AI,
                 status / weather / terrain / hazards / field-effects, abilities, items, move-convert (PokéAPI → engine)
@@ -40,7 +43,8 @@ src/app/
     rpg/        Adventure: RpgService, overworld (canvas + Pixi renderers sharing input.ts), RPG battle, menus
 src/styles/     theme.scss (tokens), _responsive.scss (breakpoints + mixins)
 public/         sw.js, manifest, icons, tilesets
-tools/          postbuild, i18n check/scan, ui-shots, e2e (adventure, flows, offline), acceptance, perf, serve-dist
+tools/          postbuild, i18n and version checks, data and asset generators, browser checks, acceptance, verify
+src/testing/    test setup and shared spec builders (not part of the app)
 ```
 
 ## Key principles
@@ -58,7 +62,7 @@ tools/          postbuild, i18n check/scan, ui-shots, e2e (adventure, flows, off
   `appStore` in pure `game/**` modules): `{ v, data }` envelopes under `pv:`, a migration ladder, one-time import of old raw keys,
   a `…:corrupt` copy of unreadable blobs and a toast when a write fails. Spire and Odyssey runs are snapshots that resume.
 - **Lazy everything heavy.** Pixi, Three.js and the German dictionary load on demand; routes are lazy with idle preloading;
-  budgets in `angular.json` keep the initial bundle under 440 kB.
+  budgets in `angular.json` limit the initial bundle (error above 440 kB).
 - **One input layer.** Keyboard, on-screen pad, swipe, tap and gamepad share `rpg/overworld/input.ts` for both renderers.
 - **Responsive by tokens.** Fluid tokens and shared mixins instead of per-component media queries (see mobile-first.md).
 - **Accessible by default.** Real buttons, `pvModal` dialogs (focus trap, inert background, scroll lock), `progressbar` HP bars,
@@ -74,6 +78,8 @@ tools/          postbuild, i18n check/scan, ui-shots, e2e (adventure, flows, off
 - **Battle:** CSS arena with a Pixi overlay (`BattleFxComponent`) that only ticks while particles exist and aims at the real sprites.
 - **Hero:** Three.js scene, gated by data-saver / reduced motion / device memory, paused when unseen.
 - Pixi runs through its `pixi.js/unsafe-eval` build, so the CSP needs no `'unsafe-eval'`.
+
+Stored keys and database stores are listed in [storage.md](storage.md).
 
 ## Data flow
 

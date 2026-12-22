@@ -17,6 +17,7 @@ import { TournamentMatchComponent } from './tournament-match/tournament-match';
 import { TournamentsComponent } from './tournaments';
 import { TOURNAMENT_RUN_KEY, TournamentService } from './tournaments.service';
 import { SaveService } from '../../core/storage/save.service';
+import { makePokemonDto } from '../../../testing/pokemon-dto';
 
 @Component({
   selector: 'pv-tournament-match',
@@ -28,16 +29,7 @@ class StubMatch {
   readonly settled = output<MatchOutcome>();
 }
 
-function dto(id: number): PokemonDto {
-  const names = ['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed'];
-  return {
-    id,
-    name: `mon-${id}`,
-    types: [{ slot: 1, type: { name: 'normal', url: '' } }],
-    stats: names.map((name) => ({ base_stat: 50 + (id % 40), effort: 0, stat: { name, url: '' } })),
-    sprites: {},
-  } as unknown as PokemonDto;
-}
+const dto = (id: number) => makePokemonDto({ id, base: 50 + (id % 40) });
 
 const built = (d: PokemonDto, level: number): Battler => {
   const v = 50 + (d.id % 40);

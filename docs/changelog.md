@@ -4,6 +4,29 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.1.8 — 2026-12-22
+
+🧭⚡ **Find your way, faster** (phase A5 of the [plan v3.2](plan-v3.2.md)).
+
+### Changed — navigation
+
+- The header has five groups with a name instead of fourteen bare icons: Pokédex, Battle, Adventure, Lab and Profile.
+  They open with mouse, touch or keyboard. The *More* sheet on phones shows the same groups.
+- The 3D Showcase is part of the navigation.
+- With large text the header switches to the menu button instead of running over.
+
+### Improved — speed
+
+- The Pokédex list with names and types comes with the app: one request to PokéAPI instead of nineteen, types and filters
+  work at once, and it opens offline even if you never visited it before. Newly published Pokémon are still added.
+- Pokédex pictures load when they come close to the screen, the first row first.
+
+### Under the hood
+
+- [Contributing guide](../CONTRIBUTING.md) and [storage reference](storage.md); finished plans moved to `docs/archive/`.
+- Shared test fixtures, automatic clean-up between tests, higher coverage limits, a version check and exhaustive `switch`
+  checks. The unused `@angular/forms` package is gone.
+
 ## v3.1.7 — 2026-12-22
 
 🇩🇪♿ **German all the way, and usable by everyone** (phase A4 of the [plan v3.2](plan-v3.2.md)).
@@ -131,7 +154,7 @@ kept in sync between `package.json` and `src/app/core/version.ts`.
 ## v3.1.3 — 2026-12-04
 
 ⚔️🗺️ **Battle screens that respect you, game modes that keep score honestly** (phases Q6 and Q7 of the
-[master plan v3.1](improvement-plan-v3.1.md)).
+[master plan v3.1](archive/improvement-plan-v3.1.md)).
 
 ### Fixed — battle UI (Q6)
 
@@ -182,7 +205,7 @@ kept in sync between `package.json` and `src/app/core/version.ts`.
 ## v3.1.2 — 2026-12-04
 
 🎨⚔️📘 **Design system, a correct battle engine, smarter AI and a deeper Pokédex / Team Builder** (phases Q3, Q4, Q5 and Q8
-of the [master plan v3.1](improvement-plan-v3.1.md), shipped together because they share files).
+of the [master plan v3.1](archive/improvement-plan-v3.1.md), shipped together because they share files).
 
 ### Fixed — design system & shell (Q3)
 
@@ -259,7 +282,7 @@ of the [master plan v3.1](improvement-plan-v3.1.md), shipped together because th
 
 ## v3.1.1 — 2026-12-04
 
-📶 **Really offline, safely updated** (phase Q2 of the [master plan v3.1](improvement-plan-v3.1.md)).
+📶 **Really offline, safely updated** (phase Q2 of the [master plan v3.1](archive/improvement-plan-v3.1.md)).
 
 ### Fixed
 
@@ -290,7 +313,7 @@ of the [master plan v3.1](improvement-plan-v3.1.md), shipped together because th
 
 ## v3.1.0 — 2026-12-04
 
-🛟 **No more lost saves** (phase Q1 of the [master plan v3.1](improvement-plan-v3.1.md), based on the
+🛟 **No more lost saves** (phase Q1 of the [master plan v3.1](archive/improvement-plan-v3.1.md), based on the
 [December 2026 audit](audit/2026-12-audit.md)).
 
 ### Fixed
@@ -330,7 +353,7 @@ of the [master plan v3.1](improvement-plan-v3.1.md), shipped together because th
 
 ## v3.0.12 — 2026-10-28
 
-📚 **Documentation rebuilt** (phase 12 — the last phase of the [improvement plan](improvement-plan.md)).
+📚 **Documentation rebuilt** (phase 12 — the last phase of the [improvement plan](archive/improvement-plan.md)).
 
 ### Changed
 
@@ -355,7 +378,7 @@ of the [master plan v3.1](improvement-plan-v3.1.md), shipped together because th
 
 ## v3.0.11 — 2026-10-28
 
-🚦 **Stricter, cheaper CI** (phase 11 of the [improvement plan](improvement-plan.md)).
+🚦 **Stricter, cheaper CI** (phase 11 of the [improvement plan](archive/improvement-plan.md)).
 
 ### Changed
 
@@ -377,7 +400,7 @@ of the [master plan v3.1](improvement-plan-v3.1.md), shipped together because th
 
 ## v3.0.10 — 2026-10-28
 
-📦 **Bundle budgets & dictionary structure** (phase 10 of the [improvement plan](improvement-plan.md)).
+📦 **Bundle budgets & dictionary structure** (phase 10 of the [improvement plan](archive/improvement-plan.md)).
 
 ### Changed
 
@@ -395,7 +418,7 @@ of the [master plan v3.1](improvement-plan-v3.1.md), shipped together because th
 
 ## v3.0.9 — 2026-10-28
 
-🧪 **Honest test coverage** (phase 9 of the [improvement plan](improvement-plan.md)).
+🧪 **Honest test coverage** (phase 9 of the [improvement plan](archive/improvement-plan.md)).
 
 ### Changed
 
@@ -417,7 +440,7 @@ of the [master plan v3.1](improvement-plan-v3.1.md), shipped together because th
 
 ## v3.0.8 — 2026-10-28
 
-♿ **Accessibility pass** (phase 8 of the [improvement plan](improvement-plan.md)).
+♿ **Accessibility pass** (phase 8 of the [improvement plan](archive/improvement-plan.md)).
 
 ### Changed
 
@@ -435,7 +458,7 @@ of the [master plan v3.1](improvement-plan-v3.1.md), shipped together because th
 
 ## v3.0.7 — 2026-10-23
 
-🖥️ **Battle UI deduplicated + interface for the new mechanics** (phase 7 of the [improvement plan](improvement-plan.md)).
+🖥️ **Battle UI deduplicated + interface for the new mechanics** (phase 7 of the [improvement plan](archive/improvement-plan.md)).
 
 ### Added
 
@@ -457,7 +480,7 @@ of the [master plan v3.1](improvement-plan-v3.1.md), shipped together because th
 
 ## v3.0.6 — 2026-10-23
 
-⚔️ **One battle core, deeper mechanics** (phase 6 of the [improvement plan](improvement-plan.md)). The interface for these
+⚔️ **One battle core, deeper mechanics** (phase 6 of the [improvement plan](archive/improvement-plan.md)). The interface for these
 mechanics lands in v3.0.7.
 
 ### Changed
@@ -484,7 +507,7 @@ mechanics lands in v3.0.7.
 
 ## v3.0.5 — 2026-10-23
 
-💾 **One persistence layer + resumable runs** (phase 5 of the [improvement plan](improvement-plan.md)).
+💾 **One persistence layer + resumable runs** (phase 5 of the [improvement plan](archive/improvement-plan.md)).
 
 ### Added
 
@@ -506,7 +529,7 @@ mechanics lands in v3.0.7.
 
 ## v3.0.4 — 2026-10-23
 
-✂️ **Big services split** (phase 4 of the [improvement plan](improvement-plan.md)). Behaviour is unchanged.
+✂️ **Big services split** (phase 4 of the [improvement plan](archive/improvement-plan.md)). Behaviour is unchanged.
 
 ### Changed
 
@@ -522,7 +545,7 @@ mechanics lands in v3.0.7.
 
 ## v3.0.3 — 2026-10-23
 
-🏗️ **Architecture decoupled** (phase 3 of the [improvement plan](improvement-plan.md)). No user-visible change except
+🏗️ **Architecture decoupled** (phase 3 of the [improvement plan](archive/improvement-plan.md)). No user-visible change except
 that the detail-page radar now shares its geometry (and look) with the other radars.
 
 ### Changed
@@ -540,7 +563,7 @@ that the detail-page radar now shares its geometry (and look) with the other rad
 
 ## v3.0.2 — 2026-10-23
 
-🧹 **Stricter types, lint & formatting** (phase 2 of the [improvement plan](improvement-plan.md)).
+🧹 **Stricter types, lint & formatting** (phase 2 of the [improvement plan](archive/improvement-plan.md)).
 
 ### Changed
 
@@ -557,7 +580,7 @@ that the detail-page radar now shares its geometry (and look) with the other rad
 
 ## v3.0.1 — 2026-10-23
 
-🔧 **Quick wins & bugfixes** (phase 1 of the [improvement plan](improvement-plan.md)).
+🔧 **Quick wins & bugfixes** (phase 1 of the [improvement plan](archive/improvement-plan.md)).
 
 ### Fixed
 

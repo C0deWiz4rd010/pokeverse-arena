@@ -8,9 +8,8 @@ import { ToastService } from '../../core/ui/toast/toast.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { TeamBuilderComponent } from './team-builder';
 import { TeamBuilderService } from './team-builder.service';
-import { SpeciesNamesService } from '../../core/api/species-names';
-import { I18nService } from '../../core/i18n/i18n.service';
 import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
+import { german } from '../../../testing/german';
 
 const res = (name: string) => ({ name, url: '' });
 
@@ -108,34 +107,6 @@ function setup() {
   const button = (label: string) =>
     qa('button, label.btn').find((b) => b.textContent!.trim().includes(label))!;
   return { fixture, el, store, api, dex, cache, q, qa, flush, type, add, button };
-}
-
-/** German UI with a tiny species list (index = dex number - 1). */
-async function german(): Promise<void> {
-  const de: string[] = [];
-  const slugs: string[] = [];
-  for (const [id, slug, name] of [
-    [4, 'charmander', 'Glumanda'],
-    [5, 'charmeleon', 'Glutexo'],
-    [6, 'charizard', 'Glurak'],
-    [25, 'pikachu', 'Pikachu'],
-    [133, 'eevee', 'Evoli'],
-  ] as const) {
-    slugs[id - 1] = slug;
-    de[id - 1] = name;
-  }
-  const body = JSON.stringify({
-    moves: { flamethrower: 'Flammenwurf', ember: 'Glut' },
-    abilities: {},
-    slugs: Array.from(slugs, (x) => x ?? ''),
-    de: Array.from(de, (x) => x ?? ''),
-  });
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(() => Promise.resolve(new Response(body))),
-  );
-  await TestBed.inject(I18nService).set('de');
-  await TestBed.inject(SpeciesNamesService).load();
 }
 
 describe('TeamBuilderComponent', () => {

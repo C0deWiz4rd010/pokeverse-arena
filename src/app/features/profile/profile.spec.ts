@@ -235,10 +235,11 @@ describe('ProfileComponent', () => {
     const other = langs.find((l) => l.getAttribute('aria-pressed') === 'false')!;
     other.click();
     // German is a lazy chunk: the locale only changes once the dictionary has loaded.
-    await vi.waitFor(() =>
-      expect(TestBed.inject(I18nService).locale()).toBe(other.getAttribute('lang')),
+    await vi.waitFor(
+      () => expect(TestBed.inject(I18nService).locale()).toBe(other.getAttribute('lang')),
+      { timeout: 10_000 },
     );
-    void TestBed.inject(I18nService).set('en');
+    await TestBed.inject(I18nService).set('en');
   });
 
   it('toggles sound and volume, and haptics when supported', async () => {

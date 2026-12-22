@@ -1,0 +1,93 @@
+<nav
+  class="nav"
+  id="site-nav"
+  [attr.aria-label]="'Main' | t"
+  [class.compact]="compact()"
+  [class.open]="open()"
+>
+  <ul class="groups">
+    @for (section of sections; track section.id) {
+      <!-- The keys and focus belong to the button and links inside, not to the item itself. -->
+      <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
+      <li
+        class="group"
+        [attr.data-group]="section.id"
+        (pointerenter)="onPointerEnter($event, section.id)"
+        (pointerleave)="onPointerLeave($event, section.id)"
+        (keydown)="onKeydown($event, section.id)"
+        (focusout)="onFocusOut($event, section.id)"
+      >
+        @if (section.pages.length === 1) {
+          @let page = section.pages[0]!;
+          <a
+            class="trigger"
+            [routerLink]="page.path"
+            routerLinkActive="active"
+            ariaCurrentWhenActive="page"
+            (click)="pick(page.path)"
+          >
+            <span class="nav-icon" aria-hidden="true"><pv-icon [name]="page.icon" /></span>
+            <span class="trigger-label">{{ section.label | t }}</span>
+          </a>
+        } @else {
+          @if (compact()) {
+            <h2 class="heading" [id]="'nav-' + section.id + '-heading'">{{ section.label | t }}</h2>
+          } @else {
+            <button
+              class="trigger"
+              type="button"
+              [class.active]="isCurrent(section)"
+              [attr.aria-current]="isCurrent(section) ? 'true' : null"
+              [attr.aria-expanded]="expanded() === section.id"
+              [attr.aria-controls]="'nav-' + section.id"
+              (click)="toggle(section.id)"
+            >
+              <span class="nav-icon" aria-hidden="true"><pv-icon [name]="section.icon" /></span>
+              <span class="trigger-label">{{ section.label | t }}</span>
+              <span class="chevron" aria-hidden="true"></span>
+            </button>
+          }
+          <ul
+            class="list"
+            [id]="'nav-' + section.id"
+            [hidden]="!compact() && expanded() !== section.id"
+            [attr.aria-labelledby]="compact() ? 'nav-' + section.id + '-heading' : null"
+          >
+            @for (page of section.pages; track page.path) {
+              <li>
+                <a
+                  class="page"
+                  [routerLink]="page.path"
+                  routerLinkActive="active"
+                  ariaCurrentWhenActive="page"
+                  (click)="pick(page.path)"
+                >
+                  <span class="nav-icon" aria-hidden="true"><pv-icon [name]="page.icon" /></span>
+                  <span class="page-text">
+                    <span class="page-label">{{ page.navLabel | t }}</span>
+                    <span class="page-hint">{{ page.hint | t }}</span>
+                  </span>
+                </a>
+              </li>
+            }
+          </ul>
+        }
+      </li>
+    }
+  </ul>
+</nav>
+
+<!-- Never seen or read: its width tells whether the row above fits (see measure()). -->
+<span class="measure" aria-hidden="true">
+  <span class="ghost" #ghost>
+    @for (section of sections; track section.id) {
+      <span class="trigger">
+        <span class="nav-icon"><pv-icon [name]="section.icon" /></span>
+        <span class="trigger-label">{{ section.label | t }}</span>
+        @if (section.pages.length > 1) {
+          <span class="chevron"></span>
+        }
+      </span>
+    }
+  </span>
+</span>

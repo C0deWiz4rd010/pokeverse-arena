@@ -4,8 +4,7 @@ import { PokeApiClient } from '../../core/api/pokeapi.client';
 import type { PokemonDto } from '../../core/dto/pokeapi.dto';
 import { ContestComponent } from './contest';
 import { ContestService } from './contest.service';
-import { SpeciesNamesService } from '../../core/api/species-names';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { german } from '../../../testing/german';
 
 const ref = (name: string) => ({ name, url: '' });
 
@@ -15,34 +14,6 @@ function pokemonDto(id: number, name: string): PokemonDto {
     name,
     sprites: { other: { 'official-artwork': { front_default: `${name}.png`, front_shiny: null } } },
   } as unknown as PokemonDto;
-}
-
-/** German UI with a tiny species list (index = dex number - 1). */
-async function german(): Promise<void> {
-  const de: string[] = [];
-  const slugs: string[] = [];
-  for (const [id, slug, name] of [
-    [4, 'charmander', 'Glumanda'],
-    [5, 'charmeleon', 'Glutexo'],
-    [6, 'charizard', 'Glurak'],
-    [25, 'pikachu', 'Pikachu'],
-    [133, 'eevee', 'Evoli'],
-  ] as const) {
-    slugs[id - 1] = slug;
-    de[id - 1] = name;
-  }
-  const body = JSON.stringify({
-    moves: { flamethrower: 'Flammenwurf', ember: 'Glut' },
-    abilities: {},
-    slugs: Array.from(slugs, (x) => x ?? ''),
-    de: Array.from(de, (x) => x ?? ''),
-  });
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(() => Promise.resolve(new Response(body))),
-  );
-  await TestBed.inject(I18nService).set('de');
-  await TestBed.inject(SpeciesNamesService).load();
 }
 
 describe('ContestComponent', () => {

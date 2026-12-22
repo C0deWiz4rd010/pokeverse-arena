@@ -1,6 +1,6 @@
 # PokéVerse Arena – Verbesserungsplan (v3.0.1 → v3.0.12) (ohne RPG/Adventure)
 
-> **Abgeschlossen** — alle zwölf Phasen sind umgesetzt; Details und Abweichungen stehen im [Changelog](changelog.md).
+> **Abgeschlossen** — alle zwölf Phasen sind umgesetzt; Details und Abweichungen stehen im [Changelog](../changelog.md).
 
 ## Context
 

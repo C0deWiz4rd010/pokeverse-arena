@@ -8,22 +8,15 @@ import { WAVES_PER_BIOME, coinsForWave, type OdysseyReward } from '../../game/od
 import { parseOdysseyRun } from '../../game/run/run-snapshot';
 import type { MatchOutcome } from '../../game/tournament';
 import { OdysseyService } from './odyssey.service';
+import { flatStats, makeBattler } from '../../../testing/battle';
 
-const mon = (id: number | string, level = 15): Battler => ({
-  id: typeof id === 'number' ? id : 0,
-  name: `mon-${id}`,
-  level,
-  types: ['normal'],
-  stats: {
-    hp: 100,
-    attack: 60,
-    defense: 60,
-    'special-attack': 60,
-    'special-defense': 60,
-    speed: 60,
-  },
-  moves: [{ name: 'Tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number | string, level = 15): Battler =>
+  makeBattler({
+    id: typeof id === 'number' ? id : 0,
+    name: `mon-${id}`,
+    level,
+    stats: flatStats(100, 60),
+  });
 
 const win: MatchOutcome = { playerWon: true, playerFinalHp: [80] };
 const loss: MatchOutcome = { playerWon: false, playerFinalHp: [0] };

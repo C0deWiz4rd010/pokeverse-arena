@@ -26,8 +26,10 @@ The application frame: global providers, routing, theme and navigation that wrap
 | ---- | -------------- |
 | `src/main.ts` | Bootstraps `App`; shows a plain "could not start" alert if bootstrap fails; registers `sw.js` outside local dev hosts. |
 | `src/app/app.config.ts` | Providers: global error listeners, `TranslatedTitleStrategy`, an app initializer awaiting `I18nService.ready()`, zoneless change detection, `provideHttpClient(withFetch())`, and the router features below. |
-| `src/app/app.routes.ts` | Lazy `loadComponent` routes for every page, `data: { preload: true }` on three of them, `**` redirects home. |
-| `src/app/app.ts`, `app.html`, `app.scss` | Shell component: navigation (14 items), burger, language and search buttons, scroll state, footer, global key handler. |
+| `src/app/app.routes.ts` | Lazy `loadComponent` routes for every page, `data: { preload: true }` on three of them, `**` shows the "not found" page. |
+| `src/app/app.ts`, `app.html`, `app.scss` | Shell component: burger, language and search buttons, scroll state, footer, global key handler. |
+| `src/app/core/pages/app-pages.ts` | `APP_PAGES` and the navigation groups (`page-details.ts` adds search words and Home cards). |
+| `src/app/core/ui/site-nav/` | Header navigation from `md` up: one item per group. |
 | `src/app/core/theme/theme.service.ts` | Five accent palettes; applies the chosen one by overriding `--accent*` on `<html>`. |
 | `src/app/core/ui/bottom-nav/bottom-nav.ts` | Phone tab bar plus a "More" bottom sheet listing every route. |
 | `src/app/core/ui/install-prompt/install-prompt.ts` | Add-to-home-screen banner. |
@@ -47,10 +49,10 @@ The application frame: global providers, routing, theme and navigation that wrap
   Spire, World, Odyssey, Fusion, Contest, Showdown, Profile, Adventure) plus the wildcard. Titles go through
   `TranslatedTitleStrategy`, which re-translates on a language switch. Heavy dependencies (Three.js, PixiJS) load only with
   the routes that use them.
-- **Navigation.** One `nav` array drives both the header links and the bottom-nav sheet. The bottom bar shows Home, Dex,
-  a raised Battle button, Quest and "More" (a dialog sheet with every destination). It exists below `md` only; there the
-  burger is hidden. From `md` to `lg` the burger dropdown is the nav; from `lg` the nav is an inline row where inactive
-  items collapse to icons with labels kept for screen readers.
+- **Navigation.** Header, burger panel and bottom sheet are all built from the page registry, in five groups (Pokédex,
+  Battle, Adventure, Lab, Profile). From `md` up `SiteNavComponent` shows one item per group (a list of links, or a
+  plain link for a group with one page); when the row does not fit, it turns compact and the burger shows all groups.
+  Below `md` the bottom bar offers a few direct tabs and "More", a dialog sheet with the other destinations.
 - **Global keys and scroll.** The shell listens on `document:keydown` for `Ctrl+K` / `Cmd+K` (toggles the palette) and on
   `window:scroll` for the header shadow and the back-to-top button (after 900 px).
 - **Startup work** in the shell constructor: start the achievement watcher, ask the browser for persistent storage and
@@ -70,7 +72,7 @@ The application frame: global providers, routing, theme and navigation that wrap
   enhancements at wider breakpoints.
 - **Fail soft on deploys.** A new deploy replaces hashed chunks; reloading once beats a dead tab, and the one-minute
   cooldown prevents a reload loop.
-- **One navigation list** avoids the header and the bottom sheet drifting apart.
+- **One page registry** keeps header, sheet, command palette and Home cards from drifting apart.
 
 ## Theme
 
@@ -96,6 +98,7 @@ The picker lives on the Trainer Profile page.
 - `src/app/app.spec.ts`, `app.config.spec.ts`, `app.routes.spec.ts`: shell rendering, global keys, providers and route table.
 - `src/app/core/ui/interactive-components.spec.ts`, `display-components.spec.ts`, `modal/modal.spec.ts`,
   `toast/toast.service.spec.ts`: toasts, modal behaviour and UI primitives.
+- `src/app/core/ui/site-nav/site-nav.spec.ts`, `core/pages/app-pages.spec.ts`: header navigation and registry.
 - `src/app/core/theme/theme.service.spec.ts`: palettes, persistence and DOM overrides.
 - `src/app/core/update/chunk-error.spec.ts`, `idle-preload.spec.ts`, `idle-preload-strategy.spec.ts`: update safety and preloading.
 - `src/app/core/i18n/translated-title.strategy.spec.ts`: translated titles.

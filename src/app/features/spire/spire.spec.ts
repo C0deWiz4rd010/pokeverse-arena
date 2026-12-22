@@ -10,23 +10,16 @@ import type { MatchOutcome, PlayerMatchSetup } from '../../game/tournament';
 import { TournamentMatchComponent } from '../tournaments/tournament-match/tournament-match';
 import { SpireComponent } from './spire';
 import { SpireService } from './spire.service';
+import { flatStats, makeBattler } from '../../../testing/battle';
 
-const mon = (id: number): Battler => ({
-  id,
-  name: `mon-${id}`,
-  level: 50,
-  types: id % 2 ? ['fire'] : ['water'],
-  sprite: `sprite-${id}.png`,
-  stats: {
-    hp: 100,
-    attack: 60,
-    defense: 60,
-    'special-attack': 60,
-    'special-defense': 60,
-    speed: 60,
-  },
-  moves: [{ name: 'Tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number): Battler =>
+  makeBattler({
+    id,
+    name: `mon-${id}`,
+    types: id % 2 ? ['fire'] : ['water'],
+    sprite: `sprite-${id}.png`,
+    stats: flatStats(100, 60),
+  });
 
 @Component({
   selector: 'pv-tournament-match',

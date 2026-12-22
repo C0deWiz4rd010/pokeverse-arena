@@ -8,7 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { APP_VERSION } from './core/version';
 import { ThemeService } from './core/theme/theme.service';
 import { I18nService } from './core/i18n/i18n.service';
@@ -17,7 +17,8 @@ import { SaveService } from './core/storage/save.service';
 import { UpdateService } from './core/update/update.service';
 import { installImageFallback } from './core/ui/image-fallback';
 import { IconComponent } from './core/ui/icon/icon';
-import type { IconName } from './core/ui/icon/icons.data';
+import { SiteNavComponent } from './core/ui/site-nav/site-nav';
+import { NAV_PAGES } from './core/pages/app-pages';
 import { ToastsComponent } from './core/ui/toast/toasts';
 import { ConfirmHostComponent } from './core/ui/confirm/confirm-host';
 import { BottomNavComponent } from './core/ui/bottom-nav/bottom-nav';
@@ -36,12 +37,6 @@ function whenIdle(run: () => void): void {
   else setTimeout(run, 1500);
 }
 
-interface NavItem {
-  path: string;
-  label: string;
-  icon: IconName;
-}
-
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,8 +44,8 @@ interface NavItem {
     TranslatePipe,
     RouterOutlet,
     RouterLink,
-    RouterLinkActive,
     IconComponent,
+    SiteNavComponent,
     ToastsComponent,
     ConfirmHostComponent,
     BottomNavComponent,
@@ -82,22 +77,15 @@ export class App {
   protected readonly showToTop = signal(false);
   protected readonly version = APP_VERSION;
 
-  protected readonly nav: NavItem[] = [
-    { path: '/pokedex', label: 'Pokédex', icon: 'book' },
-    { path: '/type-lab', label: 'Type Lab', icon: 'flask-conical' },
-    { path: '/team-builder', label: 'Team Builder', icon: 'wrench' },
-    { path: '/battle', label: 'Battle', icon: 'swords' },
-    { path: '/arena', label: 'Arena', icon: 'castle' },
-    { path: '/tournaments', label: 'Tournaments', icon: 'trophy' },
-    { path: '/spire', label: 'Spire', icon: 'mountain' },
-    { path: '/odyssey', label: 'Odyssey', icon: 'map-pin' },
-    { path: '/world', label: 'World', icon: 'map' },
-    { path: '/fusion', label: 'Fusion', icon: 'dna' },
-    { path: '/contest', label: 'Contest', icon: 'sparkles' },
-    { path: '/showdown', label: 'Showdown', icon: 'dices' },
-    { path: '/adventure', label: 'Adventure', icon: 'scroll-text' },
-    { path: '/profile', label: 'Profile', icon: 'crown' },
-  ];
+  /** The header's groups do not fit: the burger takes over (measured by the site nav). */
+  protected readonly compact = signal(false);
+  /** Destinations of the phone's bottom sheet. */
+  protected readonly nav = NAV_PAGES.map((p) => ({
+    path: p.path,
+    label: p.navLabel,
+    icon: p.icon,
+    group: p.group,
+  }));
 
   constructor() {
     // Instantiated first so its write-failed toast covers the pure game modules from the start.
@@ -230,5 +218,11 @@ export class App {
 
   protected closeMenu(): void {
     this.menuOpen.set(false);
+  }
+
+  /** With room for the groups again the burger disappears, and its panel with it. */
+  protected setCompact(compact: boolean): void {
+    this.compact.set(compact);
+    if (!compact) this.menuOpen.set(false);
   }
 }

@@ -4,41 +4,16 @@ import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { CryService } from '../../core/audio/cry.service';
-import type { PokemonDto } from '../../core/dto/pokeapi.dto';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { FusionComponent } from './fusion';
 import { FusionService } from './fusion.service';
-import { SpeciesNamesService } from '../../core/api/species-names';
-import { I18nService } from '../../core/i18n/i18n.service';
+import { german } from '../../../testing/german';
+import { makePokemonDto } from '../../../testing/pokemon-dto';
 
-const STAT_NAMES = [
-  'hp',
-  'attack',
-  'defense',
-  'special-attack',
-  'special-defense',
-  'speed',
-] as const;
-
-function dto(id: number): PokemonDto {
-  return {
-    id,
-    name: `mon${id}`,
-    height: 10,
-    weight: 100,
-    base_experience: 100,
-    order: id,
-    is_default: true,
-    sprites: { front_default: null, front_shiny: null, back_default: null, back_shiny: null },
-    types: [{ slot: 1, type: { name: id % 2 ? 'fire' : 'water', url: '' } }],
-    abilities: [{ slot: 1, is_hidden: false, ability: { name: 'static', url: '' } }],
-    stats: STAT_NAMES.map((s) => ({ base_stat: 50 + id, effort: 0, stat: { name: s, url: '' } })),
-    moves: [],
-    species: { name: `mon${id}`, url: `https://pokeapi.co/api/v2/pokemon-species/${id}/` },
-  };
-}
+const dto = (id: number) =>
+  makePokemonDto({ id, name: `mon${id}`, types: [id % 2 ? 'fire' : 'water'], base: 50 + id });
 
 const entry = (id: number): PokedexEntry => ({
   id,
@@ -56,34 +31,6 @@ const entry = (id: number): PokedexEntry => ({
   types: [],
   gen: 1,
 });
-
-/** German UI with a tiny species list (index = dex number - 1). */
-async function german(): Promise<void> {
-  const de: string[] = [];
-  const slugs: string[] = [];
-  for (const [id, slug, name] of [
-    [4, 'charmander', 'Glumanda'],
-    [5, 'charmeleon', 'Glutexo'],
-    [6, 'charizard', 'Glurak'],
-    [25, 'pikachu', 'Pikachu'],
-    [133, 'eevee', 'Evoli'],
-  ] as const) {
-    slugs[id - 1] = slug;
-    de[id - 1] = name;
-  }
-  const body = JSON.stringify({
-    moves: { flamethrower: 'Flammenwurf', ember: 'Glut' },
-    abilities: {},
-    slugs: Array.from(slugs, (x) => x ?? ''),
-    de: Array.from(de, (x) => x ?? ''),
-  });
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(() => Promise.resolve(new Response(body))),
-  );
-  await TestBed.inject(I18nService).set('de');
-  await TestBed.inject(SpeciesNamesService).load();
-}
 
 describe('FusionComponent', () => {
   let fixture: ComponentFixture<FusionComponent>;

@@ -25,6 +25,32 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 const REDUCED_MOTION =
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** Cards at the start of the grid that load their art at once. The first row (on a phone) has
+ *  high priority, the rest low, so what is on top of the screen arrives first. */
+const EAGER_CARDS = 6;
+const HIGH_PRIORITY_CARDS = 3;
+/** How far ahead of the viewport art starts to load. Native `loading="lazy"` reaches thousands
+ *  of pixels ahead on slow connections, so a phone would fetch megabytes at once. */
+const LOAD_AHEAD = '300px';
+
+/** Call `onNear` once, when `el` comes close to the viewport; returns the cleanup. */
+function whenNear(el: Element, onNear: () => void): () => void {
+  if (typeof IntersectionObserver === 'undefined') {
+    onNear();
+    return () => undefined;
+  }
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      observer.disconnect();
+      onNear();
+    },
+    { rootMargin: LOAD_AHEAD },
+  );
+  observer.observe(el);
+  return () => observer.disconnect();
+}
+
 export interface QuickviewRequest {
   readonly entry: PokedexEntry;
   readonly rect: DOMRect;
@@ -65,11 +91,12 @@ export interface QuickviewRequest {
           }
           <img
             class="still"
-            [src]="art()"
+            [attr.src]="wanted() ? art() : null"
             alt=""
             [attr.width]="layout() === 'list' ? 96 : 475"
             [attr.height]="layout() === 'list' ? 96 : 475"
-            loading="lazy"
+            [attr.loading]="eager() ? 'eager' : 'lazy'"
+            [attr.fetchpriority]="priority()"
             decoding="async"
             (load)="loaded.set(true)"
             (error)="onError($event)"
@@ -153,9 +180,15 @@ export class PokemonCardComponent {
   readonly compareToggle = output<number>();
 
   protected readonly loaded = signal(false);
+  private readonly near = signal(false);
+  protected eager = () => this.index() < EAGER_CARDS;
+  protected priority = () => (this.index() < HIGH_PRIORITY_CARDS ? 'high' : 'low');
+  /** Whether the art may load yet. */
+  protected wanted = () => this.eager() || this.near();
   protected readonly hovering = signal(false);
   protected readonly animFail = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   private readonly species = inject(SpeciesNamesService);
   private readonly assets = inject(HeavyAssetPolicy);
@@ -178,6 +211,11 @@ export class PokemonCardComponent {
   protected delay = computed(() => (REDUCED_MOTION ? '0ms' : `${(this.index() % 24) * 22}ms`));
 
   constructor() {
+    afterNextRender(() => {
+      if (this.eager()) return;
+      const stop = whenNear(this.host.nativeElement, () => this.near.set(true));
+      this.destroyRef.onDestroy(stop);
+    });
     // Re-test the animated sprite when shiny mode flips (a shiny GIF may differ).
     effect(() => {
       this.shiny();
@@ -195,8 +233,6 @@ export class PokemonCardComponent {
       });
     }
   }
-
-  private readonly destroyRef = inject(DestroyRef);
 
   protected onLeave(event: PointerEvent): void {
     this.hovering.set(false);

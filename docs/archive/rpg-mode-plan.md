@@ -1,5 +1,7 @@
 # Classic RPG Mode — "PokéVerse Adventure" (retro-style story mode)
 
+> **Finished and archived.**
+
 ## Context
 
 PokéVerse Arena has deep battle/meta systems (Battle, Arena, Tournaments, Spire,

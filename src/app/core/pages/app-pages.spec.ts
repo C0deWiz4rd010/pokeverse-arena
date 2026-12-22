@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { routes } from '../../app.routes';
-import { APP_PAGES, HOME_PAGES, NAV_PAGES, pageByPath } from './app-pages';
+import { APP_PAGES, NAV_GROUPS, NAV_PAGES, NAV_SECTIONS, pageByPath } from './app-pages';
+import { HOME_PAGES, PAGE_DETAILS } from './page-details';
 
 describe('APP_PAGES registry', () => {
   it('has one entry per page route', () => {
@@ -20,6 +21,37 @@ describe('APP_PAGES registry', () => {
   it('lists Stat Showdown for the palette and the nav', () => {
     expect(pageByPath('/showdown')?.title).toBe('Stat Showdown');
     expect(NAV_PAGES.some((p) => p.path === '/showdown')).toBe(true);
+  });
+
+  it('lists every page route exactly once in the grouped navigation', () => {
+    // Not destinations of their own: Home (the brand link), detail pages and "not found".
+    const expected = routes
+      .filter((r) => r.path && !r.redirectTo && !r.path.includes(':') && r.path !== '**')
+      .map((r) => '/' + r.path);
+    const listed = NAV_SECTIONS.flatMap((s) => s.pages.map((p) => p.path));
+    expect([...listed].sort()).toEqual([...expected].sort());
+    expect(NAV_PAGES.map((p) => p.path)).toEqual(listed);
+  });
+
+  it('orders the groups and their pages', () => {
+    expect(NAV_GROUPS.map((g) => g.id)).toEqual([
+      'pokedex',
+      'battle',
+      'adventure',
+      'lab',
+      'profile',
+    ]);
+    expect(NAV_SECTIONS.map((s) => s.pages.map((p) => p.path.slice(1)))).toEqual([
+      ['pokedex', 'showcase', 'world'],
+      ['battle', 'arena', 'tournaments', 'spire', 'odyssey', 'showdown'],
+      ['adventure'],
+      ['team-builder', 'type-lab', 'fusion', 'contest'],
+      ['profile'],
+    ]);
+  });
+
+  it('has details for exactly the registered pages', () => {
+    expect(Object.keys(PAGE_DETAILS).sort()).toEqual(APP_PAGES.map((p) => p.path).sort());
   });
 
   it('derives the Home cards from the registry', () => {

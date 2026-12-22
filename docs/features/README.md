@@ -30,7 +30,7 @@ For the milestones see [../roadmap.md](../roadmap.md), for the folder structure 
 | Trainer Profile (progress, achievements, themes, backup) | [profile.md](profile.md) | `/profile` |
 | ⌘K Command Palette (search, actions, recents) | [command-palette.md](command-palette.md) | global |
 
-The Adventure (RPG) is documented separately: [rpg.md](rpg.md) and the `rpg-*.md` plans in [../](../).
+The Adventure (RPG) is documented separately: [rpg.md](rpg.md) and the finished `rpg-*.md` plans in [../archive/](../archive/).
 
 ## Cross-cutting docs
 

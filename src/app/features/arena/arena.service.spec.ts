@@ -8,22 +8,15 @@ import type { Battler } from '../../game/engine';
 import { TeamBuilderService } from '../team-builder/team-builder.service';
 import { ArenaProgressStore } from './arena-progress.store';
 import { ArenaService } from './arena.service';
+import { flatStats, makeBattler } from '../../../testing/battle';
 
-const mon = (id: number | string, level = 50): Battler => ({
-  id: typeof id === 'number' ? id : 1,
-  name: String(id),
-  level,
-  types: ['normal'],
-  stats: {
-    hp: 100,
-    attack: 50,
-    defense: 50,
-    'special-attack': 50,
-    'special-defense': 50,
-    speed: 50,
-  },
-  moves: [{ name: 'Tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number | string, level = 50): Battler =>
+  makeBattler({
+    id: typeof id === 'number' ? id : 1,
+    name: String(id),
+    level,
+    stats: flatStats(100, 50),
+  });
 
 describe('ArenaService', () => {
   let fail: boolean;

@@ -6,22 +6,15 @@ import type { MatchOutcome } from '../../game/tournament';
 import { ArenaGauntlet } from './arena-gauntlet.service';
 import { ArenaProgressStore } from './arena-progress.store';
 import { ArenaTeams } from './arena-teams.service';
+import { flatStats, makeBattler } from '../../../testing/battle';
 
-const mon = (id: number): Battler => ({
-  id,
-  name: `mon-${id}`,
-  level: 75,
-  types: ['normal'],
-  stats: {
-    hp: 150 + id,
-    attack: 50,
-    defense: 50,
-    'special-attack': 50,
-    'special-defense': 50,
-    speed: 50,
-  },
-  moves: [{ name: 'Tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number): Battler =>
+  makeBattler({
+    id,
+    name: `mon-${id}`,
+    level: 75,
+    stats: flatStats(150 + id, 50),
+  });
 
 const won = (hp: number[]): MatchOutcome => ({ playerWon: true, playerFinalHp: hp });
 const lost: MatchOutcome = { playerWon: false, playerFinalHp: [0, 0, 0] };

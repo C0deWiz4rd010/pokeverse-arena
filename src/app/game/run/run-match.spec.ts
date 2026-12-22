@@ -9,15 +9,15 @@ import {
   runMatchSetup,
   startHpFor,
 } from './run-match';
+import { flatStats, makeBattler, makeMove } from '../../../testing/battle';
 
-const mon = (id: number, hp = 100): Battler => ({
-  id,
-  name: `m${id}`,
-  level: 50,
-  types: ['normal'],
-  stats: { hp, attack: 50, defense: 50, 'special-attack': 50, 'special-defense': 50, speed: 50 },
-  moves: [{ name: 'tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number, hp = 100): Battler =>
+  makeBattler({
+    id,
+    name: `m${id}`,
+    stats: flatStats(hp, 50),
+    moves: [makeMove({ name: 'tackle' })],
+  });
 
 describe('run match helpers', () => {
   it('builds the player, a foe with the shared avatar and a full setup', () => {

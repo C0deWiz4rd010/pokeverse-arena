@@ -5,7 +5,7 @@
   'Skip to main content' | t
 }}</a>
 
-<header #topbar class="topbar glass" [class.scrolled]="scrolled()">
+<header #topbar class="topbar glass" [class.scrolled]="scrolled()" [class.compact]="compact()">
   <a class="brand" routerLink="/" (click)="closeMenu()">
     <span class="brand-ball" aria-hidden="true"></span>
     <span class="brand-text gradient-text">{{ 'PokéVerse' | t }}</span>
@@ -53,20 +53,7 @@
     <span></span><span></span><span></span>
   </button>
 
-  <nav class="nav" id="site-nav" [attr.aria-label]="'Main' | t" [class.open]="menuOpen()">
-    @for (item of nav; track item.path) {
-      <a
-        [routerLink]="item.path"
-        routerLinkActive="active"
-        ariaCurrentWhenActive="page"
-        [attr.title]="item.label | t"
-        (click)="closeMenu()"
-      >
-        <span class="nav-icon" aria-hidden="true"><pv-icon [name]="item.icon" /></span>
-        <span class="nav-label">{{ item.label | t }}</span>
-      </a>
-    }
-  </nav>
+  <pv-site-nav [open]="menuOpen()" (navigated)="closeMenu()" (compactChange)="setCompact($event)" />
 </header>
 
 <main class="content" id="main-content" tabindex="-1">

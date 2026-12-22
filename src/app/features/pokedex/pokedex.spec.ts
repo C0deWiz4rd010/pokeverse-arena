@@ -11,6 +11,7 @@ import { BehaviorSubject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { CryService } from '../../core/audio/cry.service';
+import { DEX_INDEX_LOADER } from '../../core/api/dex-index';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { ShortcutsService } from '../../core/ui/keyboard';
 import { PokedexComponent } from './pokedex';
@@ -149,6 +150,8 @@ async function setup(opts: Options = {}) {
     providers: [
       provideRouter([]),
       { provide: PokeApiClient, useValue: api },
+      // These specs drive the PokéAPI fallback; the static index has its own.
+      { provide: DEX_INDEX_LOADER, useValue: () => Promise.reject(new Error('no index')) },
       { provide: CryService, useValue: cry },
       {
         provide: ActivatedRoute,
@@ -265,6 +268,14 @@ describe('PokedexComponent', () => {
       expect(names()).toEqual(['Bulbasaur', 'Charmander', 'Pikachu', 'Chikorita']);
       expect(q('.result-count')?.textContent).toBe('4 results');
       expect(q('pv-page-header')?.textContent).toContain('4 of 4 Pokémon');
+    });
+
+    it('renders a few cards first on a phone, then the rest', async () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width') }));
+      const { qa, settle } = await setup({ total: 40 });
+      await settle();
+      await vi.waitFor(() => expect(qa('pv-pokemon-card')).toHaveLength(40), { timeout: 3000 });
+      vi.unstubAllGlobals();
     });
 
     it('shows a loading hint until types are enriched', async () => {
@@ -479,15 +490,18 @@ describe('PokedexComponent', () => {
     });
 
     it('loads more when the sentinel scrolls into view', async () => {
+      // the cards observe too (lazy art): keep the callback that watches the sentinel
       let callback!: IntersectionObserverCallback;
       const observe = vi.fn();
       vi.stubGlobal(
         'IntersectionObserver',
         class {
-          constructor(cb: IntersectionObserverCallback) {
-            callback = cb;
-          }
-          observe = observe;
+          constructor(private readonly cb: IntersectionObserverCallback) {}
+          observe = (el: Element) => {
+            if (!el.classList.contains('sentinel')) return;
+            callback = this.cb;
+            observe();
+          };
           disconnect = vi.fn();
         },
       );

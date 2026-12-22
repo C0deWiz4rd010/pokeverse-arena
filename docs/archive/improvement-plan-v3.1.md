@@ -1,5 +1,8 @@
 # PokéVerse Arena – Masterplan v3.1 → v3.7 (ohne RPG/Adventure)
 
+> **Superseded and archived.** Quality phases Q1–Q8 shipped under this plan; everything left (Q9–Q11, K1–K6) continues in
+> [plan v3.2](../plan-v3.2.md).
+
 ## Context
 
 Der Verbesserungsplan v3.0.1 → v3.0.12 ist abgeschlossen. Ein neues, vollständiges Audit (11 Fachbereiche, 23 Agenten,
@@ -26,8 +29,8 @@ besonders machen (Kreativ-Track K1–K6). Reihenfolge ist bewusst: K-Phasen baue
 `src/app/core/version.ts`; Changelog-Eintrag; `npm run verify` grün vor jedem Commit. Q-Phasen = v3.1.x (Patch je Phase),
 K-Phasen = Minor-Releases v3.2.0 … v3.7.0.
 
-**Befund-Referenz:** IDs in Klammern (z. B. `feat-a-01`) verweisen auf [audit/2026-12-audit.md](audit/2026-12-audit.md)
-(Belege, genaue Zeilen, Vorschläge, Prüfer-Notizen); die Kreativ-Ideen stehen in [audit/2026-12-ideas.md](audit/2026-12-ideas.md).
+**Befund-Referenz:** IDs in Klammern (z. B. `feat-a-01`) verweisen auf [audit/2026-12-audit.md](../audit/2026-12-audit.md)
+(Belege, genaue Zeilen, Vorschläge, Prüfer-Notizen); die Kreativ-Ideen stehen in [audit/2026-12-ideas.md](../audit/2026-12-ideas.md).
 
 ## Status
 

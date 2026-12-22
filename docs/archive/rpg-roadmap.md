@@ -1,5 +1,7 @@
 # Adventure (RPG) — Improvement Roadmap & Next Steps
 
+> **Archived.** Open items live in [plan v3.2](../plan-v3.2.md) and the backlog of the [roadmap](../roadmap.md).
+
 Status after v1 (P0–P5): a complete, playable slice — overworld, starter, wild
 battles, catching, XP/levels, bag, Center/Mart, dialogue, trainers, Route 1, the
 Oakhaven Gym and the Hive Badge. Standalone save. 233 unit tests green; verified
@@ -139,7 +141,7 @@ Pure `evolution.ts` (+spec), cache-first chain lookup, `evolve` phase + overlay
   live-swap in both renderers); livelier meadows (tinted grass variants +
   wildflowers) and golden-hour/cool-morning day-night bands; a rebuilt,
   gradient-rich **canvas fallback** so reduced-motion/no-WebGL looks good too.
-  See `docs/rpg-visual-overhaul-plan.md`.
+  See `docs/archive/rpg-visual-overhaul-plan.md`.
 
 ### ▶ Next up
 - **Content**: town map / fly-lite between visited Centers, berry trees,

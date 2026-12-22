@@ -1,0 +1,267 @@
+@use '../../../../styles/responsive' as *;
+
+/* The nav is positioned and laid out against the header itself. */
+:host {
+  display: contents;
+}
+
+/* Phones use the bottom tab bar. */
+@include below(md) {
+  :host {
+    display: none;
+  }
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.groups,
+.ghost {
+  display: flex;
+  gap: 0.15rem;
+}
+.group {
+  position: relative;
+}
+
+.trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  @include touch-target;
+  padding: 0.3rem 0.55rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.nav-icon {
+  font-size: 1rem;
+}
+.chevron {
+  width: 0.4rem;
+  height: 0.4rem;
+  margin: -0.2rem 0.1rem 0 0;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+.trigger[aria-expanded='true'] {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+
+  .chevron {
+    margin-top: 0.15rem;
+    transform: rotate(225deg);
+  }
+}
+@include hover-capable {
+  .trigger:hover,
+  .page:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+/* Current page and its group: gradient fill PLUS an underline bar, so the state does not
+   rely on the background colour alone (and survives forced colours). No bolder weight for
+   the groups: it would shift the row. */
+.trigger.active,
+.page.active {
+  color: var(--on-accent);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+}
+.trigger.active::after {
+  content: '';
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+@media (forced-colors: active) {
+  .trigger.active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* Between md and lg the icon sits above its label, so five groups still fit. */
+@include below(lg) {
+  .trigger {
+    flex-direction: column;
+    gap: 0.1rem;
+    padding-inline: 0.45rem;
+    font-size: var(--fs-xs);
+    line-height: 1.2;
+  }
+  /* the chevron stays beside the label without widening the item */
+  .trigger .chevron {
+    position: absolute;
+    top: 0.55rem;
+    right: 0.3rem;
+    width: 0.3rem;
+    height: 0.3rem;
+  }
+}
+
+/* The list of one group. Opaque: a backdrop blur cannot reach the page from inside the
+   header's own glass. */
+.list:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.nav:not(.compact) .list {
+  position: absolute;
+  top: calc(100% + 0.6rem);
+  right: 0;
+  width: max-content;
+  min-width: 15rem;
+  max-width: min(21rem, 90vw);
+  max-height: calc(var(--dvh) * 100 - var(--header-h) - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.4rem;
+  background: rgba(14, 12, 34, 0.98);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  animation: list-in 0.14s ease both;
+}
+/* the leftmost groups open to the right, the others to the left */
+.nav:not(.compact) .group:nth-child(-n + 2) .list {
+  right: auto;
+  left: 0;
+}
+/* bridges the gap under the button, so the pointer can travel down to the list */
+.nav:not(.compact) .group:has(.list:not([hidden]))::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 0.6rem;
+}
+@keyframes list-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav:not(.compact) .list {
+    animation: none;
+  }
+  .trigger,
+  .chevron {
+    transition: none;
+  }
+}
+
+.page {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: var(--tap);
+  padding: 0.4rem 0.7rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-dim);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.page .nav-icon {
+  font-size: 1.15rem;
+}
+.page-text {
+  display: flex;
+  flex-direction: column;
+}
+.page-label {
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+.page.active .page-label {
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.page-hint {
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+}
+
+/* Compact: the burger's dropdown panel, every group a headed list. */
+.nav.compact {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  left: 0;
+  /* opaque, so no backdrop blur needed; capped and scrollable on short screens */
+  max-height: calc(var(--dvh) * 100 - var(--header-h) - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.6rem;
+  background: rgba(14, 12, 34, 0.98);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  display: none;
+
+  &.open {
+    display: block;
+  }
+  .groups {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.6rem;
+  }
+  .group {
+    flex: 1 1 14rem;
+  }
+  .trigger {
+    flex-direction: row;
+    justify-content: flex-start;
+    width: 100%;
+    gap: 0.6rem;
+    font-size: 0.95rem;
+  }
+}
+.heading {
+  margin: 0;
+  padding: 0.3rem 0.7rem;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.ghost {
+  width: max-content;
+}

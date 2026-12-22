@@ -250,7 +250,7 @@ placement bug caught in playtesting (they initially blocked the corridor).
 ## v3.2 — 🎨 the visual overhaul (app v2.2)
 
 A modern, cooler coat of paint across every rendering surface — see
-[`docs/rpg-visual-overhaul-plan.md`](../rpg-visual-overhaul-plan.md).
+[`docs/archive/rpg-visual-overhaul-plan.md`](../archive/rpg-visual-overhaul-plan.md).
 
 - **Biome & time battle backdrops** — `.rb-field` binds a pure
   `game/rpg/battle-scene.ts` `battleScene(map, band, fishing)` token

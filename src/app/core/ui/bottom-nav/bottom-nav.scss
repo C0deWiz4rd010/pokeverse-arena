@@ -140,17 +140,32 @@
   margin: 0 auto 0.7rem;
   background: var(--glass-border);
 }
+.sheet-heading {
+  margin: 0.6rem 0.2rem 0.2rem;
+  color: var(--text-faint);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sheet-heading:first-of-type {
+  margin-top: 0;
+}
 .sheet-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 0.5rem;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .sheet-item {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.55rem 0.2rem;
+  min-height: var(--tap);
+  padding: 0.4rem 0.2rem;
   border-radius: 14px;
   color: var(--text-dim);
   font-size: var(--fs-xs);

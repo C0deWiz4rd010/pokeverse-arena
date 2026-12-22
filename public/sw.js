@@ -5,7 +5,8 @@
  *    (PRECACHE). All of it must arrive, or the install fails and the previous version keeps
  *    serving (a half-cached build must never replace a working one). Then, best effort, the
  *    lazy route chunks and the German dictionary (PRECACHE_LAZY), so pages never visited
- *    still open offline. Both lists are injected at build time by tools/postbuild.mjs.
+ *    still open offline. Both lists are injected at build time by tools/postbuild.mjs. The
+ *    Pokédex index (PRECACHE_DATA) is fetched best effort too.
  *  - Updates: a new version installs in the background and *waits*. The app shows an
  *    "Update available" toast; accepting it posts SKIP_WAITING, the new worker activates and
  *    the page reloads. Nothing is swapped under a running tab.
@@ -23,6 +24,8 @@
 const BUILD_ID = 'dev';
 const PRECACHE = [];
 const PRECACHE_LAZY = [];
+// Unhashed data files the app needs offline even before it first asked for them under a worker.
+const PRECACHE_DATA = ['data/dex-index.json'];
 
 const SHELL_CACHE = `pv-shell-${BUILD_ID}`;
 const ASSET_CACHE = `pv-assets-${BUILD_ID}`; // hashed chunks: tied to one build
@@ -67,8 +70,8 @@ async function precache() {
   if (!index.ok) throw new Error(`precache failed: index.html (${index.status})`);
   await shell.put('./index.html', index);
   await Promise.all(PRECACHE.map(put));
-  // Best effort: lazy routes and the German dictionary.
-  await Promise.allSettled(PRECACHE_LAZY.map(put));
+  // Best effort: lazy routes, the German dictionary and the Pokédex index.
+  await Promise.allSettled([...PRECACHE_LAZY, ...PRECACHE_DATA].map(put));
 }
 
 self.addEventListener('activate', (event) => {

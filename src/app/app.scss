@@ -221,78 +221,10 @@
   }
 }
 
-/* Mobile-first: nav is a dropdown panel toggled by the burger. */
-.nav {
-  position: absolute;
-  top: calc(var(--header-h) + 0.4rem);
-  right: max(0.6rem, var(--safe-right));
-  left: max(0.6rem, var(--safe-left));
-  flex-direction: column;
-  gap: 0.3rem;
-  padding: 0.5rem;
-  /* opaque, so no backdrop blur needed; capped and scrollable on short screens */
-  max-height: calc(var(--dvh) * 100 - var(--header-h) - 2rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  background: rgba(14, 12, 34, 0.97);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  display: none;
-}
-.nav.open {
-  display: flex;
-}
-/* Below md the bottom tab bar replaces the burger: never leave the dropdown open there. */
-@include below(md) {
-  .nav.open {
-    display: none;
-  }
-}
-.nav a {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.6rem 0.7rem;
-  border-radius: var(--radius-sm);
-  color: var(--text-dim);
-  font-size: 0.95rem;
-  font-weight: 600;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease,
-    transform 0.15s ease;
-}
-@include hover-capable {
-  .nav a:hover {
-    color: var(--text);
-    background: rgba(255, 255, 255, 0.06);
-  }
-}
-/* Current page: gradient fill PLUS a bold weight and an underline bar, so the state
-   does not rely on the background colour alone (and survives forced colours). */
-.nav a.active {
-  color: var(--on-accent);
-  font-weight: 800;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-}
-.nav a.active::after {
-  content: '';
-  position: absolute;
-  left: 25%;
-  right: 25%;
-  bottom: 3px;
-  height: 2px;
-  border-radius: 2px;
-  background: currentColor;
-}
-.nav-icon {
-  font-size: 1rem;
-}
-
+/* The burger only stands in where the header's navigation groups do not fit
+   (core/ui/site-nav measures that); phones have the bottom tab bar instead. */
 .burger {
-  display: flex;
+  display: none;
   flex-direction: column;
   gap: 4px;
   background: none;
@@ -301,6 +233,9 @@
   @include touch-target;
   align-items: center;
   justify-content: center;
+}
+.topbar.compact .burger {
+  display: flex;
 }
 .burger span {
   width: 24px;
@@ -319,7 +254,7 @@
   overflow-x: clip;
 }
 
-/* Phones show the bottom tab-bar instead of the burger dropdown. Its height
+/* Phones show the bottom tab-bar instead of the header navigation. Its height
    (bar + safe-area) is --nav-h, defined on :root in styles/theme.scss. */
 @include below(md) {
   /* Reserve the fixed bottom tab-bar's height on the whole shell so the footer
@@ -328,7 +263,7 @@
   :host {
     padding-bottom: var(--nav-h);
   }
-  .burger {
+  .topbar.compact .burger {
     display: none;
   }
 }
@@ -440,75 +375,40 @@
   }
 }
 
-/* Desktop: inline nav row, no burger; search pill sits left of the nav. */
-@include up(lg) {
-  .nav {
-    position: static;
-    margin-left: 0;
-    flex-direction: row;
-    flex-wrap: wrap;
-    padding: 0;
-    background: none;
-    border: none;
-    backdrop-filter: none;
-    display: flex;
-    gap: 0.15rem;
-    /* undo the dropdown-only sizing of the tablet menu */
-    max-height: none;
-    overflow: visible;
-    overscroll-behavior: auto;
-    box-shadow: none;
-  }
-  .nav a {
-    font-size: 0.88rem;
-    padding: 0.45rem 0.55rem;
-    min-height: var(--tap);
-  }
-  /* Fourteen labelled items don't fit one row below xxl: show icons (plus the
-     current page's name) and keep every label available to screen readers + tooltips. */
-  .nav a:not(.active) .nav-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  @include hover-capable {
-    .nav a:hover {
-      transform: translateY(-1px);
-    }
-  }
-  .burger {
-    display: none;
-  }
-  .pb-kbd {
-    display: inline-flex;
-  }
+/* From md up the header holds the navigation groups next to the brand and the buttons. */
+@include up(md) {
   .topbar {
     gap: 0.75rem;
   }
+  /* never squeezed: the site nav measures these to decide whether its groups fit */
+  .brand,
+  .lang-btn,
+  .palette-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  /* Very large text: the brand gives way rather than pushing the burger out of the header. */
+  .topbar.compact .brand {
+    flex-shrink: 1;
+    min-width: 0;
+    /* what no longer fits ("Arena") drops to a second line, which is cut off whole */
+    flex-wrap: wrap;
+    align-content: flex-start;
+    row-gap: 1em;
+    line-height: 1.5;
+    max-height: 1.5em;
+    overflow: hidden;
+  }
 }
 
-/* Only very wide screens get the full "Search…" pill — below that the
-   14-item nav needs the room. */
+/* Room for the shortcut hint, then (very wide) for the full "Search…" pill. */
+@include up(lg) {
+  .pb-kbd {
+    display: inline-flex;
+  }
+}
 @include up(xxl) {
   .pb-label {
     display: inline-flex;
-  }
-  .nav {
-    gap: 0.4rem;
-  }
-  .nav a {
-    padding: 0.45rem 0.8rem;
-  }
-  .nav a:not(.active) .nav-label {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0;
-    overflow: visible;
-    clip: auto;
   }
 }

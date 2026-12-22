@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
+import { DEX_INDEX_LOADER, type DexIndexEntry } from '../../core/api/dex-index';
 import { CollectionService } from '../../core/collection/collection.service';
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
 import { GERMAN_NAMES_PROVIDER, useGerman } from '../../core/ui/german-names.testing';
@@ -13,12 +14,22 @@ interface Api {
   type: Mock<(t: string) => Promise<unknown>>;
 }
 
-function setup(opts: { failList?: boolean; failType?: boolean } = {}): {
-  svc: PokedexService;
-  api: Api;
-} {
+/** Without `index` the file counts as missing, so the service takes the PokéAPI path. */
+function setup(
+  opts: {
+    failList?: boolean;
+    failType?: boolean;
+    index?: DexIndexEntry[];
+    speciesCount?: number;
+  } = {},
+): { svc: PokedexService; api: Api } {
   const api: Api = {
     get: vi.fn((u: string) => {
+      if (u.includes('/pokemon-species?')) {
+        return opts.speciesCount === undefined
+          ? Promise.reject(new Error('offline'))
+          : Promise.resolve({ count: opts.speciesCount });
+      }
       if (u.includes('/pokemon?')) {
         if (opts.failList) return Promise.reject(new Error('offline'));
         return Promise.resolve({
@@ -57,8 +68,17 @@ function setup(opts: { failList?: boolean; failType?: boolean } = {}): {
       });
     }),
   };
+  const index = opts.index;
   TestBed.configureTestingModule({
-    providers: [{ provide: PokeApiClient, useValue: api }, GERMAN_NAMES_PROVIDER],
+    providers: [
+      { provide: PokeApiClient, useValue: api },
+      {
+        provide: DEX_INDEX_LOADER,
+        useValue: () =>
+          index ? Promise.resolve(index) : Promise.reject(new Error('dex index: missing')),
+      },
+      GERMAN_NAMES_PROVIDER,
+    ],
   });
   return { svc: TestBed.inject(PokedexService), api };
 }
@@ -195,6 +215,45 @@ describe('PokedexService', () => {
     const { svc, api } = setup();
     await svc.enrichIndex();
     expect(api.type).not.toHaveBeenCalled();
+  });
+
+  describe('static index', () => {
+    const INDEX: DexIndexEntry[] = [
+      { name: 'bulbasaur', types: ['grass', 'poison'] },
+      { name: 'ivysaur', types: ['grass', 'poison'] },
+    ];
+    const urls = (api: Api) => api.get.mock.calls.map((c) => String(c[0]));
+
+    it('has names, types and generation without any list or type request', async () => {
+      const { svc, api } = setup({ index: INDEX, speciesCount: 2 });
+      await svc.ensureLoaded();
+      expect(svc.enriched()).toBe(true);
+      expect(svc.entryById(2)).toMatchObject({ name: 'ivysaur', gen: 1, types: INDEX[1]!.types });
+      expect(svc.entryById(2)!.artwork).toContain('/2.png');
+      expect(api.type).not.toHaveBeenCalled();
+      expect(urls(api)).toEqual(['https://pokeapi.co/api/v2/pokemon-species?limit=1']);
+      // asked at most once a day through the client cache
+      expect(api.get.mock.calls[0]![1]).toBe(24 * 60 * 60 * 1000);
+    });
+
+    it('stays as it is when the species count cannot be asked', async () => {
+      const { svc } = setup({ index: INDEX });
+      await svc.ensureLoaded();
+      expect(svc.count()).toBe(2);
+      expect(svc.enriched()).toBe(true);
+      expect(svc.error()).toBeNull();
+    });
+
+    it('appends species PokéAPI knows and the file does not, with their types', async () => {
+      // The mocked list holds #1, #4, #25, #152 and two forms; the file ends at #2.
+      const { svc } = setup({ index: INDEX, speciesCount: 4 });
+      await svc.ensureLoaded();
+      await vi.waitFor(() => expect(svc.count()).toBe(5));
+      await vi.waitFor(() => expect(svc.enriched()).toBe(true));
+      expect(svc.entries().map((e) => e.id)).toEqual([1, 2, 4, 25, 152]);
+      expect(svc.entryById(4)!.types).toEqual(['fire']);
+      expect(svc.entryById(2)!.types).toEqual(['grass', 'poison']);
+    });
   });
 
   describe('filtering and paging', () => {

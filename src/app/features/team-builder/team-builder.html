@@ -2,7 +2,9 @@
   <pv-page-header
     icon="wrench"
     [title]="'Team Builder' | t"
-    [subtitle]="'Assemble a squad of six, tune levels & natures, and expose your defensive gaps.' | t"
+    [subtitle]="
+      'Assemble a squad of six, tune levels & natures, and expose your defensive gaps.' | t
+    "
   />
 
   <form class="add glass" (submit)="onSubmit($event)">
@@ -21,9 +23,15 @@
       }
     </datalist>
     <button class="btn" type="submit" [disabled]="store.full() || store.adding()">
-      @if (store.adding()) { {{ 'Adding…' | t }} } @else { {{ '+ Add' | t }} }
+      @if (store.adding()) {
+        {{ 'Adding…' | t }}
+      } @else {
+        {{ '+ Add' | t }}
+      }
     </button>
-    <span class="count" [class.full]="store.full()">{{ store.team().length + store.pending().length }} / {{ MAX_TEAM }}</span>
+    <span class="count" [class.full]="store.full()"
+      >{{ store.team().length + store.pending().length }} / {{ MAX_TEAM }}</span
+    >
   </form>
 
   <!-- Discovery: filter the pool, then roll random fighters -->
@@ -34,7 +42,9 @@
         <select [value]="store.filterType() ?? ''" (change)="onFilterType($event)">
           <option value="">{{ 'Any type' | t }}</option>
           @for (t of types; track t) {
-            <option [value]="t" [selected]="t === store.filterType()">{{ titleCase(t) | t }}</option>
+            <option [value]="t" [selected]="t === store.filterType()">
+              {{ titleCase(t) | t }}
+            </option>
           }
         </select>
       </label>
@@ -43,16 +53,32 @@
         <select [value]="store.filterGen() ?? ''" (change)="onFilterGen($event)">
           <option value="">{{ 'Any gen' | t }}</option>
           @for (g of generations; track g) {
-            <option [value]="g" [selected]="g === store.filterGen()">{{ 'Gen {0}' | t: [(g)] }}</option>
+            <option [value]="g" [selected]="g === store.filterGen()">
+              {{ 'Gen {0}' | t: [g] }}
+            </option>
           }
         </select>
       </label>
     </div>
     <div class="roll-actions">
-      <button class="btn ghost" type="button" (click)="addRandom()" [disabled]="store.full() || store.rolling()">
-        @if (store.rolling()) { {{ 'Rolling…' | t }} } @else { <pv-icon name="dices" /> {{ 'Random' | t }} }
+      <button
+        class="btn ghost"
+        type="button"
+        (click)="addRandom()"
+        [disabled]="store.full() || store.rolling()"
+      >
+        @if (store.rolling()) {
+          {{ 'Rolling…' | t }}
+        } @else {
+          <pv-icon name="dices" /> {{ 'Random' | t }}
+        }
       </button>
-      <button class="btn ghost" type="button" (click)="fillRandom()" [disabled]="store.full() || store.rolling()">
+      <button
+        class="btn ghost"
+        type="button"
+        (click)="fillRandom()"
+        [disabled]="store.full() || store.rolling()"
+      >
         <pv-icon name="sparkles" /> {{ 'Fill team' | t }}
       </button>
     </div>
@@ -86,19 +112,33 @@
       <pv-icon name="pencil" /> {{ 'Paste team' | t }}
     </button>
     @if (store.team().length) {
-      <button class="btn ghost" type="button" (click)="exportTeam()"><pv-icon name="download" /> {{ 'Export JSON' | t }}</button>
+      <button class="btn ghost" type="button" (click)="exportTeam()">
+        <pv-icon name="download" /> {{ 'Export JSON' | t }}
+      </button>
       <button class="btn ghost" type="button" (click)="copyTeam()">
-        @if (copied() === 'json') { <pv-icon name="check" /> {{ 'Copied' | t }} } @else { <pv-icon name="copy" /> {{ 'Copy' | t }} }
+        @if (copied() === 'json') {
+          <pv-icon name="check" /> {{ 'Copied' | t }}
+        } @else {
+          <pv-icon name="copy" /> {{ 'Copy' | t }}
+        }
       </button>
       <button class="btn ghost" type="button" (click)="copyShowdown()">
-        @if (copied() === 'showdown') { <pv-icon name="check" /> {{ 'Copied' | t }} } @else { <pv-icon name="copy" /> {{ 'Showdown text' | t }} }
+        @if (copied() === 'showdown') {
+          <pv-icon name="check" /> {{ 'Copied' | t }}
+        } @else {
+          <pv-icon name="copy" /> {{ 'Showdown text' | t }}
+        }
       </button>
     }
     @if (store.canUndo()) {
-      <button class="btn ghost" type="button" (click)="undo()"><pv-icon name="rotate-ccw" /> {{ 'Undo' | t }}</button>
+      <button class="btn ghost" type="button" (click)="undo()">
+        <pv-icon name="rotate-ccw" /> {{ 'Undo' | t }}
+      </button>
     }
     @if (store.team().length || store.pending().length) {
-      <button class="btn ghost danger" type="button" (click)="clearTeam()"><pv-icon name="trash-2" /> {{ 'Clear' | t }}</button>
+      <button class="btn ghost danger" type="button" (click)="clearTeam()">
+        <pv-icon name="trash-2" /> {{ 'Clear' | t }}
+      </button>
     }
   </div>
 
@@ -112,7 +152,9 @@
         [value]="importText()"
         (input)="setImportText($event)"
       ></textarea>
-      <button class="btn" type="button" (click)="runImport()" [disabled]="store.adding()">{{ 'Load team' | t }}</button>
+      <button class="btn" type="button" (click)="runImport()" [disabled]="store.adding()">
+        {{ 'Load team' | t }}
+      </button>
     </div>
   }
 
@@ -128,33 +170,63 @@
     <section class="pending glass" role="status" aria-live="polite">
       <p class="pending-msg">
         <pv-icon name="triangle-alert" />
-        {{ 'Some saved Pokémon could not be loaded right now. They stay in your team and are saved as they are.' | t }}
+        {{
+          'Some saved Pokémon could not be loaded right now. They stay in your team and are saved as they are.'
+            | t
+        }}
       </p>
       <ul class="pending-list">
         @for (p of store.pending(); track $index) {
           <li>
-            <span>#{{ p.id }}@if (p.nickname) { · {{ p.nickname }} }</span>
-            <button type="button" class="icon-btn" (click)="store.removePending($index)" [attr.aria-label]="'Remove #{0} from the team' | t: [p.id]">
+            <span
+              >#{{ p.id }}
+              @if (p.nickname) {
+                · {{ p.nickname }}
+              }
+            </span>
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="store.removePending($index)"
+              [attr.aria-label]="'Remove #{0} from the team' | t: [p.id]"
+            >
               <pv-icon name="x" />
             </button>
           </li>
         }
       </ul>
-      <button type="button" class="btn ghost" (click)="retryPending()" [disabled]="store.retrying()">
+      <button
+        type="button"
+        class="btn ghost"
+        (click)="retryPending()"
+        [disabled]="store.retrying()"
+      >
         <pv-icon name="refresh-cw" /> {{ 'Try again' | t }}
       </button>
     </section>
   }
 
   @if (store.team().length === 0) {
-    <pv-state kind="empty" icon="circle" [title]="'Your team is empty' | t" [text]="'Search above to add your first Pokémon, or import a team.' | t" />
+    <pv-state
+      kind="empty"
+      icon="circle"
+      [title]="'Your team is empty' | t"
+      [text]="'Search above to add your first Pokémon, or import a team.' | t"
+    />
   } @else {
     <p class="squad-hint">
       <pv-icon name="info" />
-      {{ 'The Arena fields your first {0} members, the Champion Gauntlet up to {1} — with these moves, abilities, natures and nicknames.' | t: [arenaSize, gauntletSize] }}
+      {{
+        'The Arena fields your first {0} members, the Champion Gauntlet up to {1} — with these moves, abilities, natures and nicknames.'
+          | t: [arenaSize, gauntletSize]
+      }}
     </p>
     <div class="roster">
-      @for (member of store.team(); track member.uid; let i = $index, first = $first, last = $last) {
+      @for (
+        member of store.team();
+        track member.uid;
+        let i = $index, first = $first, last = $last
+      ) {
         <article
           class="member glass"
           [style.--t1]="typeColorVar(member.types[0]!)"
@@ -164,9 +236,24 @@
         >
           <header class="m-head">
             <div class="m-art">
-              <img decoding="async" class="still" [src]="member.artwork" [alt]="member.name | pvSpecies" loading="lazy" />
-              @if (animationAllowed && hoveredUid() === member.uid && !animFailed().has(member.id)) {
-                <img decoding="async" class="anim" [src]="animatedSprite(member.id)" alt="" aria-hidden="true" (error)="onAnimError(member.id)" />
+              <img
+                decoding="async"
+                class="still"
+                [src]="member.artwork"
+                [alt]="member.name | pvSpecies"
+                loading="lazy"
+              />
+              @if (
+                animationAllowed && hoveredUid() === member.uid && !animFailed().has(member.id)
+              ) {
+                <img
+                  decoding="async"
+                  class="anim"
+                  [src]="animatedSprite(member.id)"
+                  alt=""
+                  aria-hidden="true"
+                  (error)="onAnimError(member.id)"
+                />
               }
             </div>
             <div class="m-id">
@@ -177,7 +264,7 @@
                 [value]="member.nickname"
                 (input)="onNickname(member, $event)"
                 [placeholder]="member.name | pvSpecies"
-                [attr.aria-label]="'Nickname for {0}' | t: [(member.name | pvSpecies)]"
+                [attr.aria-label]="'Nickname for {0}' | t: [member.name | pvSpecies]"
               />
               <span class="species">{{ member.name | pvSpecies }} · #{{ member.id }}</span>
               <div class="m-types">
@@ -190,23 +277,56 @@
               </div>
             </div>
             <div class="m-actions">
-              <button class="remove" type="button" (click)="removeMember(member)" [attr.aria-label]="'Remove {0} from the team' | t: [displayName(member)]"><pv-icon name="x" /></button>
-              <button class="order" type="button" [disabled]="first" (click)="store.shift(member.uid, -1)" [attr.aria-label]="'Move {0} up' | t: [displayName(member)]"><span aria-hidden="true">▲</span></button>
-              <button class="order" type="button" [disabled]="last" (click)="store.shift(member.uid, 1)" [attr.aria-label]="'Move {0} down' | t: [displayName(member)]"><span aria-hidden="true">▼</span></button>
+              <button
+                class="remove"
+                type="button"
+                (click)="removeMember(member)"
+                [attr.aria-label]="'Remove {0} from the team' | t: [displayName(member)]"
+              >
+                <pv-icon name="x" />
+              </button>
+              <button
+                class="order"
+                type="button"
+                [disabled]="first"
+                (click)="store.shift(member.uid, -1)"
+                [attr.aria-label]="'Move {0} up' | t: [displayName(member)]"
+              >
+                <span aria-hidden="true">▲</span>
+              </button>
+              <button
+                class="order"
+                type="button"
+                [disabled]="last"
+                (click)="store.shift(member.uid, 1)"
+                [attr.aria-label]="'Move {0} down' | t: [displayName(member)]"
+              >
+                <span aria-hidden="true">▼</span>
+              </button>
             </div>
           </header>
 
           <div class="m-config">
             <label class="field">
-              <span>{{ 'Level' | t }} <strong>{{ member.level }}</strong></span>
-              <input type="range" min="1" max="100" [value]="member.level" (input)="onLevel(member, $event)" />
+              <span
+                >{{ 'Level' | t }} <strong>{{ member.level }}</strong></span
+              >
+              <input
+                type="range"
+                min="1"
+                max="100"
+                [value]="member.level"
+                (input)="onLevel(member, $event)"
+              />
             </label>
 
             <label class="field">
               <span>{{ 'Nature' | t }}</span>
               <select [value]="member.natureName" (change)="onNature(member, $event)">
                 @for (n of natures; track n.name) {
-                  <option [value]="n.name" [selected]="n.name === member.natureName">{{ n.name | t }} ({{ natureSummary(n) | t }})</option>
+                  <option [value]="n.name" [selected]="n.name === member.natureName">
+                    {{ n.name | t }} ({{ natureSummary(n) | t }})
+                  </option>
                 }
               </select>
             </label>
@@ -215,7 +335,9 @@
               <span>{{ 'Ability' | t }}</span>
               <select [value]="member.ability" (change)="onAbility(member, $event)">
                 @for (a of member.abilities; track a) {
-                  <option [value]="a" [selected]="a === member.ability">{{ titleCase(a) | t }}</option>
+                  <option [value]="a" [selected]="a === member.ability">
+                    {{ titleCase(a) | t }}
+                  </option>
                 }
               </select>
             </label>
@@ -226,19 +348,31 @@
               <div class="stat-row" [class]="natureMod(member, row.key)">
                 <span class="s-label">{{ row.label | t }}</span>
                 <span class="s-val">{{ row.value }}</span>
-                <span class="s-track"><span class="s-fill" [style.width.%]="statPct(row.value)" [style.background]="statColor(row.value)"></span></span>
-                @if (natureMod(member, row.key) === 'up') { <span class="nat up">▲</span> }
-                @else if (natureMod(member, row.key) === 'down') { <span class="nat down">▼</span> }
+                <span class="s-track"
+                  ><span
+                    class="s-fill"
+                    [style.width.%]="statPct(row.value)"
+                    [style.background]="statColor(row.value)"
+                  ></span
+                ></span>
+                @if (natureMod(member, row.key) === 'up') {
+                  <span class="nat up">▲</span>
+                } @else if (natureMod(member, row.key) === 'down') {
+                  <span class="nat down">▼</span>
+                }
               </div>
             }
           </div>
 
           <details class="m-moves" (toggle)="onPickerToggle(member, $event)">
             <summary>
-              {{ 'Moves' | t }} <span class="m-count">{{ member.moves.length }}/{{ MAX_MOVES }}</span>
+              {{ 'Moves' | t }}
+              <span class="m-count">{{ member.moves.length }}/{{ MAX_MOVES }}</span>
               @if (member.moves.length) {
                 <span class="chosen-moves">
-                  @for (mv of member.moves; track mv) { <em>{{ mv | pvMove }}</em> }
+                  @for (mv of member.moves; track mv) {
+                    <em>{{ mv | pvMove }}</em>
+                  }
                 </span>
               }
             </summary>
@@ -256,13 +390,26 @@
               <label class="move-sort">
                 <span class="sr-only">{{ 'Sort moves' | t }}</span>
                 <select (change)="setMoveSort(member, $event)">
-                  <option value="learn" [selected]="(moveSort()[member.uid] ?? 'learn') === 'learn'">{{ 'How it is learned' | t }}</option>
-                  <option value="power" [selected]="moveSort()[member.uid] === 'power'">{{ 'Power' | t }}</option>
-                  <option value="name" [selected]="moveSort()[member.uid] === 'name'">{{ 'Name A–Z' | t }}</option>
+                  <option
+                    value="learn"
+                    [selected]="(moveSort()[member.uid] ?? 'learn') === 'learn'"
+                  >
+                    {{ 'How it is learned' | t }}
+                  </option>
+                  <option value="power" [selected]="moveSort()[member.uid] === 'power'">
+                    {{ 'Power' | t }}
+                  </option>
+                  <option value="name" [selected]="moveSort()[member.uid] === 'name'">
+                    {{ 'Name A–Z' | t }}
+                  </option>
                 </select>
               </label>
             </div>
-            <div class="move-grid" role="group" [attr.aria-label]="'Moves for {0}' | t: [displayName(member)]">
+            <div
+              class="move-grid"
+              role="group"
+              [attr.aria-label]="'Moves for {0}' | t: [displayName(member)]"
+            >
               @for (mv of pickerMoves(member); track mv.name) {
                 <button
                   type="button"
@@ -275,8 +422,14 @@
                   <span class="mv-name">{{ mv.name | pvMove }}</span>
                   <span class="mv-meta">
                     @if (mv.info; as info) {
-                      <span class="mv-type" [style.--c]="typeColorVar(info.type)">{{ titleCase(info.type) | t }}</span>
-                      <span class="mv-pow">{{ info.damageClass === 'status' ? ('Status' | t) : ('PWR {0}' | t: [info.power ?? '—']) }}</span>
+                      <span class="mv-type" [style.--c]="typeColorVar(info.type)">{{
+                        titleCase(info.type) | t
+                      }}</span>
+                      <span class="mv-pow">{{
+                        info.damageClass === 'status'
+                          ? ('Status' | t)
+                          : ('PWR {0}' | t: [info.power ?? '—'])
+                      }}</span>
                     }
                     @if (mv.learn; as l) {
                       <span class="mv-learn">{{ learnLabel(l) | t: [l.level] }}</span>
@@ -289,7 +442,9 @@
             </div>
             @if (pickerTotal(member) > pickerMoves(member).length) {
               <button class="btn ghost more-moves" type="button" (click)="showMoreMoves(member)">
-                {{ 'Show more moves ({0})' | t: [pickerTotal(member) - pickerMoves(member).length] }}
+                {{
+                  'Show more moves ({0})' | t: [pickerTotal(member) - pickerMoves(member).length]
+                }}
               </button>
             }
           </details>
@@ -307,7 +462,13 @@
             <div class="avg-row">
               <span class="a-label">{{ row.label | t }}</span>
               <span class="a-val">{{ row.value }}</span>
-              <span class="a-track"><span class="a-fill" [style.width.%]="statPct(row.value)" [style.background]="statColor(row.value)"></span></span>
+              <span class="a-track"
+                ><span
+                  class="a-fill"
+                  [style.width.%]="statPct(row.value)"
+                  [style.background]="statColor(row.value)"
+                ></span
+              ></span>
             </div>
           }
         </div>
@@ -316,7 +477,14 @@
           <ol class="tier-list">
             @for (s of speedTier(); track s.member.uid) {
               <li>
-                <img decoding="async" [src]="spriteUrl(s.member.id)" alt="" width="40" height="40" loading="lazy" />
+                <img
+                  decoding="async"
+                  [src]="spriteUrl(s.member.id)"
+                  alt=""
+                  width="40"
+                  height="40"
+                  loading="lazy"
+                />
                 <span class="t-name">{{ s.member.nickname || (s.member.name | pvSpecies) }}</span>
                 <span class="t-speed">{{ s.speed }}</span>
               </li>
@@ -341,17 +509,27 @@
             <p class="rating-verdict">{{ r.verdict | t }}</p>
             <div class="rating-meters">
               <div class="meter">
-                <span class="m-label"><pv-icon name="sword" /> {{ 'Offense' | t }} <b>{{ r.offense }}/18</b></span>
-                <span class="m-track"><span class="m-fill atk" [style.width.%]="(r.offense / 18) * 100"></span></span>
+                <span class="m-label"
+                  ><pv-icon name="sword" /> {{ 'Offense' | t }} <b>{{ r.offense }}/18</b></span
+                >
+                <span class="m-track"
+                  ><span class="m-fill atk" [style.width.%]="(r.offense / 18) * 100"></span
+                ></span>
               </div>
               <div class="meter">
-                <span class="m-label"><pv-icon name="shield" /> {{ 'Defense' | t }} <b>{{ r.defense }}/18</b></span>
-                <span class="m-track"><span class="m-fill def" [style.width.%]="(r.defense / 18) * 100"></span></span>
+                <span class="m-label"
+                  ><pv-icon name="shield" /> {{ 'Defense' | t }} <b>{{ r.defense }}/18</b></span
+                >
+                <span class="m-track"
+                  ><span class="m-fill def" [style.width.%]="(r.defense / 18) * 100"></span
+                ></span>
               </div>
             </div>
             @if (r.suggestions.length) {
               <ul class="rating-tips">
-                @for (tip of r.suggestions; track $index) { <li><pv-icon name="arrow-right" /> {{ tip.text | t: tip.params }}</li> }
+                @for (tip of r.suggestions; track $index) {
+                  <li><pv-icon name="arrow-right" /> {{ tip.text | t: tip.params }}</li>
+                }
               </ul>
             }
           </div>
@@ -369,7 +547,10 @@
           </div>
         </div>
       } @else {
-        <p class="all-clear"><pv-icon name="check" /> {{ 'Every attacking type is resisted by at least one member.' | t }}</p>
+        <p class="all-clear">
+          <pv-icon name="check" />
+          {{ 'Every attacking type is resisted by at least one member.' | t }}
+        </p>
       }
 
       @if (weaknessRows().length) {
@@ -377,8 +558,16 @@
         <ul class="weak-list">
           @for (row of weaknessRows(); track row.type) {
             <li [class.shared]="row.count >= 2">
-              <span class="wt" [style.--c]="typeColorVar(row.type)">{{ titleCase(row.type) | t }}</span>
-              <span class="bar"><span class="fill" [style.width.%]="(row.count / store.team().length) * 100" [style.--c]="typeColorVar(row.type)"></span></span>
+              <span class="wt" [style.--c]="typeColorVar(row.type)">{{
+                titleCase(row.type) | t
+              }}</span>
+              <span class="bar"
+                ><span
+                  class="fill"
+                  [style.width.%]="(row.count / store.team().length) * 100"
+                  [style.--c]="typeColorVar(row.type)"
+                ></span
+              ></span>
               <span class="num">{{ row.count }}×</span>
             </li>
           }
@@ -388,23 +577,33 @@
       <h3>{{ 'Offensive coverage' | t }}</h3>
       <div class="coverage">
         <div class="cov covered">
-          <span class="cov-h"><pv-icon name="sword" /> {{ 'Hit hard ({0})' | t: [(coverage().covered.length)] }}</span>
+          <span class="cov-h"
+            ><pv-icon name="sword" /> {{ 'Hit hard ({0})' | t: [coverage().covered.length] }}</span
+          >
           <div class="cov-chips">
-            @for (t of coverage().covered; track t) { <pv-type-badge [type]="t" /> }
-            @if (!coverage().covered.length) { <span class="muted">{{ 'No super-effective STAB yet.' | t }}</span> }
+            @for (t of coverage().covered; track t) {
+              <pv-type-badge [type]="t" />
+            }
+            @if (!coverage().covered.length) {
+              <span class="muted">{{ 'No super-effective STAB yet.' | t }}</span>
+            }
           </div>
         </div>
         @if (coverage().gaps.length) {
           <div class="cov gaps">
-            <span class="cov-h"><pv-icon name="triangle-alert" /> {{ 'Gaps ({0})' | t: [(coverage().gaps.length)] }}</span>
+            <span class="cov-h"
+              ><pv-icon name="triangle-alert" />
+              {{ 'Gaps ({0})' | t: [coverage().gaps.length] }}</span
+            >
             <div class="cov-chips">
-              @for (t of coverage().gaps; track t) { <pv-type-badge [type]="t" /> }
+              @for (t of coverage().gaps; track t) {
+                <pv-type-badge [type]="t" />
+              }
             </div>
           </div>
         }
       </div>
     </section>
-
   }
 
   @if (store.adding() && store.team().length === 0) {

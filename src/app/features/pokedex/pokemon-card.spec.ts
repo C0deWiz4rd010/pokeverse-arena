@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { GERMAN_NAMES_PROVIDER, useGerman } from '../../core/ui/german-names.testing';
 import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
@@ -41,6 +41,41 @@ describe('PokemonCardComponent', () => {
   it('omits the type row for un-enriched entries', async () => {
     const { el } = await setup({}, { ...ENTRY, types: [], gen: 0 });
     expect(el.querySelector('.types')).toBeNull();
+  });
+
+  it('loads the first row at once and the rest only near the viewport', async () => {
+    let report: IntersectionObserverCallback = () => undefined;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          report = callback;
+        }
+        observe = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
+    const img = (root: HTMLElement) => root.querySelector('img.still')!;
+
+    const first = await setup({ index: 0 });
+    expect(img(first.el).getAttribute('src')).toBe(ENTRY.artwork);
+    expect(img(first.el).getAttribute('loading')).toBe('eager');
+    expect(img(first.el).getAttribute('fetchpriority')).toBe('high');
+
+    TestBed.resetTestingModule();
+    const later = await setup({ index: 20 });
+    expect(img(later.el).getAttribute('src')).toBeNull();
+    expect(img(later.el).getAttribute('fetchpriority')).toBe('low');
+    const entry = (isIntersecting: boolean) =>
+      [{ isIntersecting }] as unknown as IntersectionObserverEntry[];
+    const observer = {} as IntersectionObserver;
+    report(entry(false), observer);
+    later.fixture.detectChanges();
+    expect(img(later.el).getAttribute('src')).toBeNull();
+    report(entry(true), observer);
+    later.fixture.detectChanges();
+    expect(img(later.el).getAttribute('src')).toBe(ENTRY.artwork);
+    vi.unstubAllGlobals();
   });
 
   it('switches to the shiny artwork', async () => {

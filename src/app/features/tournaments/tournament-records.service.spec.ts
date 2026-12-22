@@ -4,22 +4,15 @@ import { appStore } from '../../core/storage/envelope-store';
 import type { Battler } from '../../game/engine';
 import { TOURNAMENT_MODES, makeTrainer, type Trainer } from '../../game/tournament';
 import { TournamentRecords } from './tournament-records.service';
+import { flatStats, makeBattler } from '../../../testing/battle';
 
-const mon = (id: number, hp = 100, level = 50): Battler => ({
-  id,
-  name: `mon-${id}`,
-  level,
-  types: ['normal'],
-  stats: {
-    hp,
-    attack: 60,
-    defense: 60,
-    'special-attack': 60,
-    'special-defense': 60,
-    speed: 60,
-  },
-  moves: [{ name: 'Tackle', type: 'normal', power: 40, accuracy: 100, damageClass: 'physical' }],
-});
+const mon = (id: number, hp = 100, level = 50): Battler =>
+  makeBattler({
+    id,
+    name: `mon-${id}`,
+    level,
+    stats: flatStats(hp, 60),
+  });
 
 const cpu = (index: number, hp: number): Trainer => makeTrainer(index, false, [mon(index, hp)]);
 

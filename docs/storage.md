@@ -1,0 +1,78 @@
+# Storage
+
+Everything the app keeps lives in the browser of the player; there is no server. This page lists every key and store.
+
+## Rules
+
+- Progress and settings go through `SaveService` (Angular code) or `appStore` (pure `game/**` code), both the same
+  `EnvelopeStore` ([envelope-store.ts](../src/app/core/storage/envelope-store.ts)). A value is stored as
+  `{ "v": <version>, "data": … }` under `pv:<key>`.
+- The current version of a key is `1 + number of migrations` in
+  [migrations.ts](../src/app/core/storage/migrations.ts). **No key has a migration yet, so every envelope is `v: 1`.** To
+  change a stored shape, append a migration; never edit or reorder existing ones. Keys such as `rpg:save:2` use the
+  migrations of their base key.
+- Reading is defensive. An unreadable value, or one that fails the caller's shape guard, is copied to
+  `pv:<key>:corrupt`. A value written by a newer build is copied to `pv:<key>:future` and not overwritten during that
+  session.
+- Keys that older versions stored without the `pv:` prefix are imported once, then removed (`LEGACY_SOURCES`):
+  `arena:badges`, `arena:champion`, `arena:coins`, `arena:stars`, `spire:meta`, `odyssey:meta`, `tournaments:history`,
+  `tournaments:rival`.
+- Plain preferences use [safe-storage.ts](../src/app/core/storage/safe-storage.ts) and are stored as bare strings.
+
+## localStorage: envelopes (all under `pv:`)
+
+Paths are relative to `src/app/`.
+
+| Key | Content | Owner |
+| --- | ------- | ----- |
+| `rpg:save`, `rpg:save:2`, `rpg:save:3` | Adventure save slots 1–3 (the data has its own `v`, currently 2, checked by `sanitizeSave`) | `features/rpg/rpg.service.ts`, `game/rpg/save.ts` |
+| `rpg:save…:quarantine` | Copy of a slot that could not be sanitised | `features/rpg/rpg.service.ts` |
+| `arena:badges`, `arena:champion`, `arena:coins`, `arena:stars`, `arena:gym-paid` | Gym progress, coins, paid rewards | `features/arena/arena-progress.store.ts` |
+| `arena:gauntlet-run` | Gauntlet run that can be resumed | `features/arena/arena-gauntlet.service.ts` |
+| `tournaments:run` | Tournament run that can be resumed | `features/tournaments/tournaments.service.ts` |
+| `tournaments:history`, `tournaments:stats` | History and lifetime statistics | `game/tournament/history.ts` |
+| `tournaments:rival` | Persistent rival (the data has `v: 1`) | `game/tournament/rival.ts` |
+| `spire:run`, `spire:daily`, `spire:meta` | Run, daily record, meta progression | `features/spire/spire.service.ts`, `game/spire/meta.ts` |
+| `odyssey:run`, `odyssey:daily`, `odyssey:meta` | Run, daily record, unlocked starters | `features/odyssey/odyssey.service.ts`, `game/odyssey/odyssey.ts` |
+| `daily:record`, `daily:pending` | Daily Challenge record and the attempt in progress | `features/battle/daily.service.ts` |
+| `world:caught`, `world:shiny` | Species caught, in any mode | `core/collection/collection.service.ts` |
+| `world:balls` | World Explorer ball pouch | `features/world/world.service.ts` |
+| `contest:pantry`, `contest:ranks`, `contest:ribbons` | Berries, ranks, ribbons (the old `contest:rank` is still read) | `features/contest/contest.service.ts` |
+| `fusion:dex` | Fusion Dex | `features/fusion/fusion.service.ts` |
+| `team-builder:roster` | Team Builder team | `features/team-builder/roster-storage.ts` |
+| `showdown-best`, `whos-that:best` | Best streaks | `features/showdown`, `features/pokedex/whos-that.ts` |
+| `pokedex:favorites`, `pokedex:sort`, `pokedex:view`, `pokedex:shiny` | Favourites and view settings | `features/pokedex/pokedex.service.ts` |
+| `recent:pokemon` | Recently viewed | `core/recent/recent-pokemon.service.ts` |
+| `profile:identity`, `achievements:seen` | Trainer name and avatar, unlocked achievements | `features/profile/profile.service.ts` |
+| `theme:accent` | Accent palette | `core/theme/theme.service.ts` |
+| `haptics-enabled` | Vibration on or off | `core/haptics/haptics.service.ts` |
+| `install-dismissed` | Install hint closed | `core/ui/install-prompt` |
+| `settings:single-key-shortcuts` | Single-key shortcuts on or off | `core/ui/keyboard.ts` |
+
+## localStorage: plain strings
+
+| Key | Owner |
+| --- | ----- |
+| `pv:locale` | `core/i18n/i18n.service.ts` |
+| `pv:battle:speed` | `features/battle/battle-presenter.ts` |
+| `sfx:muted`, `sfx:volume` | `core/audio/sfx.service.ts` |
+| `cry:muted` | `core/audio/cry.service.ts` |
+
+## Other browser storage
+
+| Store | Content | Owner |
+| ----- | ------- | ----- |
+| IndexedDB `pokeverse-arena` (version 1), store `api-cache` | PokéAPI responses, fresh for 7 days, kept as offline fallback, trimmed to 3000 entries / 150 MB | `core/cache/cache.service.ts` |
+| IndexedDB `pokeverse-arena`, store `savegame` | Only read to move a pre-3.1 team roster into `pv:team-builder:roster`, then deleted | `features/team-builder/roster-storage.ts` |
+| sessionStorage `pv:chunk-reload` | Time of the last automatic reload after a failed chunk load | `core/update/chunk-error.ts` |
+| Web Lock `pv-daily-attempt` | Stops a second tab from touching a running daily battle | `features/battle/daily.service.ts` |
+| Cache Storage `pv-shell-<build>`, `pv-assets-<build>`, `pv-static-v1`, `pv-data-v2` | Service worker caches (see [pwa.md](pwa.md)) | `public/sw.js` |
+
+## Backup, restore, reset
+
+[backup.ts](../src/app/core/storage/backup.ts) exports every owned `localStorage` key (prefixes `pv:`, `arena:`,
+`cry:`, `odyssey:`, `sfx:`, `spire:`, `tournaments:`) as one JSON file (format 2; format 1 still imports). `:corrupt`
+and `:future` copies, the IndexedDB cache and the chunk-reload marker are left out. A restore replaces progress and
+keeps preferences that the file lacks; "Reset all progress" keeps preferences.
+
+The origin is shared with other GitHub Pages projects, so only the keys above are ever touched.

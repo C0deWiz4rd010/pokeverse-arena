@@ -1,6 +1,9 @@
 <pv-page-header
   [title]="'Contest Hall' | t"
-  [subtitle]="'Blend berries into Poffins, then perform live — chain combos, dazzle the judges, win ribbons.' | t"
+  [subtitle]="
+    'Blend berries into Poffins, then perform live — chain combos, dazzle the judges, win ribbons.'
+      | t
+  "
   icon="sparkles"
 />
 
@@ -19,12 +22,25 @@
   @case ('ready') {
     <!-- Rank + ribbon case -->
     <div class="rank-bar">
-      <span class="rank-pill"><pv-icon name="star" /> {{ '{0} · {1}' | t: [(info(svc.category()).label | t), (svc.rankLabel() | t)] }}</span>
+      <span class="rank-pill"
+        ><pv-icon name="star" />
+        {{ '{0} · {1}' | t: [info(svc.category()).label | t, svc.rankLabel() | t] }}</span
+      >
       <div class="ribbon-case" [attr.aria-label]="'Ribbons earned' | t">
         @for (c of categories; track c.key) {
-          <span class="ribbon" [class.earned]="svc.hasRibbon(c.key)" [style.--accent]="c.accent" [title]="'{0}: {1} of 4 ribbons · {2}' | t: [(c.label | t), (svc.ribbonCount(c.key)), (rankLabelOf(c.key) | t)]">
+          <span
+            class="ribbon"
+            [class.earned]="svc.hasRibbon(c.key)"
+            [style.--accent]="c.accent"
+            [title]="
+              '{0}: {1} of 4 ribbons · {2}'
+                | t: [c.label | t, svc.ribbonCount(c.key), rankLabelOf(c.key) | t]
+            "
+          >
             <pv-icon [name]="c.icon" />
-            @if (svc.ribbonCount(c.key) > 1) { <span class="ribbon-n">{{ svc.ribbonCount(c.key) }}</span> }
+            @if (svc.ribbonCount(c.key) > 1) {
+              <span class="ribbon-n">{{ svc.ribbonCount(c.key) }}</span>
+            }
           </span>
         }
       </div>
@@ -35,40 +51,69 @@
       @case ('prep') {
         <div class="stage-grid">
           <section class="panel performer" [style.--accent]="info(svc.category()).accent">
-            <header class="panel-head"><h2>{{ 'Backstage' | t }}</h2></header>
+            <header class="panel-head">
+              <h2>{{ 'Backstage' | t }}</h2>
+            </header>
 
             @if (svc.performer(); as p) {
               <div class="performer-card">
-                <img decoding="async" [src]="p.sprite" [alt]="p.slug | pvSpecies" width="120" height="120" />
-                <div class="who"><strong>{{ p.slug | pvSpecies }}</strong><span class="dex">#{{ p.dex }}</span></div>
+                <img
+                  decoding="async"
+                  [src]="p.sprite"
+                  [alt]="p.slug | pvSpecies"
+                  width="120"
+                  height="120"
+                />
+                <div class="who">
+                  <strong>{{ p.slug | pvSpecies }}</strong
+                  ><span class="dex">#{{ p.dex }}</span>
+                </div>
               </div>
               @if (strongCategories().length) {
                 <p class="affinity">
                   {{ 'Shines in:' | t }}
                   @for (c of strongCategories(); track c.key) {
-                    <span class="aff-chip" [style.--accent]="c.accent"><pv-icon [name]="c.icon" /> {{ c.label | t }}</span>
+                    <span class="aff-chip" [style.--accent]="c.accent"
+                      ><pv-icon [name]="c.icon" /> {{ c.label | t }}</span
+                    >
                   }
                 </p>
               } @else {
-                <p class="affinity muted">{{ 'No category affinity — conditions alone carry the show.' | t }}</p>
+                <p class="affinity muted">
+                  {{ 'No category affinity — conditions alone carry the show.' | t }}
+                </p>
               }
             }
 
             <form class="swap" (submit)="$event.preventDefault(); search()">
-              <input type="search" name="performer" autocomplete="off" [attr.placeholder]="'Swap performer (name or #)…' | t" [value]="query()" (input)="query.set($any($event.target).value)" />
+              <input
+                type="search"
+                name="performer"
+                autocomplete="off"
+                [attr.placeholder]="'Swap performer (name or #)…' | t"
+                [value]="query()"
+                (input)="query.set($any($event.target).value)"
+              />
               <button type="submit" class="btn ghost">{{ 'Swap' | t }}</button>
             </form>
-            @if (svc.searchError(); as err) { <p class="msg err"><pv-icon name="triangle-alert" /> {{ err | t }}</p> }
+            @if (svc.searchError(); as err) {
+              <p class="msg err"><pv-icon name="triangle-alert" /> {{ err | t }}</p>
+            }
 
             <fieldset class="categories">
               <legend>{{ 'Contest theme' | t }}</legend>
-              <div
-                class="cat-row"
-                pvRadioGroup
-                [attr.aria-label]="'Contest theme' | t"
-              >
+              <div class="cat-row" pvRadioGroup [attr.aria-label]="'Contest theme' | t">
                 @for (c of categories; track c.key) {
-                  <button type="button" class="cat" role="radio" [attr.aria-checked]="svc.category() === c.key" [attr.tabindex]="svc.category() === c.key ? 0 : -1" [class.active]="svc.category() === c.key" [style.--accent]="c.accent" (click)="svc.setCategory(c.key)">
+                  <button
+                    type="button"
+                    class="cat"
+                    role="radio"
+                    [attr.aria-checked]="svc.category() === c.key"
+                    [attr.tabindex]="svc.category() === c.key ? 0 : -1"
+                    [class.active]="svc.category() === c.key"
+                    [style.--accent]="c.accent"
+                    (click)="svc.setCategory(c.key)"
+                  >
                     <span class="cat-icon" aria-hidden="true"><pv-icon [name]="c.icon" /></span>
                     <span class="cat-label">{{ c.label | t }}</span>
                   </button>
@@ -80,42 +125,97 @@
               @for (c of categories; track c.key) {
                 <div class="cond-row" [class.lead]="svc.category() === c.key">
                   <span class="cond-name"><pv-icon [name]="c.icon" /> {{ c.label | t }}</span>
-                  <div class="cond-bar"><span [style.--accent]="c.accent" [style.width.%]="(svc.conditions()[c.key] / 80) * 100"></span></div>
+                  <div class="cond-bar">
+                    <span
+                      [style.--accent]="c.accent"
+                      [style.width.%]="(svc.conditions()[c.key] / 80) * 100"
+                    ></span>
+                  </div>
                   <span class="cond-num">{{ svc.conditions()[c.key] }}</span>
                 </div>
               }
             </div>
 
             <div class="enter-row">
-              <button type="button" class="btn enter" [disabled]="!svc.canEnter()" (click)="begin()">
+              <button
+                type="button"
+                class="btn enter"
+                [disabled]="!svc.canEnter()"
+                (click)="begin()"
+              >
                 <pv-icon name="sparkles" /> {{ 'Take the stage ›' | t }}
               </button>
             </div>
           </section>
 
           <section class="panel pantry">
-            <header class="panel-head"><h2>{{ 'Poffin mix' | t }}</h2><span class="mix-count">{{ svc.mix().length }} / 4</span></header>
+            <header class="panel-head">
+              <h2>{{ 'Poffin mix' | t }}</h2>
+              <span class="mix-count">{{ svc.mix().length }} / 4</span>
+            </header>
             <div class="mix-tray">
               @for (b of svc.mix(); track b.name) {
-                <button type="button" class="chip" (click)="svc.toggleBerry(b)" [attr.title]="'Remove' | t" [attr.aria-label]="'Remove {0}' | t: [b.name]">{{ b.name }} <pv-icon name="x" /></button>
+                <button
+                  type="button"
+                  class="chip"
+                  (click)="svc.toggleBerry(b)"
+                  [attr.title]="'Remove' | t"
+                  [attr.aria-label]="'Remove {0}' | t: [b.name]"
+                >
+                  {{ b.name }} <pv-icon name="x" />
+                </button>
               } @empty {
-                <p class="muted">{{ 'Pick up to four berries below. Their flavours feed the matching condition.' | t }}</p>
+                <p class="muted">
+                  {{
+                    'Pick up to four berries below. Their flavours feed the matching condition.' | t
+                  }}
+                </p>
               }
-              @if (svc.mix().length) { <button type="button" class="chip clear" (click)="svc.clearMix()">{{ 'Clear mix' | t }}</button> }
+              @if (svc.mix().length) {
+                <button type="button" class="chip clear" (click)="svc.clearMix()">
+                  {{ 'Clear mix' | t }}
+                </button>
+              }
             </div>
             <p class="hint">
-              @for (p of 'Highlighting {0} berries for {1}.' | tParts: [flavorForCategory(svc.category()), info(svc.category()).label] : true; track $index) {
-                @if (p.slot) { <strong>{{ p.text }}</strong> } @else { <ng-container>{{ p.text }}</ng-container> }
+              @for (
+                p of 'Highlighting {0} berries for {1}.'
+                  | tParts: [flavorForCategory(svc.category()), info(svc.category()).label] : true;
+                track $index
+              ) {
+                @if (p.slot) {
+                  <strong>{{ p.text }}</strong>
+                } @else {
+                  <ng-container>{{ p.text }}</ng-container>
+                }
               }
             </p>
-            <p class="hint">{{ 'Each performance uses up the mixed berries; a win pays them back and the pantry restocks every day.' | t }}</p>
+            <p class="hint">
+              {{
+                'Each performance uses up the mixed berries; a win pays them back and the pantry restocks every day.'
+                  | t
+              }}
+            </p>
             <ul class="berries">
               @for (b of svc.pantry(); track b.name) {
                 <li>
-                  <button type="button" class="berry" [class.picked]="svc.inMix(b)" [class.hot]="berryHighlight(b) > 0" [disabled]="!svc.inMix(b) && (svc.mixFull() || svc.stock(b) === 0)" (click)="svc.toggleBerry(b)">
+                  <button
+                    type="button"
+                    class="berry"
+                    [class.picked]="svc.inMix(b)"
+                    [class.hot]="berryHighlight(b) > 0"
+                    [disabled]="!svc.inMix(b) && (svc.mixFull() || svc.stock(b) === 0)"
+                    (click)="svc.toggleBerry(b)"
+                  >
                     <span class="berry-name">{{ b.name }}</span>
-                    <span class="berry-stock" [attr.aria-label]="'{0} in stock' | t: [svc.stock(b)]">×{{ svc.stock(b) }}</span>
-                    @if (berryHighlight(b) > 0) { <span class="berry-pot" [style.--accent]="info(svc.category()).accent">+{{ berryHighlight(b) }}</span> }
+                    <span class="berry-stock" [attr.aria-label]="'{0} in stock' | t: [svc.stock(b)]"
+                      >×{{ svc.stock(b) }}</span
+                    >
+                    @if (berryHighlight(b) > 0) {
+                      <span class="berry-pot" [style.--accent]="info(svc.category()).accent"
+                        >+{{ berryHighlight(b) }}</span
+                      >
+                    }
                   </button>
                 </li>
               }
@@ -129,29 +229,45 @@
         @if (svc.performance(); as perf) {
           <section class="show" [style.--accent]="info(svc.category()).accent">
             <div class="show-top">
-              <span class="round-chip">{{ 'Appeal {0} / {1}' | t: [(perf.finished ? svc.totalRounds : perf.round), (svc.totalRounds)] }}</span>
+              <span class="round-chip">{{
+                'Appeal {0} / {1}'
+                  | t: [perf.finished ? svc.totalRounds : perf.round, svc.totalRounds]
+              }}</span>
               <div class="judge">
-                <span class="j-label you">{{ 'You {0}' | t: [(svc.playerHearts())] }}</span>
+                <span class="j-label you">{{ 'You {0}' | t: [svc.playerHearts()] }}</span>
                 <div class="j-meter"><span class="j-fill" [style.width.%]="leadPct()"></span></div>
-                <span class="j-label foe">{{ '{0} Rivals' | t: [(svc.topRivalHearts())] }}</span>
+                <span class="j-label foe">{{ '{0} Rivals' | t: [svc.topRivalHearts()] }}</span>
               </div>
             </div>
 
             <div class="spotlight">
               @if (svc.performer(); as p) {
-                <img decoding="async" class="perf-sprite" [src]="p.sprite" [alt]="p.slug | pvSpecies" />
+                <img
+                  decoding="async"
+                  class="perf-sprite"
+                  [src]="p.sprite"
+                  [alt]="p.slug | pvSpecies"
+                />
               }
               <!-- floating hearts + outcome banner, re-created each round to replay the animation -->
               @for (o of [svc.lastOutcome()]; track o?.round) {
                 @if (o) {
                   <div class="hearts" aria-hidden="true">
-                    @for (h of [1,2,3,4,5]; track h) { <span class="heart" [style.--i]="h">♥</span> }
+                    @for (h of [1, 2, 3, 4, 5]; track h) {
+                      <span class="heart" [style.--i]="h">♥</span>
+                    }
                   </div>
                   <div class="gain" [class.big]="o.total >= 60">
                     +{{ o.total }} <small>{{ o.total | tn: 'heart' : 'hearts' }}</small>
-                    @if (o.combo > 0) { <span class="tag combo">{{ 'COMBO ×2!' | t }}</span> }
-                    @if (o.jam) { <span class="tag jam">{{ 'Startled rivals!' | t }}</span> }
-                    @if (o.boredom > 0) { <span class="tag bored">{{ '−{0} bored' | t: [(o.boredom)] }}</span> }
+                    @if (o.combo > 0) {
+                      <span class="tag combo">{{ 'COMBO ×2!' | t }}</span>
+                    }
+                    @if (o.jam) {
+                      <span class="tag jam">{{ 'Startled rivals!' | t }}</span>
+                    }
+                    @if (o.boredom > 0) {
+                      <span class="tag bored">{{ '−{0} bored' | t: [o.boredom] }}</span>
+                    }
                   </div>
                 }
               }
@@ -159,12 +275,22 @@
 
             @if (svc.lastOutcome(); as o) {
               <div class="breakdown">
-                <span>{{ 'Base {0}' | t: [(o.base)] }}</span>
-                @if (o.condition > 0) { <span class="plus">{{ '+{0} condition' | t: [(o.condition)] }}</span> }
-                @if (o.performer > 0) { <span class="plus">{{ '+{0} star power' | t: [(o.performer)] }}</span> }
-                @if (o.theme > 0) { <span class="plus">{{ '+{0} on-theme' | t: [(o.theme)] }}</span> }
-                @if (o.combo > 0) { <span class="plus combo">{{ '+{0} combo' | t: [(o.combo)] }}</span> }
-                @if (o.showmanship > 0) { <span class="plus">{{ '+{0} flair' | t: [(o.showmanship)] }}</span> }
+                <span>{{ 'Base {0}' | t: [o.base] }}</span>
+                @if (o.condition > 0) {
+                  <span class="plus">{{ '+{0} condition' | t: [o.condition] }}</span>
+                }
+                @if (o.performer > 0) {
+                  <span class="plus">{{ '+{0} star power' | t: [o.performer] }}</span>
+                }
+                @if (o.theme > 0) {
+                  <span class="plus">{{ '+{0} on-theme' | t: [o.theme] }}</span>
+                }
+                @if (o.combo > 0) {
+                  <span class="plus combo">{{ '+{0} combo' | t: [o.combo] }}</span>
+                }
+                @if (o.showmanship > 0) {
+                  <span class="plus">{{ '+{0} flair' | t: [o.showmanship] }}</span>
+                }
               </div>
             }
 
@@ -181,14 +307,25 @@
                   <span class="m-icon" aria-hidden="true"><pv-icon [name]="c.icon" /></span>
                   <span class="m-name">{{ moveName(c.key) | t }}</span>
                   <span class="m-cat">{{ c.label | t }}</span>
-                  @if (svc.comboHint(c.key)) { <span class="m-flag">{{ 'Combo!' | t }}</span> }
-                  @else if (svc.category() === c.key) { <span class="m-flag theme">{{ 'On-theme' | t }}</span> }
+                  @if (svc.comboHint(c.key)) {
+                    <span class="m-flag">{{ 'Combo!' | t }}</span>
+                  } @else if (svc.category() === c.key) {
+                    <span class="m-flag theme">{{ 'On-theme' | t }}</span>
+                  }
                 </button>
               }
             </div>
             <p class="move-hint">
-              @for (p of 'Chain the next category in the cycle for a {0} — but repeating a category bores the crowd.' | tParts: ['×2 combo'] : true; track $index) {
-                @if (p.slot) { <strong>{{ p.text }}</strong> } @else { <ng-container>{{ p.text }}</ng-container> }
+              @for (
+                p of 'Chain the next category in the cycle for a {0} — but repeating a category bores the crowd.'
+                  | tParts: ['×2 combo'] : true;
+                track $index
+              ) {
+                @if (p.slot) {
+                  <strong>{{ p.text }}</strong>
+                } @else {
+                  <ng-container>{{ p.text }}</ng-container>
+                }
               }
             </p>
           </section>
@@ -198,19 +335,43 @@
       <!-- ───────────────────────── RESULT ───────────────────────── -->
       @case ('result') {
         @if (svc.result(); as res) {
-          <section class="result" [class.win]="res.won" [style.--accent]="info(res.category).accent">
+          <section
+            class="result"
+            [class.win]="res.won"
+            [style.--accent]="info(res.category).accent"
+          >
             <h2>
-              @if (res.won) { <pv-icon name="trophy" /> {{ '{0} Contest — you won!' | t: [info(res.category).label] : true }} }
-              @else { {{ 'Ribbon out of reach — you placed #{0}.' | t: [(res.playerRank)] }} }
+              @if (res.won) {
+                <pv-icon name="trophy" />
+                {{ '{0} Contest — you won!' | t: [info(res.category).label] : true }}
+              } @else {
+                {{ 'Ribbon out of reach — you placed #{0}.' | t: [res.playerRank] }}
+              }
             </h2>
-            @if (res.won) { <p class="ribbon-won"><span class="ribbon earned big" [style.--accent]="info(res.category).accent"><pv-icon [name]="info(res.category).icon" /></span> {{ '{0} Ribbon earned!' | t: [info(res.category).label] : true }}</p> }
-            @if (res.promoted) { <p class="promo"><pv-icon name="sparkles" /> {{ 'Promoted! You advance to {0}.' | t: [svc.rankLabel()] : true }}</p> }
+            @if (res.won) {
+              <p class="ribbon-won">
+                <span class="ribbon earned big" [style.--accent]="info(res.category).accent"
+                  ><pv-icon [name]="info(res.category).icon"
+                /></span>
+                {{ '{0} Ribbon earned!' | t: [info(res.category).label] : true }}
+              </p>
+            }
+            @if (res.promoted) {
+              <p class="promo">
+                <pv-icon name="sparkles" />
+                {{ 'Promoted! You advance to {0}.' | t: [svc.rankLabel()] : true }}
+              </p>
+            }
 
             <ol class="ranking">
               @for (e of res.ranking; track e.name; let i = $index) {
                 <li [class.me]="e.isPlayer">
                   <span class="place">{{ i + 1 }}</span>
-                  <span class="entrant">{{ e.isPlayer ? ('{0} (you)' | t: [(svc.performer()?.slug | pvSpecies) || e.name]) : e.name }}</span>
+                  <span class="entrant">{{
+                    e.isPlayer
+                      ? ('{0} (you)' | t: [(svc.performer()?.slug | pvSpecies) || e.name])
+                      : e.name
+                  }}</span>
                   <span class="appeal">{{ e.score }} ♥</span>
                 </li>
               }
@@ -221,14 +382,18 @@
                 @for (o of perf.history; track o.round) {
                   <span class="recap-round" [style.--accent]="info(o.category).accent">
                     {{ o.round }}. {{ info(o.category).label | t }} +{{ o.total }}
-                    @if (o.combo > 0) { <span class="tag combo">×2</span> }
+                    @if (o.combo > 0) {
+                      <span class="tag combo">×2</span>
+                    }
                   </span>
                 }
               </div>
             }
 
             <div class="result-actions">
-              <button type="button" class="btn" (click)="svc.backToPrep()">{{ 'Perform again ↻' | t }}</button>
+              <button type="button" class="btn" (click)="svc.backToPrep()">
+                {{ 'Perform again ↻' | t }}
+              </button>
             </div>
           </section>
         }

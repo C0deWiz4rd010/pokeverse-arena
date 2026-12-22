@@ -5,7 +5,7 @@
 Auftrag: das ganze Projekt prüfen, jeden Punkt im Detail verbessern, neue Features ausdenken, dazu Gratis-Assets von itch.io fürs RPG.
 
 **Ausgangslage**
-- Masterplan v3.1 (`docs/improvement-plan-v3.1.md`) ist bis Q8 live (v3.1.3). Q9 (Übersetzung/Barrierefreiheit) liegt halbfertig und uncommittet im Arbeitsverzeichnis. Q10, Q11 und K1–K6 sind offen.
+- Masterplan v3.1 (`docs/archive/improvement-plan-v3.1.md`) ist bis Q8 live (v3.1.3). Q9 (Übersetzung/Barrierefreiheit) liegt halbfertig und uncommittet im Arbeitsverzeichnis. Q10, Q11 und K1–K6 sind offen.
 - Das Adventure/RPG war von jedem Audit ausgenommen. Der Umbau von v3.1.2/3 wurde nie gegengelesen. Beides ist jetzt nachgeholt (6 Prüf-Agenten, schwerste Befunde selbst im Code bestätigt; die übrigen sind mit **(p)** markiert und werden vor dem Fix reproduziert).
 - Statischer Stand: Typecheck grün, 1 ESLint-Fehler (`species-names.ts:26`), 2 Dateien unformatiert, i18n-Check grün. Tests und Build wurden in der Planung nicht ausgeführt.
 - Startbundle live gemessen: 502 kB roh, 158 kB gzip. Hartes Limit: 520 kB.
@@ -21,7 +21,7 @@ Auftrag: das ganze Projekt prüfen, jeden Punkt im Detail verbessern, neue Featu
 | A2 Engine, KI & Modi | v3.1.5 | ✅ |
 | A3 RPG-Fehler | v3.1.6 | ✅ |
 | A4 Übersetzung & Barrierefreiheit | v3.1.7 | ✅ |
-| A5 Tempo, CI, Doku | v3.1.8 | ⏳ |
+| A5 Tempo, CI, Doku | v3.1.8 | ✅ |
 | B1–B4 RPG-Ausbau | v3.2.0–v3.3.0 | ⏳ |
 | C1–C3 Übrige Modi | v3.4.0–v3.6.0 | ⏳ |
 

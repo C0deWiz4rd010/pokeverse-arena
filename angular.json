@@ -75,6 +75,7 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
+            "setupFiles": ["src/testing/setup.ts"],
             "coverageInclude": ["src/app/**/*.ts"],
             "coverageExclude": [
               "src/app/features/rpg/**",
@@ -88,10 +89,10 @@
               "src/app/**/*.d.ts"
             ],
             "coverageThresholds": {
-              "statements": 92,
-              "branches": 82,
-              "functions": 92,
-              "lines": 94
+              "statements": 93,
+              "branches": 86,
+              "functions": 95,
+              "lines": 96
             }
           }
         }

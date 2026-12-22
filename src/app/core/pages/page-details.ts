@@ -1,0 +1,146 @@
+import { APP_PAGES, type AppPage } from './app-pages';
+
+/** A Home feature card for a page. */
+export interface HomeCard {
+  readonly title: string;
+  readonly text: string;
+  readonly accent: string;
+}
+
+/** What only Home and the command palette show about a page. Import it from lazy code only. */
+export interface PageDetails {
+  /** Extra search words, so e.g. "fight" finds Battle. */
+  readonly keywords: string;
+  /** Card on the Home page (omitted = no card). */
+  readonly home?: HomeCard;
+}
+
+/** By page path; the spec checks that it covers exactly the registry. */
+export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
+  '/': {
+    keywords: 'start home landing',
+  },
+  '/pokedex': {
+    keywords: 'dex search browse list',
+    home: {
+      title: 'Interactive Pokédex',
+      text: 'Type-themed cards, quick-view, shiny mode, compare tray & a living dex to fill.',
+      accent: 'var(--accent)',
+    },
+  },
+  '/showcase': {
+    keywords: 'showcase 3d dex immersive stage radar carousel',
+  },
+  '/team-builder': {
+    keywords: 'team moves nature build',
+    home: {
+      title: 'Team Builder',
+      text: 'Build six, tune natures & moves, and read coverage, speed tiers and ratings.',
+      accent: 'var(--type-fighting)',
+    },
+  },
+  '/type-lab': {
+    keywords: 'effectiveness weakness chart',
+    home: {
+      title: 'Type Lab',
+      text: 'A pinnable chart, calculator and a full team-coverage analyzer.',
+      accent: 'var(--type-psychic)',
+    },
+  },
+  '/battle': {
+    keywords: 'fight duel versus',
+    home: {
+      title: 'Battle Engine',
+      text: 'Deterministic turns with status, weather, abilities, items — and a PixiJS arena.',
+      accent: 'var(--type-fire)',
+    },
+  },
+  '/arena': {
+    keywords: 'gym badge leader champion',
+    home: {
+      title: 'Arena',
+      text: 'Climb a designed gym ladder, then face the Champion Gauntlet for badges.',
+      accent: 'var(--type-rock)',
+    },
+  },
+  '/tournaments': {
+    keywords: 'bracket cup elimination',
+    home: {
+      title: 'Tournaments',
+      text: 'Single-elim, round-robin & Swiss formats with seeding, standings and prizes.',
+      accent: 'var(--accent-3)',
+    },
+  },
+  '/spire': {
+    keywords: 'roguelike relic climb tower',
+    home: {
+      title: 'Ascension Spire',
+      text: 'A seeded roguelike climb — relics, shops, bosses and meta-progression.',
+      accent: 'var(--type-dragon)',
+    },
+  },
+  '/odyssey': {
+    keywords: 'roguelike pokerogue waves catch endless biome',
+    home: {
+      title: 'Odyssey',
+      text: 'An endless biome march — daze-catch every foe and grow your starter roster forever.',
+      accent: 'var(--type-water)',
+    },
+  },
+  '/world': {
+    keywords: 'region kanto expedition catch',
+    home: {
+      title: 'World Explorer',
+      text: 'Roam regions, fill a per-region dex through animated catch expeditions.',
+      accent: 'var(--type-grass)',
+    },
+  },
+  '/fusion': {
+    keywords: 'fuse fusion splice dna hybrid chimera lab',
+    home: {
+      title: 'Fusion Lab',
+      text: 'Splice any two Pokémon into a new species — name, typing, stats & palette.',
+      accent: 'var(--type-poison)',
+    },
+  },
+  '/contest': {
+    keywords: 'berry poffin beauty',
+    home: {
+      title: 'Contest Hall',
+      text: 'A live appeal mini-game with combos, jamming, ranks and ribbons.',
+      accent: 'var(--type-fairy)',
+    },
+  },
+  '/showdown': {
+    keywords: 'higher lower stats quiz minigame duel',
+    home: {
+      title: 'Stat Showdown',
+      text: 'A quick higher-or-lower duel — guess the stronger stat and stack a streak.',
+      accent: 'var(--type-electric)',
+    },
+  },
+  '/adventure': {
+    keywords: 'rpg story overworld quest',
+    home: {
+      title: 'Adventure (RPG)',
+      text: 'A classic tile-world story: pick a starter, catch in the grass, earn a badge.',
+      accent: 'var(--type-ground)',
+    },
+  },
+  '/profile': {
+    keywords: 'trainer save stats',
+    home: {
+      title: 'Trainer Profile',
+      text: 'Your rank, records and achievements across every mode, in one place.',
+      accent: 'var(--accent-2)',
+    },
+  },
+};
+
+/** Pages that have a Home feature card, in registry order. */
+export const HOME_PAGES: readonly (AppPage & { readonly home: HomeCard })[] = APP_PAGES.flatMap(
+  (p) => {
+    const home = PAGE_DETAILS[p.path]?.home;
+    return home ? [{ ...p, home }] : [];
+  },
+);
