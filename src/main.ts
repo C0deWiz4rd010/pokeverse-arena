@@ -2,6 +2,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
 import { App } from './app/app';
 import { buildBackup } from './app/core/storage/backup';
+import { reloadThroughNewestWorker } from './app/core/update/newest-worker';
 import { APP_VERSION } from './app/core/version';
 
 const TEXT = {
@@ -72,7 +73,10 @@ function showStartError(): void {
     return b;
   };
   actions.append(
-    button(t.reload, () => location.reload()),
+    button(
+      t.reload,
+      () => void reloadThroughNewestWorker(navigator.serviceWorker, () => location.reload()),
+    ),
     button(t.backup, downloadBackup),
   );
   box.append(p, actions);

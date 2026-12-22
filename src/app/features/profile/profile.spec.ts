@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SfxService } from '../../core/audio/sfx.service';
 import { HapticsService } from '../../core/haptics/haptics.service';
+import { CacheService } from '../../core/cache/cache.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { SaveService } from '../../core/storage/save.service';
 import { ThemeService } from '../../core/theme/theme.service';
@@ -45,6 +46,11 @@ describe('ProfileComponent', () => {
     enabled: ReturnType<typeof signal<boolean>>;
     toggle: ReturnType<typeof vi.fn>;
   };
+  let cache: {
+    loadState: ReturnType<typeof vi.fn>;
+    deleteState: ReturnType<typeof vi.fn>;
+    clearApiCache: ReturnType<typeof vi.fn>;
+  };
   let anchorClick: ReturnType<typeof vi.spyOn>;
 
   const root = () => fixture.nativeElement as HTMLElement;
@@ -75,9 +81,15 @@ describe('ProfileComponent', () => {
       setVolume: vi.fn(),
     };
     haptics = { supported: true, enabled: signal(true), toggle: vi.fn() };
+    cache = {
+      loadState: vi.fn(() => Promise.resolve(undefined)),
+      deleteState: vi.fn(() => Promise.resolve()),
+      clearApiCache: vi.fn(() => Promise.resolve()),
+    };
     TestBed.configureTestingModule({
       providers: [
         { provide: ToastService, useValue: toast },
+        { provide: CacheService, useValue: cache },
         { provide: SfxService, useValue: sfx },
         { provide: HapticsService, useValue: haptics },
         { provide: PokedexService, useValue: { favorites: signal(new Set([25, 6, 1, 4])) } },
@@ -337,7 +349,7 @@ describe('ProfileComponent', () => {
       await mount();
       root().querySelector<HTMLButtonElement>('.data-actions .btn')!.click();
 
-      expect(anchorClick).toHaveBeenCalled();
+      await vi.waitFor(() => expect(anchorClick).toHaveBeenCalled());
       const json = JSON.parse(await blob!.text()) as {
         app: string;
         entries: Record<string, string>;
@@ -354,6 +366,7 @@ describe('ProfileComponent', () => {
       });
       await mount();
       root().querySelector<HTMLButtonElement>('.data-actions .btn')!.click();
+      await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
       expect(toast.show.mock.calls[0]![0].title).toBe('Export failed');
     });
 
@@ -456,6 +469,102 @@ describe('ProfileComponent', () => {
       await vi.waitFor(() => expect(localStorage.getItem('pv:arena:coins')).toBeNull());
       expect(localStorage.getItem('sfx:volume')).toBe('0.3');
       localStorage.removeItem('sfx:volume');
+    });
+
+    const volt = {
+      id: 25,
+      nickname: 'Volt',
+      ability: 'static',
+      moves: [],
+      level: 12,
+      natureName: 'Timid',
+    };
+    const resetButton = () =>
+      [...root().querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+        b.textContent!.includes('Reset all progress'),
+      )!;
+
+    it('keeps the cached Pokémon data when offline', async () => {
+      await mount();
+      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      byText('Refresh Pokémon data')!.click();
+      await flush();
+      expect(cache.clearApiCache).not.toHaveBeenCalled();
+      expect(toast.show).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'You are offline' }),
+      );
+      online.mockReturnValue(true);
+      byText('Refresh Pokémon data')!.click();
+      await flush();
+      expect(cache.clearApiCache).toHaveBeenCalledTimes(1);
+      online.mockRestore();
+    });
+
+    it('keeps a live service from writing old state back after a reset', async () => {
+      localStorage.setItem('pv:arena:coins', '{"v":1,"data":5}');
+      await mount();
+      answer(true);
+      resetButton().click();
+      await vi.waitFor(() => expect(localStorage.getItem('pv:arena:coins')).toBeNull());
+      // e.g. the RPG flushing on `pagehide` while the page reloads
+      expect(TestBed.inject(SaveService).write('arena:coins', 5)).toBe(false);
+      expect(localStorage.getItem('pv:arena:coins')).toBeNull();
+    });
+
+    it('keeps a live service from overwriting a restored backup', async () => {
+      await mount();
+      answer(true);
+      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
+      await vi.waitFor(() => expect(localStorage.getItem('pv:arena:coins')).not.toBeNull());
+      TestBed.inject(SaveService).write('arena:coins', 999);
+      expect(localStorage.getItem('pv:arena:coins')).toBe('{"v":1,"data":5}');
+    });
+
+    it('lets saving continue when the restore failed', async () => {
+      await mount();
+      answer(true);
+      const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('quota');
+      });
+      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
+      await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
+      spy.mockRestore();
+      expect(TestBed.inject(SaveService).write('arena:coins', 7)).toBe(true);
+    });
+
+    it('exports a roster that still lives in the old IndexedDB slot', async () => {
+      cache.loadState.mockResolvedValue([volt]);
+      let blob: Blob | undefined;
+      (URL.createObjectURL as ReturnType<typeof vi.fn>).mockImplementation((b: Blob) => {
+        blob = b;
+        return 'blob:fake';
+      });
+      await mount();
+      root().querySelector<HTMLButtonElement>('.data-actions .btn')!.click();
+      await vi.waitFor(() => expect(blob).toBeDefined());
+      const json = JSON.parse(await blob!.text()) as { entries: Record<string, string> };
+      expect(json.entries['pv:team-builder:roster']).toContain('Volt');
+      expect(cache.deleteState).toHaveBeenCalledWith('team-builder:roster');
+    });
+
+    it('still exports when the old slot cannot be read', async () => {
+      cache.loadState.mockRejectedValue(new Error('idb'));
+      await mount();
+      root().querySelector<HTMLButtonElement>('.data-actions .btn')!.click();
+      await vi.waitFor(() => expect(anchorClick).toHaveBeenCalled());
+    });
+
+    it('does not let the old roster come back after a reset or a restore', async () => {
+      localStorage.setItem('pv:team-builder:roster', JSON.stringify({ v: 1, data: [volt] }));
+      await mount();
+      answer(true);
+      resetButton().click();
+      await vi.waitFor(() => expect(cache.deleteState).toHaveBeenCalledWith('team-builder:roster'));
+      expect(localStorage.getItem('pv:team-builder:roster')).toBeNull();
+
+      cache.deleteState.mockClear();
+      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
+      await vi.waitFor(() => expect(cache.deleteState).toHaveBeenCalledWith('team-builder:roster'));
     });
   });
 });

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SaveService } from '../storage/save.service';
 import { CAUGHT_KEY, CollectionService, SHINY_KEY } from './collection.service';
 
@@ -52,5 +52,18 @@ describe('CollectionService', () => {
     save().write(CAUGHT_KEY, [1]);
     c.register(4);
     expect(save().read<number[]>(CAUGHT_KEY, [])).toEqual([1, 4]);
+  });
+  it('keeps a catch whose write failed and saves it with the next one', () => {
+    const c = svc();
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    c.register(25);
+    c.refresh();
+    expect(c.isCaught(25)).toBe(true);
+    full.mockRestore();
+    c.register(4);
+    expect(c.isCaught(25)).toBe(true);
+    expect(save().read<number[]>(CAUGHT_KEY, [])).toEqual([25, 4]);
   });
 });

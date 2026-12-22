@@ -93,11 +93,38 @@ describe('UpdateService', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('a controller change it did not ask for does not reload', async () => {
+  it('another tab updating offers a reload but never reloads by itself', async () => {
     TestBed.inject(UpdateService).start();
     await flush();
     container.dispatchEvent(new Event('controllerchange'));
     expect(reload).not.toHaveBeenCalled();
+    const toast = TestBed.inject(ToastService);
+    expect(toast.toasts()).toHaveLength(1);
+    toast.act(toast.toasts()[0]!.id);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('the first install taking control is silent', async () => {
+    container.controller = null;
+    TestBed.inject(UpdateService).start();
+    await flush();
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(TestBed.inject(ToastService).toasts()).toHaveLength(0);
+  });
+
+  it('reloadIntoNewest() activates a version found by the update check', async () => {
+    const svc = TestBed.inject(UpdateService);
+    svc.start();
+    await flush();
+    const waiting = new FakeWorker();
+    reg.update.mockImplementation(() => {
+      reg.waiting = waiting;
+      return Promise.resolve();
+    });
+    await svc.reloadIntoNewest();
+    expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('checks for a new deploy periodically while visible', async () => {

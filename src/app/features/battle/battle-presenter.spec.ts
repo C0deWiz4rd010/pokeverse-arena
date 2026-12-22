@@ -141,6 +141,22 @@ describe('BattlePresenterBase', () => {
     expect(c.fHp()).toBe(70);
   });
 
+  it('keeps a hit a hit when a status line of its own follows (confusion, next mover)', async () => {
+    const c = mount();
+    const done = c.playEvents([
+      move(0),
+      dmg(1, 70), // Dynamic Punch
+      note('Beta became confused!'),
+      move(1),
+      dmg(0, 70),
+      note('Alpha shook off the taunt!'),
+    ]);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(c.fxSpy.impact).toHaveBeenCalledTimes(2);
+    expect(c.fxSpy.chip).not.toHaveBeenCalled();
+  });
+
   it('marks indirect damage numbers with their own float class', async () => {
     const c = mount();
     const done = c.playEvents([move(0), dmg(0, 90), note('Alpha is hit with recoil!')]);

@@ -525,7 +525,8 @@ describe('held items do what they say', () => {
   it('Assault Vest blocks status moves', () => {
     const dance = status('Swords Dance', { boosts: { attack: 2 }, target: 'self' });
     const b = new Battle(
-      fast({ item: 'assault-vest', moves: [dance] }),
+      // With an attack in the set the status pick is refused (only status moves means Struggle).
+      fast({ item: 'assault-vest', moves: [dance, hit()] }),
       slow({ moves: [wait] }),
       1,
     );

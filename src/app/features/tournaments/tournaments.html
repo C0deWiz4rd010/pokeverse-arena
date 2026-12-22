@@ -1,9 +1,5 @@
 <section class="container page">
-  <pv-page-header
-    icon="trophy"
-    [title]="'Tournaments' | t"
-    [subtitle]="subtitle() | t"
-  />
+  <pv-page-header icon="trophy" [title]="'Tournaments' | t" [subtitle]="subtitle() | t" />
 
   @switch (svc.status()) {
     <!-- ───────────────────────────── mode select ───────────────────────────── -->
@@ -164,8 +160,12 @@
       </div>
 
       <!-- Active match / call-to-action / finale -->
-      @if (inMatch() && svc.currentMatchSetup(); as setup) {
-        <pv-tournament-match [setup]="setup" (finished)="onFinished($event)" />
+      @if (liveSetup(); as setup) {
+        <pv-tournament-match
+          [setup]="setup"
+          (settled)="onSettled($event)"
+          (finished)="onFinished($event)"
+        />
       } @else if (svc.status() === 'done' && svc.champion(); as champ) {
         <div class="finale" [class.you]="championIsPlayer()">
           @if (championIsPlayer()) {

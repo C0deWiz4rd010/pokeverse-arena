@@ -46,7 +46,8 @@ export function retryAfterMs(err: unknown, now = Date.now()): number | undefined
  * the network. In-flight requests for the same URL are de-duplicated so a burst
  * of components asking for the same resource only triggers one fetch. Network
  * requests are throttled ({@link MAX_CONCURRENT}) and retried with jittered
- * backoff on transient failures (offline blips, 429, 5xx, timeouts).
+ * backoff on transient failures (offline blips, 429, 5xx, timeouts). An expired cache entry
+ * is refetched, but still served when the network cannot answer.
  */
 @Injectable({ providedIn: 'root' })
 export class PokeApiClient {
@@ -83,13 +84,25 @@ export class PokeApiClient {
       this.notFound.delete(url);
     }
 
+    // Known to be offline: don't make the caller sit through the retries first.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      const offline = await this.cache.getStale<T>(url);
+      if (offline !== undefined) return offline;
+    }
+
     try {
       const data = await this.fetchWithRetry<T>(url);
       // The cache write is off the critical path; a failed write only costs a refetch later.
       void this.cache.set(url, data, ttlMs).catch(() => undefined);
       return data;
     } catch (err) {
-      if (err instanceof HttpErrorResponse && err.status === 404) this.rememberNotFound(url);
+      const status = err instanceof HttpErrorResponse ? err.status : undefined;
+      if (status === 404) this.rememberNotFound(url);
+      // 200 = an unreadable answer (captive portal). A real "no" (404 …) is not papered over.
+      else if (status === 200 || isRetryableStatus(status)) {
+        const stale = await this.cache.getStale<T>(url);
+        if (stale !== undefined) return stale;
+      }
       throw err;
     }
   }

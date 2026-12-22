@@ -185,4 +185,23 @@ describe('EnvelopeStore', () => {
       expect(remove).toHaveBeenCalledWith('storage', expect.any(Function));
     });
   });
+
+  describe('seal', () => {
+    it('ignores writes and removes without reporting a failure, until unsealed', () => {
+      const failed = vi.fn();
+      const s = new EnvelopeStore(failed);
+      s.write('x', 1);
+      s.seal();
+      expect(s.write('x', 2)).toBe(false);
+      expect(s.write('y', 2)).toBe(false);
+      s.remove('x');
+      expect(s.read('x', 0)).toBe(1);
+      expect(localStorage.getItem('pv:y')).toBeNull();
+      expect(failed).not.toHaveBeenCalled();
+
+      s.unseal();
+      expect(s.write('x', 3)).toBe(true);
+      expect(s.read('x', 0)).toBe(3);
+    });
+  });
 });

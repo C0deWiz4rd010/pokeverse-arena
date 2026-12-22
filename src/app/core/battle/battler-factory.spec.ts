@@ -434,6 +434,23 @@ describe('BattlerFactory', () => {
     });
   });
 
+  describe('default move set cache', () => {
+    it('does not keep a set that was picked with a failed move download', async () => {
+      const entries = learn([
+        [moveDto('slam', 80), 10],
+        [moveDto('pound', 40), 1],
+      ]);
+      api.move.mockRejectedValueOnce(new Error('offline'));
+      const dto = pokemonDto({ moves: entries });
+      expect((await factory.buildBattlerFromDto(dto)).moves).toHaveLength(1);
+      expect((await factory.buildBattlerFromDto(dto)).moves).toHaveLength(2);
+      // The complete set is cached from here on.
+      const calls = api.move.mock.calls.length;
+      await factory.buildBattlerFromDto(dto);
+      expect(api.move.mock.calls).toHaveLength(calls);
+    });
+  });
+
   describe('move selection (level mode)', () => {
     it('uses moves known at the level, most recently learned first', async () => {
       const entries = learn([

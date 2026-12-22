@@ -762,4 +762,72 @@ describe('TeamBuilderService', () => {
       expect(svc.pending().map((p) => p.id)).toEqual([25]);
     });
   });
+
+  it('lets the latest external change win when an older one loads more slowly', async () => {
+    const { svc, api } = setup();
+    await svc.ready;
+    let release = (): void => undefined;
+    api.pokemon.mockImplementation((k: number | string) =>
+      Number(k) === 25
+        ? new Promise<PokemonDto>((resolve) => (release = () => resolve(dto(byId(k)!))))
+        : Promise.resolve(dto(byId(k)!)),
+    );
+    const otherTab = (id: number): void => {
+      const member = {
+        id,
+        nickname: '',
+        ability: '',
+        moves: [],
+        level: 50,
+        natureName: 'Timid',
+      };
+      localStorage.setItem(ROSTER_KEY, JSON.stringify({ v: 1, data: [member] }));
+      window.dispatchEvent(new StorageEvent('storage', { key: ROSTER_KEY }));
+    };
+    otherTab(25);
+    otherTab(133);
+    await settle();
+    release();
+    await settle();
+    expect(svc.team().map((m) => m.name)).toEqual(['eevee']);
+    expect(savedRoster()?.map((s) => s.id)).toEqual([133]);
+  });
+
+  describe('undo after the team filled up again', () => {
+    const six = ['bulbasaur', 'charmander', 'squirtle', 'pikachu', 'eevee', 'mew'];
+
+    it('refuses instead of silently dropping a member', async () => {
+      const { svc } = setup();
+      await svc.add('pikachu');
+      svc.remove(svc.team()[0]!.uid);
+      for (const name of ['bulbasaur', 'charmander', 'squirtle', 'eevee', 'mew', 'chikorita']) {
+        await svc.add(name);
+      }
+      const names = svc.team().map((m) => m.name);
+      expect(svc.undo()).toBe(false);
+      expect(svc.team().map((m) => m.name)).toEqual(names);
+      expect(svc.canUndo()).toBe(true);
+
+      svc.team.update((t) => t.slice(0, 5));
+      expect(svc.undo()).toBe(true);
+      expect(svc.team().map((m) => m.name)).toContain('pikachu');
+      expect(svc.team()).toHaveLength(6);
+    });
+
+    it('keeps members added after a removal when there is room', async () => {
+      const { svc } = setup();
+      await svc.add(six[0]!);
+      await svc.add(six[1]!);
+      svc.remove(svc.team()[0]!.uid);
+      await svc.add(six[2]!);
+      expect(svc.undo()).toBe(true);
+      expect(svc.team().map((m) => m.name)).toEqual(['bulbasaur', 'charmander', 'squirtle']);
+    });
+  });
+
+  it('reports whether add worked', async () => {
+    const { svc } = setup();
+    expect(await svc.add('pikachu')).toBe(true);
+    expect(await svc.add('missingno')).toBe(false);
+  });
 });

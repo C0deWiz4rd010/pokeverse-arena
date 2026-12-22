@@ -26,7 +26,8 @@ import {
 import { gauntletUnlocked } from '../../game/arena/elite-four';
 import { dummyMatch, playerTrainer } from '../../game/arena/match-setup';
 import { ArenaGauntlet } from './arena-gauntlet.service';
-import { ArenaProgressStore } from './arena-progress.store';
+import { ArenaProgressStore, type GymPayout } from './arena-progress.store';
+import { dailyKey } from '../../game/daily/daily';
 import { ArenaTeams, TEAM_SIZE } from './arena-teams.service';
 
 export type { GauntletView } from './arena-gauntlet.service';
@@ -52,6 +53,7 @@ export interface ArenaReward {
   readonly stars: 0 | 1 | 2 | 3;
   readonly bestStars: number;
   readonly coins: number;
+  readonly payout: GymPayout;
   readonly firstClear: boolean;
   readonly gauntletJustUnlocked: boolean;
 }
@@ -204,22 +206,35 @@ export class ArenaService {
    * battle or a gauntlet fight counts as lost. Call when the Arena screen opens.
    */
   settleAbandonedMatch(): void {
-    if (this.status() === 'battle' && this.gymInProgress) {
-      this.finish({ playerWon: false, playerFinalHp: [] });
+    if (this.status() === 'battle') {
+      if (this.reward()) this.showReward();
+      else if (this.gymInProgress) this.finish({ playerWon: false, playerFinalHp: [] });
       return;
     }
-    if (this.status() === 'gauntlet' && this.gauntlet.settleAbandoned()) {
-      this.status.set('hub');
-    }
+    if (this.status() !== 'gauntlet') return;
+    if (this.gauntlet.isSettled()) void this.continueGauntlet();
+    else if (this.gauntlet.settleAbandoned()) this.status.set('hub');
   }
 
+  /** The player pressed Continue on the result card: show the reward. */
   finish(outcome: MatchOutcome): void {
-    this.gymInProgress = false;
-    const leader = this.activeLeader();
-    if (!leader) {
+    if (!this.activeLeader()) {
+      this.gymInProgress = false;
       this.status.set('hub');
       return;
     }
+    this.settle(outcome);
+    this.showReward();
+  }
+
+  /**
+   * Record and save the result as soon as the battle ends, while the result card is still up.
+   * Only the first call per challenge counts.
+   */
+  settle(outcome: MatchOutcome): void {
+    const leader = this.activeLeader();
+    if (!leader || !this.setup() || this.reward()) return;
+    this.gymInProgress = false;
     const survivors = outcome.playerFinalHp.filter((hp) => hp > 0).length;
     const teamSize = this.setup()?.playerTeam.length ?? TEAM_SIZE;
     const stars = outcome.playerWon ? starsFor(survivors, teamSize) : 0;
@@ -227,8 +242,12 @@ export class ArenaService {
     const before = this.gauntletOpen();
 
     let coins = 0;
+    let payout: GymPayout = 'none';
     if (outcome.playerWon) {
-      coins = leader.order * 10 + (firstClear ? 40 : 0) + stars * 8 + (this.isRematch ? 30 : 0);
+      payout = this.progressStore.claimGymPayout(leader.type, dailyKey());
+      const base = leader.order * 10 + stars * 8;
+      if (payout === 'first') coins = base + 40 + (this.isRematch ? 30 : 0);
+      else if (payout === 'rematch') coins = Math.round(base / 2);
       this.progressStore.addCoins(coins);
       if (firstClear) this.progressStore.awardBadge(leader.type);
       this.progressStore.recordStars(leader.type, stars);
@@ -240,9 +259,14 @@ export class ArenaService {
       stars,
       bestStars: this.starsFor(leader.type),
       coins,
+      payout,
       firstClear,
       gauntletJustUnlocked: !before && this.gauntletOpen(),
     });
+  }
+
+  private showReward(): void {
+    if (!this.reward()) return;
     this.setup.set(null);
     this.intro.set(null);
     this.status.set('reward');
@@ -260,9 +284,15 @@ export class ArenaService {
    * reward screen shows the defeat) — there are no free retries.
    */
   abandon(): void {
-    if (this.status() === 'battle' && this.gymInProgress) {
-      this.finish({ playerWon: false, playerFinalHp: [] });
-      return;
+    if (this.status() === 'battle') {
+      if (this.reward()) {
+        this.showReward();
+        return;
+      }
+      if (this.gymInProgress) {
+        this.finish({ playerWon: false, playerFinalHp: [] });
+        return;
+      }
     }
     this.setup.set(null);
     this.intro.set(null);
@@ -307,8 +337,19 @@ export class ArenaService {
     }
   }
 
-  async finishGauntletMatch(outcome: MatchOutcome): Promise<void> {
-    if (this.gauntlet.advance(outcome) === 'over') {
+  /** Record and save a gauntlet fight as soon as it ends (once per fight). */
+  settleGauntletMatch(outcome: MatchOutcome): void {
+    this.gauntlet.settle(outcome);
+  }
+
+  /** The player pressed Continue: settle if not done yet, then move on. */
+  finishGauntletMatch(outcome: MatchOutcome): Promise<void> {
+    this.settleGauntletMatch(outcome);
+    return this.continueGauntlet();
+  }
+
+  private async continueGauntlet(): Promise<void> {
+    if (this.gauntlet.proceed() === 'over') {
       this.status.set('hub');
       return;
     }

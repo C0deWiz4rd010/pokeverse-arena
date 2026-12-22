@@ -52,8 +52,8 @@ export function simulateMatch(
     collect(tb.takeTurn(tb.chooseAction(0), tb.chooseAction(1)), log);
   }
 
-  const hpA = tb.hp(0);
-  const hpB = tb.hp(1);
+  const hpA = tb.carriedHp(0);
+  const hpB = tb.carriedHp(1);
   const survivorsA = tb.survivors(0);
   const survivorsB = tb.survivors(1);
   const winner: 0 | 1 = decideWinner(

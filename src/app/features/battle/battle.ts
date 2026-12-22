@@ -10,6 +10,7 @@ import {
   signal,
   untracked,
   viewChild,
+  DestroyRef,
 } from '@angular/core';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { DailyService } from './daily.service';
@@ -68,6 +69,8 @@ export class BattleComponent extends BattlePresenterBase {
   private readonly toasts = inject(ToastService);
   /** One emoji per player turn of the current daily run (for sharing). */
   private dailyMarks: string[] = [];
+  /** The daily being fought: a run past midnight keeps its day, and only its first fight counts. */
+  private dailyRun: { key: string; seed: number | string; counts: boolean } | null = null;
 
   /** `?daily=1` (e.g. from the command palette) jumps straight into the daily. */
   readonly dailyParam = input<string | undefined>(undefined, { alias: 'daily' });
@@ -169,6 +172,8 @@ export class BattleComponent extends BattlePresenterBase {
   constructor() {
     super();
     void this.pokedex.ensureLoaded();
+    // Leaving mid-fight frees the daily attempt for other tabs.
+    inject(DestroyRef).onDestroy(() => this.daily.leave());
     // Keep the battle log pinned to the newest line as it streams in.
     effect(() => {
       this.log();
@@ -223,13 +228,17 @@ export class BattleComponent extends BattlePresenterBase {
     this.phase.set('loading');
     this.error.set(null);
     try {
+      const key = this.daily.today;
       const m = this.daily.matchup;
       const [player, opponent] = await Promise.all([
         this.svc.buildBattler(m.playerId, m.level),
         this.svc.buildBattler(m.opponentId, m.level),
       ]);
-      // The attempt counts from here — a failed download does not spend the day's try.
-      this.daily.begin();
+      // The attempt counts from here — neither a failed download nor leaving during it
+      // spends the day's try.
+      if (this.isDisposed) return;
+      this.dailyRun = { key, seed: m.seed, counts: true };
+      void this.daily.begin();
       this.beginBattle(player, opponent, m.seed);
     } catch {
       this.error.set('Could not load today’s challengers. Check your connection and retry.');
@@ -298,14 +307,15 @@ export class BattleComponent extends BattlePresenterBase {
       this.winner.set(this.battle.state.winner);
       this.phase.set('done');
       // First daily attempt of the day feeds the streak; retries are for fun.
-      if (this.mode() === 'daily') this.daily.report(this.battle.state.winner === 0);
+      if (this.mode() === 'daily' && this.dailyRun?.counts)
+        this.daily.report(this.battle.state.winner === 0);
     }
   }
 
   /** Copy (or natively share) the Wordle-style result of a daily run. */
   protected async shareDaily(): Promise<void> {
     const text = buildShareText({
-      key: this.daily.today,
+      key: this.dailyRun?.key ?? this.daily.today,
       won: this.outcomeWon(),
       turns: this.battle?.state.turn ?? this.dailyMarks.length,
       streak: this.daily.streak(),
@@ -334,11 +344,9 @@ export class BattleComponent extends BattlePresenterBase {
     const opponent = this.opponent();
     if (!player || !opponent) return;
     // A daily rematch replays the exact same seeded battle.
-    this.beginBattle(
-      player,
-      opponent,
-      this.mode() === 'daily' ? this.daily.matchup.seed : Date.now(),
-    );
+    const daily = this.mode() === 'daily' ? this.dailyRun : null;
+    if (daily) daily.counts = false;
+    this.beginBattle(player, opponent, daily?.seed ?? Date.now());
   }
 
   protected newBattle(): void {

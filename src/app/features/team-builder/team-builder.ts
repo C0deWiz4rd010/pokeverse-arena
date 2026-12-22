@@ -318,7 +318,16 @@ export class TeamBuilderComponent {
   }
 
   protected undo(): void {
-    this.store.undo();
+    if (this.store.undo() || !this.store.canUndo()) return;
+    this.toast.show(
+      {
+        title: 'Your team is full',
+        text: 'Remove a member first, then undo again.',
+        icon: 'triangle-alert',
+        kind: 'info',
+      },
+      8000,
+    );
   }
 
   /** A toast with an "Undo" button after a destructive action. */
@@ -328,7 +337,7 @@ export class TeamBuilderComponent {
         title,
         icon: 'rotate-ccw',
         kind: 'info',
-        action: { label: 'Undo', run: () => void this.store.undo() },
+        action: { label: 'Undo', run: () => this.undo() },
       },
       8000,
     );

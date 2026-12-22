@@ -1,7 +1,7 @@
 import { inject } from '@angular/core';
 import type { NavigationError } from '@angular/router';
 import { ToastService } from '../ui/toast/toast.service';
-import { PAGE_RELOAD } from './page-reload';
+import { UpdateService } from './update.service';
 
 const RELOAD_KEY = 'pv:chunk-reload';
 const RELOAD_COOLDOWN_MS = 60_000;
@@ -41,7 +41,8 @@ function isOffline(): boolean {
 export function chunkAwareNavigationErrorHandler(e: NavigationError): void {
   // The router runs navigation-error handlers inside an injection context.
   const toast = inject(ToastService);
-  const reload = inject(PAGE_RELOAD);
+  const updates = inject(UpdateService);
+  const reload = () => void updates.reloadIntoNewest();
   if (!isChunkLoadError(e.error)) {
     console.error('Navigation error', e.error);
     return;

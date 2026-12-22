@@ -12,5 +12,10 @@ export * from './rules';
 export * from './move-checks';
 export * from './movesets';
 export { Battle } from './battle';
-export { TeamBattle, type TeamAction, type TeamBattleState } from './team-battle';
+export {
+  TeamBattle,
+  type SwitchSnapshot,
+  type TeamAction,
+  type TeamBattleState,
+} from './team-battle';
 export * from './field-effects';

@@ -5,7 +5,8 @@ import { BattlerFactory } from '../../core/battle/battler-factory';
 import type { PokemonDto } from '../../core/dto/pokeapi.dto';
 import type { Battler } from '../../game/engine';
 import { pickemMultiplier, teamPower } from '../../game/tournament';
-import { TournamentService } from './tournaments.service';
+import { TOURNAMENT_RUN_KEY, TournamentService } from './tournaments.service';
+import { SaveService } from '../../core/storage/save.service';
 
 function dto(id: number): PokemonDto {
   const names = ['hp', 'attack', 'defense', 'special-attack', 'special-defense', 'speed'];
@@ -458,5 +459,60 @@ describe('TournamentService', () => {
     expect(svc.lastRun()).toBeNull();
     expect(svc.history()).toHaveLength(1);
     expect(svc.rival().name).toBe(rivalName);
+  });
+
+  describe('quitting a cup', () => {
+    it('pays no prize and no pick bonus for a forfeited run, but records it', async () => {
+      const svc = create();
+      await svc.startMode('classic');
+      svc.makePick(svc.contenders().find((t) => !t.isPlayer)!.id);
+      svc.forfeitRun();
+      expect(svc.history()).toHaveLength(1);
+      expect(svc.history()[0]!.prize).toBe(0);
+      expect(svc.history()[0]!.pickBonus).toBeUndefined();
+    });
+
+    it('pays nothing when an unfinished league is abandoned from the lobby', async () => {
+      const svc = create();
+      await svc.startMode('classic', 'round-robin');
+      svc.recordPlayerOutcome(true);
+      svc.beginMatch();
+      svc.abandonSavedRun();
+      expect(svc.history()[0]!.prize).toBe(0);
+    });
+  });
+
+  describe('a second tab', () => {
+    const otherTab = (data: unknown): void => {
+      if (data === null) localStorage.removeItem(`pv:${TOURNAMENT_RUN_KEY}`);
+      else localStorage.setItem(`pv:${TOURNAMENT_RUN_KEY}`, JSON.stringify({ v: 1, data }));
+      window.dispatchEvent(new StorageEvent('storage', { key: `pv:${TOURNAMENT_RUN_KEY}` }));
+    };
+    const stored = (): { runSalt: string } | null =>
+      TestBed.inject(SaveService).read<{ runSalt: string } | null>(TOURNAMENT_RUN_KEY, null);
+
+    it('makes the stale tab stop writing and offer the saved cup', async () => {
+      const svc = create();
+      await svc.startMode('classic');
+      svc.beginMatch();
+      const other = { ...stored()!, runSalt: 'other-tab', inProgress: null };
+      otherTab(other);
+
+      expect(svc.status()).toBe('idle');
+      expect(svc.savedRun()!.runSalt).toBe('other-tab');
+      svc.recordPlayerOutcome(true);
+      svc.settleAbandonedMatch();
+      expect(stored()!.runSalt).toBe('other-tab');
+    });
+
+    it('does not delete the other tab cup when a finished screen is left', async () => {
+      const svc = create();
+      await svc.startMode('classic');
+      svc.recordPlayerOutcome(false);
+      const snap = TestBed.inject(SaveService);
+      snap.write(TOURNAMENT_RUN_KEY, { marker: true });
+      svc.reset();
+      expect(stored()).toEqual({ marker: true });
+    });
   });
 });

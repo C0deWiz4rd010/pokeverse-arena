@@ -14,11 +14,22 @@
  *   healing when it outpaces the incoming damage.
  *
  * Taunt and Assault Vest take status moves out of the pool.
+ *
+ * `elite` plays fair: of the foe's moves it only knows those already used
+ * ({@link BattleSide.revealed}) and assumes a plausible STAB attack for the rest.
  */
 import { SeededRng } from '../../core/utils/rng';
 import { abilityById } from './abilities';
 import type { BattleMove, BattleSide, Field, SideIndex } from './battle-types';
-import { computeMoveDamage, expectedHits, moveEffectiveness, sideTypes, stabFor } from './damage';
+import {
+  battlerGrounded,
+  computeMoveDamage,
+  expectedHits,
+  moveEffectiveness,
+  sideTypes,
+  stabFor,
+} from './damage';
+import { screenAllowed } from './field-effects';
 import { HAZARD_INFO } from './hazards';
 import { itemById } from './items';
 import {
@@ -34,6 +45,7 @@ import {
 import type { BattleRules } from './rules';
 import { MAX_STAGE, MIN_STAGE, stageMultiplier, type BoostableStat } from './stat-stages';
 import { paralysisSpeedFactor, type StatusCondition } from './status';
+import { terrainBlocksPriority } from './terrain';
 
 export type AiTier = 'random' | 'basic' | 'strong' | 'elite';
 
@@ -61,6 +73,48 @@ const STATUS_VALUE: Partial<Record<StatusCondition, number>> = {
   poison: 26,
   freeze: 34,
 };
+
+/** Base power of the STAB attack `elite` assumes for a type it has not seen yet. */
+const ASSUMED_STAB_POWER = 80;
+
+/** Psychic Terrain stops increased-priority attacks on grounded targets. */
+function priorityBlocked(move: BattleMove, ctx: AiContext): boolean {
+  return terrainBlocksPriority(
+    ctx.field.terrain,
+    move.priority ?? 0,
+    battlerGrounded(ctx.defender),
+  );
+}
+
+/** The foe moves the AI has actually seen. */
+function revealedMoves(foe: BattleSide): BattleMove[] {
+  return (foe.revealed ?? []).flatMap((i) => foe.battler.moves[i] ?? []);
+}
+
+/**
+ * What `elite` expects the foe to attack with: the seen moves (with PP left) and, while moves
+ * are still unknown, one ordinary STAB attack per type it has not shown an attack of.
+ */
+function expectedFoeAttacks(foe: BattleSide): BattleMove[] {
+  const seen = revealedMoves(foe);
+  const usable = (foe.revealed ?? [])
+    .filter((i) => hasPp(foe, i))
+    .flatMap((i) => foe.battler.moves[i] ?? []);
+  if (seen.length >= foe.battler.moves.length) return usable;
+  const special = foe.battler.stats['special-attack'] > foe.battler.stats.attack;
+  const assumed = [...new Set([...foe.battler.types, ...sideTypes(foe)])]
+    .filter((type) => !seen.some((m) => !isStatusMove(m) && m.type === type))
+    .map(
+      (type): BattleMove => ({
+        name: 'assumed-stab',
+        type,
+        power: ASSUMED_STAB_POWER,
+        accuracy: 100,
+        damageClass: special ? 'special' : 'physical',
+      }),
+    );
+  return [...usable, ...assumed];
+}
 
 /** Pick the move index the AI will use this turn (-1 = Struggle, for a Pokémon without moves). */
 export function chooseAiMove(ctx: AiContext, tier: AiTier): number {
@@ -98,7 +152,7 @@ export function chooseAiMove(ctx: AiContext, tier: AiTier): number {
  * immunity, an absorbing ability or an Air Balloon; multi-hit moves count their average hits.
  */
 export function estimateDamage(move: BattleMove, ctx: AiContext): number {
-  if (isStatusMove(move)) return 0;
+  if (isStatusMove(move) || priorityBlocked(move, ctx)) return 0;
   const { attacker, defender } = ctx;
   if (absorbFor(attacker, defender, move)) return 0;
   if (moveEffectiveness(move, sideTypes(defender), ctx.rules) === 0) return 0;
@@ -136,6 +190,7 @@ function scoreMove(move: BattleMove, ctx: AiContext, tier: AiTier): number {
 
 function scoreDamaging(move: BattleMove, ctx: AiContext, tier: AiTier): number {
   const { attacker, defender } = ctx;
+  if (priorityBlocked(move, ctx)) return 0;
   if (tier === 'basic') {
     if (absorbFor(attacker, defender, move)) return 0;
     const raw =
@@ -215,10 +270,16 @@ function scoreStatus(move: BattleMove, ctx: AiContext, tier: AiTier): number {
   }
 
   const me = ctx.attackerIndex;
-  const foeHasStatusPlan = defender.battler.moves.some(
+  const foeMoves = tier === 'elite' ? revealedMoves(defender) : defender.battler.moves;
+  const foeHasStatusPlan = foeMoves.some(
     (m) => m.power <= 0 && (m.healing || m.boosts || m.setsHazard),
   );
-  if (move.setsScreen && me !== undefined && ctx.field.screens[me][move.setsScreen] === 0) {
+  if (
+    move.setsScreen &&
+    me !== undefined &&
+    ctx.field.screens[me][move.setsScreen] === 0 &&
+    screenAllowed(move.setsScreen, field.weather)
+  ) {
     score += hpFrac > 0.5 ? 30 : 12;
   }
   if (move.setsTailwind && me !== undefined && ctx.field.tailwind[me] === 0) score += 26;
@@ -308,14 +369,13 @@ function foeThreat(ctx: AiContext): Threat {
   };
   let damage = 0;
   let priority = 0;
-  ctx.defender.battler.moves.forEach((m, i) => {
-    if (!hasPp(ctx.defender, i)) return;
+  for (const m of expectedFoeAttacks(ctx.defender)) {
     const d = estimateDamage(m, back) * (hitChance(m, ctx.defender, ctx.attacker) / 100);
     if (d > damage) {
       damage = d;
       priority = m.priority ?? 0;
     }
-  });
+  }
   const mine = approxSpeed(ctx.attacker, ctx.field, ctx.attackerIndex);
   const theirs = approxSpeed(ctx.defender, ctx.field, back.attackerIndex);
   const outspeeds = ctx.field.trickRoom > 0 ? theirs <= mine : theirs >= mine;

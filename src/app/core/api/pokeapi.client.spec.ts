@@ -7,10 +7,13 @@ import { PokeApiClient, retryAfterMs } from './pokeapi.client';
 
 describe('PokeApiClient', () => {
   const store = new Map<string, unknown>();
+  /** Rows that are expired but still stored. */
+  const stale = new Map<string, unknown>();
   const http = { get: vi.fn() };
 
   beforeEach(() => {
     store.clear();
+    stale.clear();
     http.get.mockReset();
     vi.spyOn(Math, 'random').mockReturnValue(0); // zero backoff delay
     TestBed.configureTestingModule({
@@ -20,6 +23,7 @@ describe('PokeApiClient', () => {
           provide: CacheService,
           useValue: {
             get: async (k: string) => store.get(k),
+            getStale: async (k: string) => stale.get(k) ?? store.get(k),
             set: async (k: string, v: unknown) => void store.set(k, v),
           },
         },
@@ -28,6 +32,35 @@ describe('PokeApiClient', () => {
   });
 
   const err = (status: number) => throwError(() => new HttpErrorResponse({ status }));
+
+  it.each([0, 429, 503])('serves the expired copy when the network fails (%i)', async (status) => {
+    stale.set('https://x/s', { old: true });
+    http.get.mockReturnValue(err(status));
+    expect(await TestBed.inject(PokeApiClient).get('https://x/s')).toEqual({ old: true });
+    expect(http.get).toHaveBeenCalledTimes(3);
+  });
+
+  it('serves the expired copy at once when the browser is offline', async () => {
+    stale.set('https://x/s', 1);
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    expect(await TestBed.inject(PokeApiClient).get('https://x/s')).toBe(1);
+    expect(http.get).not.toHaveBeenCalled();
+    online.mockRestore();
+  });
+
+  it('refetches an expired entry when the network works', async () => {
+    stale.set('https://x/s', 'old');
+    http.get.mockReturnValue(of('new'));
+    expect(await TestBed.inject(PokeApiClient).get('https://x/s')).toBe('new');
+  });
+
+  it('does not hide a real 404 behind a stale copy', async () => {
+    stale.set('https://x/s', 'old');
+    http.get.mockReturnValue(err(404));
+    await expect(TestBed.inject(PokeApiClient).get('https://x/s')).rejects.toBeInstanceOf(
+      HttpErrorResponse,
+    );
+  });
 
   it('retries transient failures and then succeeds', async () => {
     http.get

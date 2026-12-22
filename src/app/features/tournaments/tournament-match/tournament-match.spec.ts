@@ -258,6 +258,57 @@ describe('TournamentMatchComponent', () => {
     expect(outcomes).toEqual([{ playerWon: false, playerFinalHp: [0], foeFinalHp: [400] }]);
   });
 
+  it('settles the result exactly once, as soon as the battle ends', async () => {
+    const c = mount(setupFor([bruiser('Alpha')], [frail('Gamma')]));
+    const settled: MatchOutcome[] = [];
+    fixture.componentInstance.settled.subscribe((o) => settled.push(o));
+    press('1');
+    // Already there while the last turn is still playing: leaving now must not lose the win.
+    expect(c.done()).toBe(false);
+    expect(settled).toHaveLength(1);
+    expect(settled[0]!.playerWon).toBe(true);
+    await settle();
+    expect(outcomes).toHaveLength(0);
+    c.continue();
+    expect(settled).toHaveLength(1);
+    expect(outcomes).toEqual(settled);
+  });
+
+  it('keeps replacing a CPU Pokémon that faints to hazards on the way in', async () => {
+    const spikes: BattleMove = {
+      name: 'Spikes',
+      type: 'ground',
+      power: 0,
+      accuracy: 0,
+      damageClass: 'status',
+      setsHazard: 'spikes',
+    };
+    const c = mount(
+      setupFor(
+        [slayer('Slayer')].map((m) => ({ ...m, moves: [spikes, tackle] })),
+        [frail('Lead'), frail('Second'), frail('Third')],
+        { foeStartHp: [20, 1, 1] },
+      ),
+    );
+    press('1');
+    await settle();
+    press('2');
+    await settle();
+    expect(c.done()).toBe(true);
+    expect(c.playerWon()).toBe(true);
+  });
+
+  it('shows a newcomer at the HP it came in with, not at the end-of-turn HP', async () => {
+    const beta = bruiser('Beta', { stats: { ...bruiser('B').stats, hp: 500 } });
+    const c = mount(setupFor([bruiser('Alpha'), beta], [slayer('Slayer')]));
+    press('s');
+    press('2');
+    await vi.advanceTimersByTimeAsync(100); // inside the send-out beat, before the foe's hit
+    expect(c.pHp()).toBe(500);
+    await settle();
+    expect(c.pHp()).toBeLessThan(500);
+  });
+
   it('forces a replacement after a faint and resumes with the chosen mon', async () => {
     const c = mount(setupFor([frail('Fragile'), bruiser('Backup')], [slayer('Slayer')]));
     press('1');

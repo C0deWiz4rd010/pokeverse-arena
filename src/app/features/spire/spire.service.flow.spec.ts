@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-misused-promises */
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BattlerFactory } from '../../core/battle/battler-factory';
@@ -102,12 +101,8 @@ describe('SpireService battle flow', () => {
       expect(setup.foeAce).toContain('forbidden splice');
     });
 
-    it('survives some foes failing and aborts back to the map when none load', async () => {
+    it('aborts back to the map when a foe fails to load', async () => {
       const svc = await started();
-      buildBattler.mockImplementationOnce(() => Promise.reject(new Error('x')));
-      await svc.chooseNode(battleNode('battle'));
-      expect(svc.setup()!.foeTeam).toHaveLength(1);
-
       buildBattler.mockRejectedValue(new Error('offline'));
       await svc.chooseNode(battleNode('battle'));
       expect(svc.phase()).toBe('map');

@@ -23,6 +23,7 @@ import { IconComponent } from '../../core/ui/icon/icon';
 import { CryService } from '../../core/audio/cry.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { TeamBuilderService } from '../team-builder/team-builder.service';
+import { ToastService } from '../../core/ui/toast/toast.service';
 import { kgToLbs, metersToFeet, padId, titleCase } from '../../core/ui/format';
 import { animatedSprite, officialArtwork } from '../../core/api/pokeapi-endpoints';
 import { groupDefenses } from '../../core/utils/type-chart';
@@ -78,6 +79,7 @@ export class PokemonDetailComponent {
   protected readonly cry = inject(CryService);
   private readonly dex = inject(PokedexService);
   private readonly team = inject(TeamBuilderService);
+  private readonly toast = inject(ToastService);
   private readonly location = inject(Location);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -360,8 +362,17 @@ export class PokemonDetailComponent {
   protected async addToTeam(): Promise<void> {
     const p = this.pokemon();
     if (!p || this.team.full()) return;
-    await this.team.add(p.name);
-    this.addedToTeam.set(true);
+    const added = await this.team.add(p.name);
+    // Another Pokémon may be on screen by now.
+    if (this.pokemon()?.id !== p.id) return;
+    if (added) this.addedToTeam.set(true);
+    else
+      this.toast.show({
+        title: 'Could not add to your team',
+        text: 'Check your connection and try again.',
+        icon: 'triangle-alert',
+        kind: 'error',
+      });
   }
 
   protected toggleAbility(name: string): void {

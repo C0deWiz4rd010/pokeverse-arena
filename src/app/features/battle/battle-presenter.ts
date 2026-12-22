@@ -86,12 +86,17 @@ export function hpPercent(hp: number, max: number): number {
   return Math.min(100, Math.max(0, Math.round((hp / max) * 100)));
 }
 
+/** The engine's log lines that explain the indirect damage event right before them. */
+const INDIRECT_NOTE =
+  /(?:was|is) hurt by |is buffeted by |is hit with recoil!|is sapped by Leech Seed!|hurt itself in its confusion!/;
+
 /**
  * Whether a damage event is indirect (burn, poison, weather, hazards, recoil, Life Orb,
  * Substitute, a confusion self-hit) rather than the resolving move's hit. The engine marks
  * neither, so the presenter reads the event order: a hit lands on the side opposite the move
  * that is resolving (`hitFrom`), while indirect damage happens with no move resolving (end of
- * turn, a switch-in), to the mover itself, or is explained by the very next event.
+ * turn, a switch-in), to the mover itself, or is explained by the very next event. Any other
+ * line after a hit ("became confused!", the next mover's status) leaves it a hit.
  */
 export function isIndirectDamage(
   ev: DamageEvent,
@@ -99,7 +104,8 @@ export function isIndirectDamage(
   next: BattleEvent | undefined,
 ): boolean {
   if (hitFrom === null || ev.side === hitFrom) return true;
-  return next?.kind === 'status' || next?.kind === 'substitute';
+  if (next?.kind === 'status') return INDIRECT_NOTE.test(next.text);
+  return next?.kind === 'substitute';
 }
 
 /** Per-event pacing (ms); components may override to re-pace their UI. */
@@ -358,8 +364,11 @@ export abstract class BattlePresenterBase {
 
   /* ------------------------------------------------------------- hooks */
 
-  /** A side's active changed (switch resolved) — refresh sprites/HP from the engine. */
-  protected abstract syncSide(side: SideIndex): void;
+  /**
+   * A side's active changed (switch resolved) — refresh sprites/HP from the engine. `entry` is
+   * the `switch` event, for hosts that can look up how the newcomer walked in.
+   */
+  protected abstract syncSide(side: SideIndex, entry?: BattleEvent): void;
   /** After a switch-in has been presented (cries, ace quips…). */
   protected onSwitched(_side: SideIndex): void {}
   /** After a faint line has been shown (cries…). */
@@ -395,7 +404,7 @@ export abstract class BattlePresenterBase {
         break;
       case 'switch':
         this.hitFrom = null;
-        this.syncSide(ev.side);
+        this.syncSide(ev.side, ev);
         if (this.lively()) this.pulseEnter(ev.side);
         this.onSwitched(ev.side);
         this.append(ev.text, 'switch');

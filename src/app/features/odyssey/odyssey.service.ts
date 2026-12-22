@@ -23,7 +23,11 @@ import {
   startDailyRun,
   type DailyRunRecord,
 } from '../../game/run/daily-run';
-import { parseOdysseyRun, type OdysseyRunSnapshot } from '../../game/run/run-snapshot';
+import {
+  parseOdysseyRun,
+  type DazedFoe,
+  type OdysseyRunSnapshot,
+} from '../../game/run/run-snapshot';
 import { dailyKey } from '../../game/daily/daily';
 import { scaleStats } from '../../game/tournament';
 import { SaveService } from '../../core/storage/save.service';
@@ -95,7 +99,7 @@ export interface OdysseyItemChoice {
  *
  * Fainted members stay fainted until a heal. The run is snapshotted at every stage of a
  * wave; a fight is marked in progress when it starts, so leaving or reloading mid-fight
- * counts as a loss. Daily marches (fixed seed and starter, one counted attempt per day) keep
+ * counts as a loss. A finished fight is saved at once ({@link settle}). Daily marches (fixed seed and starter, one counted attempt per day) keep
  * their own record.
  */
 @Injectable({ providedIn: 'root' })
@@ -155,6 +159,17 @@ export class OdysseyService {
   private lastFoe: Battler[] = [];
   /** The relic-boosted team built for the active fight (for HP read-back). */
   private activeTeam: Battler[] = [];
+  /**
+   * Bumped whenever the current run is replaced or ends early. Every async step remembers it
+   * and drops its result when it changed, so an abandoned run can never come back.
+   */
+  private generation = 0;
+  /** The outcome of the fight on screen, once it is settled (saved) but not yet continued. */
+  private settled: { readonly won: boolean } | null = null;
+  /** The beaten lead foe while the team levels up. */
+  private pendingDazed: DazedFoe | null = null;
+  /** Relics owned when the open trader was stocked (the stock is regenerated from them). */
+  private shopOwned: RelicId[] = [];
 
   readonly partyView = computed(() => {
     return this.party().map((m, i) => ({
@@ -194,6 +209,7 @@ export class OdysseyService {
       this.dailyDay = null;
       this.seed = `ody-${Math.floor(Math.random() * 1e9)}`;
     }
+    this.newGeneration();
     this.isDaily.set(daily);
     this.attempts.reset();
     this.runUnlocks.set([]);
@@ -206,6 +222,7 @@ export class OdysseyService {
   abandonSavedRun(): void {
     const run = this.savedRun();
     if (!run) return;
+    this.newGeneration();
     this.meta.set(recordOdysseyRun(this.meta(), run.wave));
     if (run.isDaily) {
       this.setDaily(finishDailyRun(this.daily(), run.dailyKey ?? dailyKey(), run.wave));
@@ -220,6 +237,11 @@ export class OdysseyService {
    */
   settleAbandonedFight(): void {
     if (this.phase() !== 'battle' || !this.setup()) return;
+    // The fight was already over: carry on as if "Continue" had been pressed.
+    if (this.settled) {
+      this.continueAfterFight();
+      return;
+    }
     this.setup.set(null);
     this.endRun();
     this.setToast('You left the fight — it counts as a loss.');
@@ -227,10 +249,13 @@ export class OdysseyService {
 
   async pickStarter(dexId: number): Promise<void> {
     if (this.busy()) return;
+    const run = this.generation;
     this.busy.set(true);
     this.error.set(null);
     try {
       const mon = await this.battle.buildBattler(dexId, START_LEVEL);
+      // "Back" while loading: nothing starts and the daily stays unspent.
+      if (run !== this.generation) return;
       if (this.isDaily() && this.dailyDay) {
         if (!canStartDailyRun(this.daily(), this.dailyDay)) {
           this.error.set('Today’s daily march is done — come back tomorrow.');
@@ -247,11 +272,12 @@ export class OdysseyService {
       this.wave.set(0);
       this.nextWave();
     } catch {
+      if (run !== this.generation) return;
       this.error.set('Your starter overslept. Pick again.');
       // A daily starter is fixed: back to the hub, where the (unspent) daily can be retried.
       this.phase.set(this.isDaily() ? 'hub' : 'starter');
     } finally {
-      this.busy.set(false);
+      if (run === this.generation) this.busy.set(false);
     }
   }
 
@@ -272,6 +298,7 @@ export class OdysseyService {
   resumeRun(): void {
     const run = this.savedRun();
     if (!run) return;
+    this.newGeneration();
     this.seed = run.seed;
     this.isDaily.set(run.isDaily);
     this.dailyDay = run.isDaily ? (run.dailyKey ?? dailyKey()) : null;
@@ -285,7 +312,8 @@ export class OdysseyService {
     this.spec.set(waveSpec(run.wave, run.seed));
     this.setup.set(null);
     this.daze.set(null);
-    this.itemChoice.set(null);
+    const pending = run.pendingItem;
+    this.itemChoice.set(pending ? { ...pending, name: heldItemName(pending.item) } : null);
     this.error.set(null);
     this.setToast(null);
     this.newBest.set(false);
@@ -295,11 +323,31 @@ export class OdysseyService {
         this.endRun();
         this.setToast('You left the fight — it counts as a loss.');
         return;
+      case 'levelup': {
+        const spec = waveSpec(run.wave, run.seed);
+        const dexId = spec.species[spec.species.length - 1]!;
+        this.pendingDazed = run.dazed ?? {
+          dexId,
+          name: `#${dexId}`,
+          sprite: officialArtwork(dexId),
+        };
+        // No setup: the battle screen shows the "growing stronger" spinner.
+        this.phase.set('battle');
+        void this.afterVictory();
+        return;
+      }
       case 'reward':
+        if (pending) {
+          // The reward was already taken: only its holder is still open.
+          this.rewards.set([]);
+          this.phase.set('reward');
+          return;
+        }
         this.finishCatch();
         return;
       case 'shop': {
-        const fresh = generateOdysseyShop(run.wave, run.seed, this.relics());
+        this.shopOwned = run.shopOwned ?? run.relics;
+        const fresh = generateOdysseyShop(run.wave, run.seed, this.shopOwned);
         const left = new Set((run.shopStock ?? []).map((p) => String(p)));
         this.shop.set(run.shopStock ? fresh.filter((e) => left.has(String(e.payload))) : fresh);
         this.phase.set('shop');
@@ -310,7 +358,8 @@ export class OdysseyService {
     }
   }
 
-  private persistRun(stage: 'wave' | 'battle' | 'reward' | 'shop'): void {
+  private persistRun(stage: NonNullable<OdysseyRunSnapshot['stage']>): void {
+    const pending = this.itemChoice();
     const snapshot: OdysseyRunSnapshot = {
       seed: this.seed,
       wave: this.wave(),
@@ -322,7 +371,11 @@ export class OdysseyService {
       party: this.party(),
       hpFraction: this.hpFraction(),
       stage,
-      ...(stage === 'shop' ? { shopStock: this.shop().map((e) => e.payload) } : {}),
+      ...(stage === 'shop'
+        ? { shopStock: this.shop().map((e) => e.payload), shopOwned: this.shopOwned }
+        : {}),
+      ...(stage === 'levelup' && this.pendingDazed ? { dazed: this.pendingDazed } : {}),
+      ...(pending ? { pendingItem: { item: pending.item, then: pending.then } } : {}),
       ...(this.dailyDay ? { dailyKey: this.dailyDay } : {}),
     };
     this.save.write(RUN_KEY, snapshot);
@@ -332,22 +385,23 @@ export class OdysseyService {
   async fight(): Promise<void> {
     const spec = this.spec();
     if (!spec || this.busy()) return;
+    const run = this.generation;
     this.busy.set(true);
     this.error.set(null);
     try {
+      // All or nothing: a failed download must never shrink the foe team.
       const foeTeam = (
-        await Promise.all(
-          spec.species.map((id) => this.battle.buildBattler(id, spec.level).catch(() => null)),
-        )
+        await Promise.all(spec.species.map((id) => this.battle.buildBattler(id, spec.level)))
       )
-        .filter((b): b is Battler => b !== null)
         // Past the level cap the march keeps scaling: stat boosts and held items per loop.
         .map((b, i) => ({
           ...b,
           stats: spec.statBoost > 1 ? scaleStats(b.stats, spec.statBoost) : b.stats,
           ...(spec.items[i] ? { item: spec.items[i] } : {}),
         }));
+      if (run !== this.generation) return;
       if (!foeTeam.length) throw new Error('no foe');
+      this.settled = null;
       this.lastFoe = foeTeam;
       // Relics boost the live team for this fight; HP rides as fractions of the boosted max.
       const playerTeam = applyRelicsToTeam(this.party(), this.relics());
@@ -387,48 +441,72 @@ export class OdysseyService {
       // The fight is on: leaving or reloading before it ends counts as a loss.
       this.persistRun('battle');
     } catch {
+      if (run !== this.generation) return;
       this.error.set('The wave scattered. Try again.');
       this.phase.set('wave');
     } finally {
-      this.busy.set(false);
+      if (run === this.generation) this.busy.set(false);
     }
   }
 
-  onBattleFinished(outcome: MatchOutcome): void {
-    this.setup.set(null);
+  /**
+   * Compute and save the outcome the moment the fight ends, so a reload on the victory screen
+   * keeps a win and a loss ends the run. The screen does not change; safe to call twice.
+   */
+  settle(outcome: MatchOutcome): void {
+    if (!this.setup() || this.settled) return;
     this.hpFraction.set(
       readBackHp(this.activeTeam, outcome.playerFinalHp, this.hpFraction(), this.party().length),
     );
+    this.settled = { won: outcome.playerWon };
     if (!outcome.playerWon) {
-      this.endRun();
+      this.recordEnd();
       return;
     }
-    // Shown as "Your team is growing stronger…" until the catch panel opens.
-    this.busy.set(true);
-    void this.afterVictory();
+    const spec = this.spec()!;
+    this.addCoins(coinsForWave(spec.wave, spec.kind));
+    // The defeated lead foe is dazed — one catch window while balls last.
+    const lead = this.lastFoe[this.lastFoe.length - 1];
+    const dexId = lead?.id ?? spec.species[spec.species.length - 1]!;
+    this.pendingDazed = {
+      dexId,
+      name: lead?.name ?? `#${dexId}`,
+      sprite: lead?.sprite ?? officialArtwork(dexId),
+    };
+    // Saved before the (slow) level-up: a reload resumes it instead of losing the fight.
+    this.persistRun('levelup');
+  }
+
+  /** "Continue" on the finished fight: settle it (if not done yet) and move on. */
+  onBattleFinished(outcome: MatchOutcome): void {
+    this.settle(outcome);
+    this.continueAfterFight();
+  }
+
+  private continueAfterFight(): void {
+    const settled = this.settled;
+    if (!settled) return;
+    this.settled = null;
+    this.setup.set(null);
+    if (settled.won) void this.afterVictory();
+    else this.phase.set('lost');
   }
 
   private async afterVictory(): Promise<void> {
     const spec = this.spec()!;
-    this.addCoins(coinsForWave(spec.wave, spec.kind));
+    const run = this.generation;
+    // Shown as "Your team is growing stronger…" until the catch panel opens.
     this.busy.set(true);
     try {
       await this.levelUpTeam(levelGain(spec.kind));
     } finally {
-      this.busy.set(false);
+      if (run === this.generation) this.busy.set(false);
     }
-    // Won: a reload from here on resumes on the reward draft (the catch window is lost).
+    if (run !== this.generation || !this.pendingDazed) return;
+    // Levelled: a reload from here on resumes on the reward draft (the catch window is lost).
     this.persistRun('reward');
-    // The defeated lead foe is dazed — one catch window while balls last.
-    const dazed = this.lastFoe[this.lastFoe.length - 1];
-    const dexId = dazed?.id ?? spec.species[spec.species.length - 1]!;
     this.catchAttempt = 0;
-    this.daze.set({
-      dexId,
-      name: dazed?.name ?? `#${dexId}`,
-      sprite: dazed?.sprite ?? officialArtwork(dexId),
-      chance: spec.catchChance,
-    });
+    this.daze.set({ ...this.pendingDazed, chance: spec.catchChance });
     this.phase.set('catch');
   }
 
@@ -436,13 +514,15 @@ export class OdysseyService {
 
   throwBall(): void {
     const d = this.daze();
-    if (!d || this.balls() <= 0) return;
+    if (!d || this.balls() <= 0 || this.busy()) return;
     this.balls.update((b) => b - 1);
     const rng = new SeededRng(`${this.seed}-catch-${this.wave()}-${this.catchAttempt++}`);
     if (rng.chance(d.chance)) {
       void this.captureDazed(d);
       return;
     }
+    // A thrown ball is spent, reload or not.
+    this.persistRun('reward');
     this.setToast(
       this.balls() > 0
         ? 'It broke free! Throw again?'
@@ -464,22 +544,26 @@ export class OdysseyService {
       this.finishCatch();
       return;
     }
+    const run = this.generation;
     this.busy.set(true);
+    // The ball is spent already, even if the recruit is still on its way.
+    this.persistRun('reward');
     try {
       const spec = this.spec()!;
       const level = Math.min(LEVEL_CAP, Math.max(START_LEVEL, spec.level - 2));
       const mon = await this.battle.buildBattler(d.dexId, level);
+      if (run !== this.generation) return;
       this.party.set([...this.party(), mon]);
       this.hpFraction.set([...this.hpFraction(), 1]);
       this.setToast(
         `Caught! ${mon.name} joins the march${wasNew ? ' — new starter unlocked!' : ''}.`,
       );
     } catch {
-      this.setToast('Caught! It joins your starter roster.');
-    } finally {
-      this.busy.set(false);
-      this.finishCatch();
+      if (run === this.generation) this.setToast('Caught! It joins your starter roster.');
     }
+    if (run !== this.generation) return;
+    this.busy.set(false);
+    this.finishCatch();
   }
 
   skipCatch(): void {
@@ -511,6 +595,7 @@ export class OdysseyService {
           (lo, m, i) => (m.level < this.party()[lo]!.level ? i : lo),
           0,
         );
+        const run = this.generation;
         this.busy.set(true);
         try {
           await this.rebuildMember(
@@ -518,14 +603,18 @@ export class OdysseyService {
             Math.min(LEVEL_CAP, this.party()[idx]!.level + Number(r.payload)),
           );
         } finally {
-          this.busy.set(false);
+          if (run === this.generation) this.busy.set(false);
         }
+        if (run !== this.generation) return;
         break;
       }
       case 'item': {
         this.rewards.set([]);
         // A full team picks the holder first; the march goes on afterwards.
-        if (!this.offerItem(r.payload as ItemId, 'advance')) return;
+        if (!this.offerItem(r.payload as ItemId, 'advance')) {
+          this.persistRun('reward');
+          return;
+        }
         break;
       }
       case 'coins':
@@ -539,7 +628,8 @@ export class OdysseyService {
   /** A wandering trader camps beyond every fallen guardian; otherwise the next wave. */
   private afterReward(): void {
     if (this.spec()?.kind === 'boss') {
-      this.shop.set(generateOdysseyShop(this.wave(), this.seed, this.relics()));
+      this.shopOwned = this.relics();
+      this.shop.set(generateOdysseyShop(this.wave(), this.seed, this.shopOwned));
       this.phase.set('shop');
       this.persistRun('shop');
       return;
@@ -663,10 +753,12 @@ export class OdysseyService {
    * members are rebuilt in parallel; evolutions are announced together in one toast.
    */
   private async levelUpTeam(gain: number): Promise<void> {
+    const run = this.generation;
     const party = this.party();
     const results = await Promise.all(
       party.map((m) => this.rebuiltMember(m, Math.min(LEVEL_CAP, m.level + gain))),
     );
+    if (run !== this.generation) return;
     this.party.set(party.map((m, i) => results[i]?.mon ?? m));
     const evolved = results.filter((r) => r.evolvedTo).map((r) => `${r.from} → ${r.evolvedTo}`);
     if (evolved.length) this.setToast('✨ Evolved: {0}', [evolved.join(', ')]);
@@ -676,7 +768,9 @@ export class OdysseyService {
   private async rebuildMember(index: number, level: number): Promise<void> {
     const mon = this.party()[index];
     if (!mon) return;
+    const run = this.generation;
     const r = await this.rebuiltMember(mon, level);
+    if (run !== this.generation) return;
     this.party.set(this.party().map((m, i) => (i === index ? r.mon : m)));
     if (r.evolvedTo) this.setToast(`✨ ${mon.name} evolved into ${r.evolvedTo}!`);
   }
@@ -685,6 +779,7 @@ export class OdysseyService {
     mon: Battler,
     level: number,
   ): Promise<{ mon: Battler; from: string; evolvedTo: string | null }> {
+    const run = this.generation;
     let species = mon.name;
     let evolvedTo: string | null = null;
     try {
@@ -696,6 +791,8 @@ export class OdysseyService {
     } catch {
       /* stay unevolved */
     }
+    // Abandoned meanwhile: skip the download, the caller drops the result.
+    if (run !== this.generation) return { mon, from: mon.name, evolvedTo: null };
     try {
       const rebuilt = await this.battle.buildBattler(species, level);
       const kept = mon.item ? { ...rebuilt, item: mon.item } : rebuilt;
@@ -717,7 +814,20 @@ export class OdysseyService {
 
   /* ------------------------------------------------------------------ end */
 
+  /** Forget everything still in flight. */
+  private newGeneration(): void {
+    this.generation++;
+    this.settled = null;
+    this.busy.set(false);
+  }
+
   private endRun(): void {
+    this.recordEnd();
+    this.phase.set('lost');
+  }
+
+  /** Drop the save and book the run in the records (without changing the screen). */
+  private recordEnd(): void {
     this.save.remove(RUN_KEY);
     this.savedRun.set(null);
     // A new personal best only when the previous best is beaten (a tie is not a record).
@@ -727,19 +837,27 @@ export class OdysseyService {
       this.setDaily(finishDailyRun(this.daily(), this.dailyDay, this.wave()));
     }
     this.itemChoice.set(null);
-    this.phase.set('lost');
   }
 
   abandon(): void {
     if (this.phase() === 'hub' || this.phase() === 'starter') {
+      this.newGeneration();
       this.phase.set('hub');
       return;
     }
+    // A lost fight that was already recorded must not be recorded again.
+    if (this.settled && !this.settled.won) {
+      this.continueAfterFight();
+      return;
+    }
+    if (this.phase() === 'lost') return;
+    this.newGeneration();
     this.setup.set(null);
     this.endRun();
   }
 
   backToHub(): void {
+    this.newGeneration();
     this.phase.set('hub');
     this.spec.set(null);
     this.setup.set(null);

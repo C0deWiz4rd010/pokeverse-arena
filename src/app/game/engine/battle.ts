@@ -38,6 +38,8 @@ export class Battle {
   private readonly aiTier: AiTier;
   private readonly core: BattleCore;
   private started = false;
+  /** The side that went down first (it loses when both Pokémon fall). */
+  private firstDown: SideIndex | null = null;
 
   constructor(
     player: Battler,
@@ -62,6 +64,7 @@ export class Battle {
       field: this.state.field,
       active: (side) => this.state.sides[side],
       finished: () => this.state.finished,
+      noteFaint: (side) => (this.firstDown ??= side),
       onMoveDone: (attacker, defender, events) => {
         this.checkFaint(defender, attacker, events);
         this.checkFaint(attacker, defender, events);
@@ -159,14 +162,15 @@ export class Battle {
   private checkFaint(faintedSide: SideIndex, winnerSide: SideIndex, events: BattleEvent[]): void {
     if (this.state.finished) return;
     if (this.state.sides[faintedSide].currentHp > 0) return;
-    events.push({
-      kind: 'faint',
-      side: faintedSide,
-      name: this.state.sides[faintedSide].battler.name,
-    });
+    // A double knockout: the one that fell first loses, and both faints are logged.
+    const both = this.state.sides[winnerSide].currentHp <= 0;
+    const loser = both ? (this.firstDown ?? faintedSide) : faintedSide;
+    for (const side of both ? [loser, other(loser)] : [loser]) {
+      events.push({ kind: 'faint', side, name: this.state.sides[side].battler.name });
+    }
     this.state.finished = true;
-    this.state.winner = winnerSide;
-    events.push({ kind: 'end', winner: winnerSide, loser: faintedSide });
+    this.state.winner = other(loser);
+    events.push({ kind: 'end', winner: other(loser), loser });
   }
 }
 

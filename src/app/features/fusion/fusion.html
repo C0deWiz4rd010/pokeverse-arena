@@ -2,16 +2,24 @@
   <pv-page-header
     icon="dna"
     [title]="'Fusion Lab' | t"
-    [subtitle]="'Splice any two Pokémon into a brand-new species — head donor shapes the mind, body donor shapes the build.' | t"
+    [subtitle]="
+      'Splice any two Pokémon into a brand-new species — head donor shapes the mind, body donor shapes the build.'
+        | t
+    "
   />
 
   <!-- ------------------------------------------------- lab special -->
   @if (special(); as sp) {
-    <button class="special glass" type="button" [class.active]="sp.active" (click)="loadSpecial()"
-      [title]="sp.active ? ('Loaded' | t) : ('Load today\'s special' | t)">
+    <button
+      class="special glass"
+      type="button"
+      [class.active]="sp.active"
+      (click)="loadSpecial()"
+      [title]="sp.active ? ('Loaded' | t) : ('Load today\'s special' | t)"
+    >
       <span class="sp-flair" aria-hidden="true">🧪</span>
       <span class="sp-copy">
-        <small>{{ 'Today\'s Lab Special' | t }}</small>
+        <small>{{ "Today's Lab Special" | t }}</small>
         <strong>{{ sp.name }}</strong>
         <span class="sp-parents">{{ sp.headName }} × {{ sp.bodyName }}</span>
       </span>
@@ -47,7 +55,12 @@
           (focus)="activeSlot.set('head')"
           (blur)="closeSuggestions()"
         />
-        <button class="btn dice" type="button" [attr.title]="'Random head' | t" (click)="randomize('head')">
+        <button
+          class="btn dice"
+          type="button"
+          [attr.title]="'Random head' | t"
+          (click)="randomize('head')"
+        >
           <pv-icon name="dices" />
         </button>
       </div>
@@ -72,7 +85,13 @@
     </div>
 
     <div class="middle">
-      <button class="btn swap" type="button" [attr.title]="'Swap head & body' | t" (click)="swap()">
+      <button
+        class="btn swap"
+        type="button"
+        [attr.title]="'Swap head & body' | t"
+        [disabled]="lab.loading()"
+        (click)="swap()"
+      >
         <pv-icon name="refresh-cw" /> {{ 'Swap' | t }}
       </button>
       <button class="btn btn-primary surprise" type="button" (click)="surprise()">
@@ -102,7 +121,12 @@
           (focus)="activeSlot.set('body')"
           (blur)="closeSuggestions()"
         />
-        <button class="btn dice" type="button" [attr.title]="'Random body' | t" (click)="randomize('body')">
+        <button
+          class="btn dice"
+          type="button"
+          [attr.title]="'Random body' | t"
+          (click)="randomize('body')"
+        >
           <pv-icon name="dices" />
         </button>
       </div>
@@ -133,17 +157,37 @@
 
   <!-- ------------------------------------------------- fusion stage -->
   @if (fusion(); as f) {
-    <section class="stage" [class.merging]="phase() === 'merging'" [class.done]="phase() === 'done'" aria-live="polite">
+    <section
+      class="stage"
+      [class.merging]="phase() === 'merging'"
+      [class.done]="phase() === 'done'"
+      aria-live="polite"
+    >
       <div class="parents" aria-hidden="true">
-        @if (headArt(); as art) { <img decoding="async" class="parent left" [src]="art" alt="" /> }
+        @if (headArt(); as art) {
+          <img decoding="async" class="parent left" [src]="art" alt="" />
+        }
         <span class="beam"></span>
-        @if (bodyArt(); as art) { <img decoding="async" class="parent right" [src]="art" alt="" /> }
+        @if (bodyArt(); as art) {
+          <img decoding="async" class="parent right" [src]="art" alt="" />
+        }
       </div>
 
       <div class="result">
-        <span class="halo" aria-hidden="true" [style.--h1]="'var(--type-' + f.types[0] + ')'" [style.--h2]="'var(--type-' + f.types[f.types.length - 1] + ')'"></span>
+        <span
+          class="halo"
+          aria-hidden="true"
+          [style.--h1]="'var(--type-' + f.types[0] + ')'"
+          [style.--h2]="'var(--type-' + f.types[f.types.length - 1] + ')'"
+        ></span>
         @if (bodyArt(); as art) {
-          <img decoding="async" class="fused" [src]="art" [alt]="f.name" [style.filter]="fusedFilter()" />
+          <img
+            decoding="async"
+            class="fused"
+            [src]="art"
+            [alt]="f.name"
+            [style.filter]="fusedFilter()"
+          />
         }
         @for (s of [1, 2, 3, 4, 5, 6]; track s) {
           <span class="spark s{{ s }}" aria-hidden="true">✦</span>
@@ -154,14 +198,26 @@
         <h2 class="fused-name gradient-text">{{ f.name }}</h2>
         <p class="epithet">#{{ f.code }} · {{ f.epithet | t }}</p>
         <div class="types">
-          @for (t of f.types; track t) { <pv-type-badge [type]="t" /> }
+          @for (t of f.types; track t) {
+            <pv-type-badge [type]="t" />
+          }
         </div>
       </div>
 
       <div class="actions">
-        <button class="btn" type="button" (click)="playCry()"><pv-icon name="volume-2" /> {{ 'Chimera cry' | t }}</button>
-        <button class="btn" type="button" [disabled]="!lab.ready()" (click)="share()"><pv-icon name="copy" /> {{ 'Share' | t }}</button>
-        <button class="btn" type="button" [class.saved]="lab.isSaved()" [disabled]="!lab.ready()" (click)="toggleSave()">
+        <button class="btn" type="button" (click)="playCry()">
+          <pv-icon name="volume-2" /> {{ 'Chimera cry' | t }}
+        </button>
+        <button class="btn" type="button" [disabled]="!lab.ready()" (click)="share()">
+          <pv-icon name="copy" /> {{ 'Share' | t }}
+        </button>
+        <button
+          class="btn"
+          type="button"
+          [class.saved]="lab.isSaved()"
+          [disabled]="!lab.ready()"
+          (click)="toggleSave()"
+        >
           <pv-icon [name]="lab.isSaved() ? 'check' : 'flask-conical'" />
           {{ lab.isSaved() ? ('In Fusion Dex' | t) : ('Register' | t) }}
         </button>
@@ -169,10 +225,22 @@
 
       <div class="sheet glass">
         <div class="facts">
-          <span class="fact"><small>{{ 'Ability' | t }}</small><strong>{{ titleCase(f.ability) | t }}</strong></span>
-          <span class="fact"><small>{{ 'Height' | t }}</small><strong>{{ f.heightM }} m</strong></span>
-          <span class="fact"><small>{{ 'Weight' | t }}</small><strong>{{ '{0} kg' | t: [(f.weightKg)] }}</strong></span>
-          <span class="fact"><small>{{ 'BST' | t }}</small><strong>{{ f.bst }}</strong></span>
+          <span class="fact"
+            ><small>{{ 'Ability' | t }}</small
+            ><strong>{{ titleCase(f.ability) | t }}</strong></span
+          >
+          <span class="fact"
+            ><small>{{ 'Height' | t }}</small
+            ><strong>{{ f.heightM }} m</strong></span
+          >
+          <span class="fact"
+            ><small>{{ 'Weight' | t }}</small
+            ><strong>{{ '{0} kg' | t: [f.weightKg] }}</strong></span
+          >
+          <span class="fact"
+            ><small>{{ 'BST' | t }}</small
+            ><strong>{{ f.bst }}</strong></span
+          >
         </div>
         <div class="stats">
           @for (row of statRows(); track row.label) {
@@ -182,29 +250,60 @@
       </div>
     </section>
   } @else if (lab.loading()) {
-    <section class="stage empty glass"><p>{{ 'Splicing DNA…' | t }}</p></section>
+    <section class="stage empty glass">
+      <p>{{ 'Splicing DNA…' | t }}</p>
+    </section>
   } @else {
     <section class="stage empty glass">
-      <p class="empty-lead">{{ '⚗️ Pick a head and a body — or hit' | t }} <strong>{{ 'Surprise fusion' | t }}</strong>.</p>
-      <p class="empty-sub">{{ 'Same pair, same fusion, every time. Swap the donors for a whole different creature.' | t }}</p>
+      <p class="empty-lead">
+        {{ '⚗️ Pick a head and a body — or hit' | t }} <strong>{{ 'Surprise fusion' | t }}</strong
+        >.
+      </p>
+      <p class="empty-sub">
+        {{
+          'Same pair, same fusion, every time. Swap the donors for a whole different creature.' | t
+        }}
+      </p>
     </section>
   }
 
   <!-- ------------------------------------------------- fusion dex -->
   @if (lab.dex().length) {
     <section class="dex-section" [attr.aria-label]="'Your Fusion Dex' | t">
-      <h2 class="section-title"><pv-icon name="book" /> {{ 'Fusion Dex' | t }} <span class="count">{{ lab.dex().length }}</span></h2>
+      <h2 class="section-title">
+        <pv-icon name="book" /> {{ 'Fusion Dex' | t }}
+        <span class="count">{{ lab.dex().length }}</span>
+      </h2>
       <div class="dex-grid">
         @for (entry of lab.dex(); track entry.code) {
-          <button class="dex-card glass" type="button" (click)="loadSaved(entry)" [title]="'Load {0}' | t: [entry.name]">
-            <img decoding="async" [src]="sprite(entry.bodyId)" [alt]="entry.name" [style.filter]="savedFilter(entry)" loading="lazy" />
+          <button
+            class="dex-card glass"
+            type="button"
+            (click)="loadSaved(entry)"
+            [title]="'Load {0}' | t: [entry.name]"
+          >
+            <img
+              decoding="async"
+              [src]="sprite(entry.bodyId)"
+              [alt]="entry.name"
+              [style.filter]="savedFilter(entry)"
+              loading="lazy"
+            />
             <span class="dex-name">{{ entry.name }}</span>
-            <span class="dex-meta">{{ '#{0} · BST {1}' | t: [(entry.code), (entry.bst)] }}</span>
+            <span class="dex-meta">{{ '#{0} · BST {1}' | t: [entry.code, entry.bst] }}</span>
             <span class="dex-types">
-              @for (t of entry.types; track t) { <pv-type-badge [type]="t" size="sm" /> }
+              @for (t of entry.types; track t) {
+                <pv-type-badge [type]="t" size="sm" />
+              }
             </span>
-            <span class="dex-remove" role="button" tabindex="0" [attr.aria-label]="'Remove from Fusion Dex' | t"
-              (click)="removeSaved($event, entry.code)" (keydown.enter)="removeSaved($event, entry.code)">
+            <span
+              class="dex-remove"
+              role="button"
+              tabindex="0"
+              [attr.aria-label]="'Remove from Fusion Dex' | t"
+              (click)="removeSaved($event, entry.code)"
+              (keydown.enter)="removeSaved($event, entry.code)"
+            >
               <pv-icon name="x" />
             </span>
           </button>

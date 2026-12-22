@@ -3,7 +3,7 @@
  * whenever a floor / wave starts and read back — defensively, since it comes from storage — so
  * a reload offers "Continue run". Pure parsing only; the services own the storage calls.
  */
-import type { Battler } from '../engine';
+import { HELD_ITEMS, type Battler, type ItemId } from '../engine';
 import { relicById, type RelicId } from '../spire/relics';
 import type { SpireNode } from '../spire/spire-types';
 
@@ -17,13 +17,29 @@ export interface RunCore {
   readonly hpFraction: number[];
 }
 
+/** A held item that was picked up but has no holder yet. */
+export interface PendingItem {
+  readonly item: ItemId;
+  /** 'advance': the floor / wave ends once it is placed · 'stay': the trader stays open. */
+  readonly then: 'advance' | 'stay';
+}
+
+/** Fields both modes use for an open trader and an unplaced item (all optional in old saves). */
+export interface RunExtras {
+  /** Remaining trader stock when saved in the shop (payload ids, re-validated on resume). */
+  readonly shopStock?: unknown[];
+  /** Relics owned when the trader opened — the stock is regenerated from these. */
+  readonly shopOwned?: RelicId[];
+  readonly pendingItem?: PendingItem;
+}
+
 /**
  * Where a saved Spire run stands on its floor: choosing a node, inside a fight (resuming
- * counts that fight as lost — no free retries) or picking the reward of a won fight.
+ * counts that fight as lost — no free retries), picking the reward of a won fight or trading.
  */
-export type SpireStage = 'map' | 'battle' | 'reward';
+export type SpireStage = 'map' | 'battle' | 'reward' | 'shop';
 
-export interface SpireRunSnapshot extends RunCore {
+export interface SpireRunSnapshot extends RunCore, RunExtras {
   readonly floor: number;
   readonly choices: SpireNode[];
   /** Absent in older saves (treated as 'map'). */
@@ -36,23 +52,32 @@ export interface SpireRunSnapshot extends RunCore {
   readonly dailyKey?: string;
   /** Ascension tier the run is played at. */
   readonly ascension?: number;
+  /** A beaten chimera that can still be tamed in the reward draft. */
+  readonly chimera?: Battler;
 }
 
 /**
  * Where a saved Odyssey run stands on its wave: before the fight, inside it (resuming counts
- * it as lost — no free retries), on the reward draft after a win, or at the trader.
+ * it as lost — no free retries), won but still levelling up ('levelup'), on the reward draft
+ * after a win, or at the trader.
  */
-export type OdysseyStage = 'wave' | 'battle' | 'reward' | 'shop';
+export type OdysseyStage = 'wave' | 'battle' | 'levelup' | 'reward' | 'shop';
 
-export interface OdysseyRunSnapshot extends RunCore {
+/** The beaten lead foe, kept while the team levels up so the catch window can still open. */
+export interface DazedFoe {
+  readonly dexId: number;
+  readonly name: string;
+  readonly sprite: string;
+}
+
+export interface OdysseyRunSnapshot extends RunCore, RunExtras {
   readonly wave: number;
   readonly balls: number;
   readonly isDaily: boolean;
   readonly runUnlocks: number[];
   /** Absent in older saves (treated as 'wave'). */
   readonly stage?: OdysseyStage;
-  /** Remaining trader stock when saved in the shop (payload ids, re-validated on resume). */
-  readonly shopStock?: unknown[];
+  readonly dazed?: DazedFoe;
   /** Day key of a daily march. */
   readonly dailyKey?: string;
 }
@@ -89,17 +114,38 @@ export function parseRunCore(raw: unknown): RunCore | null {
   return {
     seed,
     coins,
-    relics: Array.isArray(relics)
-      ? (relics as unknown[]).filter(
-          (r): r is RelicId => typeof r === 'string' && !!relicById(r as RelicId),
-        )
-      : [],
+    relics: parseRelics(relics),
     party,
     // One entry per member, clamped; a missing entry means full health.
     hpFraction: party.map((_, i) => {
       const f = hp[i];
       return typeof f === 'number' && Number.isFinite(f) ? Math.max(0, Math.min(1, f)) : 1;
     }),
+  };
+}
+
+/** Known relic ids only. */
+function parseRelics(raw: unknown): RelicId[] {
+  return Array.isArray(raw)
+    ? (raw as unknown[]).filter(
+        (r): r is RelicId => typeof r === 'string' && !!relicById(r as RelicId),
+      )
+    : [];
+}
+
+function parseExtras(raw: Record<string, unknown>): RunExtras {
+  const { shopStock, shopOwned, pendingItem } = raw;
+  const item = isRecord(pendingItem)
+    ? HELD_ITEMS.find((i) => i.id === pendingItem['item'])?.id
+    : undefined;
+  return {
+    ...(Array.isArray(shopStock) ? { shopStock: shopStock as unknown[] } : {}),
+    ...(Array.isArray(shopOwned) ? { shopOwned: parseRelics(shopOwned) } : {}),
+    ...(item && isRecord(pendingItem)
+      ? {
+          pendingItem: { item, then: pendingItem['then'] === 'stay' ? 'stay' : 'advance' } as const,
+        }
+      : {}),
   };
 }
 
@@ -114,7 +160,10 @@ export function parseSpireRun(raw: unknown): SpireRunSnapshot | null {
   );
   if (!valid) return null;
   const stage: SpireStage =
-    raw['stage'] === 'battle' || raw['stage'] === 'reward' ? raw['stage'] : 'map';
+    raw['stage'] === 'battle' || raw['stage'] === 'reward' || raw['stage'] === 'shop'
+      ? raw['stage']
+      : 'map';
+  const chimera = raw['chimera'];
   const rewardFor = raw['rewardFor'];
   const ascension = raw['ascension'];
   const dailyKey = raw['dailyKey'];
@@ -129,16 +178,20 @@ export function parseSpireRun(raw: unknown): SpireRunSnapshot | null {
     isDaily: raw['isDaily'] === true,
     ...(typeof dailyKey === 'string' ? { dailyKey } : {}),
     ...(isCount(ascension) ? { ascension: Math.min(10, Math.floor(ascension)) } : {}),
+    ...(isBattlerLike(chimera) ? { chimera } : {}),
+    ...parseExtras(raw),
   };
 }
 
 export function parseOdysseyRun(raw: unknown): OdysseyRunSnapshot | null {
   const core = parseRunCore(raw);
   if (!core || !isRecord(raw)) return null;
-  const { wave, balls, isDaily, runUnlocks, stage, shopStock, dailyKey } = raw;
+  const { wave, balls, isDaily, runUnlocks, stage, dazed, dailyKey } = raw;
   if (!isCount(wave) || wave < 1 || !isCount(balls)) return null;
   const validStage: OdysseyStage =
-    stage === 'battle' || stage === 'reward' || stage === 'shop' ? stage : 'wave';
+    stage === 'battle' || stage === 'levelup' || stage === 'reward' || stage === 'shop'
+      ? stage
+      : 'wave';
   return {
     ...core,
     wave,
@@ -146,7 +199,13 @@ export function parseOdysseyRun(raw: unknown): OdysseyRunSnapshot | null {
     isDaily: isDaily === true,
     runUnlocks: Array.isArray(runUnlocks) ? runUnlocks.filter(isCount) : [],
     stage: validStage,
-    ...(Array.isArray(shopStock) ? { shopStock: shopStock as unknown[] } : {}),
+    ...(isRecord(dazed) &&
+    isCount(dazed['dexId']) &&
+    typeof dazed['name'] === 'string' &&
+    typeof dazed['sprite'] === 'string'
+      ? { dazed: { dexId: dazed['dexId'], name: dazed['name'], sprite: dazed['sprite'] } }
+      : {}),
     ...(typeof dailyKey === 'string' ? { dailyKey } : {}),
+    ...parseExtras(raw),
   };
 }

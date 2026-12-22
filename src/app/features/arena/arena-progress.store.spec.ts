@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArenaProgressStore } from './arena-progress.store';
 
 describe('ArenaProgressStore', () => {
@@ -77,5 +77,57 @@ describe('ArenaProgressStore', () => {
     expect(store.starsFor('fire')).toBe(2);
     expect(localStorage.getItem('arena:badges')).toBeNull();
     expect(localStorage.getItem('pv:arena:badges')).not.toBeNull();
+  });
+
+  describe('another tab', () => {
+    const otherTab = (key: string, data: unknown): void => {
+      localStorage.setItem(`pv:${key}`, JSON.stringify({ v: 1, data }));
+    };
+    const announce = (key: string): void => {
+      window.dispatchEvent(new StorageEvent('storage', { key: `pv:${key}` }));
+    };
+
+    it('is picked up through the storage event', () => {
+      const store = create();
+      otherTab('arena:coins', 90);
+      announce('arena:coins');
+      otherTab('arena:badges', ['fire']);
+      announce('arena:badges');
+      otherTab('arena:champion', true);
+      announce('arena:champion');
+      otherTab('arena:stars', { fire: 3 });
+      announce('arena:stars');
+      expect(store.coins()).toBe(90);
+      expect(store.hasBadge('fire')).toBe(true);
+      expect(store.isChampion()).toBe(true);
+      expect(store.starsFor('fire')).toBe(3);
+    });
+
+    it('is never overwritten, even before the event arrives', () => {
+      const store = create();
+      otherTab('arena:coins', 90);
+      otherTab('arena:badges', ['fire']);
+      otherTab('arena:stars', { fire: 3 });
+      store.addCoins(10);
+      store.awardBadge('water');
+      store.recordStars('water', 2);
+      expect(store.coins()).toBe(100);
+      expect([...store.badges()].sort()).toEqual(['fire', 'water']);
+      expect(store.stars()).toEqual({ fire: 3, water: 2 });
+    });
+  });
+
+  it('keeps progress in memory when storage cannot be written', () => {
+    const store = create();
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    store.addCoins(10);
+    store.addCoins(10);
+    store.awardBadge('fire');
+    store.awardBadge('water');
+    spy.mockRestore();
+    expect(store.coins()).toBe(20);
+    expect(store.badges().size).toBe(2);
   });
 });

@@ -25,6 +25,7 @@ import {
   type BracketFormat,
   type BracketMatch,
   type ModeId,
+  type PlayerMatchSetup,
 } from '../../game/tournament';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -54,7 +55,11 @@ export class TournamentsComponent {
   protected readonly selectedFormat = signal<BracketFormat>('single-elim');
   protected readonly isLeague = computed(() => this.svc.format() !== 'single-elim');
 
-  protected readonly inMatch = signal(false);
+  /**
+   * The match on screen. Held apart from the run: its result is saved the moment the battle
+   * ends, while the victory card stays up until Continue.
+   */
+  protected readonly liveSetup = signal<PlayerMatchSetup | null>(null);
   protected readonly draftPicks = signal<Battler[]>([]);
   protected readonly draftSize = computed(() => this.svc.mode()?.teamSize ?? 3);
   protected readonly canConfirmDraft = computed(
@@ -187,11 +192,13 @@ export class TournamentsComponent {
       if (!ok) return;
       this.svc.abandonSavedRun();
     }
+    this.liveSetup.set(null);
     await this.svc.startMode(mode, this.selectedFormat());
   }
 
   /** Continue the saved cup from the lobby. */
   protected resume(): void {
+    this.liveSetup.set(null);
     this.svc.resumeRun();
   }
 
@@ -216,17 +223,22 @@ export class TournamentsComponent {
   protected battle(): void {
     // Locks the call, gives this attempt its seed and marks the match in progress.
     this.svc.beginMatch();
-    this.inMatch.set(true);
+    this.liveSetup.set(this.svc.currentMatchSetup());
+  }
+
+  protected onSettled(outcome: MatchOutcome): void {
+    const setup = this.liveSetup();
+    if (setup) this.svc.settleMatch(setup.match.id, outcome);
   }
 
   protected onFinished(outcome: MatchOutcome): void {
-    this.inMatch.set(false);
-    this.svc.recordPlayerOutcome(outcome.playerWon, outcome.playerFinalHp, outcome.foeFinalHp);
+    this.onSettled(outcome);
+    this.liveSetup.set(null);
   }
 
   /** Leave a finished run for the lobby. */
   protected restart(): void {
-    this.inMatch.set(false);
+    this.liveSetup.set(null);
     this.draftPicks.set([]);
     this.svc.reset();
   }
@@ -236,13 +248,13 @@ export class TournamentsComponent {
     if (this.svc.status() === 'ready') {
       const ok = await this.confirm.ask({
         title: 'Quit this cup?',
-        text: 'Your remaining matches count as losses and the run is recorded.',
+        text: 'Your remaining matches count as losses. The run is recorded but pays no prize.',
         confirm: 'Quit cup',
         danger: true,
       });
       if (!ok) return;
     }
-    this.inMatch.set(false);
+    this.liveSetup.set(null);
     this.draftPicks.set([]);
     this.svc.forfeitRun();
   }

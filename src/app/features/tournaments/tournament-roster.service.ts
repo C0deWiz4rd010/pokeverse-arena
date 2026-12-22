@@ -66,6 +66,8 @@ export class TournamentRoster {
       out.sort((a, b) => this.battle.totalBaseStats(a) - this.battle.totalBaseStats(b));
     else if (mode.pool === 'legendary')
       out.sort((a, b) => this.battle.totalBaseStats(b) - this.battle.totalBaseStats(a));
+    // A short field would hand out smaller, easier teams: fail so the player can retry.
+    if (out.length < count) throw new Error('Could not load enough Pokémon.');
     return out.slice(0, count);
   }
 

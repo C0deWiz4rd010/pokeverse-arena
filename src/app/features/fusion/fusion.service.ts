@@ -133,8 +133,12 @@ export class FusionService {
     await Promise.all([this.setSlot('head', headId), this.setSlot('body', bodyId)]);
   }
 
-  /** Swap head and body donors (a different fusion — order matters). */
+  /**
+   * Swap head and body donors (a different fusion — order matters). Ignored while a donor is
+   * loading: its response would no longer find its slot.
+   */
   swap(): void {
+    if (this.loading()) return;
     const h = this.head();
     const b = this.body();
     const hid = this.headId();

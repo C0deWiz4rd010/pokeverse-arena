@@ -168,14 +168,9 @@ describe('OdysseyService battle flow', () => {
       expect(second.setup()!.playerStartHp).toEqual([40]);
     });
 
-    it('survives foes that fail to load and aborts when none load', async () => {
+    it('aborts back to the wave when a foe fails to load', async () => {
       const svc = await started();
       setWave(svc, 5); // two foes
-      buildBattler.mockImplementationOnce(() => Promise.reject(new Error('x')));
-      await svc.fight();
-      expect(svc.phase()).toBe('battle');
-      expect(svc.setup()!.foeTeam).toHaveLength(1);
-
       buildBattler.mockRejectedValue(new Error('offline'));
       await svc.fight();
       expect(svc.phase()).toBe('wave');

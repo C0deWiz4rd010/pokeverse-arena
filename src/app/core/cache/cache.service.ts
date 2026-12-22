@@ -6,6 +6,8 @@ interface CacheEntry<T = unknown> {
   data: T;
   fetchedAt: number;
   expiresAt?: number;
+  /** Length of the payload as JSON (estimate of its bytes); older rows lack it. */
+  size?: number;
 }
 
 interface PokeVerseDb extends DBSchema {
@@ -27,6 +29,9 @@ const DEFAULT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Upper bound for stored API responses; the idle sweep evicts the oldest beyond it. */
 export const MAX_DB_ENTRIES = 3000;
+
+/** Byte budget (estimated from the JSON length) of the stored API responses. */
+export const MAX_DB_BYTES = 150_000_000;
 
 /** After a failed open (private mode, blocked storage) don't retry IndexedDB for this long. */
 const REOPEN_BACKOFF_MS = 30_000;
@@ -93,40 +98,45 @@ export class CacheService {
   private scheduleSweep(): void {
     if (this.sweepScheduled) return;
     this.sweepScheduled = true;
-    const run = () => void this.sweepExpired();
+    const run = () => void this.sweep();
     if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 10_000 });
     else setTimeout(run, 3000);
   }
 
   /**
-   * Delete every expired `api-cache` row (reads only evict the rows they touch), then the
-   * oldest rows beyond {@link MAX_DB_ENTRIES} — the API cache shares the origin's quota with
-   * the saves and must not grow without bound. Returns how many rows were removed.
+   * Evict the oldest `api-cache` rows until both {@link MAX_DB_ENTRIES} and
+   * {@link MAX_DB_BYTES} hold — the API cache shares the origin's quota with the saves and
+   * must not grow without bound. Expiry alone never deletes a row: an expired answer is
+   * still the best one there is without a network (see {@link getStale}). The cursor holds
+   * one payload at a time; rows stored without a size get one here. Returns how many rows
+   * were removed.
    */
-  async sweepExpired(now = Date.now(), maxEntries = MAX_DB_ENTRIES): Promise<number> {
+  async sweep(maxEntries = MAX_DB_ENTRIES, maxBytes = MAX_DB_BYTES): Promise<number> {
     let removed = 0;
     try {
       const db = await this.db();
       const tx = db.transaction('api-cache', 'readwrite');
-      const kept: { key: string; fetchedAt: number }[] = [];
+      const rows: { key: string; fetchedAt: number; size: number }[] = [];
+      let bytes = 0;
       let cursor = await tx.store.openCursor();
       while (cursor) {
-        const exp = cursor.value.expiresAt;
-        if (exp && exp < now) {
-          await cursor.delete();
-          removed++;
-        } else {
-          kept.push({ key: cursor.value.key, fetchedAt: cursor.value.fetchedAt });
+        const { key, fetchedAt, data } = cursor.value;
+        let size = cursor.value.size;
+        if (size === undefined) {
+          size = estimateSize(data);
+          await cursor.update({ ...cursor.value, size });
         }
+        rows.push({ key, fetchedAt, size });
+        bytes += size;
         cursor = await cursor.continue();
       }
-      if (kept.length > maxEntries) {
-        kept.sort((a, b) => a.fetchedAt - b.fetchedAt);
-        for (const row of kept.slice(0, kept.length - maxEntries)) {
-          await tx.store.delete(row.key);
-          this.memory.delete(row.key);
-          removed++;
-        }
+      rows.sort((a, b) => a.fetchedAt - b.fetchedAt);
+      for (const row of rows) {
+        if (rows.length - removed <= maxEntries && bytes <= maxBytes) break;
+        await tx.store.delete(row.key);
+        this.memory.delete(row.key);
+        bytes -= row.size;
+        removed++;
       }
       await tx.done;
     } catch {
@@ -145,15 +155,16 @@ export class CacheService {
     }
   }
 
+  /** The cached value, or undefined when there is none or it has expired. */
   async get<T>(key: string): Promise<T | undefined> {
-    const cached = this.memory.get(key) ?? (await this.readDb(key));
-    if (!cached) return undefined;
-    if (cached.expiresAt && cached.expiresAt < Date.now()) {
-      await this.delete(key);
-      return undefined;
-    }
-    this.remember(key, cached);
+    const cached = await this.entry(key);
+    if (!cached || (cached.expiresAt && cached.expiresAt < Date.now())) return undefined;
     return cached.data as T;
+  }
+
+  /** The cached value however old it is — the fallback when the network fails. */
+  async getStale<T>(key: string): Promise<T | undefined> {
+    return (await this.entry(key))?.data as T | undefined;
   }
 
   async set<T>(key: string, data: T, ttlMs: number = DEFAULT_TTL_MS): Promise<void> {
@@ -162,6 +173,7 @@ export class CacheService {
       data,
       fetchedAt: Date.now(),
       expiresAt: ttlMs > 0 ? Date.now() + ttlMs : undefined,
+      size: estimateSize(data),
     };
     this.remember(key, entry);
     try {
@@ -224,6 +236,12 @@ export class CacheService {
     }
   }
 
+  private async entry(key: string): Promise<CacheEntry | undefined> {
+    const cached = this.memory.get(key) ?? (await this.readDb(key));
+    if (cached) this.remember(key, cached);
+    return cached;
+  }
+
   private async readDb(key: string): Promise<CacheEntry | undefined> {
     try {
       const db = await this.db();
@@ -232,4 +250,8 @@ export class CacheService {
       return undefined;
     }
   }
+}
+
+function estimateSize(data: unknown): number {
+  return JSON.stringify(data)?.length ?? 0;
 }

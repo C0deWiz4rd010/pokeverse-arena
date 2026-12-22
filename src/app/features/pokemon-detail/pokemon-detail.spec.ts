@@ -145,7 +145,7 @@ function setup(initial: State | null = { pokemon: POKEMON, species: SPECIES, evo
     }),
   };
   const teamFull = signal(false);
-  const team = { full: teamFull, add: vi.fn(() => Promise.resolve()) };
+  const team = { full: teamFull, add: vi.fn(() => Promise.resolve(true)) };
   const cry = { play: vi.fn(), muted: signal(false), playing: signal<number | null>(null) };
   const location = { back: vi.fn() };
 
@@ -660,5 +660,15 @@ describe('PokemonDetailComponent', () => {
     await render(ctx);
     const battle = qa(ctx.el, '.quick-actions a').find((a) => a.textContent!.includes('Battle'))!;
     expect(battle.getAttribute('href')).toBe('/battle?pokemon=charizard');
+  });
+
+  it('does not claim "Added!" when the team add failed', async () => {
+    const ctx = setup();
+    ctx.team.add.mockResolvedValue(false);
+    await render(ctx);
+    const button = qa(ctx.el, 'button').find((b) => b.textContent?.includes('Add to team'))!;
+    button.click();
+    await render(ctx);
+    expect(ctx.el.textContent).not.toContain('Added!');
   });
 });

@@ -24,6 +24,9 @@ export class CollectionService {
   readonly caught = this._caught.asReadonly();
   readonly shiny = this._shiny.asReadonly();
   readonly caughtCount = computed(() => this._caught().size);
+  /** Catches whose write failed: kept in every re-read until a later write succeeds. */
+  private readonly unsavedCaught = new Set<number>();
+  private readonly unsavedShiny = new Set<number>();
 
   constructor() {
     // Another tab caught something: adopt it instead of overwriting it later.
@@ -51,12 +54,12 @@ export class CollectionService {
     if (isNew) {
       const next = new Set(this._caught()).add(dex);
       this._caught.set(next);
-      this.save.write(CAUGHT_KEY, [...next]);
+      this.persist(CAUGHT_KEY, next, dex, this.unsavedCaught);
     }
     if (opts.shiny && !this._shiny().has(dex)) {
       const next = new Set(this._shiny()).add(dex);
       this._shiny.set(next);
-      this.save.write(SHINY_KEY, [...next]);
+      this.persist(SHINY_KEY, next, dex, this.unsavedShiny);
     }
     return isNew;
   }
@@ -66,10 +69,20 @@ export class CollectionService {
    * directly to the save by a mode that does not use {@link register} yet appear at once.
    */
   refresh(): void {
-    const caught = this.readIds(CAUGHT_KEY);
-    const shiny = this.readIds(SHINY_KEY);
+    const caught = new Set([...this.readIds(CAUGHT_KEY), ...this.unsavedCaught]);
+    const shiny = new Set([...this.readIds(SHINY_KEY), ...this.unsavedShiny]);
     if (!sameSet(caught, this._caught())) this._caught.set(caught);
     if (!sameSet(shiny, this._shiny())) this._shiny.set(shiny);
+  }
+
+  private persist(
+    key: string,
+    ids: ReadonlySet<number>,
+    added: number,
+    unsaved: Set<number>,
+  ): void {
+    if (this.save.write(key, [...ids])) unsaved.clear();
+    else unsaved.add(added);
   }
 
   private readIds(key: string): ReadonlySet<number> {

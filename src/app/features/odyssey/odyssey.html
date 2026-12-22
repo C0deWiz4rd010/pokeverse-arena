@@ -13,7 +13,7 @@
   }
   @if (svc.itemChoice(); as ic) {
     <section class="item-choice glass" [attr.aria-label]="'Choose a holder' | t">
-      <h3>{{ 'Who should hold {0}?' | t: [(ic.name | t)] }}</h3>
+      <h3>{{ 'Who should hold {0}?' | t: [ic.name | t] }}</h3>
       <p class="hint">{{ 'Everyone already holds an item — the old one is swapped out.' | t }}</p>
       <div class="holders">
         @for (m of svc.partyMembers(); track $index; let i = $index) {
@@ -167,7 +167,7 @@
           >
             <pv-icon name="swords" /> {{ svc.busy() ? ('Scouting…' | t) : ('Engage!' | t) }}
           </button>
-          <button class="btn ghost" type="button" (click)="abandon()">
+          <button class="btn ghost" type="button" [disabled]="svc.busy()" (click)="abandon()">
             {{ 'Abandon run' | t }}
           </button>
         </div>
@@ -177,7 +177,11 @@
 
     @case ('battle') {
       @if (svc.setup(); as setup) {
-        <pv-tournament-match [setup]="setup" (finished)="svc.onBattleFinished($event)" />
+        <pv-tournament-match
+          [setup]="setup"
+          (settled)="svc.settle($event)"
+          (finished)="svc.onBattleFinished($event)"
+        />
       } @else {
         <div class="state">
           <pv-spinner [label]="'Your team is growing stronger…' | t" />
@@ -199,8 +203,10 @@
           />
           <p class="hint">
             {{
-              (svc.balls() === 1 ? 'Catch chance {0}% · {1} ball left' : 'Catch chance {0}% · {1} balls left')
-                | t: [pct(d.chance), svc.balls()]
+              (svc.balls() === 1
+                ? 'Catch chance {0}% · {1} ball left'
+                : 'Catch chance {0}% · {1} balls left'
+              ) | t: [pct(d.chance), svc.balls()]
             }}
           </p>
           <div class="catch-actions">
@@ -335,7 +341,7 @@
     @if (svc.relicList().length) {
       <div class="relics glass" [attr.aria-label]="'Relics held' | t">
         @for (r of svc.relicList(); track r.id) {
-          <span class="relic-chip" [title]="'{0} — {1}' | t: [(r.name | t), (r.blurb | t)]"
+          <span class="relic-chip" [title]="'{0} — {1}' | t: [r.name | t, r.blurb | t]"
             ><pv-icon [name]="r.icon" /> {{ r.name | t }}</span
           >
         }

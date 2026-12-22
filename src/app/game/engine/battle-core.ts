@@ -79,6 +79,11 @@ export interface CoreHost {
   active(side: SideIndex): BattleSide;
   /** True once the match is decided (residuals stop mid-turn). */
   finished(): boolean;
+  /**
+   * The side's active Pokémon is going down right now (an Explosion user as soon as the move is
+   * used). Called in the order the knockouts happen, which decides a double wipe.
+   */
+  noteFaint(side: SideIndex): void;
   /** Right after a damaging move's hit loop (the party format logs a KO immediately). */
   onHits?(defender: SideIndex, events: BattleEvent[]): void;
   /** After a move fully resolved (the duel ends on a faint here). */
@@ -230,20 +235,42 @@ export class BattleCore {
     return null;
   }
 
-  /** True when no move has PP left, so the side can only Struggle. */
+  /**
+   * True when nothing can be chosen, so the side can only Struggle: no PP left anywhere, only
+   * status moves under Taunt / Assault Vest, or locked into such a status move.
+   */
   mustStruggle(side: SideIndex): boolean {
     const s = this.active(side);
-    return !s.battler.moves.some((_, i) => hasPp(s, i));
+    // A charged move already paid its PP and always strikes.
+    if (s.volatiles.charging !== null) return false;
+    const forced = this.forcedMoveIndex(side);
+    if (forced !== null) return !this.selectable(s, forced);
+    return !s.battler.moves.some((_, i) => hasPp(s, i) && this.selectable(s, i));
+  }
+
+  /** The move indices the side could end up using this turn (empty means Struggle). */
+  usableMoveIndices(side: SideIndex): number[] {
+    if (this.mustStruggle(side)) return [];
+    const forced = this.forcedMoveIndex(side);
+    if (forced !== null) return [forced];
+    const s = this.active(side);
+    return s.battler.moves.map((_, i) => i).filter((i) => hasPp(s, i) && this.selectable(s, i));
+  }
+
+  /** Not a status move while Taunt or an Assault Vest forbids them. */
+  private selectable(s: BattleSide, index: number): boolean {
+    const move = s.battler.moves[index];
+    return !!move && (!isStatusMove(move) || canUseStatusMoves(s));
   }
 
   /** The move a side must actually use: charging, Encore and Choice locks override the request. */
   resolveMoveIndex(side: SideIndex, requested: number): number {
+    if (this.mustStruggle(side)) return -1;
     const s = this.active(side);
     const forced = this.forcedMoveIndex(side);
     if (forced !== null) return forced;
     if (hasPp(s, requested)) return requested;
-    const fallback = s.battler.moves.findIndex((_, i) => hasPp(s, i));
-    return fallback; // -1 → Struggle
+    return this.usableMoveIndices(side)[0] ?? -1;
   }
 
   /** The move behind a resolved index (-1, or a Pokémon without moves, is Struggle). */
@@ -387,7 +414,9 @@ export class BattleCore {
     const av = attackerSide.volatiles;
 
     // --- Pre-move gates -----------------------------------------------------
+    // Being stopped on the strike turn cancels a charged move (Gen 9).
     if (av.flinch) {
+      av.charging = null;
       events.push({ kind: 'flinch', side, text: `${name} flinched!` });
       return;
     }
@@ -408,9 +437,15 @@ export class BattleCore {
       if (gate.status === 'none') events.push({ kind: 'cure', side, text: gate.message });
       else events.push({ kind: 'status', text: gate.message });
     }
-    if (!gate.canMove) return;
+    if (!gate.canMove) {
+      av.charging = null;
+      return;
+    }
 
-    if (av.confusionTurns > 0 && this.confusionBlocks(side, events)) return;
+    if (av.confusionTurns > 0 && this.confusionBlocks(side, events)) {
+      av.charging = null;
+      return;
+    }
 
     const isStatus = isStatusMove(move);
     if (av.taunt > 0 && isStatus) {
@@ -431,6 +466,7 @@ export class BattleCore {
       this.spendPp(attackerSide, moveIndex);
       av.charging = moveIndex;
       av.lastMove = moveIndex;
+      this.reveal(attackerSide, moveIndex);
       events.push({ kind: 'move', side, attacker: name, move: move.name });
       events.push({ kind: 'status', text: `${name} is charging up!` });
       return;
@@ -448,8 +484,11 @@ export class BattleCore {
       av.lockedMove = moveIndex;
     }
 
+    this.reveal(attackerSide, moveIndex);
     events.push({ kind: 'move', side, attacker: name, move: move.name });
     this.moveUsed = true;
+    // Explosion & co.: the user goes down before anything its move knocks out.
+    if (move.selfKo) this.host.noteFaint(side);
 
     // --- Protect ------------------------------------------------------------
     if (move.protect) {
@@ -533,8 +572,11 @@ export class BattleCore {
     }
 
     // --- Damage (with multi-hit) -------------------------------------------
-    const hits = move.multiHit ? this.rng.int(move.multiHit[0], move.multiHit[1]) : 1;
+    const hits = move.multiHit ? this.rollHits(move.multiHit) : 1;
+    // `totalDamage` includes what a Substitute soaked (drain, recoil, Life Orb); `hpDamage` is
+    // what reached the Pokémon itself (secondary effects, Knock Off).
     let totalDamage = 0;
+    let hpDamage = 0;
     let connected = false;
     for (let h = 0; h < hits; h++) {
       if (defenderSide.currentHp <= 0) break;
@@ -567,7 +609,7 @@ export class BattleCore {
 
       // A Substitute soaks the hit (sound moves slip past).
       if (defenderSide.volatiles.substitute > 0 && !move.flags?.sound) {
-        this.hitSubstitute(defenderIndex, dealt, events);
+        totalDamage += this.hitSubstitute(defenderIndex, dealt, events);
         connected = true;
         if (defenderSide.volatiles.substitute <= 0) break; // a multi-hit move stops once it breaks
         continue;
@@ -599,7 +641,9 @@ export class BattleCore {
 
       defenderSide.currentHp = Math.max(0, defenderSide.currentHp - dealt);
       totalDamage += dealt;
+      hpDamage += dealt;
       connected = true;
+      if (defenderSide.currentHp <= 0) this.host.noteFaint(defenderIndex);
       events.push({
         kind: 'damage',
         side: defenderIndex,
@@ -651,6 +695,8 @@ export class BattleCore {
         Math.max(1, Math.floor(attackerSide.maxHp * move.recoilMaxHp)),
         events,
         `${name} is hit with recoil!`,
+        // Struggle's recoil gets past Magic Guard.
+        true,
       );
     }
     const atkItem = itemById(attackerSide.battler.item);
@@ -673,17 +719,33 @@ export class BattleCore {
     }
 
     // --- Knock Off ----------------------------------------------------------
-    if (move.knockOff && totalDamage > 0) this.knockOffItem(defenderIndex, events);
+    if (move.knockOff && hpDamage > 0) this.knockOffItem(defenderIndex, events);
 
     // --- Secondary effect (Sheer Force trades it for power) -----------------
     if (
       move.secondary &&
       !sheerForced &&
-      totalDamage > 0 &&
+      hpDamage > 0 &&
       defenderSide.currentHp > 0 &&
       this.rng.next() * 100 < move.secondary.chance
     ) {
       this.applySecondary(side, defenderIndex, move, events);
+    }
+
+    // --- A Fire hit thaws (after the secondary, so it cannot burn in the same hit) ----
+    if (
+      move.type === 'fire' &&
+      !move.typeless &&
+      hpDamage > 0 &&
+      defenderSide.currentHp > 0 &&
+      defenderSide.status === 'freeze'
+    ) {
+      defenderSide.status = 'none';
+      events.push({
+        kind: 'cure',
+        side: defenderIndex,
+        text: `${defenderSide.battler.name} thawed out!`,
+      });
     }
 
     // --- The user's own stat changes: also on a KO or into a Substitute -----
@@ -708,6 +770,21 @@ export class BattleCore {
   }
 
   /* ----------------------------------------------------- move sub-routines */
+
+  /** Remember that this move has been seen (what an honest AI may know about a foe). */
+  private reveal(s: BattleSide, index: number): void {
+    if (index < 0 || s.revealed?.includes(index)) return;
+    s.revealed = [...(s.revealed ?? []), index];
+  }
+
+  /** Strikes of a multi-hit move; 2–5 hits land 2/3/4/5 times with 35/35/15/15 %. */
+  private rollHits([min, max]: readonly [number, number]): number {
+    if (min !== 2 || max !== 5) return this.rng.int(min, max);
+    const roll = this.rng.next();
+    if (roll < 0.35) return 2;
+    if (roll < 0.7) return 3;
+    return roll < 0.85 ? 4 : 5;
+  }
 
   private spendPp(s: BattleSide, index: number): void {
     const move = index >= 0 ? s.battler.moves[index] : undefined;
@@ -776,6 +853,7 @@ export class BattleCore {
       roll,
     });
     s.currentHp = Math.max(0, s.currentHp - hit.damage);
+    if (s.currentHp <= 0) this.host.noteFaint(side);
     events.push({
       kind: 'damage',
       side,
@@ -813,9 +891,11 @@ export class BattleCore {
     return { damage, effectiveness };
   }
 
-  private hitSubstitute(defenderIndex: SideIndex, dealt: number, events: BattleEvent[]): void {
+  /** Put a hit on the decoy; returns the damage it actually absorbed. */
+  private hitSubstitute(defenderIndex: SideIndex, dealt: number, events: BattleEvent[]): number {
     const s = this.active(defenderIndex);
-    s.volatiles.substitute = Math.max(0, s.volatiles.substitute - dealt);
+    const absorbed = Math.min(dealt, s.volatiles.substitute);
+    s.volatiles.substitute -= absorbed;
     if (s.volatiles.substitute <= 0) {
       events.push({
         kind: 'substitute',
@@ -826,6 +906,7 @@ export class BattleCore {
     } else {
       events.push({ kind: 'status', text: `The substitute took the hit for ${s.battler.name}!` });
     }
+    return absorbed;
   }
 
   /** Reactions to a landed hit: Weakness Policy, Air Balloon. */
@@ -1489,17 +1570,25 @@ export class BattleCore {
 
   heal(side: SideIndex, amount: number, events: BattleEvent[], text: string): void {
     const s = this.active(side);
-    if (amount <= 0 || s.currentHp >= s.maxHp) return;
+    // A fainted Pokémon is not healed back up (a drain after a Rocky Helmet KO).
+    if (amount <= 0 || s.currentHp <= 0 || s.currentHp >= s.maxHp) return;
     s.currentHp = Math.min(s.maxHp, s.currentHp + amount);
     events.push({ kind: 'heal', side, amount, remainingHp: s.currentHp, maxHp: s.maxHp, text });
   }
 
-  indirectDamage(side: SideIndex, amount: number, events: BattleEvent[], text: string): void {
-    if (amount <= 0) return;
+  indirectDamage(
+    side: SideIndex,
+    amount: number,
+    events: BattleEvent[],
+    text: string,
+    pastMagicGuard = false,
+  ): void {
     const s = this.active(side);
+    if (amount <= 0 || s.currentHp <= 0) return;
     // Magic Guard blocks every kind of indirect damage (recoil, Rough Skin, Rocky Helmet, chip, hazards …)
-    if (abilityById(s.battler.ability)?.magicGuard) return;
+    if (!pastMagicGuard && abilityById(s.battler.ability)?.magicGuard) return;
     s.currentHp = Math.max(0, s.currentHp - amount);
+    if (s.currentHp <= 0) this.host.noteFaint(side);
     events.push({
       kind: 'damage',
       side,

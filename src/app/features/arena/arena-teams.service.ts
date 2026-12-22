@@ -144,6 +144,8 @@ export class ArenaTeams {
         }
       }),
     );
-    return built.filter((b): b is Battler => b !== null);
+    // All or nothing: a failed download must not hand the player a smaller, easier foe team.
+    const loaded = built.filter((b): b is Battler => b !== null);
+    return loaded.length === team.length ? loaded : [];
   }
 }

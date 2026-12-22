@@ -4,6 +4,7 @@ import {
   loadHistory,
   loadLifetime,
   loadRival,
+  peekRival,
   prizeFor,
   pushHistory,
   recordLifetimeMatchWin,
@@ -61,7 +62,8 @@ export class TournamentRecords {
 
   /** Persist a head-to-head result against the rival. */
   recordRival(playerWon: boolean): void {
-    const next = recordRivalMeeting(this.rival(), playerWon);
+    // Build on the stored record: another tab may have met the rival since.
+    const next = recordRivalMeeting(peekRival() ?? this.rival(), playerWon);
     saveRival(next);
     this.rival.set(next);
   }
@@ -114,13 +116,16 @@ export class TournamentRecords {
     mode: TournamentMode | null;
     format: BracketFormat;
     pick: PickSummary | null;
+    /** The player gave the run up: it is recorded, but pays neither prize nor pick bonus. */
+    forfeited?: boolean;
   }): void {
     if (this.logged) return;
     this.logged = true;
     const { champion: champ, field, pick: p } = run;
     const playerWon = !!champ?.isPlayer;
     const place = playerWon ? 1 : run.placement > 0 ? run.placement : Math.ceil(field / 2) + 1;
-    const pickBonus = p && champ && p.trainerId === champ.id ? p.payout : 0;
+    const forfeited = !!run.forfeited;
+    const pickBonus = !forfeited && p && champ && p.trainerId === champ.id ? p.payout : 0;
     const rec: TournamentRecord = {
       date: new Date().toISOString(),
       modeName: run.mode?.name ?? 'Tournament',
@@ -129,7 +134,7 @@ export class TournamentRecords {
       placement: place,
       champion: champ?.name ?? '—',
       playerWon,
-      prize: prizeFor(place, field) + pickBonus,
+      prize: forfeited ? 0 : prizeFor(place, field) + pickBonus,
       ...(pickBonus > 0 ? { pickBonus } : {}),
     };
     this.lastRun.set(rec);

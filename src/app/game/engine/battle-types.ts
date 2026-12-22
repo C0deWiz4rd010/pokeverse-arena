@@ -236,6 +236,8 @@ export interface BattleSide {
   itemUsed: boolean;
   /** Set once the holder Terastallized: its defensive typing is this single type. */
   terastallized?: PokemonType;
+  /** Move indices the side has been seen using (the elite AI knows nothing else about a foe). */
+  revealed?: number[];
   /** Set while the Pokémon entered during the current turn (Speed Boost waits a turn). */
   switchedThisTurn?: boolean;
 }

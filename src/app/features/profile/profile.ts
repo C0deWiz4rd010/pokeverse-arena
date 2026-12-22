@@ -19,6 +19,8 @@ import {
   parseBackup,
   resetProgress,
 } from '../../core/storage/backup';
+import { SaveService } from '../../core/storage/save.service';
+import { dropLegacyRoster, loadStoredRoster } from '../team-builder/roster-storage';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { CacheService } from '../../core/cache/cache.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -47,6 +49,7 @@ export class ProfileComponent {
   protected readonly sfx = inject(SfxService);
   private readonly confirm = inject(ConfirmService);
   private readonly cache = inject(CacheService);
+  private readonly save = inject(SaveService);
   /** Single-key page shortcuts (Pokédex `s`, detail ←/→ …) can be switched off (WCAG 2.1.4). */
   protected readonly shortcuts = inject(ShortcutsService);
   protected readonly refreshing = signal(false);
@@ -236,7 +239,8 @@ export class ProfileComponent {
   /* ------------------------------------------------------ backup / restore */
 
   /** Download every save of this app as one JSON file (the start-error screen in main.ts mirrors this). */
-  protected exportSave(): void {
+  protected async exportSave(): Promise<void> {
+    await this.migrateRoster();
     try {
       const backup = buildBackup(localStorage, APP_VERSION);
       const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
@@ -281,8 +285,12 @@ export class ProfileComponent {
       danger: true,
     });
     if (!yes) return;
+    await this.migrateRoster();
+    // Nothing may write the old state back between here and the reload.
+    this.save.seal();
     const result = applyRestore(localStorage, parsed.entries);
     if (!result.ok) {
+      this.save.unseal();
       this.importFailed(
         result.rolledBack
           ? 'Browser storage is full — your previous save was kept unchanged.'
@@ -290,6 +298,7 @@ export class ProfileComponent {
       );
       return;
     }
+    await this.forgetLegacyRoster();
     location.reload();
   }
 
@@ -302,17 +311,31 @@ export class ProfileComponent {
       danger: true,
     });
     if (!yes) return;
+    await this.migrateRoster();
+    this.save.seal();
     try {
       resetProgress(localStorage);
     } catch {
+      this.save.unseal();
       this.importFailed('Browser storage is not readable.');
       return;
     }
+    await this.forgetLegacyRoster();
     location.reload();
   }
 
   /** Drop the cached PokéAPI responses so the next visits fetch fresh data (saves untouched). */
   protected async refreshData(): Promise<void> {
+    // Offline the cached data is all there is: clearing it would leave an empty Pokédex.
+    if (navigator.onLine === false) {
+      this.toasts.show({
+        title: 'You are offline',
+        text: 'Pokémon data can only be refreshed with an internet connection.',
+        icon: 'triangle-alert',
+        kind: 'info',
+      });
+      return;
+    }
     this.refreshing.set(true);
     try {
       await this.cache.clearApiCache();
@@ -324,6 +347,23 @@ export class ProfileComponent {
       });
     } finally {
       this.refreshing.set(false);
+    }
+  }
+
+  /** Move a roster still in IndexedDB into the save, so the backup functions see it. */
+  private async migrateRoster(): Promise<void> {
+    try {
+      await loadStoredRoster(this.save, this.cache);
+    } catch {
+      /* IndexedDB unavailable: carry on without it */
+    }
+  }
+
+  private async forgetLegacyRoster(): Promise<void> {
+    try {
+      await dropLegacyRoster(this.cache);
+    } catch {
+      /* best effort */
     }
   }
 

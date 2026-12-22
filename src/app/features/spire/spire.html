@@ -86,7 +86,9 @@
             </button>
           </div>
           <p class="daily-line muted">
-            {{ 'Daily climb: one counted attempt per day, same seed for everyone, ascension 0.' | t }}
+            {{
+              'Daily climb: one counted attempt per day, same seed for everyone, ascension 0.' | t
+            }}
             @if (svc.daily().key) {
               {{
                 'Last daily: floor {0} · best floor {1} · {2} days played'
@@ -102,7 +104,11 @@
     @case ('battle') {
       @if (svc.setup(); as setup) {
         <div class="hud-line">{{ 'Floor {0} / {1}' | t: [svc.floor(), svc.totalFloors] }}</div>
-        <pv-tournament-match [setup]="setup" (finished)="onFinished($event)" />
+        <pv-tournament-match
+          [setup]="setup"
+          (settled)="svc.settle($event)"
+          (finished)="onFinished($event)"
+        />
       } @else {
         <div class="state"><pv-spinner [label]="'The challenger approaches…' | t" /></div>
       }
@@ -147,7 +153,7 @@
         @if (svc.isDaily()) {
           <span class="hud-daily">{{ 'Daily' | t }}</span>
         }
-        <button class="ghost small" type="button" (click)="abandon()">
+        <button class="ghost small" type="button" [disabled]="svc.busy()" (click)="abandon()">
           {{ 'Abandon' | t }}
         </button>
       </div>
@@ -208,8 +214,10 @@
 
       @if (svc.itemChoice(); as ic) {
         <section class="item-choice" [attr.aria-label]="'Choose a holder' | t">
-          <h3 class="h">{{ 'Who should hold {0}?' | t: [(ic.name | t)] }}</h3>
-          <p class="muted">{{ 'Everyone already holds an item — the old one is swapped out.' | t }}</p>
+          <h3 class="h">{{ 'Who should hold {0}?' | t: [ic.name | t] }}</h3>
+          <p class="muted">
+            {{ 'Everyone already holds an item — the old one is swapped out.' | t }}
+          </p>
           <div class="holders">
             @for (m of svc.partyMembers(); track $index; let i = $index) {
               <button class="holder" type="button" (click)="svc.chooseItemHolder(i)">

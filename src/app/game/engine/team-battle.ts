@@ -72,6 +72,14 @@ function makeSide(battler: Battler, startHp?: number): BattleSide {
   };
 }
 
+/** A newcomer as it walked in, before hazards or the rest of the turn changed it. */
+export interface SwitchSnapshot {
+  readonly battler: Battler;
+  readonly currentHp: number;
+  readonly maxHp: number;
+  readonly status: StatusCondition;
+}
+
 export interface TeamBattleState {
   parties: [BattleSide[], BattleSide[]];
   active: [number, number];
@@ -92,6 +100,10 @@ export class TeamBattle {
   private readonly aiTier: AiTier;
   private readonly core: BattleCore;
   private started = false;
+  /** The side whose last Pokémon went down first (it loses a double wipe). */
+  private firstWiped: SideIndex | null = null;
+  /** Kept beside the events (not inside them), so event logs stay plain replay data. */
+  private readonly switchSnapshots = new WeakMap<BattleEvent, SwitchSnapshot>();
   /** The turn of each side's last voluntary switch (ping-pong damping for the AI). */
   private readonly lastSwitchTurn: [number, number] = [-1, -1];
   /** This turn's pivot targets per side (see {@link TeamAction}). */
@@ -152,6 +164,7 @@ export class TeamBattle {
       active: (side) => this.active(side),
       finished: () => this.state.finished,
       // A KO is logged right where it happens; the match ends once a whole party is down.
+      noteFaint: (side) => this.noteFaint(side),
       onHits: (defender, events) => this.logFaint(defender, events),
       onIndirect: (side, events) => this.logFaint(side, events),
       afterResidual: (side) => this.active(side).currentHp <= 0,
@@ -162,7 +175,8 @@ export class TeamBattle {
   /** A pivot move hit: switch out right away (target known) or owe the switch after the turn. */
   private pivot(side: SideIndex, events: BattleEvent[]): void {
     const bench = this.benchedSwitches(side);
-    if (!bench.length) return;
+    // Nothing left to switch to, or nothing left to fight.
+    if (!bench.length || this.survivors(other(side)) === 0) return;
     const wanted = this.pivotTo[side];
     if (wanted === undefined) {
       this.state.pendingPivot[side] = true;
@@ -173,6 +187,18 @@ export class TeamBattle {
         ? wanted
         : (this.bestSwitch(side, true) ?? bench[0]!);
     this.switchIn(side, to, events, true);
+  }
+
+  private noteFaint(side: SideIndex): void {
+    const lastOne = this.state.parties[side].every(
+      (s, i) => i === this.state.active[side] || s.currentHp <= 0,
+    );
+    if (lastOne) this.firstWiped ??= side;
+  }
+
+  /** How the Pokémon of a `switch` event of this battle looked when it came in. */
+  switchSnapshot(event: BattleEvent): SwitchSnapshot | undefined {
+    return this.switchSnapshots.get(event);
   }
 
   private logFaint(side: SideIndex, events: BattleEvent[]): void {
@@ -231,6 +257,16 @@ export class TeamBattle {
     return this.state.parties[side].map((s) => s.currentHp);
   }
 
+  /**
+   * HP to carry into the next battle. A side can win a double wipe with nobody standing; its
+   * last Pokémon then hangs on with 1 HP, or the next battle would start with a beaten team.
+   */
+  carriedHp(side: SideIndex): number[] {
+    const hp = this.hp(side);
+    if (this.state.winner === side && this.survivors(side) === 0) hp[this.state.active[side]] = 1;
+    return hp;
+  }
+
   /* ----------------------------------------------------------- AI helpers */
 
   /**
@@ -272,11 +308,12 @@ export class TeamBattle {
     return chooseAiMove(this.aiContext(side), this.aiTier);
   }
 
+  /** Whether a move the side can actually use right now (lock, PP, Taunt) knocks the foe out. */
   private canKo(side: SideIndex): boolean {
     const ctx = this.aiContext(side);
-    return ctx.attacker.battler.moves.some(
-      (mv) => estimateDamage(mv, ctx) >= ctx.defender.currentHp,
-    );
+    return this.core
+      .usableMoveIndices(side)
+      .some((i) => estimateDamage(ctx.attacker.battler.moves[i]!, ctx) >= ctx.defender.currentHp);
   }
 
   /**
@@ -470,12 +507,19 @@ export class TeamBattle {
     incoming.stages = freshStages();
     incoming.volatiles = freshVolatiles();
     incoming.switchedThisTurn = true;
-    events.push({
+    const entry: BattleEvent = {
       kind: 'switch',
       side,
       name: incoming.battler.name,
       text: `${incoming.battler.name} was sent out!`,
+    };
+    this.switchSnapshots.set(entry, {
+      battler: incoming.battler,
+      currentHp: incoming.currentHp,
+      maxHp: incoming.maxHp,
+      status: incoming.status,
     });
+    events.push(entry);
 
     this.applySwitchInHazards(side, events);
     // A deferred Intimidate / Download of the other side lands on the newcomer first.
@@ -491,6 +535,7 @@ export class TeamBattle {
     for (const msg of res.messages) events.push({ kind: 'status', text: msg });
     if (res.damage > 0) {
       incoming.currentHp = Math.max(0, incoming.currentHp - res.damage);
+      if (incoming.currentHp <= 0) this.noteFaint(side);
       events.push({
         kind: 'damage',
         side,
@@ -519,7 +564,8 @@ export class TeamBattle {
     const bDown = this.survivors(1) === 0;
     if (aDown || bDown) {
       this.state.finished = true;
-      this.state.winner = bDown ? 0 : 1;
+      // Both wiped: whoever lost its last Pokémon first loses.
+      this.state.winner = aDown && bDown ? other(this.firstWiped ?? 1) : bDown ? 0 : 1;
       events.push({ kind: 'end', winner: this.state.winner, loser: other(this.state.winner) });
     }
   }

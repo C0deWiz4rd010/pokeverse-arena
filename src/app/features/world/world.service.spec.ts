@@ -351,4 +351,81 @@ describe('WorldService', () => {
       expect(svc.members()).toEqual([]);
     });
   });
+
+  it('spends from the pouch another tab saved, not from a stale copy', () => {
+    const svc = create();
+    const save = TestBed.inject(SaveService);
+    const day = save.read<{ day: string }>('world:balls', { day: '' }).day;
+    save.write('world:balls', { poke: 3, great: 1, ultra: 0, day });
+    window.dispatchEvent(new StorageEvent('storage', { key: 'pv:world:balls' }));
+    expect(svc.pouch()).toMatchObject({ poke: 3, great: 1, ultra: 0 });
+
+    save.write('world:balls', { poke: 2, great: 1, ultra: 0, day });
+    svc.encounter.set({
+      dex: 25,
+      name: 'pikachu',
+      displayName: 'Pikachu',
+      level: 5,
+      rarity: 'common',
+      catchRate: 0.5,
+      shiny: false,
+      caught: false,
+    } as never);
+    vi.useFakeTimers();
+    svc.throwBall();
+    expect(save.read<{ poke: number }>('world:balls', { poke: -1 }).poke).toBe(1);
+  });
+
+  describe('stale responses', () => {
+    const deferred = <T>() => {
+      let resolve!: (v: T) => void;
+      const promise = new Promise<T>((r) => (resolve = r));
+      return { promise, resolve };
+    };
+
+    it('ignores a slow region that was left for another one', async () => {
+      const slow = deferred<GenerationDto>();
+      api.generation.mockReturnValueOnce(slow.promise);
+      const svc = create();
+      const first = svc.select(KANTO);
+      await svc.select(JOHTO);
+      const members = svc.members();
+      slow.resolve({ ...generation(), pokemon_species: [species('mew', 151)] });
+      await first;
+      expect(svc.activeRegion()).toBe(JOHTO);
+      expect(svc.members()).toBe(members);
+    });
+
+    it('stays on the map when Back was pressed while loading', async () => {
+      const slow = deferred<GenerationDto>();
+      api.generation.mockReturnValueOnce(slow.promise);
+      const svc = create();
+      const pending = svc.select(KANTO);
+      svc.back();
+      slow.resolve(generation());
+      await pending;
+      expect(svc.status()).toBe('idle');
+      expect(svc.members()).toEqual([]);
+    });
+
+    it('drops a locate answer that arrives after Back', async () => {
+      const slow = deferred<PokemonDto>();
+      api.pokemon.mockReturnValueOnce(slow.promise);
+      const svc = create();
+      const pending = svc.locate('pikachu');
+      svc.back();
+      slow.resolve(pokemonDto(25, 'pikachu'));
+      await pending;
+      expect(svc.sighting()).toBeNull();
+      expect(svc.activeRegion()).toBeNull();
+    });
+  });
+
+  it('normalises a typed name or #number before asking the API', async () => {
+    const svc = create();
+    await svc.locate('#25');
+    expect(api.pokemon).toHaveBeenLastCalledWith('25');
+    await svc.locate('Mr. Mime');
+    expect(api.pokemon).toHaveBeenLastCalledWith('mr-mime');
+  });
 });

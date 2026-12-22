@@ -20,6 +20,7 @@ import { PokedexService } from '../pokedex/pokedex.service';
 import { FusionService, type SavedFusion } from './fusion.service';
 import { dailyFusionPair, spliceName } from '../../game/fusion/fusion';
 import { dailySeed } from '../../core/utils/rng';
+import { searchDexEntries } from '../../core/utils/search';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
@@ -227,19 +228,7 @@ export class FusionComponent {
   }
 
   private match(query: string): PokedexEntry[] {
-    const q = query.trim().toLowerCase();
-    if (q.length < 1) return [];
-    const num = Number(q.replace(/^#/, ''));
-    const starts: PokedexEntry[] = [];
-    const contains: PokedexEntry[] = [];
-    for (const e of this.dex.entries()) {
-      const isNum = Number.isInteger(num) && num > 0 && e.id === num;
-      const at = isNum ? 0 : e.name.indexOf(q);
-      if (at < 0) continue;
-      (at === 0 ? starts : contains).push(e);
-      if (starts.length >= 8) break;
-    }
-    return [...starts, ...contains].slice(0, 8);
+    return searchDexEntries(this.dex.entries(), query, 8);
   }
 
   protected sprite(id: number): string {
@@ -281,6 +270,7 @@ export class FusionComponent {
   }
 
   protected swap(): void {
+    if (this.lab.loading()) return;
     const hq = this.headQuery();
     this.headQuery.set(this.bodyQuery());
     this.bodyQuery.set(hq);

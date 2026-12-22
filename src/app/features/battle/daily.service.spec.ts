@@ -75,7 +75,7 @@ describe('DailyService', () => {
     expect(svc.matchup.key).toBe(svc.today);
     expect(svc.matchup.key).toBe(svc.today);
     expect(localStorage.getItem('pv:daily:pending')).toBeNull();
-    svc.begin();
+    void svc.begin();
     expect(svc.playedToday()).toBe(false);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [{ provide: ToastService, useValue: { show } }] });
@@ -88,8 +88,8 @@ describe('DailyService', () => {
 
   it('an abandoned attempt is settled when the next one starts in the same session', () => {
     const svc = create();
-    svc.begin();
-    svc.begin(); // the first fight never reported back
+    void svc.begin();
+    void svc.begin(); // the first fight never reported back
     expect(svc.playedToday()).toBe(true);
     svc.report(true);
     expect(svc.wins()).toBe(0);
@@ -97,7 +97,7 @@ describe('DailyService', () => {
 
   it('a finished first attempt clears the pending mark', () => {
     const svc = create();
-    svc.begin();
+    void svc.begin();
     svc.report(true);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({ providers: [{ provide: ToastService, useValue: { show } }] });
@@ -128,7 +128,7 @@ describe('DailyService', () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2026-12-04T23:59:00Z'));
       const svc = create();
-      svc.begin();
+      void svc.begin();
       vi.setSystemTime(new Date('2026-12-05T00:01:00Z'));
       svc.report(true);
       expect(svc.today).toBe('2026-12-05');
@@ -158,5 +158,73 @@ describe('DailyService', () => {
     expect(toast.title).toContain('3-day streak');
     expect(toast.text).toContain('Best run: 3');
     expect(svc).toBeDefined();
+  });
+  describe('two tabs (Web Locks)', () => {
+    /** Just enough of navigator.locks: exclusive, ifAvailable, released when the promise ends. */
+    const held = new Set<string>();
+    const locks = {
+      request: async (
+        name: string,
+        _options: unknown,
+        cb: (lock: object | null) => unknown,
+      ): Promise<unknown> => {
+        await Promise.resolve();
+        if (held.has(name)) return cb(null);
+        held.add(name);
+        try {
+          return await cb({ name });
+        } finally {
+          held.delete(name);
+        }
+      },
+    };
+    const flush = () => new Promise((r) => setTimeout(r));
+    const openTab = () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: ToastService, useValue: { show } }],
+      });
+      return create();
+    };
+
+    beforeEach(() => {
+      held.clear();
+      Object.defineProperty(navigator, 'locks', { value: locks, configurable: true });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'locks');
+    });
+
+    it('a second tab neither settles nor steals the running attempt', async () => {
+      const first = openTab();
+      await first.begin();
+      const second = openTab();
+      await flush();
+      expect(second.playedToday()).toBe(false);
+      await second.begin();
+      second.report(true); // just for fun
+      expect(second.wins()).toBe(0);
+      expect(localStorage.getItem('pv:daily:pending')).not.toBeNull();
+      first.report(true);
+      expect(first.wins()).toBe(1);
+    });
+
+    it('settles an attempt whose tab is gone', async () => {
+      const first = openTab();
+      await first.begin();
+      held.clear(); // the tab was closed: the browser drops its locks
+      const second = openTab();
+      await flush();
+      expect(second.playedToday()).toBe(true);
+      expect(second.wins()).toBe(0);
+    });
+
+    it('releases the attempt when the battle page is left', async () => {
+      const first = openTab();
+      await first.begin();
+      first.leave();
+      await flush();
+      expect(held.size).toBe(0);
+    });
   });
 });

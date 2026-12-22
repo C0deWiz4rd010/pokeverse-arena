@@ -47,6 +47,8 @@ export class EnvelopeStore implements KeyValueStore {
   private readonly prefix = 'pv:';
   /** Keys that hold data from a newer app version — never overwritten this session. */
   private readonly frozen = new Set<string>();
+  /** While sealed nothing is written or removed (see {@link seal}). */
+  private sealed = false;
   private readonly listeners = new Map<string, Set<() => void>>();
   private storageListener: ((e: StorageEvent) => void) | null = null;
 
@@ -109,7 +111,7 @@ export class EnvelopeStore implements KeyValueStore {
   }
 
   write<T>(key: string, value: T): boolean {
-    if (this.frozen.has(key)) return false;
+    if (this.sealed || this.frozen.has(key)) return false;
     try {
       const env: Envelope = { v: currentVersion(key, this.migrations), data: value };
       localStorage.setItem(this.prefix + key, JSON.stringify(env));
@@ -121,12 +123,26 @@ export class EnvelopeStore implements KeyValueStore {
   }
 
   remove(key: string): void {
-    if (this.frozen.has(key)) return;
+    if (this.sealed || this.frozen.has(key)) return;
     try {
       localStorage.removeItem(this.prefix + key);
     } catch {
       /* ignore */
     }
+  }
+
+  /**
+   * Stop all writing: a restore or reset is about to replace the save and reload, and the
+   * services still holding the old state (e.g. flushing on `pagehide`) must not bring it
+   * back. `write` returns false and `remove` does nothing, without reporting a failure.
+   */
+  seal(): void {
+    this.sealed = true;
+  }
+
+  /** Allow writing again (the restore or reset failed, so the app keeps running). */
+  unseal(): void {
+    this.sealed = false;
   }
 
   /** True when `key` holds data from a newer app version (read-only this session). */

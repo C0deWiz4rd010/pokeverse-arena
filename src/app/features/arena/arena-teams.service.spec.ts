@@ -4,7 +4,7 @@ import { BattlerFactory } from '../../core/battle/battler-factory';
 import type { BattlerLoadout, ResolvedLoadout } from '../../core/battle/loadout';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import type { EliteTrainer } from '../../game/arena/elite-four';
-import { LEADER_LADDER, type GymLeader } from '../../game/arena/gym-leaders';
+import { LEADER_LADDER } from '../../game/arena/gym-leaders';
 import type { Battler } from '../../game/engine';
 import { TeamBuilderService } from '../team-builder/team-builder.service';
 import { ArenaTeams, GAUNTLET_TEAM_SIZE, TEAM_SIZE } from './arena-teams.service';
@@ -100,13 +100,6 @@ describe('ArenaTeams', () => {
     expect(built.filter((b) => b.name === aceSpecies).length).toBeGreaterThanOrEqual(2);
   });
 
-  it('drops team members that fail to load', async () => {
-    const leader: GymLeader = LEADER_LADDER[0]!;
-    broken.add(leader.team[0]!.species);
-    const built = await teams().buildLeaderTeam(leader, 30, false);
-    expect(built).toHaveLength(leader.team.length - 1);
-  });
-
   it('builds an Elite trainer team at the trainer level', async () => {
     const trainer = {
       team: [{ species: 'weavile', item: 'choice-band' }, { species: 'umbreon' }],
@@ -167,5 +160,11 @@ describe('ArenaTeams', () => {
     const built = await teams().buildPlayerTeam(40);
     expect(built).toHaveLength(TEAM_SIZE);
     expect(teams().lastPlayerTeam()).toMatchObject({ source: 'mixed', fromRoster: 1 });
+  });
+
+  it('never fields an easier foe team when a download fails', async () => {
+    const leader = LEADER_LADDER[0]!;
+    broken.add(String(leader.team[0]!.species));
+    expect(await teams().buildLeaderTeam(leader, 20, false)).toEqual([]);
   });
 });

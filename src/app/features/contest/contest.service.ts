@@ -4,6 +4,7 @@ import { officialArtwork } from '../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../core/ui/format';
 import { SaveService } from '../../core/storage/save.service';
 import { asStringList } from '../../core/storage/guards';
+import { normalizePokemonQuery, parseDexNumber } from '../../core/utils/search';
 import { dailyKey } from '../../game/daily/daily';
 import {
   FLAVORS,
@@ -60,6 +61,7 @@ interface StoredPantry {
 
 const PANTRY_KEY = 'contest:pantry';
 const RANKS_KEY = 'contest:ranks';
+const RIBBONS_KEY = 'contest:ribbons';
 
 export interface ContestResult {
   readonly category: ContestCategory;
@@ -71,6 +73,12 @@ export interface ContestResult {
 }
 
 const DEFAULT_DEX = 133; // Eevee — a contest darling.
+
+/** True when `rank` lies above `other` on the ladder. */
+function isBeyond(rank: ContestRank, other: ContestRank): boolean {
+  for (let r = nextRank(other); r; r = nextRank(r)) if (r === rank) return true;
+  return false;
+}
 
 /**
  * Contest Hall state: a berry pantry (loaded from PokéAPI), the Poffin mix the
@@ -86,15 +94,13 @@ export class ContestService {
   private readonly api = inject(PokeApiClient);
   private readonly save = inject(SaveService);
 
+  /** Keys whose last write failed: memory is then ahead of storage. */
+  private readonly unsaved = new Set<string>();
+
   readonly status = signal<Status>('loading');
   readonly error = signal<string | null>(null);
   /** Rank per category (an old single rank is migrated to every category). */
-  readonly ranks = signal<CategoryRanks>(
-    parseCategoryRanks(
-      this.save.read<unknown>(RANKS_KEY, null),
-      this.save.read<unknown>('contest:rank', null),
-    ),
-  );
+  readonly ranks = signal<CategoryRanks>(this.loadRanks());
   /** Berries in stock (by berry name). */
   readonly berryStock = signal<BerryStock>(this.loadStock());
 
@@ -114,14 +120,16 @@ export class ContestService {
   readonly phase = signal<ContestPhase>('prep');
   readonly performance = signal<PerformanceState | null>(null);
   readonly lastOutcome = signal<RoundOutcome | null>(null);
-  readonly ribbons = signal<ReadonlySet<string>>(
-    new Set(this.save.read<string[]>('contest:ribbons', [], asStringList)),
-  );
+  readonly ribbons = signal<ReadonlySet<string>>(this.loadRibbons());
   readonly appealMoves = APPEAL_MOVES;
   readonly totalRounds = PERFORMANCE_ROUNDS;
 
+  /** Only the latest performer lookup may put someone on stage. */
+  private performerSeq = 0;
   private attempt = 0;
   private seed = '';
+  /** The rank the running performance was entered at. */
+  private stageRank: ContestRank | null = null;
 
   readonly conditions = computed(() => mixConditions(this.mix()));
   readonly mixFull = computed(() => this.mix().length >= MAX_MIX);
@@ -158,6 +166,10 @@ export class ContestService {
   }
 
   constructor() {
+    // Another tab performed: adopt its ranks, ribbons and pantry.
+    this.save.onExternalChange(RANKS_KEY, () => this.ranks.set(this.loadRanks()));
+    this.save.onExternalChange(RIBBONS_KEY, () => this.ribbons.set(this.loadRibbons()));
+    this.save.onExternalChange(PANTRY_KEY, () => this.berryStock.set(this.loadStock()));
     void this.init();
   }
 
@@ -206,13 +218,17 @@ export class ContestService {
 
   /** Swap the performer by name or dex number. */
   async choosePerformer(query: string): Promise<void> {
-    const term = query.trim().toLowerCase();
     this.searchError.set(null);
-    if (!term) return;
+    if (!query.trim()) return;
+    // "#25" must not reach the API path, and "Mr. Mime" is "mr-mime" there.
+    const num = parseDexNumber(query);
+    const term = num !== null ? String(num) : normalizePokemonQuery(query);
+    const seq = this.performerSeq + 1;
     try {
-      await this.loadPerformer(term);
-      this.toPrep();
+      if (!term) throw new Error('nothing to search for');
+      if (await this.loadPerformer(term)) this.toPrep();
     } catch {
+      if (term && seq !== this.performerSeq) return;
       this.searchError.set(`No Pokémon called “${query.trim()}” could take the stage.`);
     }
   }
@@ -221,8 +237,11 @@ export class ContestService {
   beginPerformance(): void {
     const performer = this.performer();
     if (!performer || !this.canEnter()) return;
+    // A lookup still running must not swap the performer mid-show.
+    this.performerSeq += 1;
     this.restockIfNewDay();
-    this.setStock(consumeMix(this.berryStock(), this.mix()));
+    this.setStock(consumeMix(this.latestStock(), this.mix()));
+    this.stageRank = this.rank();
     this.attempt += 1;
     this.seed = `${performer.name}-${this.category()}-${this.rank()}-${this.mix()
       .map((b) => b.name)
@@ -242,7 +261,7 @@ export class ContestService {
       category,
       this.conditions(),
       this.category(),
-      this.rank(),
+      this.stageRank ?? this.rank(),
       this.seed,
       this.affinity(),
     );
@@ -258,7 +277,7 @@ export class ContestService {
 
   private finalise(state: PerformanceState): void {
     const performer = this.performer();
-    const rank = this.rank();
+    const rank = this.stageRank ?? this.rank();
     const category = this.category();
     const outcome = performanceRanking(state, performer?.name ?? 'You');
     const promoted = outcome.won && nextRank(rank) !== null;
@@ -268,21 +287,43 @@ export class ContestService {
     if (outcome.won) {
       // Award this category's ribbon for this rank and (below Master) promote the category.
       const id = ribbonId(category, rank);
-      if (!this.ribbons().has(id)) {
-        const next = new Set(this.ribbons());
-        next.add(id);
-        this.ribbons.set(next);
-        this.save.write('contest:ribbons', [...next]);
-      }
+      const ribbons = new Set(this.unsaved.has(RIBBONS_KEY) ? this.ribbons() : this.loadRibbons());
+      const isNew = !ribbons.has(id);
+      ribbons.add(id);
+      this.ribbons.set(ribbons);
+      if (isNew) this.persist(RIBBONS_KEY, [...ribbons]);
       const up = nextRank(rank);
       if (up) {
-        const ranks = { ...this.ranks(), [category]: up };
+        const latest = this.unsaved.has(RANKS_KEY) ? this.ranks() : this.loadRanks();
+        // Never demote a category another tab has already taken further.
+        const ranks = isBeyond(latest[category], up) ? latest : { ...latest, [category]: up };
         this.ranks.set(ranks);
-        this.save.write(RANKS_KEY, ranks);
+        this.persist(RANKS_KEY, ranks);
       }
       // The prize basket: the berries used come back.
-      this.setStock(rewardMix(this.berryStock(), this.mix()));
+      this.setStock(rewardMix(this.latestStock(), this.mix()));
     }
+  }
+
+  private loadRanks(): CategoryRanks {
+    return parseCategoryRanks(
+      this.save.read<unknown>(RANKS_KEY, null),
+      this.save.read<unknown>('contest:rank', null),
+    );
+  }
+
+  private loadRibbons(): ReadonlySet<string> {
+    return new Set(this.save.read<string[]>(RIBBONS_KEY, [], asStringList));
+  }
+
+  /** The stock to build a change on: another tab may have used or won berries. */
+  private latestStock(): BerryStock {
+    return this.unsaved.has(PANTRY_KEY) ? this.berryStock() : this.loadStock();
+  }
+
+  private persist(key: string, value: unknown): void {
+    if (this.save.write(key, value)) this.unsaved.delete(key);
+    else this.unsaved.add(key);
   }
 
   private loadStock(): BerryStock {
@@ -296,7 +337,7 @@ export class ContestService {
   private restockIfNewDay(): void {
     const raw = this.save.read<unknown>(PANTRY_KEY, null);
     const day = raw && typeof raw === 'object' ? (raw as Partial<StoredPantry>).day : undefined;
-    if (day !== dailyKey()) this.setStock(restockPantry(this.berryStock()));
+    if (day !== dailyKey()) this.setStock(restockPantry(this.latestStock()));
   }
 
   private setStock(stock: BerryStock): void {
@@ -305,7 +346,7 @@ export class ContestService {
 
   private persistStock(stock: BerryStock): BerryStock {
     const stored: StoredPantry = { stock, day: dailyKey() };
-    this.save.write(PANTRY_KEY, stored);
+    this.persist(PANTRY_KEY, stored);
     return stock;
   }
 
@@ -316,8 +357,11 @@ export class ContestService {
     this.result.set(null);
   }
 
-  private async loadPerformer(idOrName: number | string): Promise<void> {
+  /** Returns false when a newer lookup overtook this one. */
+  private async loadPerformer(idOrName: number | string): Promise<boolean> {
+    const seq = ++this.performerSeq;
     const dto = await this.api.pokemon(idOrName);
+    if (seq !== this.performerSeq) return false;
     const art = dto.sprites.other?.['official-artwork']?.front_default;
     this.performer.set({
       dex: dto.id,
@@ -325,6 +369,7 @@ export class ContestService {
       sprite: art ?? officialArtwork(dto.id),
       types: (dto.types ?? []).map((t) => t.type.name),
     });
+    return true;
   }
 
   /**

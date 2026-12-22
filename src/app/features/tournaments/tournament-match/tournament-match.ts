@@ -16,7 +16,9 @@ import {
 import {
   TeamBattle,
   abilityName,
+  freshStages,
   type Battler,
+  type BattleEvent,
   type BattleMove,
   type SideIndex,
   type TeamAction,
@@ -91,6 +93,12 @@ interface MoveSlot {
 })
 export class TournamentMatchComponent extends BattlePresenterBase {
   readonly setup = input.required<PlayerMatchSetup>();
+  /**
+   * The battle is decided: emitted exactly once, the moment the engine reports the result (before
+   * the last turn has finished animating). Hosts persist the outcome here.
+   */
+  readonly settled = output<MatchOutcome>();
+  /** The player left the result card: hosts navigate on. Same payload as {@link settled}. */
   readonly finished = output<MatchOutcome>();
 
   protected readonly titleCase = titleCase;
@@ -197,6 +205,7 @@ export class TournamentMatchComponent extends BattlePresenterBase {
 
   private tb: TeamBattle | null = null;
   private started = false;
+  private settledSent = false;
   protected readonly fx = viewChild(BattleFxComponent);
   private readonly logEl = viewChild<ElementRef<HTMLElement>>('logEl');
   private readonly trayEl = viewChild<ElementRef<HTMLElement>>('trayEl');
@@ -352,11 +361,25 @@ export class TournamentMatchComponent extends BattlePresenterBase {
   }
 
   protected continue(): void {
-    this.finished.emit({
-      playerWon: this.playerWon(),
-      playerFinalHp: this.tb?.hp(0) ?? [],
-      foeFinalHp: this.tb?.hp(1) ?? [],
-    });
+    this.finished.emit(this.outcome());
+  }
+
+  private outcome(): MatchOutcome {
+    return {
+      playerWon: this.tb?.state.winner === 0,
+      playerFinalHp: this.tb?.carriedHp(0) ?? [],
+      foeFinalHp: this.tb?.carriedHp(1) ?? [],
+    };
+  }
+
+  /**
+   * Report a decided battle right after the engine call that decided it, before its events play:
+   * leaving (or reloading) during the last animation or on the result card keeps the result.
+   */
+  private settle(): void {
+    if (this.settledSent || !this.tb?.state.finished) return;
+    this.settledSent = true;
+    this.settled.emit(this.outcome());
   }
 
   private ready(): boolean {
@@ -389,6 +412,7 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     if (!tb) return;
     this.busy.set(true);
     const events = tb.takeTurn(playerAction, tb.chooseAction(1));
+    this.settle();
     await this.playEvents(events);
     // Left mid-turn (route change): the screen is gone, so is the post-turn flow.
     if (this.isDisposed) return;
@@ -401,9 +425,13 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     const tb = this.tb!;
     if (tb.state.finished) return this.end();
 
-    if (tb.mustSwitch(1)) {
+    // A replacement can faint to the hazards on its way in and needs replacing again.
+    while (tb.mustSwitch(1)) {
       await this.wait(350);
-      await this.playEvents(tb.autoForceSwitch(1));
+      if (this.isDisposed) return;
+      const events = tb.autoForceSwitch(1);
+      this.settle();
+      await this.playEvents(events);
       if (this.isDisposed) return;
       this.syncAll();
       if (tb.state.finished) return this.end();
@@ -433,7 +461,9 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     this.awaitingSwitch.set(false);
     this.switchOpen.set(false);
     this.busy.set(true);
-    await this.playEvents(tb.forceSwitch(0, index));
+    const events = tb.forceSwitch(0, index);
+    this.settle();
+    await this.playEvents(events);
     if (this.isDisposed) return;
     this.syncAll();
     // A hazard could KO the incoming Pokémon → ask again, or end the match.
@@ -487,18 +517,25 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     if (side === 1) this.maybeAceQuip();
   }
 
-  /** Update one side's active sprite + HP mid-animation (after a switch). */
-  protected syncSide(side: SideIndex): void {
-    const s = this.tb?.active(side);
+  /**
+   * Update one side's active sprite + HP mid-animation (after a switch). The engine has already
+   * resolved the whole turn, so the newcomer is shown as it walked in, from the switch snapshot.
+   */
+  protected syncSide(side: SideIndex, entry?: BattleEvent): void {
+    const s = (entry && this.tb?.switchSnapshot(entry)) ?? this.tb?.active(side);
     if (!s) return;
     if (side === 0) {
       this.playerActive.set(s.battler);
       this.pMax.set(s.maxHp);
       this.pHp.set(s.currentHp);
+      this.pStatus.set(s.status);
+      this.pStages.set(freshStages());
     } else {
       this.foeActive.set(s.battler);
       this.fMax.set(s.maxHp);
       this.fHp.set(s.currentHp);
+      this.fStatus.set(s.status);
+      this.fStages.set(freshStages());
     }
     this.version.update((v) => v + 1);
   }

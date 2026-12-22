@@ -182,4 +182,11 @@ describe('TournamentRecords', () => {
     const out = rec.injectRival([player]);
     expect(out).toEqual([player]);
   });
+
+  it('adds a rival result on top of what another tab saved', () => {
+    const rec = create();
+    appStore.write('tournaments:rival', { ...rec.rival(), playerWins: 4 });
+    rec.recordRival(true);
+    expect(rec.rival().playerWins).toBe(5);
+  });
 });

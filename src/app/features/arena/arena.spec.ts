@@ -23,6 +23,7 @@ import { ArenaService } from './arena.service';
 class StubMatch {
   readonly setup = input.required<PlayerMatchSetup>();
   readonly finished = output<MatchOutcome>();
+  readonly settled = output<MatchOutcome>();
 }
 
 const mon = (id: number | string, level: number): Battler => ({
@@ -280,6 +281,55 @@ describe('ArenaComponent', () => {
       expect(svc().gauntletResult()).toBe('lost');
       expect(svc().gauntletResumable()).toBeNull();
       again.destroy();
+    });
+  });
+
+  describe('settling a finished battle', () => {
+    it('keeps a gym win when the screen is left on the victory card', async () => {
+      await enterBattle();
+      matchStub().settled.emit({ playerWon: true, playerFinalHp: [10, 10, 10] });
+      fixture.detectChanges();
+      expect(svc().earnedCount()).toBe(1);
+      expect(svc().status()).toBe('battle');
+      const coins = svc().coins();
+
+      fixture.destroy();
+      const again = TestBed.createComponent(ArenaComponent);
+      again.detectChanges();
+      expect(svc().status()).toBe('reward');
+      expect(svc().reward()!.won).toBe(true);
+      expect(svc().coins()).toBe(coins);
+      again.destroy();
+    });
+
+    it('pays a settled gym win only once', async () => {
+      await enterBattle();
+      const outcome = { playerWon: true, playerFinalHp: [10, 10, 10] };
+      matchStub().settled.emit(outcome);
+      const coins = svc().coins();
+      matchStub().finished.emit(outcome);
+      fixture.detectChanges();
+      expect(svc().coins()).toBe(coins);
+      expect(svc().status()).toBe('reward');
+    });
+
+    it('saves a gauntlet win before Continue is pressed', async () => {
+      const store = TestBed.inject(ArenaProgressStore);
+      POKEMON_TYPES.slice(0, 8).forEach((t) => store.awardBadge(t));
+      fixture.detectChanges();
+      click('.gauntlet-panel .btn');
+      await flush();
+      const outcome = { playerWon: true, playerFinalHp: [5, 5, 5] };
+      matchStub().settled.emit(outcome);
+      fixture.detectChanges();
+      expect(svc().gauntletResumable()).toBe(2);
+      const coins = svc().coins();
+      expect(el().querySelector('.stub-match')).not.toBeNull();
+
+      matchStub().finished.emit(outcome);
+      await flush();
+      expect(svc().coins()).toBe(coins);
+      expect(el().querySelector('.leader-line.gauntlet')!.textContent).toContain('Elite 2');
     });
   });
 });

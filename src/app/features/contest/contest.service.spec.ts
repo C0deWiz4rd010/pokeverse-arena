@@ -265,4 +265,53 @@ describe('ContestService', () => {
     expect(svc.rank()).toBe('master');
     expect(svc.result()!.playerRank).toBeGreaterThan(1);
   });
+
+  it('keeps ribbons and ranks another tab saved', async () => {
+    const svc = await ready();
+    const save = TestBed.inject(SaveService);
+    svc.toggleBerry(svc.pantry()[0]!);
+    save.write('contest:ribbons', ['other-ribbon']);
+    save.write('contest:ranks', { ...svc.ranks(), tough: 'super' });
+    let won = false;
+    for (let attempt = 0; attempt < 40 && !won; attempt++) {
+      perform(svc);
+      won = svc.result()!.won;
+      if (!won) svc.backToPrep();
+    }
+
+    expect(won).toBe(true);
+    expect(save.read<string[]>('contest:ribbons', [])).toContain('other-ribbon');
+    expect(save.read<Record<string, string>>('contest:ranks', {})['tough']).toBe('super');
+  });
+
+  it('re-reads the pantry and ribbons when another tab changes them', async () => {
+    const svc = await ready();
+    const save = TestBed.inject(SaveService);
+    const day = save.read<{ day: string }>('contest:pantry', { day: '' }).day;
+    save.write('contest:pantry', { stock: { Razz: 0 }, day });
+    save.write('contest:ribbons', ['other-ribbon']);
+    for (const key of ['contest:pantry', 'contest:ribbons'])
+      window.dispatchEvent(new StorageEvent('storage', { key: `pv:${key}` }));
+    expect(svc.berryStock()['Razz']).toBe(0);
+    expect(svc.ribbons().has('other-ribbon')).toBe(true);
+  });
+
+  it('normalises a typed name or #number before asking the API', async () => {
+    const svc = await ready();
+    await svc.choosePerformer('#25');
+    expect(api.pokemon).toHaveBeenLastCalledWith('25');
+    await svc.choosePerformer('Mr Mime');
+    expect(api.pokemon).toHaveBeenLastCalledWith('mr-mime');
+  });
+
+  it('keeps the newest performer when an earlier lookup answers late', async () => {
+    const svc = await ready();
+    let resolve!: (d: PokemonDto) => void;
+    api.pokemon.mockReturnValueOnce(new Promise<PokemonDto>((r) => (resolve = r)));
+    const slow = svc.choosePerformer('eevee');
+    await svc.choosePerformer('pikachu');
+    resolve(pokemonDto(133, 'eevee'));
+    await slow;
+    expect(svc.performer()!.name).toBe('Pikachu');
+  });
 });

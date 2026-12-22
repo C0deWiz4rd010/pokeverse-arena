@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
 import { GAUNTLET } from '../../game/arena/elite-four';
@@ -137,14 +137,14 @@ describe('ArenaService', () => {
     expect(svc.reward()!.stars).toBe(1);
   });
 
-  it('a rematch win pays a bonus but no first-clear bonus', async () => {
+  it('a rematch of a cleared gym pays the reduced reward', async () => {
     store().awardBadge(first.type);
     const svc = create();
     await svc.challenge(first, true);
     svc.finish({ playerWon: true, playerFinalHp: [5, 5, 0] });
     const r = svc.reward()!;
     expect(r.firstClear).toBe(false);
-    expect(r.coins).toBe(first.order * 10 + 2 * 8 + 30);
+    expect(r.coins).toBe(Math.round((first.order * 10 + 2 * 8) / 2));
   });
 
   it('a loss pays nothing and keeps progress untouched', async () => {
@@ -304,6 +304,41 @@ describe('ArenaService', () => {
       await svc.startGauntlet();
       expect(svc.status()).toBe('error');
       expect(svc.error()).toBeTruthy();
+    });
+  });
+
+  describe('rematch rewards', () => {
+    async function win(svc: ArenaService, rematch: boolean): Promise<number> {
+      const before = svc.coins();
+      await svc.challenge(first, rematch);
+      svc.beginBattle();
+      svc.finish({ playerWon: true, playerFinalHp: [10, 10, 10] });
+      return svc.coins() - before;
+    }
+
+    it('pays in full once, a reduced reward once a day, then nothing', async () => {
+      const svc = create();
+      const full = await win(svc, false);
+      const reduced = await win(svc, true);
+      expect(reduced).toBeGreaterThan(0);
+      expect(reduced).toBeLessThan(full);
+      expect(svc.reward()!.payout).toBe('rematch');
+      expect(await win(svc, true)).toBe(0);
+      expect(svc.reward()!.payout).toBe('none');
+    });
+
+    it('pays the reduced reward again on the next UTC day, also after a progress reset', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-05-01T23:59:00Z'));
+      const svc = create();
+      const full = await win(svc, false);
+      const reduced = await win(svc, true);
+      svc.resetProgress();
+      expect(await win(svc, false)).toBe(0);
+      vi.setSystemTime(new Date('2026-05-02T00:01:00Z'));
+      expect(await win(svc, true)).toBe(reduced);
+      expect(reduced).toBeLessThan(full);
+      vi.useRealTimers();
     });
   });
 });

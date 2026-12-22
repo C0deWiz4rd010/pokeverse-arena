@@ -39,10 +39,16 @@ export function createRival(rand: () => number = Math.random): RivalState {
   };
 }
 
+/** The persisted rival, or null when there is none (yet). */
+export function peekRival(): RivalState | null {
+  const s = appStore.read<Partial<RivalState> | null>(KEY, null);
+  return s && s.v === 1 && typeof s.name === 'string' ? (s as RivalState) : null;
+}
+
 /** Load the persisted rival, creating (and persisting) one on first use. */
 export function loadRival(): RivalState {
-  const s = appStore.read<Partial<RivalState> | null>(KEY, null);
-  if (s && s.v === 1 && typeof s.name === 'string') return s as RivalState;
+  const s = peekRival();
+  if (s) return s;
   const fresh = createRival();
   saveRival(fresh);
   return fresh;

@@ -29,6 +29,7 @@ import {
   type BracketFormat,
   type LeagueFinish,
   type ModeId,
+  type MatchOutcome,
   type PlayerMatchSetup,
   type Standing,
   type TournamentMode,
@@ -118,6 +119,8 @@ export class TournamentService {
   private readonly matchSeed = signal<string | null>(null);
   /** Id of the player match that was started but has not reported back yet. */
   private inProgress: string | null = null;
+  /** The run is being given up: whatever finishes it pays nothing. */
+  private forfeiting = false;
 
   /** League run (round-robin / swiss), its pending player match and winner. */
   private league: League | null = null;
@@ -156,6 +159,11 @@ export class TournamentService {
     const gone = b ? eliminatedIds(b) : new Set<string>();
     return this.fieldList().filter((t) => !gone.has(t.id));
   });
+
+  constructor() {
+    // The saved cup belongs to whichever tab wrote it last.
+    this.save.onExternalChange(TOURNAMENT_RUN_KEY, () => this.onRunChangedElsewhere());
+  }
 
   /* --------------------------------------------------------------- public */
 
@@ -235,6 +243,15 @@ export class TournamentService {
     this.persist();
   }
 
+  /**
+   * Record the result of the started match `matchId` as soon as its battle ends. Calling it
+   * again, or for a match that is not the started one, does nothing.
+   */
+  settleMatch(matchId: string, outcome: MatchOutcome): void {
+    if (this.inProgress !== matchId) return;
+    this.recordPlayerOutcome(outcome.playerWon, outcome.playerFinalHp, outcome.foeFinalHp);
+  }
+
   /** True while a started match has not reported back. */
   matchInProgress(): boolean {
     return this.inProgress !== null && this.status() === 'ready';
@@ -294,13 +311,16 @@ export class TournamentService {
 
   /**
    * Give up the current run: every pending player match counts as a loss, so the run is
-   * logged with its real placement (no free restarts), then back to the lobby.
+   * logged with its real placement (no free restarts) but pays nothing, then back to the
+   * lobby.
    */
   forfeitRun(): void {
-    let guard = 0;
-    while (this.status() === 'ready' && this.currentMatchSetup() && guard++ < 64) {
-      this.recordPlayerOutcome(false);
-    }
+    this.asForfeit(() => {
+      let guard = 0;
+      while (this.status() === 'ready' && this.currentMatchSetup() && guard++ < 64) {
+        this.recordPlayerOutcome(false);
+      }
+    });
     this.reset();
   }
 
@@ -318,13 +338,24 @@ export class TournamentService {
 
   /** Record the saved run as given up (all pending matches lost) and clear it. */
   abandonSavedRun(): void {
-    if (!this.resumeRun()) return;
-    this.forfeitRun();
+    // Resuming may already settle the last open match, so it is part of the forfeit.
+    this.asForfeit(() => {
+      if (this.resumeRun()) this.forfeitRun();
+    });
   }
 
-  /** Back to the mode-selection screen (the saved run is cleared). */
+  /**
+   * Back to the mode-selection screen. Only a run this tab is playing clears the saved cup;
+   * anything else in storage belongs to another tab and stays.
+   */
   reset(): void {
-    this.clearSavedRun();
+    if (this.status() === 'ready') this.clearSavedRun();
+    else this.savedRun.set(this.readSavedRun());
+    this.clearRun();
+  }
+
+  /** Forget the run held in memory; storage is left alone. */
+  private clearRun(): void {
     this.inProgress = null;
     this.matchSeed.set(null);
     this.runSalt = '';
@@ -393,6 +424,31 @@ export class TournamentService {
   }
 
   /* -------------------------------------------------------------- internals */
+
+  private asForfeit(run: () => void): void {
+    const before = this.forfeiting;
+    this.forfeiting = true;
+    try {
+      run();
+    } finally {
+      this.forfeiting = before;
+    }
+  }
+
+  /** Another tab wrote or cleared the saved cup: a run held here is stale and must not write. */
+  private onRunChangedElsewhere(): void {
+    const status = this.status();
+    if (status === 'ready') {
+      this.clearRun();
+      this.toast.show({
+        title: 'Cup changed in another tab',
+        text: 'This tab stopped playing its older copy of the cup.',
+        icon: 'triangle-alert',
+        kind: 'info',
+      });
+    }
+    this.savedRun.set(this.readSavedRun());
+  }
 
   /** Start the run proper: a fresh salt, then the seeded bracket or the league. */
   private begin(format: BracketFormat, trainers: Trainer[], mode: TournamentMode): void {
@@ -541,6 +597,7 @@ export class TournamentService {
       mode: this.mode(),
       format: this.format(),
       pick: p ? { trainerId: p.trainerId, payout: p.payout } : null,
+      forfeited: this.forfeiting,
     });
   }
 }

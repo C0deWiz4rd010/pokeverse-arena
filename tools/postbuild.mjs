@@ -35,10 +35,11 @@ for (const file of (await readdir(dir)).sort()) {
 const hash = createHash('sha1');
 for (const f of [...refs, ...lazy].sort()) hash.update(await readFile(join(dir, f)));
 hash.update(html);
-const buildId = hash.digest('hex').slice(0, 10);
-
+// The worker itself too: a changed sw.js must never install into the running build's caches.
 const swPath = join(dir, 'sw.js');
 let sw = await readFile(swPath, 'utf8');
+hash.update(sw);
+const buildId = hash.digest('hex').slice(0, 10);
 const stamps = [
   [/const BUILD_ID = '[^']*';/, `const BUILD_ID = '${buildId}';`],
   [/const PRECACHE = \[[^\]]*\];/, `const PRECACHE = ${JSON.stringify(shell)};`],

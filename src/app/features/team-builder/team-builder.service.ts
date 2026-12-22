@@ -7,7 +7,6 @@ import { isPokemonType, type PokemonType } from '../../core/utils/type-chart';
 import { quickStats, type StatKey } from '../../core/utils/stat-calculator';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { mapLearnset } from '../../core/models/pokemon.model';
-import { isNationalDexId } from '../../core/utils/dex';
 import {
   analyzeRatedTeam,
   rateTeam,
@@ -20,55 +19,24 @@ import {
   parseShowdown,
   type ShowdownSet,
 } from '../../game/team/showdown-format';
-import { NATURES, natureByName } from '../../core/utils/natures';
-import { SaveService } from '../../core/storage/save.service';
+import { natureByName } from '../../core/utils/natures';
 import {
-  asArrayOf,
-  asFiniteNumber,
-  asNullable,
-  asString,
-  isRecord,
-  type Guard,
-} from '../../core/storage/guards';
+  MAX_MOVES,
+  MAX_NICKNAME,
+  MAX_TEAM,
+  ROSTER_KEY,
+  asStoredRoster,
+  clampLevel,
+  isNature,
+  loadStoredRoster,
+  type StoredMember,
+} from './roster-storage';
+
+export { MAX_MOVES, MAX_NICKNAME, MAX_TEAM, type StoredMember };
+import { SaveService } from '../../core/storage/save.service';
+import { asNullable, isRecord } from '../../core/storage/guards';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { normalizePokemonQuery, parseDexNumber } from '../../core/utils/search';
-
-export const MAX_TEAM = 6;
-export const MAX_MOVES = 4;
-export const MAX_NICKNAME = 20;
-/** Versioned save key (`pv:team-builder:roster`, so it is part of every backup). */
-const SAVE_KEY = 'team-builder:roster';
-/** Where versions before 3.1 kept the roster (IndexedDB `savegame` store); migrated once. */
-const LEGACY_IDB_KEY = 'team-builder:roster';
-
-const NATURE_NAMES: ReadonlySet<string> = new Set(NATURES.map((n) => n.name));
-const isNature = (name: string): boolean => NATURE_NAMES.has(name);
-
-/** Dex numbers plus the alternate-form range PokéAPI uses (10001+). */
-function isPokemonId(id: number): boolean {
-  return isNationalDexId(id) || (Number.isInteger(id) && id >= 10001 && id <= 10400);
-}
-
-/**
- * Shape guard for one stored member, used for the save *and* for imported files: the id must be
- * a real Pokémon id; every other field falls back to a safe default when it is missing or odd.
- */
-const asStoredMember: Guard<StoredMember> = (v) => {
-  if (!isRecord(v)) return undefined;
-  const id = v['id'];
-  if (typeof id !== 'number' || !isPokemonId(id)) return undefined;
-  const nature = asString(20)(v['natureName']);
-  const level = asFiniteNumber(v['level']);
-  return {
-    id,
-    nickname: (asString(200)(v['nickname']) ?? '').slice(0, MAX_NICKNAME),
-    ability: asString(60)(v['ability']) ?? '',
-    moves: (asArrayOf(asString(60), MAX_MOVES * 4)(v['moves']) ?? []).slice(0, MAX_MOVES),
-    level: level === undefined ? 50 : clampLevel(level),
-    natureName: nature && isNature(nature) ? nature : '',
-  };
-};
-const asStoredRoster = asArrayOf(asStoredMember, MAX_TEAM);
 
 /** A configured roster slot. */
 export interface TeamMember {
@@ -108,16 +76,9 @@ export interface MoveSummary {
 interface RosterSnapshot {
   readonly team: readonly TeamMember[];
   readonly pending: readonly StoredMember[];
-}
-
-/** Minimal serialisable shape for export / persistence. */
-export interface StoredMember {
-  id: number;
-  nickname: string;
-  ability: string;
-  moves: string[];
-  level: number;
-  natureName: string;
+  /** What the action left behind, to tell later additions apart. */
+  readonly leftUids: ReadonlySet<string>;
+  readonly leftPending: ReadonlySet<StoredMember>;
 }
 
 let uidCounter = 0;
@@ -150,6 +111,7 @@ export class TeamBuilderService {
   readonly retrying = signal(false);
   readonly error = signal<string | null>(null);
   private restored = false;
+  private adoptSeq = 0;
   /** Resolves once the saved roster has been loaded; every mutation waits for it. */
   readonly ready: Promise<void>;
 
@@ -211,7 +173,7 @@ export class TeamBuilderService {
       this.persist(team, pending);
     });
     // Another tab edited the roster: adopt it instead of overwriting it later.
-    this.save.onExternalChange(SAVE_KEY, () => void this.adoptExternal());
+    this.save.onExternalChange(ROSTER_KEY, () => void this.adoptExternal());
     // The rating needs the types of the chosen moves.
     effect(() => {
       const chosen = this.team().flatMap((m) => m.moves);
@@ -219,22 +181,26 @@ export class TeamBuilderService {
     });
   }
 
-  async add(nameOrId: string): Promise<void> {
+  /** Add by name or dex number; resolves false when nothing joined the team. */
+  async add(nameOrId: string): Promise<boolean> {
     // "#25" / "025" → the dex number; never send a '#' into the API path (it becomes a fragment).
     const num = parseDexNumber(nameOrId);
     const key = num !== null ? String(num) : normalizePokemonQuery(nameOrId);
-    if (!key || this.full()) return;
+    if (!key || this.full()) return false;
     // Busy from the first moment, also while the saved roster is still loading.
     this.adding.set(true);
     this.error.set(null);
     try {
       await this.ready;
-      if (this.full()) return;
+      if (this.full()) return false;
       const dto = await this.api.pokemon(key);
       const moves = await this.defaultMoves(dto);
-      if (!this.full()) this.team.update((t) => [...t, this.toMember(dto, moves)]);
+      if (this.full()) return false;
+      this.team.update((t) => [...t, this.toMember(dto, moves)]);
+      return true;
     } catch {
       this.error.set(`Could not find "${nameOrId}". Try an exact name or dex number.`);
+      return false;
     } finally {
       this.adding.set(false);
     }
@@ -243,8 +209,7 @@ export class TeamBuilderService {
   /** Remove a member; {@link undo} brings it back. */
   remove(uid: string): void {
     if (!this.team().some((m) => m.uid === uid)) return;
-    this.snapshot();
-    this.team.update((t) => t.filter((m) => m.uid !== uid));
+    this.destructive(() => this.team.update((t) => t.filter((m) => m.uid !== uid)));
   }
 
   /** Move a member one slot up (-1) or down (+1) — the Arena fields the first members. */
@@ -259,20 +224,49 @@ export class TeamBuilderService {
     });
   }
 
-  /** Restore the roster from before the last remove / clear / import. */
+  /**
+   * Bring back the roster from before the last remove / clear / import, keeping members added
+   * since. Returns false when there is nothing to undo, or when both together exceed the team
+   * size — then nothing changes and {@link canUndo} stays true.
+   */
   undo(): boolean {
     const snap = this.lastSnapshot;
     if (!snap) return false;
-    this.lastSnapshot = null;
-    this.canUndo.set(false);
-    this.team.set([...snap.team]);
-    this.pending.set([...snap.pending]);
+    const now = this.team();
+    const nowPending = this.pending();
+    const restored = snap.team.map((m) => now.find((c) => c.uid === m.uid) ?? m);
+    // A surviving pending member that has loaded or been dropped meanwhile stays that way.
+    const restoredPending = snap.pending.filter(
+      (p) => !snap.leftPending.has(p) || nowPending.includes(p),
+    );
+    const added = now.filter((m) => !snap.leftUids.has(m.uid));
+    const addedPending = nowPending.filter((p) => !snap.leftPending.has(p));
+    const team = [...restored, ...added];
+    const pending = [...restoredPending, ...addedPending];
+    if (team.length + pending.length > MAX_TEAM) return false;
+    this.forgetUndo();
+    this.team.set(team);
+    this.pending.set(pending);
     return true;
   }
 
-  private snapshot(): void {
-    this.lastSnapshot = { team: this.team(), pending: this.pending() };
+  /** Run a destructive change and remember how to take it back. */
+  private destructive(change: () => void): void {
+    const team = this.team();
+    const pending = this.pending();
+    change();
+    this.lastSnapshot = {
+      team,
+      pending,
+      leftUids: new Set(this.team().map((m) => m.uid)),
+      leftPending: new Set(this.pending()),
+    };
     this.canUndo.set(true);
+  }
+
+  private forgetUndo(): void {
+    this.lastSnapshot = null;
+    this.canUndo.set(false);
   }
 
   /**
@@ -337,9 +331,12 @@ export class TeamBuilderService {
   /** Empty the roster; {@link undo} brings it back. */
   async clear(): Promise<void> {
     await this.ready;
-    if (this.team().length || this.pending().length) this.snapshot();
-    this.team.set([]);
-    this.pending.set([]);
+    const empty = () => {
+      this.team.set([]);
+      this.pending.set([]);
+    };
+    if (this.team().length || this.pending().length) this.destructive(empty);
+    else empty();
   }
 
   /* ---------------------------------------------------- random / discovery */
@@ -501,9 +498,10 @@ export class TeamBuilderService {
     this.error.set(null);
     try {
       const { loaded, failed } = await this.hydrateAll(stored);
-      this.snapshot();
-      this.team.set(loaded);
-      this.pending.set(failed);
+      this.destructive(() => {
+        this.team.set(loaded);
+        this.pending.set(failed);
+      });
     } finally {
       this.adding.set(false);
     }
@@ -528,9 +526,10 @@ export class TeamBuilderService {
         this.error.set(`Could not find "${missing.join(', ')}". Try an exact name or dex number.`);
         return;
       }
-      this.snapshot();
-      this.team.set(loaded);
-      this.pending.set([]);
+      this.destructive(() => {
+        this.team.set(loaded);
+        this.pending.set([]);
+      });
       this.importNotes.set(
         missing.length
           ? [...warnings, 'Some Pokémon could not be found and were skipped.']
@@ -564,7 +563,7 @@ export class TeamBuilderService {
 
   private async restore(): Promise<void> {
     try {
-      const stored = (await this.loadStored()) ?? [];
+      const stored = (await loadStoredRoster(this.save, this.cache)) ?? [];
       if (stored.length) {
         const { loaded, failed } = await this.hydrateAll(stored);
         // Keep anything added while the restore was running (a deep-linked "Add to team").
@@ -578,34 +577,29 @@ export class TeamBuilderService {
     }
   }
 
-  /** The saved roster, migrating the pre-3.1 IndexedDB copy into the versioned save once. */
-  private async loadStored(): Promise<StoredMember[] | null> {
-    const saved = this.save.read<StoredMember[] | null>(SAVE_KEY, null, asNullable(asStoredRoster));
-    if (saved) return saved;
-    const legacy = asStoredRoster(await this.cache.loadState<unknown>(LEGACY_IDB_KEY));
-    if (!legacy?.length) return null;
-    if (this.save.write(SAVE_KEY, legacy)) await this.cache.deleteState(LEGACY_IDB_KEY);
-    return legacy;
-  }
-
   private persist(team: readonly TeamMember[], pending: readonly StoredMember[]): void {
     const next = [...team.map(toStored), ...pending];
     // Skip no-op writes (the restore itself, an adopted change from another tab).
     const current = this.save.read<StoredMember[] | null>(
-      SAVE_KEY,
+      ROSTER_KEY,
       null,
       asNullable(asStoredRoster),
     );
     if (current && JSON.stringify(current) === JSON.stringify(next)) return;
-    this.save.write(SAVE_KEY, next);
+    this.save.write(ROSTER_KEY, next);
   }
 
   /** Another tab changed the saved roster: load its version. */
   private async adoptExternal(): Promise<void> {
     if (!this.restored) return;
-    const stored = this.save.read<StoredMember[]>(SAVE_KEY, [], asStoredRoster);
+    // Changes can arrive faster than they load: only the latest one may be applied.
+    const seq = ++this.adoptSeq;
+    const stored = this.save.read<StoredMember[]>(ROSTER_KEY, [], asStoredRoster);
     if (JSON.stringify(stored) === JSON.stringify(this.stored())) return;
     const { loaded, failed } = await this.hydrateAll(stored);
+    if (seq !== this.adoptSeq) return;
+    // Undo would mix the other tab's roster with our older one.
+    this.forgetUndo();
     this.team.set(loaded);
     this.pending.set(failed);
   }
@@ -701,11 +695,6 @@ function firstLevelUpMoves(dto: PokemonDto): string[] {
     .filter((m) => m.version_group_details.some((d) => d.move_learn_method.name === 'level-up'))
     .map((m) => m.move.name)
     .slice(0, MAX_MOVES);
-}
-
-function clampLevel(level: number): number {
-  if (!Number.isFinite(level)) return 50;
-  return Math.min(100, Math.max(1, Math.round(level)));
 }
 
 function toStored(m: TeamMember): StoredMember {

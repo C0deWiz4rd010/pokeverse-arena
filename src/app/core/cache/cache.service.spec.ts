@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { openDB } from 'idb';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CacheService } from './cache.service';
@@ -25,7 +26,7 @@ describe('CacheService', () => {
     expect(await cache.get('nope')).toBeUndefined();
   });
 
-  it('expires entries after their ttl and removes them', async () => {
+  it('hides expired entries from get() but keeps them for offline use', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       vi.setSystemTime(1_000_000);
@@ -33,6 +34,7 @@ describe('CacheService', () => {
       expect(await cache.get('short')).toBe('x');
       vi.setSystemTime(1_005_000);
       expect(await cache.get('short')).toBeUndefined();
+      expect(await cache.getStale('short')).toBe('x');
     } finally {
       vi.useRealTimers();
     }
@@ -43,15 +45,25 @@ describe('CacheService', () => {
     expect(await cache.get('forever')).toBe(1);
   });
 
-  it('sweeps only the expired rows', async () => {
+  it('keeps expired rows through a sweep (a week offline must not empty the cache)', async () => {
     await cache.set('old', 1, 10);
-    await cache.set('new', 2, 10_000_000);
     TestBed.resetTestingModule(); // drop the memory mirror so the sweep sees IndexedDB only
     const fresh = TestBed.inject(CacheService);
-    const removed = await fresh.sweepExpired(Date.now() + 1000);
-    expect(removed).toBe(1);
-    expect(await fresh.get('old')).toBeUndefined();
-    expect(await fresh.get('new')).toBe(2);
+    expect(await fresh.sweep()).toBe(0);
+    expect(await fresh.getStale('old')).toBe(1);
+  });
+
+  it('evicts the oldest rows beyond the byte budget, also rows without a stored size', async () => {
+    const db = await openDB('pokeverse-arena', 1);
+    // written by an older version: no size field
+    await db.put('api-cache', { key: 'legacy', data: 'x'.repeat(100), fetchedAt: 1 });
+    db.close();
+    await cache.set('a', 'y'.repeat(100), 0);
+    await cache.set('b', 'z'.repeat(100), 0);
+    expect(await cache.sweep(10, 250)).toBe(1);
+    expect(await cache.getStale('legacy')).toBeUndefined();
+    expect(await cache.getStale('a')).toBeDefined();
+    expect(await cache.getStale('b')).toBeDefined();
   });
 
   it('evicts the oldest rows beyond the size cap', async () => {
@@ -67,7 +79,7 @@ describe('CacheService', () => {
     } finally {
       vi.useRealTimers();
     }
-    expect(await cache.sweepExpired(Date.now(), 2)).toBe(1);
+    expect(await cache.sweep(2)).toBe(1);
     TestBed.resetTestingModule();
     const fresh = TestBed.inject(CacheService);
     expect(await fresh.get('first')).toBeUndefined();

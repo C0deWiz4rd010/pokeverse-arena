@@ -401,6 +401,31 @@ describe('BattleComponent', () => {
       expect(localStorage.getItem('pv:daily:record')).toContain('"plays":1');
     });
 
+    it('a rematch after midnight does not count for the new day', async () => {
+      roster = (id) => (id === m.playerId ? frail(id) : slayer(id));
+      const c = mount();
+      await c.startDaily();
+      await fightToTheEnd(c);
+      const record = localStorage.getItem('pv:daily:record');
+      expect(record).toContain('"plays":1');
+
+      vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+      c.rematch();
+      await fightToTheEnd(c);
+      expect(c.phase()).toBe('done');
+      expect(localStorage.getItem('pv:daily:record')).toBe(record);
+    });
+
+    it('leaving while the challengers load does not spend the attempt', async () => {
+      roster = (id) => bruiser(id);
+      const c = mount();
+      const started = c.startDaily();
+      fixture.destroy();
+      await started;
+      expect(c.phase()).toBe('loading');
+      expect(localStorage.getItem('pv:daily:pending')).toBeNull();
+    });
+
     it('a deep link (?daily=1) starts the challenge by itself', async () => {
       roster = (id) => bruiser(id);
       const c = mount('1');

@@ -9,7 +9,9 @@
  *  - Updates: a new version installs in the background and *waits*. The app shows an
  *    "Update available" toast; accepting it posts SKIP_WAITING, the new worker activates and
  *    the page reloads. Nothing is swapped under a running tab.
- *  - Navigations: network-first with a timeout, falling back to the cached shell.
+ *  - Navigations: the app's document is served from this build's shell cache, so a deploy
+ *    only shows up once its worker is accepted (index.html and chunks always match). The
+ *    shell is written at install only. Other navigations go to the network first.
  *  - Hashed JS/CSS: cache-first (immutable — a new build has new file names), in a cache
  *    that is versioned per build so every deploy starts clean.
  *  - Other same-origin files (tilesets, icons): stale-while-revalidate in a stable cache.
@@ -32,8 +34,10 @@ const MAX_ASSET_ENTRIES = 200;
 const MAX_STATIC_ENTRIES = 120;
 /** Trim a cache only every N writes — walking all keys on every write is wasteful. */
 const TRIM_EVERY = 25;
-const NAVIGATION_TIMEOUT_MS = 4000;
 const KEEP = new Set([SHELL_CACHE, ASSET_CACHE, STATIC_CACHE, DATA_CACHE]);
+
+/** Only these are ours — github.io shares one origin (and CacheStorage) between projects. */
+const OWN_CACHE = /^pv-(?:shell|assets|static|data)-/;
 
 const DATA_HOSTS = new Set(['raw.githubusercontent.com', 'api.dicebear.com']);
 const HASHED = /-[A-Za-z0-9_-]{8}\.(?:js|css)$/;
@@ -68,13 +72,18 @@ async function precache() {
 }
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => !KEEP.has(k)).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  event.waitUntil(activate());
 });
+
+async function activate() {
+  const keys = await caches.keys();
+  await Promise.all(keys.filter((k) => OWN_CACHE.test(k) && !KEEP.has(k)).map((k) => caches.delete(k)));
+  // The caches that survive deploys are trimmed here too: the write counter below is lost
+  // whenever the browser stops the worker.
+  await trim(await caches.open(DATA_CACHE), MAX_DATA_ENTRIES);
+  await trim(await caches.open(STATIC_CACHE), MAX_STATIC_ENTRIES);
+  await self.clients.claim();
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -82,9 +91,9 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // App navigations → network-first (with timeout) and cached-shell fallback.
+  // App navigations → this build's shell.
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirstShell(request));
+    event.respondWith(shell(request, url));
     return;
   }
 
@@ -104,36 +113,31 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
-async function networkFirstShell(request) {
+async function shell(request, url) {
   const cache = await caches.open(SHELL_CACHE);
-  const network = fetch(request).then((response) => {
-    // Only a healthy HTML shell may replace the cached one — never a 404/5xx page
-    // or a captive-portal response, or the app can no longer boot offline.
-    const isHtml = (response.headers.get('content-type') || '').includes('text/html');
-    if (response.ok && isHtml) cache.put('./index.html', response.clone());
-    return response;
-  });
-  network.catch(() => undefined); // may lose the race below; never an unhandled rejection
-  const cached = () => cache.match('./index.html').then((r) => r || cache.match('./'));
+  const cached = await cache.match('./index.html');
+  const scope = new URL(self.registration.scope).pathname;
+  if (cached && (url.pathname === scope || url.pathname === `${scope}index.html`)) return cached;
+  // Another document, or the shell was evicted: ask the network, never store its answer.
   try {
-    // A hanging network (captive portal, dead Wi-Fi) must not keep the app from starting.
-    const timeout = new Promise((resolve) => setTimeout(() => resolve(null), NAVIGATION_TIMEOUT_MS));
-    const winner = await Promise.race([network, timeout]);
-    if (winner) return winner;
-    return (await cached()) || (await network);
+    return await fetch(request);
   } catch {
-    return (await cached()) || Response.error();
+    return cached || Response.error();
   }
 }
 
 const writes = new Map();
-/** Evict the oldest entries (cache keys iterate in insertion order) — every TRIM_EVERY writes. */
+/** Evict the oldest entries (cache keys iterate in insertion order). */
+async function trim(cache, max) {
+  const keys = await cache.keys();
+  for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
+}
+
+/** Trim on the first write of a worker's life and every TRIM_EVERY writes after. */
 async function maybeTrim(cacheName, cache, max) {
   const n = (writes.get(cacheName) || 0) + 1;
   writes.set(cacheName, n);
-  if (n % TRIM_EVERY !== 0) return;
-  const keys = await cache.keys();
-  for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
+  if (n % TRIM_EVERY === 1) await trim(cache, max);
 }
 
 /**

@@ -76,4 +76,26 @@ describe('ToastService', () => {
     expect(() => vi.advanceTimersByTime(2000)).not.toThrow();
     expect(toasts.toasts()).toHaveLength(4);
   });
+  it('never evicts sticky or action toasts', () => {
+    const sticky = toasts.show(t('sticky'), 0);
+    const action = toasts.show(
+      { ...t('act'), action: { label: 'Go', run: () => undefined } },
+      60_000,
+    );
+    for (let i = 0; i < 6; i++) toasts.show(t(`t${i}`), 60_000);
+    expect(toasts.toasts().map((x) => x.id)).toEqual(expect.arrayContaining([sticky, action]));
+    expect(toasts.toasts().map((x) => x.title)).toEqual(['sticky', 'act', 't4', 't5']);
+  });
+
+  it('still shows a new toast when protected ones fill the stack', () => {
+    for (let i = 0; i < 4; i++) toasts.show(t(`s${i}`), 0);
+    toasts.show(t('news'), 1000);
+    expect(toasts.toasts()).toHaveLength(5);
+  });
+
+  it('does not stack the same sticky prompt twice', () => {
+    toasts.show(t('again'), 0);
+    const id = toasts.show(t('again'), 0);
+    expect(toasts.toasts().map((x) => x.id)).toEqual([id]);
+  });
 });

@@ -25,7 +25,8 @@ const MAX_VISIBLE = 4;
  * Global, app-wide toast stack (rendered by `pv-toasts` in the shell).
  * Feature-local inline toasts (spire, world, RPG dialogue) stay as they are —
  * this is for cross-cutting notifications like achievement unlocks or updates.
- * `ms <= 0` keeps a toast until it is dismissed or acted on.
+ * `ms <= 0` keeps a toast until it is dismissed or acted on; such toasts, and toasts with an
+ * action, are never pushed out by newer ones.
  */
 @Injectable({ providedIn: 'root' })
 export class ToastService {
@@ -39,21 +40,38 @@ export class ToastService {
     { handle: ReturnType<typeof setTimeout>; endAt: number }
   >();
   private readonly remaining = new Map<number, number>();
+  private readonly stickyIds = new Set<number>();
 
   /** Shows a toast and returns its id (for {@link dismiss}); `ms <= 0` keeps it until dismissed. */
   show(toast: Omit<Toast, 'id'>, ms = DEFAULT_MS): number {
     const entry: Toast = { ...toast, id: ++this.seq };
-    const next = [...this._toasts(), entry];
-    for (const dropped of next.slice(0, Math.max(0, next.length - MAX_VISIBLE))) {
-      this.clearTimer(dropped.id);
+    const sticky = ms <= 0;
+    if (sticky) {
+      // The same prompt again replaces the old one instead of piling up.
+      for (const old of this._toasts()) {
+        if (this.stickyIds.has(old.id) && old.title === toast.title && old.text === toast.text) {
+          this.dismiss(old.id);
+        }
+      }
+      this.stickyIds.add(entry.id);
     }
-    this._toasts.set(next.slice(-MAX_VISIBLE));
-    if (ms > 0) this.schedule(entry.id, ms);
+    const next = [...this._toasts(), entry];
+    // Oldest plain toasts give way; the newest one is always shown.
+    let excess = next.length - MAX_VISIBLE;
+    const kept = next.filter((t) => {
+      if (excess <= 0 || t === entry || t.action || this.stickyIds.has(t.id)) return true;
+      excess--;
+      this.clearTimer(t.id);
+      return false;
+    });
+    this._toasts.set(kept);
+    if (!sticky) this.schedule(entry.id, ms);
     return entry.id;
   }
 
   dismiss(id: number): void {
     this.clearTimer(id);
+    this.stickyIds.delete(id);
     this._toasts.update((list) => list.filter((x) => x.id !== id));
   }
 

@@ -5,6 +5,7 @@ import { titleCase } from '../../core/ui/format';
 import { SaveService } from '../../core/storage/save.service';
 import { CryService } from '../../core/audio/cry.service';
 import { CollectionService } from '../../core/collection/collection.service';
+import { normalizePokemonQuery, parseDexNumber } from '../../core/utils/search';
 import { dailyKey } from '../../game/daily/daily';
 import { REGIONS, regionDexCount, regionForDex, type Region } from '../../game/world/regions';
 import {
@@ -104,6 +105,9 @@ export class WorldService {
   readonly shinyCaught = this.collection.shiny;
   readonly shinyCount = computed(() => this.shinyCaught().size);
 
+  /** The last pouch write failed: memory is then ahead of storage. */
+  private pouchUnsaved = false;
+
   /** The ball pouch (limited; restocked once a day, earned by catching). */
   readonly pouch = signal<BallPouch>(this.loadPouch());
   readonly ball = signal<BallId>('poke');
@@ -117,11 +121,16 @@ export class WorldService {
     return enc ? Math.round(catchChance(enc, this.ball()) * 100) : 0;
   });
   private roamStep = 0;
+  /** Only the latest region load / location search may apply its answer. */
+  private regionSeq = 0;
+  private searchSeq = 0;
   /** The pending throw's timer (cancelled when the encounter changes). */
   private throwTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.cancelThrow());
+    // Another tab threw or earned balls: adopt its pouch.
+    this.save.onExternalChange(POUCH_KEY, () => this.pouch.set(this.loadPouch()));
   }
 
   readonly regionCaughtCount = computed(() => {
@@ -199,11 +208,13 @@ export class WorldService {
     const enc = this.encounter();
     const ball = this.ball();
     if (!enc || enc.caught || this.throwing()) return;
-    if (this.pouch()[ball] <= 0) {
+    const pouch = this.latestPouch();
+    if (pouch[ball] <= 0) {
+      this.pouch.set(pouch);
       this.setToast('No {0} left — pick another ball.', [BALLS[ball].label]);
       return;
     }
-    this.setPouch(spendBall(this.pouch(), ball));
+    this.setPouch(spendBall(pouch, ball));
     const success = attemptCatch(enc, ball, Math.random());
     const flees = !success && fleesAfterMiss(enc, Math.random());
     this.throwing.set(true);
@@ -235,7 +246,7 @@ export class WorldService {
     // The shared living dex: the Pokédex, the HUD and the Profile see it at once.
     this.collection.register(enc.dex, { shiny: enc.shiny, source: 'world' });
     const bounty = catchBounty(enc, isNew);
-    this.setPouch(addBalls(this.pouch(), bounty));
+    this.setPouch(addBalls(this.latestPouch(), bounty));
     this.encounter.set({ ...enc, caught: true });
     this.setToast(
       enc.shiny
@@ -273,7 +284,12 @@ export class WorldService {
       raw && typeof raw === 'object' && typeof (raw as { day?: unknown }).day === 'string'
         ? (raw as { day: string }).day
         : '';
-    if (day !== dailyKey()) this.setPouch(dailyRestock(this.pouch()));
+    if (day !== dailyKey()) this.setPouch(dailyRestock(this.latestPouch()));
+  }
+
+  /** The pouch to build a change on: another tab may have used or earned balls. */
+  private latestPouch(): BallPouch {
+    return this.pouchUnsaved ? this.pouch() : this.loadPouch();
   }
 
   private setPouch(pouch: BallPouch): void {
@@ -282,7 +298,7 @@ export class WorldService {
 
   private persistPouch(pouch: BallPouch): BallPouch {
     const stored: StoredPouch = { ...pouch, day: dailyKey() };
-    this.save.write(POUCH_KEY, stored);
+    this.pouchUnsaved = !this.save.write(POUCH_KEY, stored);
     return pouch;
   }
 
@@ -299,12 +315,16 @@ export class WorldService {
     this.cancelThrow();
     this.encounter.set(null);
     this.setToast(null);
+    const seq = ++this.regionSeq;
+    // Picking a region overrides a location search that is still running.
+    this.searchSeq += 1;
     this.status.set('loading');
     this.error.set(null);
     this.activeRegion.set(region);
     this.members.set([]);
     try {
       const gen = await this.api.generation(region.generation);
+      if (seq !== this.regionSeq) return;
       const members = gen.pokemon_species
         .map((s) => idFromUrl(s.url))
         .filter((dex) => Number.isFinite(dex) && dex >= 1 && dex <= SPECIES_MAX)
@@ -317,6 +337,7 @@ export class WorldService {
       this.members.set(members);
       this.status.set('ready');
     } catch {
+      if (seq !== this.regionSeq) return;
       this.error.set('Could not reach the region right now. Please try again.');
       this.status.set('error');
     }
@@ -324,12 +345,17 @@ export class WorldService {
 
   /** Resolve a Pokémon name or dex number to its debut region. */
   async locate(query: string): Promise<void> {
-    const term = query.trim().toLowerCase();
     this.searchError.set(null);
     this.sighting.set(null);
-    if (!term) return;
+    const seq = ++this.searchSeq;
+    if (!query.trim()) return;
+    // "#25" must not reach the API path, and "Mr. Mime" is "mr-mime" there.
+    const num = parseDexNumber(query);
+    const term = num !== null ? String(num) : normalizePokemonQuery(query);
     try {
+      if (!term) throw new Error('nothing to search for');
       const dto = await this.api.pokemon(term);
+      if (seq !== this.searchSeq) return;
       const region = regionForDex(dto.id);
       if (!region) {
         this.searchError.set(`${titleCase(dto.name)} roams beyond the charted regions.`);
@@ -338,18 +364,21 @@ export class WorldService {
       this.sighting.set({ dex: dto.id, name: titleCase(dto.name), region });
       await this.select(region);
     } catch {
+      if (seq !== this.searchSeq) return;
       this.searchError.set(`No Pokémon called “${query.trim()}” was found.`);
     }
   }
 
   /** Clear an active search highlight. */
   clearSearch(): void {
+    this.searchSeq += 1;
     this.sighting.set(null);
     this.searchError.set(null);
   }
 
   /** Return to the region picker. */
   back(): void {
+    this.regionSeq += 1;
     this.cancelThrow();
     this.status.set('idle');
     this.activeRegion.set(null);

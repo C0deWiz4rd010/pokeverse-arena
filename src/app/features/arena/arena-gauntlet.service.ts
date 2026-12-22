@@ -64,6 +64,13 @@ export class ArenaGauntlet {
   private attemptCounts: Record<string, number> = {};
   /** A fight is on screen and has not reported back yet. */
   private inProgress = false;
+  /** Set once the fight on screen is recorded, until {@link proceed} moves on. */
+  private step: GauntletStep | null = null;
+
+  /** True between {@link settle} and {@link proceed}. */
+  isSettled(): boolean {
+    return this.step !== null;
+  }
 
   /** True while a run exists (in memory). */
   hasRun(): boolean {
@@ -88,15 +95,24 @@ export class ArenaGauntlet {
     await this.loadMatch();
   }
 
-  /** Record a finished fight (coins, HP carry, crown). Call {@link loadMatch} on 'next'. */
+  /** {@link settle} and {@link proceed} in one go. Call {@link loadMatch} on 'next'. */
   advance(outcome: MatchOutcome): GauntletStep {
+    this.settle(outcome);
+    return this.proceed();
+  }
+
+  /**
+   * Record a finished fight (coins, HP carry, crown) and save it at once. The fight stays on
+   * screen until {@link proceed}; only the first call per fight counts.
+   */
+  settle(outcome: MatchOutcome): void {
     const run = this.run;
-    if (!run) return 'over';
+    if (!run || this.step) return;
     this.inProgress = false;
     if (!outcome.playerWon) {
       this.result.set('lost');
-      this.end();
-      return 'over';
+      this.close();
+      return;
     }
     run.playerHp = outcome.playerFinalHp.slice();
     run.index += 1;
@@ -105,21 +121,35 @@ export class ArenaGauntlet {
       this.progress.addCoins(CHAMPION_COINS);
       this.progress.crown();
       this.result.set('won');
-      this.end();
-      return 'over';
+      this.close();
+      return;
     }
-    // The finished fight leaves the screen; the next one appears once it has loaded.
-    this.setup.set(null);
+    this.step = 'next';
     this.persist();
-    return 'next';
+  }
+
+  /** Take the settled fight off the screen. */
+  proceed(): GauntletStep {
+    const step = this.step ?? 'over';
+    this.step = null;
+    this.setup.set(null);
+    if (step === 'over') this.view.set(null);
+    return step;
   }
 
   /** Close the run (the saved snapshot goes with it). */
   end(): void {
-    this.run = null;
-    this.inProgress = false;
+    this.close();
+    this.step = null;
     this.setup.set(null);
     this.view.set(null);
+  }
+
+  /** The run is finished: drop it and its snapshot, but leave the screen as it is. */
+  private close(): void {
+    this.step = this.run ? 'over' : null;
+    this.run = null;
+    this.inProgress = false;
     this.save.remove(GAUNTLET_RUN_KEY);
     this.resumableStage.set(null);
   }
@@ -169,6 +199,7 @@ export class ArenaGauntlet {
   }
 
   async loadMatch(): Promise<void> {
+    this.step = null;
     const run = this.run;
     if (!run) throw new Error('There is no gauntlet run to continue.');
     const trainer = run.trainers[run.index]!;

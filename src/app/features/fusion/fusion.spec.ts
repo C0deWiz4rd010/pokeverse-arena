@@ -40,7 +40,16 @@ function dto(id: number): PokemonDto {
 
 const entry = (id: number): PokedexEntry => ({
   id,
-  name: id === 6 ? 'charizard' : id === 150 ? 'mewtwo' : id === 25 ? 'pikachu' : `mon${id}`,
+  name:
+    id === 6
+      ? 'charizard'
+      : id === 150
+        ? 'mewtwo'
+        : id === 25
+          ? 'pikachu'
+          : id === 122
+            ? 'mr-mime'
+            : `mon${id}`,
   artwork: '',
   types: [],
   gen: 1,
@@ -51,7 +60,13 @@ describe('FusionComponent', () => {
   let lab: FusionService;
   let toasts: { show: ReturnType<typeof vi.fn> };
   let cries: { muted: ReturnType<typeof signal<boolean>>; playPair: ReturnType<typeof vi.fn> };
-  const dexEntries = signal<PokedexEntry[]>([entry(6), entry(25), entry(150), entry(151)]);
+  const dexEntries = signal<PokedexEntry[]>([
+    entry(6),
+    entry(25),
+    entry(150),
+    entry(151),
+    entry(122),
+  ]);
 
   const root = () => fixture.nativeElement as HTMLElement;
   const text = () => root().textContent ?? '';
@@ -319,6 +334,36 @@ describe('FusionComponent', () => {
     expect(lab.dex()).toHaveLength(0);
     expect(root().querySelector('.dex-section')).toBeNull();
     vi.unstubAllGlobals();
+  });
+
+  it('does not swap while a donor is loading', async () => {
+    await mount('/?head=6&body=150');
+    await vi.waitFor(() => expect(lab.ready()).toBe(true));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const client = TestBed.inject(PokeApiClient);
+    const load = client.pokemon.bind(client);
+    client.pokemon = async (id) => {
+      await gate;
+      return load(id);
+    };
+    const pending = lab.setSlot('head', 25);
+    await flush();
+    expect(byText('Swap')!.disabled).toBe(true);
+    lab.swap();
+    release();
+    await pending;
+    expect(lab.fusion()).not.toBeNull();
+    expect(lab.headId()).toBe(25);
+  });
+
+  it('finds donors by their spoken name, spaces and all', async () => {
+    await mount();
+    const input = root().querySelector<HTMLInputElement>('#body-input')!;
+    input.value = 'mr mime';
+    input.dispatchEvent(new Event('input'));
+    await flush();
+    expect(root().querySelector('.suggest li')?.textContent).toContain('Mr');
   });
 
   it('shows an error when a donor cannot be loaded', async () => {

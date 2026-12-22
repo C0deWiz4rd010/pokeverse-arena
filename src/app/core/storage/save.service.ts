@@ -20,7 +20,11 @@ export class SaveService implements KeyValueStore {
 
   constructor() {
     this.store.setWriteFailedHandler(() => this.warnWriteFailed());
-    this.destroyRef.onDestroy(() => this.store.setWriteFailedHandler(undefined));
+    this.destroyRef.onDestroy(() => {
+      this.store.setWriteFailedHandler(undefined);
+      // The store outlives the app instance (specs, hot reload): never leave it sealed.
+      this.store.unseal();
+    });
   }
 
   read<T>(key: string, fallback: T, guard?: Guard<T>): T {
@@ -36,6 +40,15 @@ export class SaveService implements KeyValueStore {
 
   remove(key: string): void {
     this.store.remove(key);
+  }
+
+  /** Ignore every write and remove from now on (see `EnvelopeStore.seal`). */
+  seal(): void {
+    this.store.seal();
+  }
+
+  unseal(): void {
+    this.store.unseal();
   }
 
   /**

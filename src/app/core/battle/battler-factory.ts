@@ -108,7 +108,7 @@ export class BattlerFactory {
     const levelMode = opts?.levelMoves === true;
     const [moves, canEvolve] = await Promise.all([
       levelMode
-        ? this.pickMoves(dto, level, { types, stats })
+        ? this.pickMoves(dto, level, { types, stats }).then((picked) => picked.moves)
         : // copies: a battler may get its moves tweaked (relics, loadouts) without touching the cache
           this.defaultSet(dto).then((set) => set.map((m) => ({ ...m }))),
       this.canEvolve(dto),
@@ -178,7 +178,7 @@ export class BattlerFactory {
     dto: PokemonDto,
     atLevel?: number,
     owner: Pick<Battler, 'types' | 'stats'> = ownerOf(dto),
-  ): Promise<BattleMove[]> {
+  ): Promise<{ moves: BattleMove[]; complete: boolean }> {
     let names: string[];
     if (atLevel !== undefined) {
       // Earliest level-up level per move, capped at the current level.
@@ -232,7 +232,7 @@ export class BattlerFactory {
     } else {
       chosen = pickMoveset(all, owner, MOVE_SLOTS);
     }
-    return chosen.length ? chosen : [STRUGGLE];
+    return { moves: chosen.length ? chosen : [STRUGGLE], complete: all.length === names.length };
   }
 
   /* --------------------------------------------- trainer loadouts (Team Builder, v3.1.7) */
@@ -289,10 +289,19 @@ export class BattlerFactory {
   private defaultSet(dto: PokemonDto): Promise<BattleMove[]> {
     let set = this.defaultSets.get(dto.id);
     if (!set) {
-      set = this.pickMoves(dto);
+      const forget = () => this.defaultSets.delete(dto.id);
+      set = this.pickMoves(dto).then(
+        ({ moves, complete }) => {
+          // A set picked with moves missing (offline) must not stick for the whole session.
+          if (!complete) forget();
+          return moves;
+        },
+        (error: unknown) => {
+          forget();
+          throw error;
+        },
+      );
       this.defaultSets.set(dto.id, set);
-      // A failed pick (offline) must not stick for the whole session.
-      set.catch(() => this.defaultSets.delete(dto.id));
     }
     return set;
   }

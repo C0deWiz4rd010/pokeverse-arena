@@ -15,7 +15,8 @@ import {
 } from '../../game/tournament';
 import { TournamentMatchComponent } from './tournament-match/tournament-match';
 import { TournamentsComponent } from './tournaments';
-import { TournamentService } from './tournaments.service';
+import { TOURNAMENT_RUN_KEY, TournamentService } from './tournaments.service';
+import { SaveService } from '../../core/storage/save.service';
 
 @Component({
   selector: 'pv-tournament-match',
@@ -24,6 +25,7 @@ import { TournamentService } from './tournaments.service';
 class StubMatch {
   readonly setup = input.required<PlayerMatchSetup>();
   readonly finished = output<MatchOutcome>();
+  readonly settled = output<MatchOutcome>();
 }
 
 function dto(id: number): PokemonDto {
@@ -383,6 +385,32 @@ describe('TournamentsComponent', () => {
       expect(odds).toBeLessThan(100);
       expect(c.cardOddsA(match({ b: null }))).toBe(50);
       expect(c.cardOddsA(match({ a: null }))).toBe(50);
+    });
+  });
+
+  describe('settling a finished battle', () => {
+    it('saves the win as soon as the battle ends and keeps the victory screen up', async () => {
+      await startClassic();
+      click('.btn.battle');
+      fixture.detectChanges();
+      const foe = el().querySelector('.stub-match')!.textContent;
+      const outcome = { playerWon: true, playerFinalHp: [1, 1, 1] };
+
+      stub().settled.emit(outcome);
+      fixture.detectChanges();
+      const saved = TestBed.inject(SaveService).read<{ inProgress: unknown } | null>(
+        TOURNAMENT_RUN_KEY,
+        null,
+      );
+      expect(saved!.inProgress).toBeNull();
+      expect(svc().currentMatchSetup()!.round).toBe('qf');
+      expect(el().querySelector('.stub-match')!.textContent).toBe(foe);
+
+      stub().finished.emit(outcome);
+      fixture.detectChanges();
+      expect(el().querySelector('.stub-match')).toBeNull();
+      expect(svc().currentMatchSetup()!.round).toBe('qf');
+      expect(svc().lifetime().matchWins).toBe(1);
     });
   });
 });

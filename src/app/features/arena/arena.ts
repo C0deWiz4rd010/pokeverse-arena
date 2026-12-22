@@ -97,6 +97,11 @@ export class ArenaComponent {
 
   /** Leave a running gym battle — after confirming, it counts as a loss. */
   protected async leaveGym(): Promise<void> {
+    // The battle is over and saved: nothing left to lose.
+    if (this.svc.reward()) {
+      this.svc.abandon();
+      return;
+    }
     const ok = await this.confirm.ask({
       title: 'Leave the gym?',
       text: 'This battle counts as a loss.',
@@ -139,6 +144,14 @@ export class ArenaComponent {
 
   protected retryGauntlet(): void {
     void this.svc.retryGauntletMatch();
+  }
+
+  protected onGymSettled(outcome: MatchOutcome): void {
+    this.svc.settle(outcome);
+  }
+
+  protected onGauntletSettled(outcome: MatchOutcome): void {
+    this.svc.settleGauntletMatch(outcome);
   }
 
   protected onGymFinished(outcome: MatchOutcome): void {
