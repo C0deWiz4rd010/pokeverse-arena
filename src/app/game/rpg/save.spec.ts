@@ -138,3 +138,47 @@ describe('save v3: seeded randomness', () => {
     expect(Number.isInteger(sanitizeSave({ ...s, rng: 'junk' })!.rng.seed)).toBe(true);
   });
 });
+
+describe('save v4: individuals', () => {
+  /** A save as v3.2.2 wrote it (v3). */
+  const v3 = () => ({
+    ...defaultSave('Ash', false, 99),
+    v: 3,
+    party: [{ uid: 'm1', species: 'charmeleon', dexId: 5, level: 18, xp: 6000, currentHp: 31, maxHp: 52, status: 'none' }],
+    box: [{ uid: 'm2', species: 'zubat', dexId: 41, level: 9, xp: 800, currentHp: 25, maxHp: 25, status: 'none' }],
+    rng: { seed: 99, draws: { encounter: 4, catch: 2 } },
+  });
+
+  it('loads a v3 save unchanged; the new fields are filled later', () => {
+    const out = sanitizeSave(JSON.parse(JSON.stringify(v3())))!;
+    expect(out).toEqual({ ...v3(), created: out.created, v: 4 });
+  });
+
+  it('keeps sound individual fields and drops the rest', () => {
+    const s = v3();
+    Object.assign(s.party[0]!, { moves: ['ember', 'growl'], pp: [99, -1], nature: 'Jolly', ability: 'blaze' });
+    Object.assign(s.box[0]!, { moves: ['ember', 'ember'], pp: [1, 1], nature: 'Grumpy', ability: 'nope' });
+    const out = sanitizeSave(s)!;
+    expect(out.party[0]).toMatchObject({ moves: ['ember', 'growl'], pp: [64, 0], nature: 'Jolly', ability: 'blaze' });
+    expect(out.box[0]).toEqual(v3().box[0]);
+  });
+
+  it('drops PP that do not match the moves', () => {
+    const s = v3();
+    Object.assign(s.party[0]!, { moves: ['ember'], pp: [1, 2] });
+    expect(sanitizeSave(s)!.party[0]!.pp).toBeUndefined();
+    Object.assign(s.party[0]!, { moves: ['Not A Slug'] });
+    expect(sanitizeSave(s)!.party[0]!.moves).toBeUndefined();
+  });
+
+  it('keeps waiting move questions of Pokémon that are still there', () => {
+    const s = { ...v3(), learn: [{ uid: 'm1', move: 'slash' }, { uid: 'gone', move: 'slash' }, 'junk'] };
+    expect(sanitizeSave(s)!.learn).toEqual([{ uid: 'm1', move: 'slash' }]);
+    expect(sanitizeSave({ ...s, learn: 'junk' })!.learn).toBeUndefined();
+  });
+
+  it('gives a healed Pokémon all its PP back', () => {
+    const [healed] = healParty([{ ...makePartyMon('charmander', 4, 5, 19), moves: ['ember'], pp: [0] }]);
+    expect(healed!.pp).toBeUndefined();
+  });
+});

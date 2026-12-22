@@ -1,0 +1,90 @@
+<div class="wm-scrim" data-keep-live aria-hidden="true" (click)="close()"></div>
+<div class="wm" role="dialog" pvModal aria-labelledby="wm-title" (pvModalClose)="close()" (keydown)="onKey($event)">
+  <header class="wm-head">
+    <h2 id="wm-title">{{ 'World map' | t }}</h2>
+    <span class="wm-badges">{{ '🏅 {0} of 4 badges' | t: [badgeCount()] }}</span>
+    <button type="button" class="wm-close" data-pad-back [attr.aria-label]="'Close map' | t" (click)="close()">✕</button>
+  </header>
+  @if (svc.objective(); as obj) { <p class="wm-objective">{{ obj | t }}</p> }
+
+  <div class="wm-body">
+    <div class="wm-left">
+      <div class="wm-map">
+        <canvas #art [width]="width" [height]="height" aria-hidden="true"></canvas>
+        <div pvRadioGroup class="wm-nodes" [attr.aria-label]="'Places' | t">
+          @for (p of places(); track p.place.id) {
+            <button
+              type="button"
+              role="radio"
+              class="wm-node"
+              [class.on]="selected() === p.place.id"
+              [style.left.%]="p.left"
+              [style.top.%]="p.top"
+              [attr.aria-checked]="selected() === p.place.id"
+              [attr.tabindex]="selected() === p.place.id ? 0 : -1"
+              [attr.data-autofocus]="p.here ? '' : null"
+              [attr.aria-label]="p.label"
+              [attr.title]="p.known ? (p.name | t) : ('Unknown place' | t)"
+              (click)="selected.set(p.place.id)"
+            >
+              @if (!p.known) { <span class="wm-mark unknown" [class.small]="p.place.kind === 'route'">?</span> }
+              @if (p.badge) { <span class="wm-mark badge">★</span> }
+              @if (p.here) { <pv-face class="wm-you" [look]="svc.look()" /> }
+              @if (p.known) { <span class="wm-label" [class.town]="p.place.kind === 'town'" [class.keep]="p.here || selected() === p.place.id">{{ p.name | t }}</span> }
+            </button>
+          }
+        </div>
+      </div>
+      <p class="wm-legend">
+        <span><span aria-hidden="true">★</span> {{ 'Badge won' | t }}</span>
+        <span><span aria-hidden="true">?</span> {{ 'Not visited yet' | t }}</span>
+        <span>{{ 'Your portrait shows where you are' | t }}</span>
+      </p>
+    </div>
+
+    @if (view(); as v) {
+      <section class="wm-info" aria-live="polite">
+        <h3>{{ v.known ? (v.name | t) : '???' }}</h3>
+        @if (v.here) { <p class="wm-tag">{{ 'You are here' | t }}</p> }
+        @if (v.badge) { <p class="wm-tag">★ {{ v.badge | t }}</p> }
+        @if (details(); as d) {
+          @if (d.travel && !v.here) {
+            <button type="button" class="wm-travel" [disabled]="!!d.block" [attr.aria-describedby]="d.block ? 'wm-why' : null" (click)="travel()">
+              {{ 'Travel here' | t }}
+            </button>
+            @if (d.block) { <p class="wm-why" id="wm-why">{{ d.block | t }}</p> }
+          }
+          @if (d.buildings.length) {
+            <ul class="wm-buildings" [attr.aria-label]="'Buildings' | t">
+              @for (b of d.buildings; track b) { <li>{{ b | t }}</li> }
+            </ul>
+          }
+          @if (d.total) {
+            <p class="wm-count">{{ 'Wild Pokémon: {0} of {1} caught' | t: [d.caught, d.total] }}</p>
+            <ul class="wm-species">
+              @for (s of d.known; track s.species + s.water) {
+                <li>
+                  <img decoding="async" loading="lazy" width="40" height="40" alt="" [src]="sprites + '/' + s.dexId + '.png'" />
+                  <span class="wm-sp-name">{{ s.species | pvSpecies }}</span>
+                  <span class="wm-sp-meta">
+                    <span>{{ (s.state === 'caught' ? 'Caught' : 'Seen') | t }}</span>
+                    @if (s.water) { <span>{{ '🎣 by fishing' | t }}</span> }
+                    @if (s.time === 'night') { <span>{{ '🌙 only at night' | t }}</span> }
+                    @if (s.time === 'dusk-night') { <span>{{ '🌙 evening and night' | t }}</span> }
+                    @if (s.time === 'dusk') { <span>{{ '🌇 only at dusk' | t }}</span> }
+                    @if (s.time === 'dawn') { <span>{{ '🌅 only at dawn' | t }}</span> }
+                    @if (s.time === 'day' || s.time === 'dawn-day' || s.time === 'day-dusk') { <span>{{ '🌞 by day' | t }}</span> }
+                    @if (s.seenAtNight && s.time !== 'night' && s.time !== 'dusk-night') { <span>{{ '🌙 seen at night' | t }}</span> }
+                  </span>
+                </li>
+              }
+            </ul>
+            @if (d.unknown) { <p class="wm-why">{{ d.unknown | tn: '??? — {0} species not met yet' : '??? — {0} species still not met' }}</p> }
+          }
+        } @else {
+          <p class="wm-why">{{ 'Walk there to find out what waits.' | t }}</p>
+        }
+      </section>
+    }
+  </div>
+</div>

@@ -1,0 +1,64 @@
+<div class="shop">
+  <header class="shop-head">
+    <h2>{{ 'Poké Mart' | t }}</h2>
+    @if (discount() < 1) { <span class="boon" [attr.title]="'Boulder Badge boon' | t">{{ '🪨 Haggler −10 %' | t }}</span> }
+    <span class="money">{{ svc.money() | pvNumber }} ₽</span>
+  </header>
+
+  <div class="bar">
+    <div pvRadioGroup class="seg" [attr.aria-label]="'Buy or sell' | t">
+      @for (m of modes; track m.id) {
+        <button type="button" role="radio" [attr.aria-checked]="mode() === m.id" [attr.tabindex]="mode() === m.id ? 0 : -1" (click)="setMode(m.id)">{{ m.label | t }}</button>
+      }
+    </div>
+    <div pvRadioGroup class="seg qty" [attr.aria-label]="'Quantity' | t">
+      @for (q of quantities; track q) {
+        <button type="button" role="radio" [attr.aria-checked]="quantity() === q" [attr.tabindex]="quantity() === q ? 0 : -1" (click)="setQuantity(q)">{{ q === 'max' ? ('Max' | t) : '×' + q }}</button>
+      }
+    </div>
+  </div>
+
+  <ul class="stock">
+    @for (row of rows(); track row.id) {
+      <li class="item">
+        <span class="name">{{ row.name | t }}</span>
+        <span class="own">{{ 'In the Bag: {0}' | t: [row.owned] }}</span>
+        <span class="desc">{{ row.desc | t }}</span>
+        @if (asking() === row.id) {
+          <div class="ask" role="alertdialog" [attr.aria-label]="'Sell {0} × {1} for {2} ₽?' | t: [row.qty, row.name, (row.total | pvNumber)] : [1]">
+            <span>{{ 'Sell {0} × {1} for {2} ₽?' | t: [row.qty, row.name, (row.total | pvNumber)] : [1] }}</span>
+            <button type="button" class="yes" (click)="sell(row)">{{ 'Yes, sell' | t }}</button>
+            <button type="button" class="no" data-pad-back (click)="cancelSale()">{{ 'Keep it' | t }}</button>
+          </div>
+        } @else {
+          <span class="deal">
+            @if (row.soldOut) {
+              {{ 'Already yours' | t }}
+            } @else {
+              <strong>{{ row.total | pvNumber }} ₽</strong>
+              @if (row.qty) {
+                <span class="after">{{ 'Money: {0} → {1} ₽' | t: [(svc.money() | pvNumber), (row.after | pvNumber)] }}</span>
+              } @else {
+                <span class="after">{{ (mode() === 'sell' ? 'Not that many' : 'Not enough money') | t }}</span>
+              }
+              @if (row.bonus) { <span class="after">{{ '+ {0} free Premier Ball' | t: [row.bonus] }}</span> }
+            }
+          </span>
+          <button
+            type="button"
+            class="act"
+            [attr.data-item]="row.id"
+            [attr.aria-label]="(mode() === 'buy' ? 'Buy {0} × {1} for {2} ₽' : 'Sell {0} × {1} for {2} ₽') | t: [row.qty || 1, row.name, (row.total | pvNumber)] : [1]"
+            [disabled]="!row.qty"
+            (click)="act(row)"
+          >
+            {{ (mode() === 'buy' ? 'Buy' : 'Sell') | t }} @if (row.qty > 1) { ×{{ row.qty }} }
+          </button>
+        }
+      </li>
+    } @empty {
+      <li class="empty">{{ 'Nothing in the Bag to sell.' | t }}</li>
+    }
+  </ul>
+  <button class="leave" type="button" data-pad-back (click)="svc.closeMenu()">{{ 'Leave ›' | t }}</button>
+</div>

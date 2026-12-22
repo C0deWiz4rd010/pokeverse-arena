@@ -35,13 +35,21 @@ export function drivePadLayer(
   if (!state.nav && !state.aPressed && !state.bPressed) return;
   const dialogue = root.querySelector<HTMLElement>('.dbox');
   const selector = LAYERS[phase];
-  const layer = dialogue ?? (selector ? root.querySelector<HTMLElement>(selector) : null);
+  // the world map is a dialog over the field: it wins over everything
+  const map = root.querySelector<HTMLElement>('.wm');
+  const layer = map ?? dialogue ?? (selector ? root.querySelector<HTMLElement>(selector) : null);
   if (!layer) return;
-  const controls = controlsIn(layer);
-  const current = controls.indexOf(document.activeElement as HTMLElement);
   /** Layers that are advanced by clicking the panel itself. */
   const clickable = layer === dialogue || phase === 'evolve';
+  const back = phase === 'menu' || phase === 'shop' ? close : undefined;
+  driveControls(layer, state, back, clickable);
+}
 
+/** The same for one panel: a dialog drives itself with this. */
+export function driveControls(layer: HTMLElement, state: PadState, close?: () => void, clickable = false): void {
+  if (!state.nav && !state.aPressed && !state.bPressed) return;
+  const controls = controlsIn(layer);
+  const current = controls.indexOf(document.activeElement as HTMLElement);
   if (state.bPressed) {
     if (clickable) {
       if (!controls.length) layer.click();
@@ -49,7 +57,7 @@ export function drivePadLayer(
     }
     const back = layer.querySelector<HTMLElement>('[data-pad-back], .rb .back');
     if (back) back.click();
-    else if (phase === 'menu' || phase === 'shop') close();
+    else close?.();
     return;
   }
   if (state.aPressed) {

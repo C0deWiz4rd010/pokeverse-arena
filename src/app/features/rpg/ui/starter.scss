@@ -25,11 +25,11 @@
   border-radius: var(--radius);
   background: linear-gradient(160deg, color-mix(in srgb, var(--type) 22%, transparent), transparent 70%), var(--glass);
   border: 1px solid color-mix(in srgb, var(--type) 45%, var(--glass-border));
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: filter 0.15s ease, box-shadow 0.15s ease;
 }
 @include hover-capable {
   .st-card:hover {
-  transform: translateY(-4px);
+  filter: brightness(1.12);
   box-shadow: 0 14px 30px -16px color-mix(in srgb, var(--type) 80%, transparent);
 }
 }

@@ -66,6 +66,12 @@ export const ROUTE_1: MapDef = {
       { species: 'weedle', min: 3, max: 5, weight: 3, catchRate: 255 },
       { species: 'oddish', min: 4, max: 6, weight: 2, catchRate: 235 },
       { species: 'pikachu', min: 4, max: 6, weight: 1, catchRate: 190 },
+      { species: 'ledyba', min: 4, max: 6, weight: 3, catchRate: 255, time: 'dawn' },
+      { species: 'spearow', min: 4, max: 6, weight: 2, catchRate: 255, time: 'dawn' },
+      { species: 'venonat', min: 5, max: 6, weight: 2, catchRate: 235, time: 'dusk' },
+      { species: 'hoothoot', min: 4, max: 6, weight: 4, catchRate: 255, time: 'night' },
+      { species: 'spinarak', min: 4, max: 6, weight: 2, catchRate: 255, time: 'night' },
+      { species: 'venonat', min: 4, max: 6, weight: 1, catchRate: 235, time: 'night' },
     ],
   },
 };

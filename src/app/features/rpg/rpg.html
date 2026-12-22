@@ -103,6 +103,7 @@
       } @else {
         <pv-pixi-overworld [paused]="paused()" [attr.inert]="paused() ? '' : null" (failed)="useCanvas.set(true)" />
       }
+      @if (svc.arriving()) { <span class="ow-return ow-arrive" aria-hidden="true" (animationend)="svc.arriving.set(false)"></span> }
       @if (returned()) { <span class="ow-return" aria-hidden="true" (animationend)="returned.set(false)"></span> }
       @if (svc.dialogue() && !covered()) { <pv-dialogue-box /> }
       @if (svc.phase() === 'starter') { <pv-starter /> }
@@ -110,9 +111,12 @@
     </div>
     <p class="rpg-hint">
       <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> {{ '/ WASD move' | t }}</span>
-      <span><kbd>{{ 'Shift' | t }}</kbd> {{ 'run ·' | t }} <kbd>Z</kbd> {{ 'talk ·' | t }} <kbd>{{ 'Esc' | t }}</kbd> {{ 'menu' | t }}</span>
+      <span><kbd>{{ 'Shift' | t }}</kbd> {{ 'run ·' | t }} <kbd>Z</kbd> {{ 'talk ·' | t }} <kbd>{{ 'Esc' | t }}</kbd> {{ 'menu' | t }} <kbd>M</kbd> {{ 'map' | t }}</span>
       <span>{{ 'On touch: use the on-screen pad' | t }}</span>
     </p>
   </div>
+}
+@if (svc.mapOpen() && svc.phase() !== 'title') {
+  <pv-world-map />
 }
 <p class="sr-only" aria-live="polite">{{ announcement() }}</p>

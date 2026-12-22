@@ -3,6 +3,8 @@
  * under `rpg:save`.
  */
 import { freshNuzlocke } from './nuzlocke';
+import { NATURES } from '../../core/utils/natures';
+import { isAbilityId } from '../engine/abilities';
 import type {
   BattleCheckpoint,
   BattleSetup,
@@ -19,7 +21,10 @@ import { SeededRng } from '../../core/utils/rng';
 import { freshRng, type RngStream, type RpgRngState } from './random';
 import { sanitizeLook } from './trainer/look-codec';
 
-export const RPG_SAVE_VERSION = 3;
+export const RPG_SAVE_VERSION = 4;
+
+/** Highest PP any move reaches. */
+const PP_MAX = 64;
 
 /** Where a brand-new game begins (the player's bedroom). */
 export const START = { map: 'player-home', x: 3, y: 4, facing: 'down' as const };
@@ -81,7 +86,8 @@ export function migrateSave(raw: Record<string, unknown>): Record<string, unknow
   }
   // v 3: randomness is seeded from the save.
   if (v < 3) out['rng'] = seedFromSave(out);
-  out['v'] = Math.max(v, 3);
+  // v 4: moves, PP, nature and ability per Pokémon. All optional; filled when first built.
+  out['v'] = Math.max(v, 4);
   return out;
 }
 
@@ -139,8 +145,27 @@ export function sanitizePartyMon(raw: unknown): PartyMon | null {
     ...(typeof raw['nickname'] === 'string' && raw['nickname'] ? { nickname: raw['nickname'].slice(0, 20) } : {}),
     ...(typeof raw['heldItem'] === 'string' ? { heldItem: raw['heldItem'] as PartyMon['heldItem'] } : {}),
     ...(raw['shiny'] === true ? { shiny: true } : {}),
+    ...individualOf(raw),
   };
   return mon;
+}
+
+const isSlug = (x: unknown): x is string => typeof x === 'string' && /^[a-z0-9-]{1,40}$/.test(x);
+
+/** The optional individual fields; anything doubtful is dropped and resolved again later. */
+function individualOf(raw: Record<string, unknown>): Partial<PartyMon> {
+  const out: Partial<PartyMon> = {};
+  const moves = raw['moves'];
+  if (Array.isArray(moves) && moves.length >= 1 && moves.length <= 4 && moves.every(isSlug) && new Set(moves).size === moves.length) {
+    out.moves = [...(moves as string[])];
+    const pp = raw['pp'];
+    if (Array.isArray(pp) && pp.length === moves.length && pp.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+      out.pp = (pp as number[]).map((n) => clampInt(n, 0, PP_MAX, 0));
+    }
+  }
+  if (NATURES.some((n) => n.name === raw['nature'])) out.nature = raw['nature'] as string;
+  if (typeof raw['ability'] === 'string' && isAbilityId(raw['ability'])) out.ability = raw['ability'];
+  return out;
 }
 
 const monList = (x: unknown): PartyMon[] =>
@@ -173,6 +198,7 @@ function sideState(raw: unknown): BattleSideState {
     toxic: clampInt(o['toxic'], 0, 99, 0),
     pp: (Array.isArray(o['pp']) ? o['pp'] : []).map((p) => (typeof p === 'number' ? p : null)),
     itemUsed: o['itemUsed'] === true,
+    ...(o['tera'] === true ? { tera: true } : {}),
   };
 }
 
@@ -185,6 +211,7 @@ function sanitizeBattle(raw: unknown): BattleCheckpoint | undefined {
     active: clampInt(raw['active'], 0, 5, 0),
     foeActive: clampInt(raw['foeActive'], 0, 5, 0),
     participants: intList(raw['participants']),
+    ...(num(raw['turns'], 0) > 0 ? { turns: clampInt(raw['turns'], 1, 9999, 1) } : {}),
     mine: sides(raw['mine']),
     foe: sides(raw['foe']),
     ...(raw['foeTurnOwed'] === true ? { foeTurnOwed: true } : {}),
@@ -231,6 +258,14 @@ function sanitizeExtras(out: RpgSave): void {
     const look = sanitizeLook(out.look);
     if (look) out.look = look;
     else delete out.look;
+  }
+  if (out.learn !== undefined) {
+    const known = new Set([...out.party, ...out.box].map((m) => m.uid));
+    const learn = (Array.isArray(out.learn) ? out.learn : [])
+      .filter((p) => isObj(p) && known.has(p['uid'] as string) && isSlug(p['move']))
+      .map((p) => ({ uid: p.uid, move: p.move }));
+    if (learn.length) out.learn = learn;
+    else delete out.learn;
   }
   const battle = sanitizeBattle(out.battle);
   if (battle) out.battle = battle;

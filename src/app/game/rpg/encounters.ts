@@ -1,7 +1,7 @@
 /** Wild-encounter rolls over a tall-grass {@link EncounterZone}. Pure + seeded. */
 import type { SeededRng } from '../../core/utils/rng';
 import type { EncounterEntry, EncounterZone } from './rpg-types';
-import type { TimeBand } from './time';
+import { bandActive, type TimeBand } from './time';
 
 export interface WildRoll {
   readonly species: string;
@@ -20,19 +20,22 @@ export function pickEntry(table: readonly EncounterEntry[], rng: SeededRng): Enc
   return table[table.length - 1]!;
 }
 
-/** Entries available at `band` (time-restricted ones only when they match). */
-export function entriesForTime(table: readonly EncounterEntry[], band: TimeBand): EncounterEntry[] {
-  return table.filter((e) => !e.time || e.time === band);
+/** The clock an encounter is rolled at: an hour of the day, or one band by name. */
+export type Moment = number | TimeBand;
+
+/** Entries out at `when` (time-restricted ones only when their band matches). */
+export function entriesForTime(table: readonly EncounterEntry[], when: Moment): EncounterEntry[] {
+  return table.filter((e) => !e.time || (typeof when === 'number' ? bandActive(e.time, when) : e.time === when));
 }
 
 /**
  * Roll a wild encounter for a grass step. Returns null when no encounter fires
  * (per the zone's `rate`), else the chosen species + level. Entries flagged for
- * a time of day only appear in their band (defaults to the current clock).
+ * a time of day only appear when `when` is in their band (without `when` every entry counts).
  */
-export function rollEncounter(zone: EncounterZone, rng: SeededRng, band?: TimeBand): WildRoll | null {
+export function rollEncounter(zone: EncounterZone, rng: SeededRng, when?: Moment): WildRoll | null {
   if (rng.next() >= zone.rate) return null;
-  const table = band ? entriesForTime(zone.table, band) : zone.table;
+  const table = when === undefined ? zone.table : entriesForTime(zone.table, when);
   if (!table.length) return null;
   const entry = pickEntry(table, rng);
   const span = Math.max(0, entry.max - entry.min);

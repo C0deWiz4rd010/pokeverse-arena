@@ -6,12 +6,24 @@
 import type { SeededRng } from '../../core/utils/rng';
 import type { StatusCondition } from '../engine';
 
-export type RpgBallId = 'poke-ball' | 'great-ball' | 'ultra-ball';
+export type RpgBallId =
+  | 'poke-ball'
+  | 'great-ball'
+  | 'ultra-ball'
+  | 'premier-ball'
+  | 'quick-ball'
+  | 'dusk-ball'
+  | 'net-ball';
 
 export const BALL_MULT: Record<RpgBallId, number> = {
   'poke-ball': 1,
   'great-ball': 1.5,
   'ultra-ball': 2,
+  // the special balls are plain unless their condition holds (see `ballBonus`)
+  'premier-ball': 1,
+  'quick-ball': 1,
+  'dusk-ball': 1,
+  'net-ball': 1,
 };
 
 const STATUS_BONUS: Partial<Record<StatusCondition, number>> = {

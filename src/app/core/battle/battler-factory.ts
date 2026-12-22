@@ -131,6 +131,20 @@ export class BattlerFactory {
     return battler;
   }
 
+  /**
+   * The level-mode (RPG) set on its own: what {@link buildBattlerFromDto} would pick at `level`,
+   * and whether every candidate move could be loaded (false: don't keep it).
+   */
+  levelMoveset(
+    dto: PokemonDto,
+    level: number,
+  ): Promise<{ moves: BattleMove[]; complete: boolean }> {
+    return this.pickMoves(dto, level, {
+      types: ownerOf(dto).types,
+      stats: quickStats(baseStatsOf(dto), level),
+    });
+  }
+
   /** First ability slot (non-hidden preferred) the engine actually models. */
   pickAbility(dto: PokemonDto): AbilityId | undefined {
     return pickAbility(dto);

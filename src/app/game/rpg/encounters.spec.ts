@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SeededRng } from '../../core/utils/rng';
 import { entriesForTime, rollEncounter } from './encounters';
 import { timeBand } from './time';
+import { MAPS } from './maps';
 import type { EncounterZone } from './rpg-types';
 
 const zone: EncounterZone = {
@@ -59,6 +60,49 @@ describe('time-of-day encounters', () => {
     for (let i = 0; i < 30; i++) {
       const r = rollEncounter(timed, new SeededRng('d' + i), 'day');
       expect(r!.species).not.toBe('hoothoot');
+    }
+  });
+});
+
+describe('dawn and dusk', () => {
+  const zone: EncounterZone = {
+    rate: 1,
+    table: [
+      { species: 'a', min: 1, max: 1, weight: 1 },
+      { species: 'dawn', min: 1, max: 1, weight: 1, time: 'dawn' },
+      { species: 'dusk', min: 1, max: 1, weight: 1, time: 'dusk' },
+      { species: 'night', min: 1, max: 1, weight: 1, time: 'night' },
+    ],
+  };
+  const at = (hour: number) => entriesForTime(zone.table, hour).map((e) => e.species);
+
+  it('opens the short windows by the clock, on top of day and night', () => {
+    expect(at(6)).toEqual(['a', 'dawn']);
+    expect(at(12)).toEqual(['a']);
+    expect(at(18)).toEqual(['a', 'dusk']);
+    expect(at(23)).toEqual(['a', 'night']);
+  });
+
+  it('never hides a species in a twilight window alone', () => {
+    for (const map of Object.values(MAPS)) {
+      for (const table of [map.encounter?.table ?? [], map.fishing?.table ?? []]) {
+        for (const e of table) {
+          if (e.time !== 'dawn' && e.time !== 'dusk') continue;
+          const elsewhere = Object.values(MAPS)
+            .flatMap((m) => [...(m.encounter?.table ?? []), ...(m.fishing?.table ?? [])])
+            .some((o) => o.species === e.species && o.time !== 'dawn' && o.time !== 'dusk');
+          expect(elsewhere, e.species).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('has something to meet at every hour wherever there is grass or water', () => {
+    for (const map of Object.values(MAPS)) {
+      for (const z of [map.encounter, map.fishing]) {
+        if (!z) continue;
+        for (let h = 0; h < 24; h++) expect(entriesForTime(z.table, h).length, `${map.id} ${h}`).toBeGreaterThan(0);
+      }
     }
   });
 });

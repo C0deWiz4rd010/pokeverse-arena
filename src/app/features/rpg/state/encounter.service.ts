@@ -1,7 +1,7 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { SpeciesNamesService } from '../../../core/api/species-names';
 import { SfxService } from '../../../core/audio/sfx.service';
-import { I18nService } from '../../../core/i18n/i18n.service';
+import { I18nService, tr } from '../../../core/i18n/i18n.service';
 import { titleCase } from '../../../core/ui/format';
 import type { SeededRng } from '../../../core/utils/rng';
 import { openCheckpoint, trainerSetup, withoutBattle } from '../../../game/rpg/battle-outcome';
@@ -9,7 +9,11 @@ import { bumpCombo, comboLabel } from '../../../game/rpg/combo';
 import type { BattleCheckpoint, BattleSetup, MapDef, PartyMon, TrainerDef } from '../../../game/rpg/rpg-types';
 import type { NpcRuntime } from '../../../game/rpg/npc-walk';
 import { encounterZone, fishingZone, rollWild, type trainerInSight } from '../../../game/rpg/step';
+import { forageDay } from '../../../game/rpg/forage';
+import { ITEMS } from '../../../game/rpg/items-catalog';
+import { recordRematchWin } from '../../../game/rpg/rematch';
 import { timeBand } from '../../../game/rpg/time';
+import { nightSeenFlag } from '../../../game/rpg/travel';
 import { RpgStore } from './rpg-store';
 import { WorldService } from './world.service';
 
@@ -102,10 +106,18 @@ export class EncounterService {
     const zone = encounterZone(map, g, grass);
     if (!zone) return;
     const rng = this.store.draw('encounter');
-    const setup = rng && rollWild(zone, g.combo, rng, timeBand());
+    // the clock is the only thing from outside; the roll itself comes from the save
+    const hour = new Date().getHours();
+    const setup = rng && rollWild(zone, g.combo, rng, hour);
     if (!setup) return;
     if (!this.store.hasFlag('first-battle')) this.store.setFlag('first-battle');
+    this.noteNight(setup.foeSpecies, hour);
     this.start(setup);
+  }
+
+  /** Remember what was met after dark (the map shows it). */
+  private noteNight(species: string, hour: number): void {
+    if (timeBand(hour) === 'night' && !this.store.hasFlag(nightSeenFlag(species))) this.store.setFlag(nightSeenFlag(species));
   }
 
   /** Cast the Old Rod at the faced water tile; resolves to a bite or a shrug. */
@@ -140,13 +152,15 @@ export class EncounterService {
     // Written at once: a miss must not be re-rolled by reloading.
     this.store.persist();
     // Angler's Luck (Tide Badge) raises the bite rate.
-    const setup = rollWild(fishingZone(m.fishing!, g.badges), g.combo, rng);
+    const hour = new Date().getHours();
+    const setup = rollWild(fishingZone(m.fishing!, g.badges), g.combo, rng, hour);
     if (!setup) {
       this.store.showToast('Not even a nibble.');
       return;
     }
     this.store.setFlag('hooked');
     this.store.showToast('A bite!');
+    this.noteNight(setup.foeSpecies, hour);
     this.start({ ...setup, fishing: true });
   }
 
@@ -211,7 +225,16 @@ export class EncounterService {
     this.store.game.set({ ...g, money: g.money + reward });
     if (flag) this.store.setFlag(flag);
     if (badge) this.store.awardBadge(badge);
+    if (flag && this.battleSetup()?.elite) this.bookRematch(flag);
     this.store.persist();
+  }
+
+  private bookRematch(flag: string): void {
+    const g = this.store.game();
+    if (!g) return;
+    const r = recordRematchWin(g, flag, forageDay());
+    this.store.game.set(r.save);
+    if (r.prize) this.store.showToast(this.i18n.t('Rematch prize: {0} ×{1}', [tr(ITEMS[r.prize.item].name), r.prize.qty]));
   }
 
   /** Mid-battle checkpoint (after every turn): the party as it stands plus the fight's state. */

@@ -16,6 +16,7 @@ export function injectOverworld(): { input: OverworldInput; world: MovementWorld
       phase: () => svc.phase(),
       interact: () => svc.interact(),
       openMenu: () => svc.openMenu(),
+      openMap: () => svc.openMap(),
       fire: (p) => { haptics.fire(p); sfx.play(p === 'select' ? 'select' : 'tap'); },
     },
     inject(INPUT_HUB),

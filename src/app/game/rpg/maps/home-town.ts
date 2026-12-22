@@ -129,6 +129,10 @@ export const HOME_TOWN: MapDef = {
       { species: 'caterpie', min: 2, max: 3, weight: 3, catchRate: 255 },
       { species: 'weedle', min: 2, max: 3, weight: 3, catchRate: 255 },
       { species: 'oddish', min: 3, max: 5, weight: 2, catchRate: 235 },
+      { species: 'ledyba', min: 2, max: 4, weight: 2, catchRate: 255, time: 'day' },
+      { species: 'pidgey', min: 3, max: 4, weight: 3, catchRate: 255, time: 'dawn' },
+      { species: 'spinarak', min: 2, max: 4, weight: 3, catchRate: 255, time: 'night' },
+      { species: 'hoothoot', min: 2, max: 4, weight: 2, catchRate: 255, time: 'night' },
     ],
   },
 };

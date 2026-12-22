@@ -1,6 +1,7 @@
 /** The Bag: counting, adding, spending and using items on the field. Pure; callers store the returned save. */
 import { titleCase } from '../../core/ui/format';
 import { ITEMS, bagIdForHeld, curesStatus } from './items-catalog';
+import { restorePp } from './ethers';
 import { giveHeldItem, takeHeldItem } from './party';
 import type { ItemId, RpgSave } from './rpg-types';
 
@@ -35,8 +36,14 @@ export interface ItemUse {
   readonly save?: RpgSave;
 }
 
-/** Use a healing/status/revive/held/field item from the field menu. */
-export function useFieldItem(save: RpgSave, id: ItemId, index: number): ItemUse {
+/** For an Ether: the full PP per move of the target, and the move picked. */
+export interface PpTarget {
+  readonly max: readonly number[];
+  readonly move?: number;
+}
+
+/** Use a healing/status/revive/PP/held/field item from the field menu. */
+export function useFieldItem(save: RpgSave, id: ItemId, index: number, pp?: PpTarget): ItemUse {
   const def = ITEMS[id];
   if (!def || itemCount(save, id) <= 0) return { message: 'You have none of those.' };
   // Field-wide items apply to the world, not a party member.
@@ -49,7 +56,7 @@ export function useFieldItem(save: RpgSave, id: ItemId, index: number): ItemUse 
   }
   const mon = save.party[index];
   if (!mon) return { message: 'No Pokémon there.' };
-  const t = { ...mon };
+  let t = { ...mon };
   const name = titleCase(t.nickname ?? t.species);
   let message: string;
   if (def.held) {
@@ -79,6 +86,11 @@ export function useFieldItem(save: RpgSave, id: ItemId, index: number): ItemUse 
     if (!curesStatus(def.cure, t.status)) return { message: 'It would have no effect.' };
     t.status = 'none';
     message = `${name}'s status was healed!`;
+  } else if (def.pp !== undefined) {
+    const next = pp && restorePp(mon, pp.max, def.pp, pp.move);
+    if (!next) return { message: 'It would have no effect.' };
+    t = next;
+    message = `${name}'s PP were restored!`;
   } else {
     return { message: 'You cannot use that here.' };
   }

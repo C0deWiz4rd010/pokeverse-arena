@@ -6,11 +6,16 @@ import { clearStarter, rematchOf, refillFromBox, whiteout, wipeVerdict } from '.
 import { interactionAt } from '../../game/rpg/interact';
 import { partyAlive } from '../../game/rpg/party';
 import { objectiveFor } from '../../game/rpg/quests';
-import type { BattleSetup, Direction, RpgSave, ScriptNode, TrainerDef } from '../../game/rpg/rpg-types';
+import { buyItems, sellItems } from '../../game/rpg/shop';
+import type { BattleSetup, Direction, ItemId, RpgSave, ScriptNode, TrainerDef } from '../../game/rpg/rpg-types';
 import { defaultSave } from '../../game/rpg/save';
-import { introScript, rematchScript } from '../../game/rpg/script';
+import { SELL_TIP, TRAVEL_TIP, introScript, leagueRematchScript, rematchScript } from '../../game/rpg/script';
+import { forageDay } from '../../game/rpg/forage';
+import { hasLeagueRematch, rematchSetup, rewardOpen } from '../../game/rpg/rematch';
+import { markCenter, markVisited, seedVisits } from '../../game/rpg/travel';
 import { DialogueService, type GameEffect } from './state/dialogue.service';
 import { EncounterService } from './state/encounter.service';
+import { MapService } from './state/map.service';
 import { PartyService, type EvoEntry } from './state/party.service';
 import { RPG_SEED, RpgStore, type SaveSlot } from './state/rpg-store';
 import { WorldService, type StepResult } from './state/world.service';
@@ -37,6 +42,14 @@ export class RpgService {
   private readonly encounters = inject(EncounterService);
   private readonly team = inject(PartyService);
   private readonly talk = inject(DialogueService);
+  private readonly maps = inject(MapService);
+
+  // --- world map
+  readonly mapOpen = this.maps.mapOpen;
+  readonly arriving = this.maps.arriving;
+  readonly openMap = this.maps.openMap.bind(this.maps);
+  readonly closeMap = this.maps.closeMap.bind(this.maps);
+  readonly travel = this.maps.travel.bind(this.maps);
   private readonly seed = inject(RPG_SEED);
 
   // --- state
@@ -90,7 +103,8 @@ export class RpgService {
     this.slot.set(slot);
     this.encounters.cancelCast();
     this.encounters.cancelApproach();
-    this.store.commit(defaultSave(name, nuzlocke, this.seed()));
+    this.closeMap();
+    this.store.commit(seedVisits(defaultSave(name, nuzlocke, this.seed())));
     this.world.reset();
     this.phase.set('overworld');
     // Guided intro → choose a starter immediately (no hunting for the Lab).
@@ -104,12 +118,16 @@ export class RpgService {
     this.encounters.cancelCast();
     this.encounters.cancelApproach();
     this.world.reset();
+    this.closeMap();
+    this.store.game.set(seedVisits(g));
     // Left mid-fight: straight back into it.
     if (g.battle) {
       this.encounters.resume(g.battle);
     } else {
       this.phase.set('overworld');
       this.settleWipe();
+      // left with moves still to decide: ask again
+      if (g.learn?.length && this.phase() === 'overworld') this.startEvolutions([]);
       // left while a trainer was on the way: they are still looking
       this.lookOut();
     }
@@ -127,6 +145,7 @@ export class RpgService {
     this.encounters.cancelCast();
     this.encounters.cancelApproach();
     this.persist();
+    this.closeMap();
     this.phase.set('title');
     this.store.refreshSlots();
   }
@@ -159,6 +178,7 @@ export class RpgService {
     if (this.approach()) return { moved: false, warped: false, grass: false };
     const m = this.map();
     const { walked, quiet, ...result } = this.world.move(dir);
+    if (result.warped) this.record(markVisited);
     if (!walked || !m) return result;
     const at = this.player()!;
     // Drawn before the roll, so a battle's checkpoint already holds the count.
@@ -179,9 +199,12 @@ export class RpgService {
     switch (it.kind) {
       case 'nurse':
         this.healAtCenter();
-        this.showToast('Your Pokémon are bursting with energy!');
+        // told once flying is worth something: the second town whose Center was used
+        if (!this.tip('travel', this.centersUsed() >= 2, TRAVEL_TIP, 'nurse')) this.showToast('Your Pokémon are bursting with energy!');
         break;
       case 'shop':
+        if (!this.tip('sell', g.doorReturn?.map === 'home-town', SELL_TIP, 'clerk')) this.phase.set('shop');
+        break;
       case 'starter':
         this.phase.set(it.kind);
         break;
@@ -191,7 +214,12 @@ export class RpgService {
       // Beaten trainers offer a rematch at half reward (badge/epilogue only once).
       case 'rematch':
         this.pendingRematch = { trainer: it.trainer, portrait: it.npc.sprite };
-        this.runScript(rematchScript(it.trainer.name), it.npc.sprite);
+        this.runScript(
+          hasLeagueRematch(g, it.trainer)
+            ? leagueRematchScript(it.trainer.name, rewardOpen(g, it.trainer.flag, forageDay()))
+            : rematchScript(it.trainer.name),
+          it.npc.sprite,
+        );
         break;
       case 'script':
         this.runScript(it.npc.script, it.npc.sprite);
@@ -207,6 +235,19 @@ export class RpgService {
         if (this.world.forageAt(it.x, it.y) || this.world.forageAt(g.x, g.y)) break;
         if (it.water) this.encounters.fish(m);
     }
+  }
+
+  private centersUsed(): number {
+    return Object.keys(this.game()?.flags ?? {}).filter((f) => f.startsWith('center:')).length;
+  }
+
+  /** A one-off hint, when its moment has come; false otherwise. */
+  private tip(id: string, due: boolean, script: readonly ScriptNode[], portrait: string): boolean {
+    const flag = `tip:${id}`;
+    if (!due || this.hasFlag(flag)) return false;
+    this.setFlag(flag);
+    this.runScript(script, portrait);
+    return true;
   }
 
   // --- battle
@@ -262,13 +303,23 @@ export class RpgService {
   whiteout(): void {
     const g = this.game();
     if (!g) return;
-    this.store.commit(whiteout(g));
+    this.store.commit(markVisited(whiteout(g)));
     this.battleSetup.set(null);
     this.phase.set('overworld');
     this.showToast('You scurried back to safety, all healed up.');
   }
 
-  readonly healAtCenter = this.team.healAtCenter.bind(this.team);
+  healAtCenter(): void {
+    this.team.healAtCenter();
+    this.record(markCenter);
+  }
+
+  /** Store what a pure bookkeeping step adds to the save, if it adds anything. */
+  private record(mark: (save: RpgSave) => RpgSave): void {
+    const g = this.game();
+    const next = g && mark(g);
+    if (next && next !== g) this.store.commit(next);
+  }
 
   // --- party
   partyCanFight(): boolean {
@@ -331,20 +382,27 @@ export class RpgService {
         this.pendingRematch = null;
         if (pending) {
           this.talk.stop();
-          this.startTrainer(rematchOf(pending.trainer), pending.portrait);
+          this.startRematch(pending.trainer, pending.portrait);
         }
         break;
       }
     }
   };
 
+  /** The small rematch before the title, the league's full teams after it. */
+  private startRematch(trainer: TrainerDef, portrait: string): void {
+    const g = this.game();
+    const league = g && hasLeagueRematch(g, trainer) ? rematchSetup(g, trainer, forageDay(), portrait) : null;
+    if (league) this.startEncounter(league);
+    else this.startTrainer(rematchOf(trainer), portrait);
+  }
+
   async chooseStarter(species: string): Promise<void> {
     if (this.hasFlag('starter') || this.choosingStarter) return;
     this.choosingStarter = true;
-    const mon = await this.grantPokemon(species, 5);
+    const mon = await this.grantPokemon(species, 5, 'starter');
     this.choosingStarter = false;
     if (mon) {
-      this.setFlag('starter');
       this.runScript([{ say: `${titleCase(species)} — excellent choice! Your adventure begins!`, speaker: 'Prof. Oak' }]);
     } else {
       this.phase.set('overworld');
@@ -379,6 +437,19 @@ export class RpgService {
   readonly addItem = this.team.addItem.bind(this.team);
   readonly consumeItem = this.team.consumeItem.bind(this.team);
   readonly spend = this.team.spend.bind(this.team);
+  /** Mart trade in one write; false when it can't be done. */
+  buyItems(id: ItemId, qty: number, discount: number): boolean {
+    return this.trade((g) => buyItems(g, id, qty, discount));
+  }
+  sellItems(id: ItemId, qty: number): boolean {
+    return this.trade((g) => sellItems(g, id, qty));
+  }
+  private trade(deal: (save: RpgSave) => RpgSave | null): boolean {
+    const g = this.game();
+    const next = g && deal(g);
+    if (next) this.store.commit(next);
+    return !!next;
+  }
   readonly useFieldItem = this.team.useFieldItem.bind(this.team);
   readonly takeHeld = this.team.takeHeld.bind(this.team);
 }

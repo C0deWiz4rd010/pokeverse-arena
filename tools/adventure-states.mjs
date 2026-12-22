@@ -1,6 +1,7 @@
 /**
  * Walks the Adventure through the screens a route load never shows, for e2e-axe and i18n-scan:
- * title, the new-trainer step and look editor, intro dialogue, starter choice, overworld, every field-menu tab and one wild battle.
+ * title, the new-trainer step and look editor, intro dialogue, starter choice, overworld, world map, every field-menu
+ * tab, a Pokémon's summary, the move question and reminder, the Mart and one wild battle.
  * Needs a fresh browser context (no save) with `reducedMotion: 'reduce'`; the starter and the
  * battle load from PokéAPI.
  */
@@ -37,6 +38,24 @@ async function step(page, key) {
   await page.waitForTimeout(60);
 }
 
+/**
+ * Let `edit` change the stored save and continue from it. The game is left first: it writes its own
+ * unsaved steps when the page goes away, over any change made underneath it.
+ */
+async function continueWith(page, edit) {
+  await page.evaluate(() => (location.hash = '#/type-lab'));
+  await page.locator('pv-rpg').waitFor({ state: 'detached', ...SLOW });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const stored = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY);
+  edit(stored.data);
+  await page.evaluate(
+    ([key, value]) => localStorage.setItem(key, value),
+    [SAVE_KEY, JSON.stringify(stored)],
+  );
+  await page.evaluate(() => (location.hash = '#/adventure'));
+  await page.locator('.slot-card:not(.empty) .btn.primary').click(SLOW);
+}
+
 /** `check(label)` is awaited on every screen. */
 export async function walkAdventure(page, base, check) {
   await page.goto(`${base}/#/adventure`, { waitUntil: 'domcontentloaded' });
@@ -65,23 +84,29 @@ export async function walkAdventure(page, base, check) {
   await page.locator('.ph-mon').first().waitFor(SLOW);
 
   // Give the menu something to show (a held item, a boxed partner, a badge) and stand in grass.
-  await page.evaluate((key) => {
-    const stored = JSON.parse(localStorage.getItem(key));
-    const save = stored.data;
+  await continueWith(page, (save) => {
     const [lead] = save.party;
     save.box = [{ ...lead, uid: `${lead.uid}-box` }];
     lead.heldItem = 'leftovers';
     save.badges = ['Hive Badge'];
     Object.assign(save, { map: 'home-town', x: 7, y: 10, facing: 'right' });
-    localStorage.setItem(key, JSON.stringify(stored));
-  }, SAVE_KEY);
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('.slot-card:not(.empty) .btn.primary').click(SLOW);
+  });
   await page.locator('.ph-mon').first().waitFor(SLOW);
   await check('overworld');
 
   await page.locator('.ow-menu').click();
-  await page.locator('.fm-look-edit').click();
+  await page.locator('.fm-world').click();
+  await page.locator('.wm-body').waitFor(SLOW);
+  await check('world map');
+  await page.locator('.wm-close').click();
+  await page.locator('.wm').waitFor({ state: 'detached' });
+  if (!(await page.locator('#fm-tab-party').count())) await page.locator('.ow-menu').click();
+  await page.locator('.summary-open').first().click();
+  await page.locator('pv-mon-summary .art').waitFor(SLOW);
+  await page.locator('pv-mon-summary pv-move-card').first().waitFor(SLOW);
+  await check('summary');
+  await page.locator('pv-mon-summary .close').click();
+  await page.locator('.fm-look-edit:not(.fm-remind)').click();
   await check('menu: change look');
   await page.locator('.look-actions [data-pad-back]').click();
   for (const tab of TABS) {
@@ -92,6 +117,40 @@ export async function walkAdventure(page, base, check) {
   await page.keyboard.press('Escape');
   await page.locator('.ow-menu').waitFor(SLOW);
 
+  // A fifth move waits for an answer; in a Center the menu offers the move reminder.
+  await continueWith(page, (save) => {
+    const [lead] = save.party;
+    lead.moves = ['tackle', 'growl', 'leer', 'scratch'];
+    delete lead.pp;
+    save.learn = [{ uid: lead.uid, move: 'ember' }];
+    Object.assign(save, { map: 'center', x: 4, y: 4, facing: 'up' });
+    save.doorReturn = { map: 'home-town', x: 9, y: 9, facing: 'down' };
+  });
+  await page.locator('pv-move-learn .replace').first().waitFor(SLOW);
+  await check('new move');
+  await page.locator('pv-move-learn .skip').click();
+  await check('new move: decline');
+  await page.locator('pv-move-learn .yes').click();
+  await page.locator('.ow-menu').click(SLOW);
+  await page.locator('.fm-remind:not(.fm-world)').click();
+  await page.locator('pv-move-reminder').waitFor(SLOW);
+  await check('move reminder');
+
+  await continueWith(page, (save) => {
+    save.flags['tip:sell'] = true;
+    Object.assign(save, { map: 'mart', x: 4, y: 3, facing: 'up' });
+  });
+  await page.locator('.ph-mon').first().waitFor(SLOW);
+  await page.keyboard.press('z');
+  await page.locator('.shop .item').first().waitFor(SLOW);
+  await check('mart: buy');
+  await page.locator('.shop .seg').first().getByRole('radio').nth(1).click();
+  await check('mart: sell');
+
+  await continueWith(page, (save) => {
+    Object.assign(save, { map: 'home-town', x: 7, y: 10, facing: 'right' });
+  });
+  await page.locator('.ph-mon').first().waitFor(SLOW);
   const battle = page.locator('pv-rpg-battle');
   for (let i = 0; i < 80 && !(await battle.count()); i++) {
     await step(page, i % 2 ? 'ArrowLeft' : 'ArrowRight');

@@ -3,10 +3,12 @@
  * encounter roller (which wilds appear) and the renderer (day/night tint), so
  * the world you see matches the world you catch: both read the same hour keyframes below.
  */
-export type TimeBand = 'day' | 'night';
+export type DayNight = 'day' | 'night';
+/** When an encounter entry appears: by day or night, or only in the short dawn and dusk windows. */
+export type TimeBand = DayNight | 'dawn' | 'dusk';
 
 /** Day runs 6:00–19:59; night is the rest. */
-export function timeBand(hour: number = new Date().getHours()): TimeBand {
+export function timeBand(hour: number = new Date().getHours()): DayNight {
   return hour >= 6 && hour < 20 ? 'day' : 'night';
 }
 
@@ -18,6 +20,11 @@ export function timeOfDay(hour: number = new Date().getHours()): TimeOfDay {
   if (hour < 8) return 'dawn';
   if (hour < 17) return 'day';
   return 'dusk';
+}
+
+/** Whether an entry restricted to `band` is out at `hour`. */
+export function bandActive(band: TimeBand, hour: number): boolean {
+  return band === 'day' || band === 'night' ? timeBand(hour) === band : timeOfDay(hour) === band;
 }
 
 /** Light grade keyed by clock hour; neighbours blend so dusk and dawn glide instead of stepping. */

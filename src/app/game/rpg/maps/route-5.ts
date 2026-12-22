@@ -89,6 +89,10 @@ export const ROUTE_5: MapDef = {
       { species: 'jynx', min: 27, max: 30, weight: 1, catchRate: 45, time: 'night' },
       { species: 'lapras', min: 27, max: 30, weight: 1, catchRate: 45, time: 'day' },
       { species: 'snorlax', min: 28, max: 30, weight: 1, catchRate: 25 },
+      { species: 'swinub', min: 26, max: 29, weight: 2, catchRate: 190, time: 'day' },
+      { species: 'delibird', min: 26, max: 29, weight: 2, catchRate: 90, time: 'dawn' },
+      { species: 'delibird', min: 26, max: 29, weight: 1, catchRate: 90, time: 'day' },
+      { species: 'misdreavus', min: 27, max: 30, weight: 2, catchRate: 45, time: 'night' },
     ],
   },
 };

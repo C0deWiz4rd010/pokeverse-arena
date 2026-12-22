@@ -2,7 +2,7 @@ import { InjectionToken, inject } from '@angular/core';
 import { OverlayService } from '../../../core/ui/modal/overlay.service';
 import type { PadState } from './gamepad';
 
-export type InputAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'cancel' | 'menu' | 'run';
+export type InputAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'cancel' | 'menu' | 'run' | 'map';
 
 /** Who may own the input, lowest first. `overlay` is any app dialog: it takes everything away. */
 export type InputLevel = 'overworld' | 'dialogue' | 'menu' | 'battle' | 'overlay';
@@ -36,6 +36,7 @@ const KEY_ACTION: Record<string, InputAction> = {
   w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right',
   Enter: 'confirm', ' ': 'confirm', z: 'confirm', Z: 'confirm',
   Escape: 'cancel', x: 'cancel', X: 'cancel',
+  m: 'map', M: 'map',
 };
 
 /**

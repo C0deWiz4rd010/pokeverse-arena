@@ -18,7 +18,28 @@ export function writeBackSides(
     const next: PartyMon = { ...m, currentHp, status: currentHp <= 0 ? 'none' : s.status };
     // A berry that was eaten (or any other one-shot item) is gone for good.
     if (s.itemUsed) delete next.heldItem;
+    const pp = ppOf(m, s);
+    if (pp) next.pp = pp;
     return next;
+  });
+}
+
+/**
+ * Remaining PP in the order of the Pokémon's own moves; null when the side did not fight with
+ * exactly those (moves not stored yet, or not loadable offline) or PP are not tracked.
+ */
+function ppOf(m: PartyMon, s: BattleSide): number[] | null {
+  if (!m.moves?.length) return null;
+  const pp = m.moves.map((name) => s.pp[s.battler.moves.findIndex((x) => x.name === name)]);
+  return pp.every((p): p is number => Number.isFinite(p)) ? pp : null;
+}
+
+/** Start the side with the PP its Pokémon has left. */
+export function loadPp(s: BattleSide, m: PartyMon): void {
+  if (!m.pp || !m.moves) return;
+  s.pp = s.pp.map((max, i) => {
+    const left = m.pp![m.moves!.indexOf(s.battler.moves[i]!.name)];
+    return left === undefined ? max : Math.min(left, max);
   });
 }
 
@@ -30,6 +51,7 @@ export function snapshotSide(s: BattleSide): BattleSideState {
     // Unlimited PP is Infinity in the engine, which JSON can't carry.
     pp: s.pp.map((p) => (Number.isFinite(p) ? p : null)),
     itemUsed: s.itemUsed,
+    ...(s.terastallized ? { tera: true } : {}),
   };
 }
 
@@ -39,4 +61,5 @@ export function restoreSide(s: BattleSide, saved: BattleSideState | undefined): 
   s.pp = s.pp.map((p, i) => saved.pp[i] ?? p);
   s.toxicCounter = saved.toxic;
   s.itemUsed = saved.itemUsed;
+  if (saved.tera && s.battler.teraType) s.terastallized = s.battler.teraType;
 }

@@ -11,6 +11,7 @@ export interface OverworldInputHost {
   phase(): string;
   interact(): void;
   openMenu(): void;
+  openMap?(): void;
   fire(pattern: HapticPattern): void;
 }
 
@@ -138,7 +139,7 @@ export class OverworldInput {
       } else if (action && this.host.phase() === 'overworld') {
         this.host.fire('tap');
         if (action === 'confirm') this.host.interact();
-        else if (action !== 'cancel') this.hold(action);
+        else if (action !== 'cancel' && action !== 'map') this.hold(action);
       }
       return true;
     }
@@ -146,6 +147,10 @@ export class OverworldInput {
     if (action === 'confirm') {
       if (p.key === ' ') return false; // Space scrolls the page; Z and Enter talk
       if (!p.repeat) this.host.interact();
+      return true;
+    }
+    if (action === 'map') {
+      if (!p.repeat) this.host.openMap?.();
       return true;
     }
     if (action === 'cancel' || action === 'menu') {
@@ -176,6 +181,7 @@ export class OverworldInput {
     if (state.right) this.pad.add('right');
     if (state.aPressed) this.host.interact();
     else if (state.bPressed) this.host.openMenu();
+    else if (state.selectPressed) this.host.openMap?.();
     return true;
   }
 
@@ -184,7 +190,7 @@ export class OverworldInput {
   private readonly onPointerDown = (e: PointerEvent): void => {
     if (this.dragActive) return;
     // the on-screen buttons, the menu and the party HUD handle their own taps
-    if ((e.target as HTMLElement | null)?.closest('.pad, .ab, .ow-menu, .party-hud, button')) return;
+    if ((e.target as HTMLElement | null)?.closest('.pad, .ab, .ow-menu, .ow-map, .party-hud, button')) return;
     this.dragActive = true;
     this.dragId = e.pointerId;
     this.dragX = e.clientX;

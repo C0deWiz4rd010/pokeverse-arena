@@ -15,6 +15,11 @@
   border-radius: var(--radius-sm); border: 1px solid var(--glass-border); background: var(--surface);
 }
 .fm-look-edit pv-face { --face: 2.75rem; }
+.fm-remind { padding-left: 0.9rem; }
+.fm-pp { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.fm-pp p { width: 100%; }
+.fm-pp button { min-height: 44px; }
+.dex-night { margin: 0; font-size: 0.85rem; color: var(--text-dim); }
 .fm-look-title { margin: 0; font-size: 1.1rem; }
 .look-actions .btn { min-height: 44px; }
 .look-actions {
@@ -67,6 +72,7 @@
   .mon-actions button:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
 }
 .mon-actions button:disabled { opacity: 0.4; cursor: not-allowed; }
+@include touch { .mon-actions button, .box-mon button { min-height: 44px; } }
 .mon-rename { display: flex; gap: 0.3rem; align-items: center; }
 .mon-rename input {
   flex: 1; min-width: 0; padding: 0.3rem 0.5rem; font: inherit; font-size: 0.82rem;
@@ -75,7 +81,7 @@
 
 .fm-box { display: grid; gap: 0.4rem; }
 .box-mon {
-  display: grid; grid-template-columns: auto 1fr auto auto; gap: 0.6rem; align-items: center;
+  display: grid; grid-template-columns: auto 1fr auto auto auto; gap: 0.6rem; align-items: center;
   padding: 0.4rem 0.7rem; border-radius: var(--radius-sm);
   background: var(--surface); border: 1px solid var(--glass-border);
 }

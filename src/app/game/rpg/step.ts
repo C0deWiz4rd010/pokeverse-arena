@@ -6,14 +6,14 @@ import type { SeededRng } from '../../core/utils/rng';
 import { titleCase } from '../../core/ui/format';
 import { fishBiteBonus } from './boons';
 import { comboShinyMultiplier } from './combo';
-import { rollEncounter } from './encounters';
+import { rollEncounter, type Moment } from './encounters';
 import { FIELD_STEP_INTERVAL, applyFieldPoison } from './field';
 import { getMap } from './maps';
 import { DELTA, ahead, isTallGrass, ledgeLanding, tileAt, warpAt } from './movement';
 import { canEnterRuntime, npcAtRuntime, type NpcPositions } from './npc-walk';
 import { TILE } from './tiles';
 import type { BattleSetup, Direction, EncounterZone, ItemId, MapDef, RpgSave, TrainerDef } from './rpg-types';
-import type { TimeBand } from './time';
+
 
 /** Shiny odds per wild roll (grass and fishing alike) — demo-friendly. */
 export const SHINY_ODDS = 1 / 128;
@@ -130,9 +130,9 @@ export function rollWild(
   zone: EncounterZone,
   combo: RpgSave['combo'],
   rng: SeededRng,
-  band?: TimeBand,
+  when?: Moment,
 ): BattleSetup | null {
-  const roll = rollEncounter(zone, rng, band);
+  const roll = rollEncounter(zone, rng, when);
   if (!roll) return null;
   const boost = combo && combo.species === roll.species ? comboShinyMultiplier(combo.count) : 1;
   return {

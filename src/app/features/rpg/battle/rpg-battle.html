@@ -101,6 +101,7 @@
                 @if (c.first) { <span class="new">{{ 'New entry!' | t }}</span> }
               </p>
               <div class="types">@for (t of c.types; track t) { <pv-type-badge [type]="$any(t)" /> }</div>
+              @if (c.nature) { <p class="nature">{{ 'Nature: {0}' | t: [c.nature] : true }}</p> }
               @if (c.boxed) { <p class="boxed">📦 {{ 'Your team is full, so it went to the box.' | t }}</p> }
               <label class="nick">
                 <span>{{ 'Nickname' | t }}</span>
@@ -154,6 +155,17 @@
           </button>
         } @empty {
           <p class="rb-prompt">{{ 'Your Bag is empty.' | t }}</p>
+        }
+        <button class="cmd back" type="button" (click)="backToMain()">{{ '‹ Back' | t }}</button>
+      </div>
+    } @else if (menu() === 'pp') {
+      <div #panel class="rb-bag">
+        <p class="rb-prompt">{{ 'Restore which move?' | t }}</p>
+        @for (slot of moveSlots(); track slot.move.name; let i = $index) {
+          <button class="bag-row" type="button" [disabled]="busy() || slot.maxPp === null || slot.pp >= slot.maxPp" (click)="restoreMove(i)">
+            <span class="bi-name">{{ slot.move.name | pvMove }}</span>
+            <span class="bi-count">{{ 'PP {0}' | t: [slot.pp + '/' + slot.maxPp] }}</span>
+          </button>
         }
         <button class="cmd back" type="button" (click)="backToMain()">{{ '‹ Back' | t }}</button>
       </div>

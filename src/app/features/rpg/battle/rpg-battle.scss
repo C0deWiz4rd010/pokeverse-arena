@@ -210,6 +210,10 @@ pv-battle-backdrop[data-light='dusk'] ~ .fighter .platform { filter: brightness(
 }
 [data-ball='great-ball'] { --ball-top: #3f7fe0; }
 [data-ball='ultra-ball'] { --ball-top: #f2c230; }
+[data-ball='premier-ball'] { --ball-top: #f4f4f8; }
+[data-ball='quick-ball'] { --ball-top: #3aa9e0; }
+[data-ball='dusk-ball'] { --ball-top: #2f6b4f; }
+[data-ball='net-ball'] { --ball-top: #2bb3a3; }
 .thrown { position: absolute; left: calc(50% - 13px); bottom: 2px; width: 26px; height: 26px; transform-origin: 50% 90%; }
 .mini-ball { display: inline-block; width: 14px; height: 14px; margin-right: 0.45rem; vertical-align: -2px; border-width: 1px; }
 .in-ball .sprite { animation: rb-absorb 0.45s ease-in forwards; }
@@ -279,11 +283,11 @@ pv-battle-backdrop[data-light='dusk'] ~ .fighter .platform { filter: brightness(
   appearance: none; cursor: pointer; font: inherit; font-weight: 800; font-size: 0.95rem;
   padding: 0.7rem 1rem; min-height: 2.9rem; border-radius: var(--radius-sm);
   border: 1px solid var(--glass-border); background: var(--surface); color: var(--text);
-  transition: transform 0.12s ease, border-color 0.12s ease;
+  transition: filter 0.12s ease, border-color 0.12s ease;
 }
 .cmd.fight { border-color: color-mix(in srgb, #ff6b6b 60%, var(--glass-border)); background: color-mix(in srgb, #ff4d5e 24%, var(--surface)); }
 @include hover-capable {
-  .cmd:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--accent); }
+  .cmd:hover:not(:disabled) { filter: brightness(1.12); border-color: var(--accent); }
 }
 .cmd:disabled { opacity: 0.45; cursor: not-allowed; }
 .cmd.primary { border: none; color: #0b0a1f; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
@@ -334,6 +338,7 @@ pv-battle-backdrop[data-light='dusk'] ~ .fighter .platform { filter: brightness(
 .caught-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.45rem; }
 .caught-head .no, .caught .lv { font-size: 0.75rem; color: var(--text-dim); }
 .new { font-size: 0.7rem; font-weight: 800; padding: 0 0.45rem; border-radius: 999px; color: #0b0a1f; background: var(--accent-3); }
+.nature { margin: 0; font-size: 0.8rem; color: var(--text-dim); }
 .boxed { font-size: 0.8rem; color: var(--text-dim); }
 .nick { display: grid; gap: 0.15rem; font-size: 0.72rem; color: var(--text-dim); }
 .nick input { width: 100%; min-width: 0; min-height: 44px; padding: 0.3rem 0.6rem; font: inherit; font-size: 0.95rem; color: var(--text); border-radius: 8px; border: 1px solid var(--glass-border); background: rgba(0, 0, 0, 0.35); }

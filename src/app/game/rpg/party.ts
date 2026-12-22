@@ -42,8 +42,11 @@ export function firstAlive(party: readonly PartyMon[]): number {
   return party.findIndex((m) => m.currentHp > 0);
 }
 
+/** Full HP, no status, all PP back (absent = full). */
 export function healMon(m: PartyMon): PartyMon {
-  return { ...m, currentHp: m.maxHp, status: 'none' };
+  const healed: PartyMon = { ...m, currentHp: m.maxHp, status: 'none' };
+  delete healed.pp;
+  return healed;
 }
 
 export function healParty(party: readonly PartyMon[]): PartyMon[] {

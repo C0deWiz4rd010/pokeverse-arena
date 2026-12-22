@@ -216,7 +216,6 @@ export const DE_DATA_RPG: Readonly<Record<string, string>> = {
   'Show me how much stronger you have become!': 'Zeig mir, wie viel stärker du geworden bist!',
   'Sol: Beyond that door wait the Elite duo — and above them, Champion Aria.': 'Sol: Hinter dieser Tür warten das Elite-Duo – und über ihnen Championin Aria.',
   'Sol: No Center visits mid-gauntlet. Stock up, brace yourself, and go make history.': 'Sol: Keine Center-Besuche mitten im Gauntlet. Deck dich ein, wappne dich und schreib Geschichte.',
-  'Some species near Mistfall only appear after dark.': 'Manche Arten bei Nebelfall zeigen sich erst nach Einbruch der Dunkelheit.',
   'South of Sunreach, Route 4 leads to Mistfall.': 'Südlich von Sonnenreich führt Route 4 nach Nebelfall.',
   'Step into the tall grass south of town.': 'Tritt ins hohe Gras südlich der Stadt.',
   'Stonehollow Gym': 'Arena von Steinhöhle',

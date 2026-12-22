@@ -72,6 +72,11 @@ export const ROUTE_4: MapDef = {
       { species: 'zubat', min: 16, max: 20, weight: 3, catchRate: 255, time: 'night' },
       { species: 'hoothoot', min: 16, max: 20, weight: 2, catchRate: 255, time: 'night' },
       { species: 'murkrow', min: 18, max: 22, weight: 1, catchRate: 30, time: 'night' },
+      { species: 'pidgeotto', min: 18, max: 21, weight: 1, catchRate: 190, time: 'day' },
+      { species: 'pidgeotto', min: 18, max: 21, weight: 2, catchRate: 190, time: 'dawn' },
+      { species: 'natu', min: 17, max: 20, weight: 1, catchRate: 190, time: 'day' },
+      { species: 'natu', min: 17, max: 20, weight: 2, catchRate: 190, time: 'dusk' },
+      { species: 'gastly', min: 18, max: 21, weight: 2, catchRate: 190, time: 'night' },
     ],
   },
 };

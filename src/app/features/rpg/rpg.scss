@@ -11,6 +11,8 @@
   background: #05060f;
   animation: ow-return 0.45s ease-out both;
 }
+.ow-arrive { animation-duration: 0.6s; }
+@media (prefers-reduced-motion: reduce) { .ow-arrive { animation-duration: 1ms; } }
 @keyframes ow-return { from { clip-path: inset(0); opacity: 1; } to { clip-path: inset(0); opacity: 0; } }
 .ow-host { position: relative; }
 .rpg-objective {
@@ -122,15 +124,15 @@
   display: inline-flex; align-items: center; gap: 0.45rem;
   padding: 0.6rem 1.2rem; min-height: 2.6rem; border-radius: var(--radius-sm);
   border: 1px solid var(--glass-border); background: var(--surface); color: var(--text);
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  transition: filter 0.15s ease, border-color 0.15s ease;
 }
 @include hover-capable {
-  .btn:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--accent); }
+  /* no lift: at the lower edge it would move out from under the pointer and flicker */
+  .btn:hover:not(:disabled) { filter: brightness(1.12); border-color: var(--accent); }
 }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn.primary { border: none; color: #0b0a1f; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
 
-@media (prefers-reduced-motion: reduce) { .btn:hover:not(:disabled) { transform: none; } }
 
 /* ------------------------------------------------------- encounter transition */
 .encounter-fx {

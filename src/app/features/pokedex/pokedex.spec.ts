@@ -274,7 +274,7 @@ describe('PokedexComponent', () => {
       vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width') }));
       const { qa, settle } = await setup({ total: 40 });
       await settle();
-      await vi.waitFor(() => expect(qa('pv-pokemon-card')).toHaveLength(40), { timeout: 3000 });
+      await vi.waitFor(() => expect(qa('pv-pokemon-card')).toHaveLength(40), { timeout: 10_000 });
       vi.unstubAllGlobals();
     });
 

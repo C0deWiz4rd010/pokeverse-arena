@@ -15,7 +15,7 @@
   background: color-mix(in srgb, var(--bg) 70%, #000);
   border: 1px solid var(--glass-border);
   /* one line, clear of the menu button */
-  max-width: calc(100% - 4.8rem);
+  max-width: calc(100% - 8rem);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -65,7 +65,8 @@
   }
 }
 
-.ow-menu {
+.ow-menu,
+.ow-map {
   position: absolute;
   top: 0.6rem;
   right: 0.6rem;
@@ -78,6 +79,7 @@
   background: color-mix(in srgb, var(--bg) 70%, #000);
   border: 1px solid var(--glass-border);
 }
+.ow-map { right: 3.2rem; }
 
 .ow-toast {
   position: absolute;
@@ -159,7 +161,8 @@
 
 /* ---- phones ---- */
 @include touch {
-  .ow-menu { width: 44px; height: 44px; }
+  .ow-menu, .ow-map { width: 44px; height: 44px; }
+  .ow-map { right: calc(44px + 0.9rem); }
   .pad, .ab {
     --key: clamp(44px, 12vw, 3.5rem);
     bottom: 0.5rem;

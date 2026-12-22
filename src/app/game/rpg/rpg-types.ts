@@ -47,6 +47,14 @@ export type ItemId =
   | 'ice-heal'
   | 'full-heal'
   | 'revive'
+  | 'max-potion'
+  | 'max-revive'
+  | 'premier-ball'
+  | 'quick-ball'
+  | 'dusk-ball'
+  | 'net-ball'
+  | 'ether'
+  | 'max-ether'
   // Held items (ids match the engine's ItemId so they wire straight into battle).
   | 'leftovers'
   | 'sitrus-berry'
@@ -74,6 +82,14 @@ export interface PartyMon {
   heldItem?: HeldItemId;
   /** Rare sparkling variant — kept for life once caught. */
   shiny?: boolean;
+  /** Known moves (PokéAPI names, 1–4) in the order shown; absent until first resolved. */
+  moves?: string[];
+  /** Remaining PP per entry of `moves`; absent = full. */
+  pp?: number[];
+  /** Nature key (see `core/utils/natures`), rolled from the save's randomness. */
+  nature?: string;
+  /** Ability the engine models, as rolled at the catch. */
+  ability?: string;
 }
 
 /* ----------------------------------------------------------------- scripting */
@@ -208,6 +224,12 @@ export interface NuzlockeState {
   readonly fallen: readonly FallenMon[];
 }
 
+/** A level-up move waiting for the player to choose what it replaces (since v4). */
+export interface PendingMove {
+  readonly uid: string;
+  readonly move: string;
+}
+
 export interface RpgSave {
   v: number;
   created: number;
@@ -240,6 +262,8 @@ export interface RpgSave {
   combo?: import('./combo').CatchCombo;
   /** Daily berry-bush pickups (spots refill at local midnight). */
   forage?: import('./forage').ForageState;
+  /** Moves offered to Pokémon that already know four, oldest first. */
+  learn?: readonly PendingMove[];
   /** The battle in progress (absent outside battle). */
   battle?: BattleCheckpoint;
   /** Seed and draw counts of the game's randomness (since v3). */
@@ -268,6 +292,13 @@ export interface BattleSetup {
   readonly shiny?: boolean;
   /** Wild-only: the encounter was reeled in with the Old Rod. */
   readonly fishing?: boolean;
+  /** Trainer-only: a rematch tier — stronger AI, a Terastallising ace, the gym's own weather. */
+  readonly elite?: {
+    readonly ai: import('../engine').AiTier;
+    /** Index in `team` of the Pokémon that may Terastallise. */
+    readonly teraAce?: number;
+    readonly weather?: WeatherKind;
+  };
 }
 
 /** One combatant's state inside a {@link BattleCheckpoint}. */
@@ -278,6 +309,8 @@ export interface BattleSideState {
   /** Remaining PP per move; null = the move does not track PP. */
   readonly pp: readonly (number | null)[];
   readonly itemUsed: boolean;
+  /** It has Terastallized (rematch aces). */
+  readonly tera?: boolean;
 }
 
 /** The running battle, saved after every turn so leaving the page can't undo it. */
@@ -287,6 +320,8 @@ export interface BattleCheckpoint {
   /** Indices of the active Pokémon (player / foe). */
   readonly active: number;
   readonly foeActive: number;
+  /** Turns played so far (a Quick Ball only counts on the first). */
+  readonly turns?: number;
   readonly participants: readonly number[];
   /** Both empty until the first turn was resolved. */
   readonly mine: readonly BattleSideState[];

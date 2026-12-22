@@ -12,13 +12,14 @@ import {
 } from '@angular/core';
 import { RpgService, type EvoEntry } from '../rpg.service';
 import { HeavyAssetPolicy } from '../../../core/update/heavy-assets';
-import { restoreSide, snapshotSide, writeBackSides } from '../../../game/rpg/battle-checkpoint';
+import { loadPp, restoreSide, snapshotSide, writeBackSides } from '../../../game/rpg/battle-checkpoint';
 import { BattleService } from '../../battle/battle.service';
 import { PokeApiClient } from '../../../core/api/pokeapi.client';
 import { CryService } from '../../../core/audio/cry.service';
 import {
   TeamBattle,
   abilityName,
+  pickTeraType,
   type Battler,
   type BattleMove,
   type SideIndex,
@@ -38,24 +39,27 @@ import { rollCatch, type CatchRoll, type RpgBallId } from '../../../game/rpg/cat
 import { comboXpMultiplier } from '../../../game/rpg/combo';
 import { catchBonus, xpBonus } from '../../../game/rpg/boons';
 import { ITEMS, curesStatus, isBall } from '../../../game/rpg/items-catalog';
+import { ballBonus } from '../../../game/rpg/balls';
+import { timeBand } from '../../../game/rpg/time';
 import { backdropFor } from '../../../game/rpg/backdrops';
 import { isCast } from '../../../game/rpg/cast';
 import { getMap } from '../../../game/rpg/maps';
+import { IndividualService } from '../state/individual.service';
 import { TeamBallsComponent, type BallState } from './team-balls';
 import { BattleBackdropComponent } from './battle-backdrop';
 import { FaceComponent } from '../ui/face';
 import { MusicService } from '../../../core/audio/music.service';
 import { StateChipsComponent } from '../../battle/state-chips';
 import { SPRITE_BASE } from '../../../core/api/pokeapi-endpoints';
-import type { ItemId, PartyMon } from '../../../game/rpg/rpg-types';
+import type { ItemId, PartyMon, PendingMove, WeatherKind } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { INPUT_HUB, type InputPress } from '../overworld/input-hub';
 import { tr, trNum, type I18nText } from '../../../core/i18n/i18n-params';
-import { SpeciesNamePipe, SpeciesNamesService } from '../../../core/api/species-names';
+import { MoveNamePipe, SpeciesNamePipe, SpeciesNamesService } from '../../../core/api/species-names';
 
 interface MoveSlot { readonly move: BattleMove; readonly pp: number; readonly maxPp: number | null; }
 interface BagSlot { readonly id: ItemId; readonly name: string; readonly count: number; readonly ball: boolean; }
-type Menu = 'main' | 'fight' | 'pokemon' | 'bag' | 'done';
+type Menu = 'main' | 'fight' | 'pokemon' | 'bag' | 'pp' | 'done';
 
 /** A party member's name inside a sentence: the nickname as typed, else the translatable species. */
 const monLabel = (m: { readonly nickname?: string; readonly species: string }): string | I18nText =>
@@ -84,6 +88,8 @@ interface CaughtCard {
   readonly sprite: string;
   readonly first: boolean;
   readonly boxed: boolean;
+  /** Shown only now: a wild Pokémon's nature is unknown until it is yours. */
+  readonly nature: string;
 }
 
 interface StatGain {
@@ -120,6 +126,9 @@ const STAT_LABELS = [
   ['speed', 'Spe'],
 ] as const;
 
+/** The map's weather names, in the engine's words. */
+const engineWeather = (w: WeatherKind) => (w === 'sandstorm' ? 'sand' : w);
+
 const spriteOf = (dexId: number, shiny = false): string =>
   `${SPRITE_BASE}/pokemon/${shiny ? 'shiny/' : ''}${dexId}.png`;
 
@@ -143,6 +152,7 @@ function addedLine(where: 'party' | 'box', shiny: boolean, name: I18nText): I18n
   imports: [
     TranslatePipe,
     SpeciesNamePipe,
+    MoveNamePipe,
     TypeBadgeComponent,
     StatusBadgeComponent,
     MoveButtonComponent,
@@ -163,6 +173,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
   private readonly assets = inject(HeavyAssetPolicy);
   private readonly names = inject(SpeciesNamesService);
   private readonly music = inject(MusicService);
+  private readonly individuals = inject(IndividualService);
   /** The first frame is drawable: the shell may now cover the map. */
   readonly shown = output<void>();
   protected readonly abilityName = abilityName;
@@ -189,6 +200,10 @@ export class RpgBattleComponent extends BattlePresenterBase {
   private readonly version = signal(0);
   private tb: TeamBattle | null = null;
   private foeCatchRate = 120;
+  /** Turns played before this view was built (a resumed battle). */
+  private turnsBefore = 0;
+  /** The Ether waiting for a move. */
+  private pendingEther: ItemId | null = null;
   private xpReward = 0;
   private trainerReward = 0;
   private trainerFlag: string | undefined;
@@ -526,8 +541,13 @@ export class RpgBattleComponent extends BattlePresenterBase {
 
       foeTeam.forEach((f) => this.svc.markSeen(f.id));
 
+      // A rematch ace brings a Tera type fitting its set; everyone else stays without.
+      const elite = isTrainer ? setup.elite : undefined;
+      const ace = elite?.teraAce === undefined ? undefined : foeTeam[elite.teraAce];
+      if (ace) foeTeam = foeTeam.map((f) => (f === ace ? { ...f, teraType: pickTeraType(f, f.moves) } : f));
+
       const playerBattlers = await Promise.all(party.map(async (m) => {
-        const b = await this.battleSvc.buildBattler(m.species, m.level, { levelMoves: true });
+        const b = await this.individuals.build(m);
         const own = m.shiny ? { ...b, sprite: officialArtwork(b.id, true) } : b;
         return m.heldItem ? { ...own, item: m.heldItem } : own;
       }));
@@ -535,7 +555,8 @@ export class RpgBattleComponent extends BattlePresenterBase {
       const startHpA = party.map((m) => m.currentHp);
 
       this.tb = new TeamBattle(playerBattlers, foeTeam, `rpg-${Date.now()}`, {
-        aiTier: isTrainer ? 'strong' : 'basic',
+        aiTier: elite?.ai ?? (isTrainer ? 'strong' : 'basic'),
+        ...(elite?.weather ? { field: { weather: engineWeather(elite.weather) } } : {}),
         startHpA,
         startStatusA: party.map((m) => m.status),
         ...(resumed
@@ -543,6 +564,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
           : {}),
       });
       this.participants.clear();
+      this.tb.state.parties[0].forEach((s, i) => loadPp(s, party[i]!));
       if (resumed) {
         const state = this.tb.state;
         state.parties[0].forEach((s, i) => restoreSide(s, saved.mine[i]));
@@ -550,6 +572,8 @@ export class RpgBattleComponent extends BattlePresenterBase {
         if (state.parties[0][saved.active]) state.active[0] = saved.active;
         if (state.parties[1][saved.foeActive]) state.active[1] = saved.foeActive;
         saved.participants.forEach((i) => this.participants.add(i));
+        this.turnsBefore = saved.turns ?? 0;
+        if (saved.foe.some((s) => s.tera)) state.teraUsed[1] = true;
         this.down.set([this.tb.active(0).currentHp <= 0, this.tb.active(1).currentHp <= 0]);
       } else {
         // Lead with the first non-fainted party member.
@@ -602,6 +626,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
       active: tb.state.active[0],
       foeActive: tb.state.active[1],
       participants: [...this.participants],
+      turns: this.turnsBefore + tb.state.turn,
       mine: mine.map(snapshotSide),
       foe: foe.map(snapshotSide),
       ...(foeTurnOwed ? { foeTurnOwed } : {}),
@@ -614,6 +639,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
   protected openPokemon(): void { this.menu.set('pokemon'); }
   protected openBag(): void { this.menu.set('bag'); }
   protected backToMain(): void {
+    this.pendingEther = null;
     if (this.reviveMode()) {
       this.reviveMode.set(false);
       this.pendingRevive = null;
@@ -642,6 +668,15 @@ export class RpgBattleComponent extends BattlePresenterBase {
       this.menu.set('pokemon');
       return;
     }
+    if (def.pp !== undefined) {
+      if (!me.battler.moves.some((m, i) => me.pp[i]! < (m.pp ?? 0))) {
+        this.svc.showToast('It would have no effect.');
+        return;
+      }
+      this.pendingEther = id;
+      this.menu.set('pp');
+      return;
+    }
     if (def.heal !== undefined) {
       if (me.currentHp >= me.maxHp) { this.svc.showToast('HP is already full.'); return; }
       me.currentHp = Math.min(me.maxHp, me.currentHp + (def.heal === Infinity ? me.maxHp : def.heal));
@@ -661,6 +696,25 @@ export class RpgBattleComponent extends BattlePresenterBase {
     this.menu.set('main');
     this.busy.set(true);
     this.append(`You used a ${def.name}.`);
+    this.syncAll();
+    await this.wait(420);
+    await this.passTurn();
+  }
+
+  /** Give PP back to one move of the Pokémon out; costs the turn like other items. */
+  protected async restoreMove(index: number): Promise<void> {
+    const me = this.tb?.active(0);
+    const id = this.pendingEther;
+    const amount = id ? ITEMS[id].pp : undefined;
+    const max = me?.battler.moves[index]?.pp;
+    if (this.busy() || this.done() || !me || !id || amount === undefined || max === undefined) return;
+    if (me.pp[index]! >= max || !this.svc.consumeItem(id)) return;
+    this.pendingEther = null;
+    me.pp[index] = Math.min(max, me.pp[index]! + amount);
+    this.checkpoint(true);
+    this.menu.set('main');
+    this.busy.set(true);
+    this.append(`You used a ${ITEMS[id].name}.`);
     this.syncAll();
     await this.wait(420);
     await this.passTurn();
@@ -688,7 +742,13 @@ export class RpgBattleComponent extends BattlePresenterBase {
     this.append(`You threw a ${ITEMS[ball].name}!`);
     const hpPct = foe.currentHp / foe.maxHp;
     // Keen Throw (Hive Badge) nudges every ball's odds.
-    const rate = Math.min(255, this.foeCatchRate * catchBonus(this.svc.badges()));
+    const special = ballBonus(ball, {
+      turn: this.turnsBefore + tb.state.turn + 1,
+      night: timeBand() === 'night',
+      cave: !!this.svc.map()?.encounter?.everywhere,
+      types: foe.battler.types,
+    });
+    const rate = Math.min(255, this.foeCatchRate * catchBonus(this.svc.badges()) * special);
     const roll = rollCatch(rate, hpPct, foe.status, ball, rng);
     if (!roll.caught) this.checkpoint(true);
     await this.playThrow(ball, roll);
@@ -865,11 +925,14 @@ export class RpgBattleComponent extends BattlePresenterBase {
     const fought = writeBackSides(party, tb.state.parties[0]);
     const hasShare = (this.svc.bag()['exp-share'] ?? 0) > 0;
     const lines: I18nText[] = [];
+    /** After all XP lines: those are shown as bars and counted from the front. */
+    const learned: I18nText[] = [];
     const updated: PartyMon[] = [];
     const cards: XpCard[] = [];
     const plans: XpPlan[] = [];
     /** Lines about XP and levels: shown as bars, and read out from the list. */
     let xpLines = 0;
+    const offers: PendingMove[] = [];
 
     for (let i = 0; i < party.length; i++) {
       // Status sticks after battle (burn/poison/…); fainting clears it.
@@ -907,22 +970,26 @@ export class RpgBattleComponent extends BattlePresenterBase {
           xpLines++;
           // Recompute max HP at the new level and carry the gain into current HP.
           try {
-            let before = await this.battleSvc.buildBattler(mon.species, oldLevel);
+            let before = await this.individuals.statsOf(mon.species, oldLevel, mon.nature);
             for (const level of r.leveledTo) {
-              const next = await this.battleSvc.buildBattler(mon.species, level);
+              const next = await this.individuals.statsOf(mon.species, level, mon.nature);
               stats.push(
-                STAT_LABELS.map(([key, label]) => ({ label, value: next.stats[key] - before.stats[key] })).filter(
+                STAT_LABELS.map(([key, label]) => ({ label, value: next[key] - before[key] })).filter(
                   (s) => s.value > 0,
                 ),
               );
               before = next;
             }
-            const newMax = before.stats.hp;
+            const newMax = before.hp;
             mon.currentHp = Math.min(newMax, mon.currentHp + Math.max(0, newMax - mon.maxHp));
             mon.maxHp = newMax;
           } catch {
             /* keep old maxHp on failure */
           }
+          const taught = this.individuals.learnFree(mon, await this.individuals.newMoves(mon, oldLevel, r.level));
+          Object.assign(mon, taught.mon);
+          offers.push(...taught.pending);
+          for (const slug of taught.learned) learned.push(this.individuals.learnedText(mon, slug));
           // Left while loading: nothing is booked yet, the checkpoint settles it on return.
           if (this.isDisposed) return;
         }
@@ -930,8 +997,12 @@ export class RpgBattleComponent extends BattlePresenterBase {
       updated.push(mon);
     }
 
+    lines.push(...learned);
+
     // Nuzlocke permadeath: the fainted leave the party for the memorial.
     const burial = this.svc.applyPartyWithBurial(updated);
+    // same tick as the XP: a reload finds both or neither
+    this.individuals.enqueue(offers);
     for (const f of burial.lost) {
       lines.push(fellLine(f));
     }
@@ -1028,12 +1099,15 @@ export class RpgBattleComponent extends BattlePresenterBase {
     if (!tb) return;
     const foe = tb.active(1);
     const updated = writeBackSides(this.svc.party(), tb.state.parties[0]);
+    const wild = makePartyMon(foe.battler.name, foe.battler.id, this.foeLevel(), foe.maxHp);
+    wild.currentHp = foe.currentHp;
+    wild.status = foe.status;
+    if (this.svc.battleSetup()?.shiny) wild.shiny = true;
+    const ppLeft = new Map(foe.battler.moves.map((m, i) => [m.name, foe.pp[i]!]));
+    // before anything is booked: left while loading, the checkpoint still has the fight
+    const mon = await this.individuals.forCatch(wild, ppLeft);
+    if (this.isDisposed) return;
     const burial = this.svc.applyPartyWithBurial(updated);
-
-    const mon = makePartyMon(foe.battler.name, foe.battler.id, this.foeLevel(), foe.maxHp);
-    mon.currentHp = foe.currentHp;
-    mon.status = foe.status;
-    if (this.svc.battleSetup()?.shiny) mon.shiny = true;
     const first = !this.svc.game()?.caught.includes(mon.dexId);
     const where = this.svc.addCaught(mon);
     this.svc.bumpCatchCombo(this.svc.battleSetup()?.foeSpecies ?? foe.battler.name);
@@ -1051,6 +1125,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
       sprite: spriteOf(mon.dexId, mon.shiny),
       first,
       boxed: where === 'box',
+      nature: mon.nature ?? '',
     });
     this.ready.set(true);
   }
@@ -1063,7 +1138,8 @@ export class RpgBattleComponent extends BattlePresenterBase {
   protected close(): void {
     const card = this.caughtCard();
     if (card && this.nickname().trim()) this.svc.rename(card.uid, this.nickname());
-    if (this.pendingEvos.length) this.svc.startEvolutions(this.pendingEvos);
+    // the scene after the fight: evolutions, then moves waiting for a choice
+    if (this.pendingEvos.length || this.individuals.queue().length) this.svc.startEvolutions(this.pendingEvos);
     else this.svc.endBattle();
   }
 

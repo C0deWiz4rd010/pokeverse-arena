@@ -33,6 +33,10 @@ export const CAVE: MapDef = {
       { species: 'zubat', min: 9, max: 13, weight: 4, catchRate: 235 },
       { species: 'machop', min: 10, max: 13, weight: 2, catchRate: 215 },
       { species: 'onix', min: 10, max: 12, weight: 1, catchRate: 120 },
+      { species: 'zubat', min: 10, max: 13, weight: 3, catchRate: 235, time: 'dawn' },
+      { species: 'zubat', min: 10, max: 13, weight: 3, catchRate: 235, time: 'dusk' },
+      { species: 'gastly', min: 10, max: 13, weight: 3, catchRate: 190, time: 'night' },
+      { species: 'clefairy', min: 10, max: 12, weight: 1, catchRate: 150, time: 'night' },
     ],
   },
 };

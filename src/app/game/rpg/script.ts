@@ -91,6 +91,32 @@ export function introScript(nuzlocke: boolean): readonly ScriptNode[] {
   ];
 }
 
+/** A league-tier rematch: the Champion's challengers come back with full teams. */
+export function leagueRematchScript(name: string, rewardOpen: boolean): readonly ScriptNode[] {
+  return [
+    { say: `${name}: So the Champion is back. I have trained a whole new team for this!`, speaker: name },
+    ...(rewardOpen
+      ? []
+      : [{ say: 'You already claimed today’s big reward here. Another win pays less.' }]),
+    {
+      choice: 'Take on the league rematch?',
+      options: [
+        { label: 'Bring it on', then: [{ rematch: true }] },
+        { label: 'Not now', then: [{ say: `${name}: Come find me when you're ready.`, speaker: name }] },
+      ],
+    },
+  ];
+}
+
+/** Said once by the first Center's nurse and the first Mart's clerk. */
+export const TRAVEL_TIP: readonly ScriptNode[] = [
+  { say: 'All healed! Open the Map (M) to fly back to any town whose Center you have used.', speaker: 'Nurse' },
+];
+export const SELL_TIP: readonly ScriptNode[] = [
+  { say: 'Welcome! I also buy what you no longer need, at half price. Pick Sell at the counter.', speaker: 'Clerk' },
+  { openShop: true },
+];
+
 /** A beaten trainer's offer to fight again. */
 export function rematchScript(name: string): readonly ScriptNode[] {
   return [

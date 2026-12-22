@@ -20,6 +20,7 @@ import type { OverworldInput } from './input';
     @if (svc.toast(); as t) { <div class="ow-toast" role="status">{{ t }}</div> }
     <pv-ow-party-hud />
     <button class="ow-menu" type="button" (click)="svc.openMenu()" [attr.aria-label]="'Menu' | t">☰</button>
+    <button class="ow-map" type="button" (click)="svc.openMap()" [attr.aria-label]="'World map' | t" [attr.title]="'World map (M)' | t">🗺</button>
     <!-- touch controls -->
     <div class="pad" aria-hidden="true">
       <button class="pad-btn up" (pointerdown)="controls().press('up', $event)" (pointerup)="controls().release('up')" (pointerleave)="controls().release('up')" (pointercancel)="controls().release('up')">▲</button>

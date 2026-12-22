@@ -4,6 +4,27 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.2.3 — 2026-12-22
+
+🗺️ **Systems with depth** (phase B3 of the [plan v3.2](plan-v3.2.md)).
+
+### Added
+
+- **Learning moves:** you decide on level-up which move to learn or forget. Every Pokémon keeps its moves and PP; the
+  Pokémon Center restores them, and its move reminder brings back earlier moves.
+- **Individuals:** every Pokémon has a nature and an ability, and a summary page shows stats, moves and held item.
+- **World map** (M, Select or the map button) with fast travel to every town whose Pokémon Center you have used.
+- **Mart:** the stock grows with your badges, you can sell and buy in quantities. New: Premier, Quick, Dusk and Net
+  Balls, Max Potion, Max Revive and Ethers.
+- **League rematch:** as Champion you face full teams with a smarter AI, Terastallization and weather; the big reward
+  comes once a day.
+
+### Changed
+
+- Day and night bring different wild Pokémon; the map and the Pokédex show who only comes out at night.
+- Buttons no longer flicker when the pointer rests on their lower edge.
+- Older saves keep everything: moves, nature, ability and visited towns are filled in from what the save holds.
+
 ## v3.2.2 — 2026-12-22
 
 🧢 **People who belong here** (phase B2b of the [plan v3.2](plan-v3.2.md)).

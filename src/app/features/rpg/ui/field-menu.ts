@@ -17,8 +17,13 @@ import type { TrainerLook } from '../../../game/rpg/trainer/look';
 import { sameLook } from '../../../game/rpg/trainer/look-codec';
 import { FaceComponent } from './face';
 import { LookEditorComponent } from './look-editor';
+import { MonSummaryComponent } from './mon-summary';
+import { MoveReminderComponent } from './move-reminder';
+import { SPECIES_IDS } from '../../../game/rpg/species-ids';
+import { nightSeenFlag } from '../../../game/rpg/travel';
+import { IndividualService } from '../state/individual.service';
 import { LocaleNumberPipe } from '../../../core/i18n/i18n.pipes';
-import { SpeciesNamesService } from '../../../core/api/species-names';
+import { MoveNamePipe, SpeciesNamesService } from '../../../core/api/species-names';
 
 type Tab = 'party' | 'bag' | 'quests' | 'dex' | 'box';
 const TABS: readonly Tab[] = ['party', 'bag', 'quests', 'box', 'dex'];
@@ -27,7 +32,7 @@ const TABS: readonly Tab[] = ['party', 'bag', 'quests', 'box', 'dex'];
 @Component({
   selector: 'pv-field-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, LocaleNumberPipe, StatusBadgeComponent, FaceComponent, LookEditorComponent],
+  imports: [TranslatePipe, LocaleNumberPipe, StatusBadgeComponent, FaceComponent, LookEditorComponent, MonSummaryComponent, MoveReminderComponent, MoveNamePipe],
   templateUrl: './field-menu.html',
   styleUrl: './field-menu.scss',
 })
@@ -76,6 +81,29 @@ export class FieldMenuComponent {
     afterNextRender(() => this.host.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
 
+  /** Open summary: the list it pages through and the Pokémon it was opened on. */
+  protected readonly summary = signal<{ readonly uids: readonly string[]; readonly start: number } | null>(null);
+  protected readonly reminding = signal(false);
+  private readonly reminder = viewChild(MoveReminderComponent);
+  /** The move reminder works in a Pokémon Center only. */
+  protected readonly atCenter = computed(() => !!this.svc.map()?.npcs.some((n) => n.kind === 'heal'));
+
+  protected openSummary(list: 'party' | 'box', start: number): void {
+    const mons = list === 'party' ? this.svc.party() : this.svc.box();
+    this.summary.set({ uids: mons.map((m) => m.uid), start });
+  }
+
+  protected closeSummary(): void {
+    const at = this.summary()?.start ?? 0;
+    this.summary.set(null);
+    afterNextRender(() => this.host.querySelectorAll<HTMLElement>('.summary-open')[at]?.focus(), { injector: this.injector });
+  }
+
+  protected closeReminder(): void {
+    this.reminding.set(false);
+    this.focusLater('.fm-remind:not(.fm-world)');
+  }
+
   constructor() {
     // Move focus into the menu when it opens so keyboard/AT users land inside.
     afterNextRender(() => this.firstTab()?.nativeElement.focus());
@@ -88,6 +116,8 @@ export class FieldMenuComponent {
           if (repeat) return true;
           // Escape leaves the look editor first, taking the changes back
           if (this.editing()) this.cancelLook();
+          else if (this.summary()) this.closeSummary();
+          else if (this.reminding()) this.reminder()?.back();
           else this.svc.closeMenu();
           return true;
         },
@@ -147,6 +177,14 @@ export class FieldMenuComponent {
     })),
   );
 
+  /** Species met in the wild after dark, by name. */
+  protected readonly nightView = computed(() => {
+    const flags = this.svc.game()?.flags ?? {};
+    return Object.keys(SPECIES_IDS)
+      .filter((species) => flags[nightSeenFlag(species)])
+      .map((species) => this.names.name(species));
+  });
+
   protected readonly boxView = computed(() =>
     this.svc.box().map((m, i) => ({
       i,
@@ -191,13 +229,53 @@ export class FieldMenuComponent {
       this.svc.showToast(this.svc.useFieldItem(id, -1));
       return;
     }
+    this.ppTarget.set(null);
     this.pendingItem.set(id);
     this.tab.set('party');
+  }
+
+  private readonly individuals = inject(IndividualService);
+  /** An Ether over a Pokémon: which of its moves gets the PP. */
+  protected readonly ppTarget = signal<{
+    readonly index: number;
+    readonly name: string;
+    readonly moves: readonly { readonly slug: string; readonly left: number; readonly max: number }[];
+  } | null>(null);
+
+  private async askMove(index: number): Promise<void> {
+    const item = this.pendingItem();
+    const uid = this.svc.party()[index]?.uid;
+    const mon = uid ? await this.individuals.ensure(uid) : undefined;
+    const infos = await Promise.all((mon?.moves ?? []).map((s) => this.individuals.moveInfo(s)));
+    // the item or the team changed while loading
+    if (!item || this.pendingItem() !== item || this.svc.party()[index]?.uid !== uid) return;
+    if (!mon?.moves || infos.some((i) => !i)) {
+      this.svc.showToast('Move details are unavailable offline.');
+      return;
+    }
+    const moves = mon.moves.map((slug, i) => {
+      const max = infos[i]!.move.pp ?? 0;
+      return { slug, max, left: mon.pp?.[i] ?? max };
+    });
+    this.ppTarget.set({ index, name: this.label(mon), moves });
+    this.focusLater('.fm-pp button:not([disabled])');
+  }
+
+  protected restoreMove(move: number): void {
+    const item = this.pendingItem();
+    const target = this.ppTarget();
+    if (!item || !target) return;
+    this.svc.showToast(this.svc.useFieldItem(item, target.index, { max: target.moves.map((m) => m.max), move }));
+    this.cancelItem();
   }
 
   protected onPartyClick(index: number): void {
     const item = this.pendingItem();
     if (!item) return;
+    if (ITEMS[item].pp !== undefined) {
+      void this.askMove(index);
+      return;
+    }
     const msg = this.svc.useFieldItem(item, index);
     this.svc.showToast(msg);
     this.pendingItem.set(null);
@@ -205,6 +283,7 @@ export class FieldMenuComponent {
 
   protected cancelItem(): void {
     this.pendingItem.set(null);
+    this.ppTarget.set(null);
   }
 
   /** The draft as prefilled; saving it unchanged must not turn a translated species name into a nickname. */

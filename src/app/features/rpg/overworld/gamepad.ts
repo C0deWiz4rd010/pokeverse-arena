@@ -10,6 +10,8 @@ export interface PadState {
   /** True only on the frame the button went down. */
   aPressed: boolean;
   bPressed: boolean;
+  /** Select / View, only on the frame it went down. */
+  selectPressed?: boolean;
   /** A direction to move focus in: newly pressed, then auto-repeating while held. */
   nav: Direction | null;
 }
@@ -27,6 +29,7 @@ export class GamepadPoller {
   private running = false;
   private prevA = false;
   private prevB = false;
+  private prevSelect = false;
   private navDir: Direction | null = null;
   private navAt = 0;
   private readonly state: PadState = {
@@ -78,7 +81,7 @@ export class GamepadPoller {
   poll(now: number): boolean {
     const gp = this.pad();
     if (!gp) {
-      this.prevA = this.prevB = false;
+      this.prevA = this.prevB = this.prevSelect = false;
       this.navDir = null;
       this.onFrame(null);
       return false;
@@ -97,6 +100,9 @@ export class GamepadPoller {
     s.bPressed = b && !this.prevB;
     this.prevA = a;
     this.prevB = b;
+    const select = !!gp.buttons[8]?.pressed;
+    s.selectPressed = select && !this.prevSelect;
+    this.prevSelect = select;
     const dir: Direction | null = s.up ? 'up' : s.down ? 'down' : s.left ? 'left' : s.right ? 'right' : null;
     s.nav = null;
     if (dir !== this.navDir) {

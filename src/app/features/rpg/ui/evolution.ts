@@ -15,19 +15,22 @@ import { officialArtwork } from '../../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../../core/ui/format';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { INPUT_HUB } from '../overworld/input-hub';
+import { RpgStore } from '../state/rpg-store';
+import { MoveLearnComponent } from './move-learn';
 
 /**
  * Plays the queued post-battle evolutions: pulse → white flash → reveal. A tap reveals at once
  * (never dropping the evolution), a second tap moves on. With reduced motion there are no
- * timers: the result is shown and waits for the button.
+ * timers: the result is shown and waits for the button. Moves waiting for a choice are asked about
+ * afterwards.
  */
 @Component({
-  imports: [TranslatePipe],
+  imports: [TranslatePipe, MoveLearnComponent],
   selector: 'pv-evolution',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
-    <div class="evo" (click)="skip()">
+    <div class="evo" (click)="skip()" [hidden]="learning()">
       <img
         decoding="async"
         class="evo-sprite"
@@ -41,6 +44,9 @@ import { INPUT_HUB } from '../overworld/input-hub';
         <button #next type="button" class="evo-next">{{ 'Continue ›' | t }}</button>
       }
     </div>
+    @if (learning()) {
+      <pv-move-learn (done)="finish()" />
+    }
   `,
   styleUrl: './evolution.scss',
   styles: `
@@ -59,6 +65,11 @@ import { INPUT_HUB } from '../overworld/input-hub';
 })
 export class EvolutionComponent implements OnDestroy {
   private readonly svc = inject(RpgService);
+  private readonly store = inject(RpgStore);
+  /** The evolutions are over; the move questions are up. */
+  protected readonly learning = signal(false);
+  /** Evolutions still being booked (they may add a move question). */
+  private readonly applying = new Set<Promise<void>>();
   protected readonly art = (id: number) => officialArtwork(id);
   protected readonly spriteId = signal(0);
   protected readonly caption = signal('');
@@ -98,7 +109,8 @@ export class EvolutionComponent implements OnDestroy {
     this.clearTimers();
     const list = this.svc.evolutions();
     if (i >= list.length) {
-      this.svc.finishEvolutions();
+      if (this.applying.size) void Promise.allSettled(this.applying).then(() => this.conclude());
+      else this.conclude();
       return;
     }
     this.i = i;
@@ -120,12 +132,24 @@ export class EvolutionComponent implements OnDestroy {
     });
   }
 
+  /** After the last evolution: ask about waiting moves, else leave. */
+  private conclude(): void {
+    if (this.store.game()?.learn?.length) this.learning.set(true);
+    else this.finish();
+  }
+
+  protected finish(): void {
+    this.svc.finishEvolutions();
+  }
+
   /** Apply the running evolution (once) and show the result. */
   private reveal(): void {
     const e = this.current;
     if (!e) return;
     this.current = null;
-    void this.svc.applyEvolution(e.uid, e.to, e.toId);
+    const booked = this.svc.applyEvolution(e.uid, e.to, e.toId);
+    this.applying.add(booked);
+    void booked.finally(() => this.applying.delete(booked));
     this.spriteId.set(e.toId);
     this.flash.set(false);
     this.pulse.set(false);

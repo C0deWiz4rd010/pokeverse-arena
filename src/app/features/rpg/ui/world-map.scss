@@ -1,0 +1,90 @@
+@use '../../../../styles/responsive' as *;
+
+.wm-scrim { position: fixed; inset: 0; z-index: 70; background: rgba(5, 6, 15, 0.75); }
+.wm {
+  position: fixed; z-index: 71; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(62rem, calc(100% - 0.75rem)); max-height: calc(var(--dvh, 1vh) * 100 - 0.75rem);
+  overflow: auto; overscroll-behavior: contain;
+  display: grid; gap: 0.55rem; align-content: start; padding: 0.75rem;
+  border-radius: var(--radius); border: 1px solid var(--glass-border);
+  background: var(--bg); color: var(--text); box-shadow: var(--shadow);
+}
+.wm-head { display: flex; align-items: center; gap: 0.7rem; }
+.wm-head h2 { margin: 0; font-size: 1.15rem; }
+.wm-badges { margin-left: auto; font-size: 0.82rem; font-weight: 700; }
+.wm-close {
+  width: 44px; height: 44px; flex: none; cursor: pointer; font: inherit; color: var(--text);
+  border-radius: var(--radius-sm); border: 1px solid var(--glass-border); background: var(--surface);
+}
+.wm-objective { margin: 0; font-size: 0.85rem; font-weight: 700; }
+
+.wm-body { display: grid; gap: 0.7rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 640px) {
+  .wm-body { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+}
+.wm-left { display: grid; gap: 0.4rem; }
+.wm-map {
+  position: relative; aspect-ratio: 5 / 3; border-radius: var(--radius-sm); overflow: hidden;
+  border: 2px solid color-mix(in srgb, var(--accent-3) 55%, var(--glass-border));
+  container-type: inline-size;
+}
+.wm-map canvas { display: block; width: 100%; height: 100%; }
+.wm-nodes { position: absolute; inset: 0; }
+.wm-node {
+  position: absolute; transform: translate(-50%, -50%);
+  width: max(44px, 17.5%); max-width: 7rem; aspect-ratio: 1; padding: 0; cursor: pointer;
+  border: 2px solid transparent; border-radius: 12px; background: transparent; font: inherit;
+}
+.wm-node.on { border-color: #fff; box-shadow: 0 0 0 2px #14204a, inset 0 0 0 2px #14204a; }
+.wm-node:focus-visible { outline: 3px solid #fff; outline-offset: 1px; box-shadow: 0 0 0 6px #14204a; }
+/* Marks and labels hang on the building itself: the art is 320 px wide, so 1cqw is 3.2 art px. */
+.wm-mark {
+  position: absolute; display: grid; place-items: center; width: 1.05rem; height: 1.05rem;
+  transform: translate(-50%, -50%); border-radius: 999px; font-size: 0.7rem; font-weight: 800; line-height: 1;
+}
+.wm-mark.unknown { left: calc(50% + 4.2cqw); top: calc(50% - 4.6cqw); background: #14204a; color: #fff; border: 1px solid #fff; }
+.wm-mark.unknown.small { left: calc(50% + 2.4cqw); top: calc(50% - 0.6cqw); }
+.wm-mark.badge { left: calc(50% - 4.6cqw); top: calc(50% - 4.6cqw); background: #ffd166; color: #221500; border: 1px solid #221500; }
+.wm-you {
+  --face: clamp(1.4rem, 6.5cqw, 2.5rem); position: absolute; left: calc(50% + 4.6cqw); top: calc(50% - 5.4cqw);
+  transform: translate(-50%, -50%); background-color: #fff; border: 2px solid #14204a; border-radius: 50%;
+}
+.wm-label {
+  display: none; position: absolute; left: 50%; top: calc(50% + 4.2cqw); transform: translateX(-50%); z-index: 1;
+  padding: 0 0.3rem; border-radius: 4px; white-space: nowrap; pointer-events: none;
+  font-size: clamp(0.62rem, 1.9cqw, 0.78rem); font-weight: 800; color: #fff; background: rgba(11, 10, 31, 0.88);
+}
+/* narrow maps name only where you are and what you picked */
+.wm-label.keep { display: block; }
+@container (min-width: 430px) {
+  .wm-label.town { display: block; }
+}
+.wm-legend { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; margin: 0; font-size: 0.75rem; color: var(--text-dim); }
+
+.wm-info {
+  display: grid; gap: 0.45rem; align-content: start; padding: 0.65rem 0.75rem;
+  border-radius: var(--radius-sm); border: 1px solid var(--glass-border); background: var(--surface);
+}
+.wm-info h3 { margin: 0; font-size: 1.05rem; }
+.wm-info p { margin: 0; }
+.wm-tag { font-size: 0.82rem; font-weight: 700; }
+.wm-travel {
+  min-height: 44px; cursor: pointer; font: inherit; font-weight: 800; color: var(--text);
+  border-radius: var(--radius-sm); border: 1px solid color-mix(in srgb, var(--accent-3) 70%, var(--glass-border));
+  background: color-mix(in srgb, var(--accent-3) 22%, transparent);
+}
+.wm-travel:disabled { cursor: not-allowed; border-style: dashed; background: transparent; }
+.wm-why, .wm-count { font-size: 0.8rem; color: var(--text-dim); }
+.wm-buildings, .wm-species { list-style: none; margin: 0; padding: 0; }
+.wm-buildings { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.wm-buildings li { font-size: 0.74rem; padding: 0.1rem 0.5rem; border-radius: 999px; border: 1px solid var(--glass-border); }
+.wm-species { display: grid; gap: 0.3rem; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+.wm-species li { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; column-gap: 0.4rem; }
+.wm-species img { grid-row: 1 / 3; image-rendering: pixelated; }
+.wm-sp-name { font-size: 0.82rem; font-weight: 700; align-self: end; }
+.wm-sp-meta { display: flex; flex-wrap: wrap; gap: 0 0.45rem; font-size: 0.7rem; color: var(--text-dim); align-self: start; }
+
+@include short {
+  .wm { gap: 0.35rem; padding: 0.5rem; }
+  .wm-objective, .wm-legend { display: none; }
+}

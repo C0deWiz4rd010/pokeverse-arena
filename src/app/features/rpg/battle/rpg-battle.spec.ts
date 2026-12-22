@@ -307,4 +307,44 @@ describe('RpgBattleComponent', () => {
     await press(f, 'Pound');
     expect(el(f).querySelector('.rb-says')!.textContent).toContain('Oh no!');
   });
+
+  it('starts with the PP the Pokémon has left and keeps what remains', async () => {
+    start([mon('brute', 100, { moves: ['pound'], pp: [2] })]);
+    const f = await mount();
+    await press(f, 'Fight');
+    await press(f, 'Pound');
+    expect(svc.game()!.party[0]!.pp).toEqual([1]);
+  });
+
+  it('gives a rematch ace its field', async () => {
+    svc.newGame('Red', 1);
+    svc.game.set({ ...svc.game()!, party: [mon('brute')], flags: { starter: true } });
+    svc.startEncounter({
+      kind: 'trainer',
+      foeSpecies: 'dummy',
+      foeLevel: 5,
+      foeCatchRate: 0,
+      team: [{ species: 'dummy', level: 5 }],
+      elite: { ai: 'elite', teraAce: 0, weather: 'sandstorm' },
+    });
+    const f = await mount();
+    const inner = f.componentInstance as unknown as {
+      tb: { state: { field: { weather: string }; parties: { battler: Battler }[][] } };
+    };
+    expect(inner.tb.state.field.weather).toBe('sand');
+    expect(inner.tb.state.parties[1]![0]!.battler.teraType).toBeDefined();
+    expect(inner.tb.state.parties[0]![0]!.battler.teraType).toBeUndefined();
+  });
+
+  it('gives PP back with an Ether in battle and counts turns for the Quick Ball', async () => {
+    start([mon('brute', 100, { moves: ['pound'], pp: [1] })]);
+    svc.game.set({ ...svc.game()!, bag: { ether: 1 } });
+    const f = await mount();
+    await press(f, 'Bag');
+    await press(f, 'Ether');
+    await press(f, 'Pound');
+    expect(svc.game()!.party[0]!.pp).toEqual([5]);
+    expect(svc.game()!.bag.ether).toBeUndefined();
+    expect(svc.game()!.battle!.turns).toBe(1);
+  });
 });

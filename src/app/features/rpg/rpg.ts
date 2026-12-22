@@ -29,6 +29,7 @@ import { drivePadLayer } from './ui/pad-navigation';
 import { NewAdventureComponent, type NewTrainer } from './ui/new-adventure';
 import { TitleSceneComponent } from './ui/title-scene';
 import { FaceComponent } from './ui/face';
+import { WorldMapComponent } from './ui/world-map';
 import { peekSlot } from './ui/identity';
 import { SaveService } from '../../core/storage/save.service';
 import { SPRITE_BASE } from '../../core/api/pokeapi-endpoints';
@@ -57,6 +58,7 @@ const COVERING: ReadonlySet<RpgPhase> = new Set(['battle', 'menu', 'shop']);
     NewAdventureComponent,
     TitleSceneComponent,
     FaceComponent,
+    WorldMapComponent,
   ],
   templateUrl: './rpg.html',
   styleUrl: './rpg.scss',
@@ -103,7 +105,7 @@ export class RpgComponent {
     return COVERING.has(phase);
   });
   /** The map does not run under other screens, nor under the evolution scene. */
-  protected readonly paused = computed(() => COVERING.has(this.svc.phase()) || this.svc.phase() === 'evolve');
+  protected readonly paused = computed(() => COVERING.has(this.svc.phase()) || this.svc.phase() === 'evolve' || this.svc.mapOpen());
   /** Built the first time the map is on screen (a resumed battle comes first), dropped at the title. */
   protected readonly overworldMounted = linkedSignal<RpgPhase, boolean>({
     source: () => this.svc.phase(),
@@ -158,7 +160,15 @@ export class RpgComponent {
   private routePad(state: PadState | null): void {
     const phase = this.svc.phase();
     const blocked = this.overlays.anyOpen();
+    const mapWasOpen = this.svc.mapOpen();
     const walking = this.hub.pad(blocked ? null : state);
+    if (this.svc.mapOpen()) {
+      // opened by this very press: the same press must not close it again
+      if (!mapWasOpen) return;
+      if (state?.selectPressed) this.svc.closeMap();
+      else if (state) drivePadLayer(this.root.nativeElement, phase, state, () => this.svc.closeMap());
+      return;
+    }
     if (state && !walking && !blocked && phase !== 'overworld') {
       drivePadLayer(this.root.nativeElement, phase, state, () => this.svc.closeMenu());
     }

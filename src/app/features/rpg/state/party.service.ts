@@ -9,6 +9,7 @@ import { depositToBox, makePartyMon, rename, setLead, withdrawFromBox } from '..
 import type { FallenMon, ItemId, PartyMon } from '../../../game/rpg/rpg-types';
 import { timeBand } from '../../../game/rpg/time';
 import { BattleService } from '../../battle/battle.service';
+import { IndividualService } from './individual.service';
 import { RpgStore } from './rpg-store';
 
 /** A queued evolution to play after a battle. */
@@ -28,6 +29,7 @@ export class PartyService {
   private readonly battle = inject(BattleService);
   private readonly api = inject(PokeApiClient);
   private readonly collection = inject(CollectionService);
+  private readonly individuals = inject(IndividualService);
 
   readonly party = computed<PartyMon[]>(() => this.store.game()?.party ?? []);
   readonly box = computed(() => this.store.game()?.box ?? []);
@@ -39,8 +41,11 @@ export class PartyService {
   /** Evolutions queued by the last battle, played in the `evolve` phase. */
   readonly evolutions = signal<EvoEntry[]>([]);
 
-  /** Build a Pokémon from species/level and add it to the party (or box if full). */
-  async grant(species: string, level: number): Promise<PartyMon | null> {
+  /**
+   * Build a Pokémon from species/level and add it to the party (or box if full). `flag` is set in
+   * the same write, so a one-time gift can't be had twice by reloading.
+   */
+  async grant(species: string, level: number, flag?: string): Promise<PartyMon | null> {
     if (!this.store.game()) return null;
     try {
       const b = await this.battle.buildBattler(species, level);
@@ -49,8 +54,11 @@ export class PartyService {
       if (!g) return null;
       const mon = makePartyMon(b.name, b.id, level, b.stats.hp);
       this.collection.register(b.id, { shiny: false, source: 'adventure' });
-      this.store.commit(placeMon(g, mon).save);
-      return mon;
+      const next = placeMon(g, mon).save;
+      this.store.commit(flag ? { ...next, flags: { ...next.flags, [flag]: true } } : next);
+      // nature, ability and moves; whatever is out of reach is filled at its first battle
+      await this.individuals.ensure(mon.uid);
+      return this.individuals.find(mon.uid) ?? mon;
     } catch {
       return null;
     }
@@ -163,10 +171,10 @@ export class PartyService {
    * Use a healing/status/revive item on a party member from the field menu.
    * Returns a result message, or a reason string when it has no effect.
    */
-  useFieldItem(id: ItemId, index: number): string {
+  useFieldItem(id: ItemId, index: number, pp?: inventory.PpTarget): string {
     const g = this.store.game();
     if (!g) return 'You have none of those.';
-    const r = inventory.useFieldItem(g, id, index);
+    const r = inventory.useFieldItem(g, id, index, pp);
     if (r.save) this.store.commit(r.save);
     return r.message;
   }
@@ -208,5 +216,6 @@ export class PartyService {
     if (!next) return;
     this.collection.register(toId, { shiny: !!mon.shiny, source: 'adventure' });
     this.store.commit(next);
+    await this.individuals.afterEvolution(mon);
   }
 }

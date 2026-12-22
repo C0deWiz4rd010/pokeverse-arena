@@ -213,18 +213,20 @@
   color: var(--text);
   transition:
     transform 0.15s ease,
+    filter 0.15s ease,
     border-color 0.15s ease,
     background 0.15s ease;
 }
-/* Hover lift only for a real pointer — on touch screens :hover sticks after a tap. */
+/* Hover only for a real pointer — on touch screens :hover sticks after a tap. No lift: at the lower
+   edge the button would move out from under the pointer and flicker. */
 @media (hover: hover) and (pointer: fine) {
   .btn:hover:not(:disabled, [aria-disabled='true']) {
-    transform: translateY(-2px);
+    filter: brightness(1.12);
     border-color: var(--accent);
   }
 }
 .btn:active:not(:disabled, [aria-disabled='true']) {
-  transform: translateY(0) scale(0.97);
+  transform: scale(0.97);
   transition-duration: 0.06s;
 }
 .btn:disabled,

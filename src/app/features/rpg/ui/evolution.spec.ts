@@ -37,6 +37,7 @@ describe('EvolutionComponent', () => {
     tap(f.nativeElement as HTMLElement);
     expect(svc.applyEvolution).toHaveBeenCalledWith('a', 'charmeleon', 5);
     expect(svc.finishEvolutions).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(0);
     tap(f.nativeElement as HTMLElement);
     expect(svc.finishEvolutions).toHaveBeenCalledOnce();
     expect(svc.applyEvolution).toHaveBeenCalledOnce();

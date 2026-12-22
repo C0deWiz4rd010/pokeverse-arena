@@ -151,7 +151,7 @@ await page.waitForTimeout(600);
 // the look editor from the menu: a change applies, Cancel takes it back
 const savedHair = () =>
   page.evaluate(() => JSON.parse(localStorage.getItem('pv:rpg:save'))?.data.look?.hair);
-await page.locator('.fm-look-edit').click();
+await page.locator('.fm-look-edit:not(.fm-remind)').click();
 await page.locator('#le-tab-hair').click();
 await page.locator('.le-option[aria-label="Bun"]').click();
 if ((await savedHair()) !== 'bun') fail('menu editor: the change did not apply');
@@ -164,6 +164,37 @@ if (await saveBtn.count()) {
   log('saved from the field menu');
 } else fail('menu: Save button missing');
 await page.screenshot({ path: `${OUT}/e2e-adv-menu.png` });
+
+// 7 — A fifth move: the starter is an individual by now; a waiting level-up move is asked about
+//     after a reload and replaces exactly the chosen one.
+const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('pv:rpg:save')).data);
+const starter = (await stored()).party[0];
+if (!starter.moves?.length || !starter.nature)
+  fail('individual: starter has no stored moves/nature');
+await page.evaluate(() => {
+  const save = JSON.parse(localStorage.getItem('pv:rpg:save'));
+  const mon = save.data.party[0];
+  mon.moves = ['tackle', 'growl', 'leer', 'scratch'];
+  delete mon.pp;
+  save.data.learn = [{ uid: mon.uid, move: 'ember' }];
+  localStorage.setItem('pv:rpg:save', JSON.stringify(save));
+});
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page
+  .locator('button', { hasText: /Continue/ })
+  .first()
+  .click();
+const replace = page.locator('pv-move-learn .replace').nth(1);
+await replace.waitFor({ timeout: 20000 }).catch(() => fail('learn: no question after reload'));
+await page.screenshot({ path: `${OUT}/e2e-adv-learn.png` });
+if (await replace.count()) {
+  await replace.click();
+  await page.waitForTimeout(400);
+  const after = await stored();
+  if (after.party[0].moves.join() !== 'tackle,ember,leer,scratch' || after.learn)
+    fail(`learn: unexpected result ${after.party[0].moves}`);
+  else log('learned a new move in place of the chosen one');
+}
 
 await browser.close();
 console.log('\n===== ADVENTURE E2E =====');

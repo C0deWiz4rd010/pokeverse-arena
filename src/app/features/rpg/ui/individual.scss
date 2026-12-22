@@ -1,0 +1,21 @@
+@use '../../../../styles/responsive' as *;
+
+/* shared by the screens about one Pokémon: summary, learning a move, move reminder */
+h2, h3, h4, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+
+.title { font-size: 1.1rem; }
+.sub { color: var(--text-dim); font-size: 0.85rem; }
+.row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.row.end { justify-content: flex-end; }
+.moves { display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 1fr); }
+@include up(sm) { .moves { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.btn-s {
+  appearance: none; cursor: pointer; font: inherit; font-size: 0.85rem; font-weight: 700;
+  min-height: 44px; min-width: 44px; padding: 0.35rem 0.9rem; border-radius: var(--radius-sm);
+  border: 1px solid var(--glass-border); background: var(--surface); color: var(--text);
+}
+.btn-s.primary { border: none; color: #0b0a1f; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.btn-s:disabled { opacity: 0.45; cursor: not-allowed; }
+@include hover-capable { .btn-s:hover:not(:disabled) { border-color: var(--accent); } }

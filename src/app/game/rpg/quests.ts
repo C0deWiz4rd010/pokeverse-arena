@@ -5,10 +5,13 @@
  */
 import type { RpgSave } from './rpg-types';
 
-/** Species that are out at night (Route 4, Route 5 and the Mistfall waters). */
-export const NOCTURNAL_DEX: readonly number[] = [41, 124, 131, 163, 170, 198];
+/** Species that are out at night: the bats, ghosts and night birds, and what the dark waters give. */
+export const NOCTURNAL_DEX: readonly number[] = [35, 41, 92, 124, 131, 163, 167, 170, 198, 200, 228];
 /** Set once one of {@link NOCTURNAL_DEX} was caught at night. */
 export const NIGHT_CATCH_FLAG = 'night-catch';
+
+/** Set once a rematch of the league tier was won. */
+export const REMATCH_WON_FLAG = 'rematch-won';
 
 export interface Quest {
   readonly id: string;
@@ -28,14 +31,16 @@ export const QUESTS: readonly Quest[] = [
   { id: 'badge2', title: 'Earn the Boulder Badge', hint: 'Route 2 and the cave lead to Stonehollow.', done: (g) => g.badges.includes('Boulder Badge') },
   { id: 'badge3', title: 'Earn the Knuckle Badge', hint: 'Past the ranger, Route 3 leads to Sunreach.', done: (g) => g.badges.includes('Knuckle Badge') },
   { id: 'badge4', title: 'Earn the Tide Badge', hint: 'South of Sunreach, Route 4 leads to Mistfall.', done: (g) => g.badges.includes('Tide Badge') },
-  // Night-only wilds (Route 4: zubat/hoothoot/murkrow) & fishing (chinchou/lapras).
-  { id: 'nightowl', title: 'Catch a nocturnal Pokémon', hint: 'Some species near Mistfall only appear after dark.', done: (g) => !!g.flags[NIGHT_CATCH_FLAG] },
+  // Night wilds on the routes, in the cave and in the bay.
+  { id: 'nightowl', title: 'Catch a nocturnal Pokémon', hint: 'Ghosts and night birds come out after dark. The map shows what you saw at night.', done: (g) => !!g.flags[NIGHT_CATCH_FLAG] },
   { id: 'party6', title: 'Assemble a full team of six', hint: 'Catch and carry six Pokémon at once.', done: (g) => g.party.length >= 6 },
   { id: 'dex10', title: 'Register 10 caught species', hint: 'The tall grass changes route to route.', done: (g) => g.caught.length >= 10 },
   { id: 'rod', title: 'Get the Old Rod', hint: 'Fisher Finn idles by the Verdant Town pond.', done: (g) => !!g.flags['got-rod'] },
   { id: 'hooked', title: 'Hook a wild Pokémon', hint: 'Face the water and press A with the Old Rod.', done: (g) => !!g.flags['hooked'] },
   { id: 'elite', title: 'Defeat the Elite duo', hint: 'Victory Pass east of Mistfall climbs to Crownspire.', done: (g) => !!g.flags['beat-elite-1'] && !!g.flags['beat-elite-2'] },
   { id: 'champion', title: 'Become the Champion', hint: 'Aria waits on the Elite Hall dais.', done: (g) => !!g.flags['beat-champion'] },
+  { id: 'travel', title: 'Travel with the world map', hint: 'Heal at a Center, then open the Map and pick that town.', done: (g) => !!g.flags['travelled'] },
+  { id: 'rematch', title: 'Win a league rematch', hint: 'As Champion, talk to a beaten leader again.', done: (g) => !!g.flags[REMATCH_WON_FLAG] },
 ];
 
 export interface QuestEntry {
@@ -56,7 +61,7 @@ export function questProgress(g: RpgSave): { done: number; total: number } {
 export function objectiveFor(g: RpgSave | null): string {
   if (!g) return '';
   if (!g.flags['starter'] || g.party.length === 0) return '▶ Choose your first Pokémon';
-  if (g.flags['beat-champion']) return '👑 CHAMPION of PokéVerse! The Hall of Fame remembers you.';
+  if (g.flags['beat-champion']) return '👑 CHAMPION! Gym leaders and the league await a tougher rematch.';
   if (!g.badges.length) {
     if (!g.flags['first-battle']) return '▶ Step into the tall grass to find a wild Pokémon';
     if (!g.flags['beat-bugcatcher']) return '▶ Catch & train, then beat a Trainer';
