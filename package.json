@@ -31,11 +31,11 @@
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
   },
   "dependencies": {
-    "@angular/common": "^22.0.0",
-    "@angular/compiler": "^22.0.0",
-    "@angular/core": "^22.0.0",
-    "@angular/platform-browser": "^22.0.0",
-    "@angular/router": "^22.0.0",
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
+    "@angular/router": "^22.3.4",
     "idb": "^8.0.3",
     "pixi.js": "^8.19.0",
     "rxjs": "~7.8.0",
@@ -43,13 +43,13 @@
     "tslib": "^2.3.0"
   },
   "devDependencies": {
-    "@angular/build": "^22.0.3",
-    "@angular/cli": "^22.0.3",
-    "@angular/compiler-cli": "^22.0.0",
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
     "@axe-core/playwright": "4.14.1",
     "@eslint/js": "^10.0.1",
     "@types/three": "^0.184.1",
-    "@vitest/coverage-v8": "^4.1.9",
+    "@vitest/coverage-v8": "^4.1.12",
     "angular-eslint": "^22.5.0",
     "eslint": "^10.11.0",
     "fake-indexeddb": "^6.2.5",
@@ -58,6 +58,6 @@
     "prettier": "^3.8.1",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.71.0",
-    "vitest": "^4.0.8"
+    "vitest": "^4.1.12"
   }
 }
