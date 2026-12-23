@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { DayPayStore } from '../../core/economy/day-pay.store';
 import {
   formatById,
   loadHistory,
@@ -35,6 +36,8 @@ export interface PickSummary {
  */
 @Injectable({ providedIn: 'root' })
 export class TournamentRecords {
+  private readonly dayPay = inject(DayPayStore);
+
   /** Persisted tournament history. */
   readonly history = signal<TournamentRecord[]>(loadHistory());
   /** The record just logged for the current finished run (placement + prize). */
@@ -47,12 +50,17 @@ export class TournamentRecords {
    */
   readonly lifetime = signal<TournamentLifetime>(loadLifetime());
 
+  /** Coins the best cup of the day has paid so far; only a better cup adds to it. */
+  readonly paidToday = signal(this.dayPay.paidToday('cup'));
+
   private logged = false;
 
   /** Forget the current run's record so the next run can be logged. */
   resetRun(): void {
     this.logged = false;
     this.lastRun.set(null);
+    // A new cup may start on a new day, or after another tab was paid.
+    this.paidToday.set(this.dayPay.paidToday('cup'));
   }
 
   /** Count a player match win in the lifetime totals. */
@@ -126,6 +134,9 @@ export class TournamentRecords {
     const place = playerWon ? 1 : run.placement > 0 ? run.placement : Math.ceil(field / 2) + 1;
     const forfeited = !!run.forfeited;
     const pickBonus = !forfeited && p && champ && p.trainerId === champ.id ? p.payout : 0;
+    const full = forfeited ? 0 : prizeFor(place, field) + pickBonus;
+    const prize = this.dayPay.claim('cup', full);
+    this.paidToday.set(this.dayPay.paidToday('cup'));
     const rec: TournamentRecord = {
       date: new Date().toISOString(),
       modeName: run.mode?.name ?? 'Tournament',
@@ -134,7 +145,8 @@ export class TournamentRecords {
       placement: place,
       champion: champ?.name ?? '—',
       playerWon,
-      prize: forfeited ? 0 : prizeFor(place, field) + pickBonus,
+      prize,
+      ...(prize < full ? { fullPrize: full } : {}),
       ...(pickBonus > 0 ? { pickBonus } : {}),
     };
     this.lastRun.set(rec);

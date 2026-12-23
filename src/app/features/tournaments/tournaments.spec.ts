@@ -246,6 +246,59 @@ describe('TournamentsComponent', () => {
     expect(el().querySelector('.career, .history')).not.toBeNull();
   });
 
+  it('the finale says what a cup paid and why', async () => {
+    const finaleOf = async (wins: number) => {
+      await startClassic();
+      for (let i = 0; i <= wins && svc().status() === 'ready'; i++) {
+        click('.btn.battle');
+        fixture.detectChanges();
+        const playerWon = i < wins;
+        stub().finished.emit({ playerWon, playerFinalHp: [1, 1, 1] });
+        fixture.detectChanges();
+      }
+      const shown = {
+        prize: el().querySelectorAll('.fs-v')[1]!.textContent.trim(),
+        note: el().querySelector('.prize-note')?.textContent.trim(),
+      };
+      click('.finale .btn');
+      fixture.detectChanges();
+      return shown;
+    };
+    expect(await finaleOf(3)).toEqual({ prize: '+164 coins', note: undefined });
+    expect(await finaleOf(4)).toEqual({
+      prize: '+196 coins',
+      note: 'Your best cup today counts: 360 coins. You already have 164 of them.',
+    });
+    expect(await finaleOf(0)).toEqual({
+      prize: 'No new coins',
+      note: 'Your best cup today already paid 360 coins.',
+    });
+    const paid = [...el().querySelectorAll('.h-prize')].map((p) => p.textContent.trim());
+    expect(paid).toEqual(['+0 coins', '+196 coins', '+164 coins']);
+  });
+
+  it('a right call names the trainer, not a sum, when the cup pays less than its prize', async () => {
+    const winWithCall = async () => {
+      await startClassic();
+      const hint = !!el().querySelector('.pickem .pk-hint');
+      svc().makePick('player');
+      fixture.detectChanges();
+      expect(!!el().querySelector('.pickem.chosen .pk-hint')).toBe(hint);
+      for (let i = 0; i < 4; i++) svc().recordPlayerOutcome(true);
+      fixture.detectChanges();
+      const call = el().querySelector('.pk-hit .fs-v')!.textContent.trim();
+      const payout = svc().pick()!.payout;
+      click('.finale .btn');
+      fixture.detectChanges();
+      return { hint, call, payout };
+    };
+    const first = await winWithCall();
+    expect(first).toMatchObject({ hint: false, call: `+${first.payout} coins` });
+    // The second title pays at most what a dearer call adds.
+    expect(await winWithCall()).toMatchObject({ hint: true, call: 'Right — You' });
+    expect(svc().lifetime().pickemHits).toBe(2);
+  });
+
   it('losing ends the run without the champion confetti', async () => {
     await startClassic();
     click('.btn.battle');

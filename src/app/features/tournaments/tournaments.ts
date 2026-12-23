@@ -28,7 +28,7 @@ import {
   type Trainer,
 } from '../../game/tournament';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { I18nService, tr } from '../../core/i18n/i18n.service';
+import { I18nService, tr, trNum } from '../../core/i18n/i18n.service';
 import {
   LocaleNumberPipe,
   LocalePercentPipe,
@@ -113,6 +113,18 @@ export class TournamentsComponent {
   );
 
   protected readonly championIsPlayer = computed(() => this.svc.champion()?.isPlayer ?? false);
+
+  /** Why the finished cup paid less than its full prize (null when it paid all of it). */
+  protected readonly prizeNote = computed(() => {
+    const run = this.svc.lastRun();
+    if (run?.fullPrize === undefined) return null;
+    return run.prize > 0
+      ? this.i18n.t('Your best cup today counts: {0} coins. You already have {1} of them.', [
+          trNum(run.fullPrize),
+          trNum(run.fullPrize - run.prize),
+        ])
+      : this.i18n.t('Your best cup today already paid {0} coins.', [trNum(this.svc.paidToday())]);
+  });
 
   /** Estimated win chance (%) for the player's upcoming match (read with the mode rules). */
   protected readonly matchOdds = computed(() => {

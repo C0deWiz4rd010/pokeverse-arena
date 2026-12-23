@@ -90,6 +90,8 @@ export class TournamentService {
   readonly rival = this.records.rival;
   /** Lifetime totals (never shrink, unlike the 30-entry history). */
   readonly lifetime = this.records.lifetime;
+  /** Coins the best cup of the day has paid so far. */
+  readonly paidToday = this.records.paidToday;
   /** A resumable run from an earlier visit (null when there is none). */
   readonly savedRun = signal<TournamentRunSnapshot | null>(this.readSavedRun());
 

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appStore } from '../../core/storage/envelope-store';
 import type { Battler } from '../../game/engine';
 import { TOURNAMENT_MODES, makeTrainer, type Trainer } from '../../game/tournament';
@@ -181,5 +181,86 @@ describe('TournamentRecords', () => {
     appStore.write('tournaments:rival', { ...rec.rival(), playerWins: 4 });
     rec.recordRival(true);
     expect(rec.rival().playerWins).toBe(5);
+  });
+
+  describe('the best cup of the day', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-23T12:00:00Z'));
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    const winner = cpu(3, 100);
+    /** Finish a cup of 16: 360 coins for the title, 164 for second place, 15 for place 9. */
+    const finish = (
+      rec: TournamentRecords,
+      placement: number,
+      run: { pick?: number; forfeited?: boolean } = {},
+    ) => {
+      rec.resetRun();
+      rec.log({
+        placement,
+        field: 16,
+        champion: placement === 1 ? makeTrainer(0, true, [mon(1)]) : winner,
+        mode: null,
+        format: 'single-elim',
+        pick: run.pick ? { trainerId: winner.id, payout: run.pick } : null,
+        forfeited: run.forfeited,
+      });
+      return rec.lastRun()!;
+    };
+
+    it('pays a better cup only the difference and a worse one nothing', () => {
+      const rec = create();
+      const first = finish(rec, 9);
+      expect(first.prize).toBe(15);
+      expect(first.fullPrize).toBeUndefined();
+      expect(finish(rec, 1)).toMatchObject({ prize: 345, fullPrize: 360 });
+      expect(finish(rec, 2)).toMatchObject({ prize: 0, fullPrize: 164 });
+      expect(rec.paidToday()).toBe(360);
+
+      // The history can lift the lifetime total, so it has to hold what was really paid.
+      TestBed.resetTestingModule();
+      const again = create();
+      expect(again.lifetime().prizes).toBe(360);
+      expect(again.history().map((h) => h.prize)).toEqual([0, 345, 15]);
+      expect(finish(again, 1).prize).toBe(0);
+    });
+
+    it('pays again on the next day', () => {
+      const rec = create();
+      finish(rec, 1);
+      vi.setSystemTime(new Date('2026-12-24T00:01:00Z'));
+      rec.resetRun();
+      expect(rec.paidToday()).toBe(0);
+      const next = finish(rec, 2);
+      expect(next.prize).toBe(164);
+      expect(next.fullPrize).toBeUndefined();
+      expect(rec.lifetime().prizes).toBe(360 + 164);
+    });
+
+    it('still counts a crystal-ball hit in a cup that pays nothing', () => {
+      const rec = create();
+      finish(rec, 1);
+      const hit = finish(rec, 9, { pick: 77 });
+      expect(hit).toMatchObject({ prize: 0, fullPrize: 15 + 77, pickBonus: 77 });
+      expect(rec.lifetime().pickemHits).toBe(1);
+    });
+
+    it('a cup given up pays nothing and does not use up the day', () => {
+      const rec = create();
+      const quit = finish(rec, 9, { pick: 77, forfeited: true });
+      expect(quit.prize).toBe(0);
+      expect(quit.fullPrize).toBeUndefined();
+      expect(rec.paidToday()).toBe(0);
+      expect(finish(rec, 9).prize).toBe(15);
+    });
+
+    it('counts a cup that another tab finished', () => {
+      const rec = create();
+      appStore.write('wallet:day', { day: '2026-12-23', paid: { cup: 164, spire: 900 } });
+      expect(finish(rec, 1).prize).toBe(360 - 164);
+    });
   });
 });

@@ -97,7 +97,7 @@
                 <span class="h-place">#{{ h.placement }}</span>
                 <span class="h-mode">{{ h.modeName | t }} · {{ h.formatName | t }}</span>
                 <span class="h-prize"
-                  ><pv-icon name="gem" /> {{ '+{0} coins' | t: [h.prize | pvNumber] }}</span
+                  ><pv-icon name="gem" /> {{ h.prize | tn: '+{0} coin' : '+{0} coins' }}</span
                 >
               </li>
             }
@@ -219,7 +219,12 @@
               <span class="fs-item"
                 ><span class="fs-k">{{ 'Prize' | t }}</span
                 ><span class="fs-v"
-                  ><pv-icon name="gem" /> {{ '+{0} coins' | t: [run.prize | pvNumber] }}</span
+                  ><pv-icon name="gem" />
+                  {{
+                    prizeNote() && !run.prize
+                      ? ('No new coins' | t)
+                      : (run.prize | tn: '+{0} coin' : '+{0} coins')
+                  }}</span
                 ></span
               >
               <span class="fs-item"
@@ -230,18 +235,21 @@
                 <span class="fs-item" [class.pk-hit]="pr.hit" [class.pk-miss]="!pr.hit">
                   <span class="fs-k">{{ 'Crystal ball' | t }}</span>
                   <span class="fs-v">
-                    @if (pr.hit) {
-                      <pv-icon name="gem" />
+                    @if (!pr.hit) {
+                      {{ 'Missed — {0}' | t: [pr.name === 'You' ? ('You' | t) : pr.name] }}
+                    } @else if (prizeNote()) {
+                      <!-- A sum here would promise coins that this cup did not pay. -->
+                      {{ 'Right — {0}' | t: [pr.name === 'You' ? ('You' | t) : pr.name] }}
+                    } @else {
+                      <pv-icon name="gem" /> {{ '+{0} coins' | t: [pr.payout | pvNumber] }}
                     }
-                    {{
-                      pr.hit
-                        ? ('+{0} coins' | t: [pr.payout | pvNumber])
-                        : ('Missed — {0}' | t: [pr.name === 'You' ? ('You' | t) : pr.name])
-                    }}</span
-                  >
+                  </span>
                 </span>
               }
             </div>
+            @if (prizeNote(); as note) {
+              <p class="prize-note" role="status">{{ note }}</p>
+            }
           }
           <button class="btn" type="button" (click)="restart()">{{ 'New tournament' | t }}</button>
         </div>
@@ -322,6 +330,7 @@
             {{ '🔮 Crystal ball — call the champion' | t }}
             <span class="pk-sub">{{ 'lock before your first match; longshots pay more' | t }}</span>
           </p>
+          <ng-container [ngTemplateOutlet]="bestCupHint" />
           <div class="pk-strip">
             @for (o of pickOptions(); track o.id) {
               <button
@@ -360,6 +369,7 @@
                 {{ 'Change' | t }}
               </button>
             }
+            <ng-container [ngTemplateOutlet]="bestCupHint" />
           </div>
         }
       }
@@ -505,6 +515,13 @@
     }
   }
 </section>
+
+<!-- The bonus belongs to the cup's prize, which only pays when it beats today's best cup. -->
+<ng-template #bestCupHint>
+  @if (svc.paidToday() > 0) {
+    <p class="pk-hint">{{ 'Coins: your best cup of the day counts.' | t }}</p>
+  }
+</ng-template>
 
 <!-- Reusable bracket-match card -->
 <ng-template #card let-m>

@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.1 — 2026-12-23
+
+**The best cup of the day counts**
+
+- Cups: the best cup of the day counts. A better cup pays the missing coins, a worse one pays nothing new, and coins
+  you already have stay yours.
+- The end screen of a cup tells you how many coins you got and why.
+- A right crystal-ball call still counts for your profile, even when the cup pays no new coins.
+
 ## v3.6.0 — 2026-12-23
 
 **All settings in one place**

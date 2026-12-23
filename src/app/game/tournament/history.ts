@@ -15,9 +15,11 @@ export interface TournamentRecord {
   readonly placement: number;
   readonly champion: string;
   readonly playerWon: boolean;
-  /** Coins awarded for the run (includes any crystal-ball bonus). */
+  /** Coins really paid for the run (the lifetime total is rebuilt from the sum of these). */
   readonly prize: number;
-  /** Crystal-ball pick'em bonus included in `prize` (absent when no hit). */
+  /** Full prize of the run with its crystal-ball bonus, when a cup that day had already paid part of it. */
+  readonly fullPrize?: number;
+  /** Nominal crystal-ball bonus of a correct call (absent when no hit). */
   readonly pickBonus?: number;
 }
 

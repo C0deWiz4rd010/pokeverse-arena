@@ -429,6 +429,12 @@
     color: var(--text-dim);
     margin-left: 0.3rem;
   }
+  .pk-hint {
+    flex-basis: 100%;
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+  }
   .pk-strip {
     display: flex;
     gap: 0.4rem;
@@ -542,6 +548,13 @@
     gap: 0.5rem;
     justify-content: center;
     margin-top: 0.35rem;
+  }
+  .prize-note {
+    margin: 0;
+    font-size: 0.85rem;
+    text-align: center;
+    text-wrap: balance;
+    color: var(--text-dim);
   }
   .fs-item {
     display: flex;
