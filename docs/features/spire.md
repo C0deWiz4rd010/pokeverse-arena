@@ -25,6 +25,9 @@ Route: `/spire`.
   Chimera Slayer / Myth Hunter achievements and adds a unique **Tame** reward that puts the chimera in the party.
 - **Meta-progression** persists: best depth, runs, clears, banked coins, chimeras slain and an **ascension tier** (max 10)
   that rises on each clear and adds +4 foe levels per tier.
+- **Best climb of the day.** The coins held at the end go to the wallet on a win, a loss or giving up, but only the best
+  climb of a day counts: a better one pays the difference, a worse one nothing. The end screen explains it. Rules and
+  numbers are in [economy.md](../economy.md).
 - **Daily run** uses a stable per-day seed (`dailySeed('spire')`), including the same chimera roll for everyone.
 - **Continue run.** A snapshot is saved at the start of every floor; after a reload the hub offers "Continue run
   (floor N)". Winning, losing or abandoning clears it.
@@ -59,6 +62,9 @@ Route: `/spire`.
   key of `SaveService` (stored as `pv:spire:run`) whenever a floor starts. `parseSpireRun` validates the stored blob field
   by field and returns `null` for anything unusable, so a damaged save simply hides the button. `resumeRun()` restores the
   floor with the same node choices.
+- **A climb ends in one place.** `bookRun()` drops the snapshot, claims the coins from `DayPayStore`, writes the records and
+  closes the daily attempt. Records are always changed on top of a fresh `loadMeta()`, so two tabs never lose each
+  other's progress; only after a failed write is the copy in memory used.
 - **Meta** is loaded and saved through the versioned `appStore`; the old raw `spire:meta` key is imported once through
   `LEGACY_SOURCES`. The Trainer Profile reads the same meta for its records row and the achievements.
 

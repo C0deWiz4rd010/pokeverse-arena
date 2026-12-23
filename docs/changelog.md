@@ -4,6 +4,16 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.5.4 — 2026-12-23
+
+**The best climb of the day counts**
+
+- Ascension Spire: your best climb of the day now counts. A better climb pays the missing coins, a weaker one pays
+  nothing extra.
+- The end screen tells you how many coins you got and why.
+- Playing the Spire in two tabs no longer loses records.
+- Coins you already have stay yours.
+
 ## v3.5.3 — 2026-12-23
 
 **Coins are called coins, and gyms ignore clock tricks**

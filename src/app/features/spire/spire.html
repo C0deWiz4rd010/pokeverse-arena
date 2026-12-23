@@ -108,6 +108,9 @@
               }}
             }
           </p>
+          <p class="daily-line muted">
+            {{ 'Coins: your best climb of the day counts.' | t }}
+          </p>
           <pv-seal-board mode="spire" />
         </div>
       }
@@ -139,6 +142,7 @@
               | t
           }}
         </p>
+        <ng-container [ngTemplateOutlet]="payout" />
         <button class="btn" type="button" (click)="svc.backToHub()">{{ 'Return' | t }}</button>
       </div>
     }
@@ -149,6 +153,7 @@
         @if (svc.toast(); as t) {
           <p class="toast" role="status">{{ t | t: svc.toastParams() }}</p>
         }
+        <ng-container [ngTemplateOutlet]="payout" />
         <p class="muted">
           {{ 'The climb ends here — but your records stand. Try a new run.' | t }}
         </p>
@@ -276,7 +281,7 @@
                 <span class="node-label">{{ n.label | t }}</span>
                 <span class="node-blurb">{{ n.blurb | t }}</span>
                 @if (n.foe; as foe) {
-                  <span class="node-foe">{{ '{0} · Lv{1}' | t: [foe.name, foe.level] }}</span>
+                  <span class="node-foe">{{ '{0} · Lv{1}' | t: [foe.name | t, foe.level] }}</span>
                   @if (foe.boss && svc.phased()) {
                     <span class="node-note">{{ 'Announces a heavy attack at half HP.' | t }}</span>
                   }
@@ -346,4 +351,15 @@
       }
     }
   }
+
+  <ng-template #payout>
+    @if (payoutText(); as paid) {
+      <div class="payout" role="status">
+        <p class="gain"><pv-icon name="gem" /> {{ paid.gain }}</p>
+        @if (paid.why) {
+          <p class="muted">{{ paid.why }}</p>
+        }
+      </div>
+    }
+  </ng-template>
 </section>

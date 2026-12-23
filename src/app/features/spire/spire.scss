@@ -101,11 +101,12 @@
   cursor: pointer;
   transition:
     border-color 0.15s ease,
-    transform 0.12s ease;
+    filter 0.12s ease;
 }
 @include hover-capable {
   .pick:hover {
-    transform: translateY(-2px);
+    filter: brightness(1.12);
+    border-color: var(--accent);
   }
 }
 .pick.on {
@@ -363,15 +364,16 @@
   color: var(--text);
   cursor: pointer;
   transition:
-    transform 0.12s ease,
+    filter 0.12s ease,
     border-color 0.15s ease,
     box-shadow 0.15s ease;
 }
 @include hover-capable {
-  .node:hover,
+  .node:hover:not(:disabled),
   .reward:hover,
-  .shop-item:hover {
-    transform: translateY(-3px);
+  .shop-item:hover:not(:disabled) {
+    filter: brightness(1.12);
+    border-color: var(--accent);
   }
 }
 .node:disabled,
@@ -445,6 +447,18 @@
   color: #ff8a8a;
 }
 
+.payout p {
+  margin: 0;
+}
+.payout .gain {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.payout .muted {
+  margin-top: 0.2rem;
+  text-wrap: balance;
+}
+
 /* ---- buttons ---- */
 .btn {
   appearance: none;
@@ -461,8 +475,9 @@
   gap: 0.4rem;
 }
 @include hover-capable {
-  .btn:hover {
-    transform: translateY(-1px);
+  .btn:hover:not(:disabled) {
+    filter: brightness(1.12);
+    border-color: var(--accent);
   }
 }
 .btn:disabled {

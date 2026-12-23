@@ -1,7 +1,7 @@
 /**
  * The trainer's coin wallet — one balance instead of three unrelated pots. Every mode that
  * pays out meta coins feeds it: Arena gym and gauntlet rewards (`arena:coins`), the coins
- * banked at the end of every Spire climb (`spire:meta.bankedCoins`), lifetime tournament
+ * banked by the best Spire climb of each day (`spire:meta.bankedCoins`), lifetime tournament
  * prizes (`tournaments:stats.prizes`, which — unlike the 30-run history — never shrink) and
  * the daily and milestone rewards of the other modes (`modes:coins.total`).
  *

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { SpireService } from './spire.service';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { SpinnerComponent } from '../../core/ui/spinner/spinner';
@@ -12,7 +13,10 @@ import { PactChipsComponent } from '../pacts/pact-chips';
 import { PactPickerComponent } from '../pacts/pact-picker';
 import { SealBoardComponent } from '../pacts/seal-board';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
+import { ToastService } from '../../core/ui/toast/toast.service';
 import { isBossFloor, type RewardOption, type ShopEntry, type SpireNode } from '../../game/spire';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { trNum } from '../../core/i18n/i18n-params';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { LocaleNumberPipe, LocalePercentPipe, PluralPipe } from '../../core/i18n/i18n.pipes';
 import { SpeciesNamePipe } from '../../core/api/species-names';
@@ -21,6 +25,7 @@ import { SpeciesNamePipe } from '../../core/api/species-names';
   selector: 'pv-spire',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    NgTemplateOutlet,
     TranslatePipe,
     PageHeaderComponent,
     SpinnerComponent,
@@ -41,6 +46,8 @@ import { SpeciesNamePipe } from '../../core/api/species-names';
 export class SpireComponent {
   protected readonly svc = inject(SpireService);
   private readonly confirm = inject(ConfirmService);
+  private readonly i18n = inject(I18nService);
+  private readonly toasts = inject(ToastService);
 
   protected readonly omens = OMENS;
   protected readonly picks = signal<Battler[]>([]);
@@ -54,6 +61,28 @@ export class SpireComponent {
       const n = i + 1;
       return { n, boss: isBossFloor(n), done: n < cur, current: n === cur };
     });
+  });
+
+  /** What the ended climb paid and, when that is less than it held, why. */
+  protected readonly payoutText = computed(() => {
+    const p = this.svc.payout();
+    if (!p || p.held <= 0) return null;
+    if (p.kept <= 0) {
+      return {
+        gain: this.i18n.t('No new coins'),
+        why: this.i18n.t('Your best climb today already paid {0} coins.', [trNum(p.best)]),
+      };
+    }
+    return {
+      gain: this.i18n.plural(p.kept, '+{0} coin', '+{0} coins'),
+      why:
+        p.kept < p.held
+          ? this.i18n.t('Your best climb today counts: {0} coins. You already have {1} of them.', [
+              trNum(p.held),
+              trNum(p.held - p.kept),
+            ])
+          : undefined,
+    };
   });
 
   constructor() {
@@ -88,8 +117,12 @@ export class SpireComponent {
       confirm: 'Start a new climb',
       danger: true,
     });
-    if (ok) this.svc.abandonSavedRun();
-    return ok;
+    if (!ok) return false;
+    this.svc.abandonSavedRun();
+    // The draft opens right away, so there is no end screen to show the payout on.
+    const paid = this.payoutText();
+    if (paid) this.toasts.show({ title: paid.gain, text: paid.why, icon: 'gem', kind: 'info' });
+    return true;
   }
 
   /** Abandon the running climb after confirming (it is recorded as a loss). */

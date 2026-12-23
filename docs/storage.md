@@ -40,6 +40,7 @@ Paths are relative to `src/app/`.
 | `modes:<mode>:daily` | Daily attempt, best result and streak | `core/modes/modes.store.ts` |
 | `pacts:earned` | Seals earned under pacts, by mode, pact and milestone | `game/run/pacts.ts` |
 | `modes:coins` | Coins from the modes, today's share of the daily limit, milestones already paid | `core/modes/modes.store.ts` |
+| `wallet:day` | Best result paid today per game (`day`, `paid`), so that only the best climb of the day counts | `core/economy/day-pay.store.ts`, `game/economy/daily-best.ts` |
 | `world:caught`, `world:shiny` | Species caught, in any mode | `core/collection/collection.service.ts` |
 | `world:balls` | World Explorer ball pouch | `features/world/world.service.ts` |
 | `contest:pantry`, `contest:ranks`, `contest:ribbons` | Berries, ranks, ribbons (the old `contest:rank` is still read) | `features/contest/contest.service.ts` |

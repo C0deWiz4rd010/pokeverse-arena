@@ -2,8 +2,10 @@ import { Component, input, output } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BattlerFactory } from '../../core/battle/battler-factory';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { SaveService } from '../../core/storage/save.service';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
+import { ToastService } from '../../core/ui/toast/toast.service';
 import type { Battler } from '../../game/engine';
 import { TOTAL_FLOORS, type ShopEntry, type SpireNode } from '../../game/spire';
 import type { MatchOutcome, PlayerMatchSetup } from '../../game/tournament';
@@ -226,6 +228,15 @@ describe('SpireComponent', () => {
     expect(text()).toContain('Your party rests and recovers.');
   });
 
+  it('names the foe on the path card in German, as the battle does', async () => {
+    await mount();
+    await beginRun();
+    svc.choices.set([{ ...nodes[0]!, foe: { ...nodes[0]!.foe!, name: 'Nomad Bryn' } }]);
+    await TestBed.inject(I18nService).set('de');
+    await flush();
+    expect(root().querySelector('.node-foe')!.textContent).toBe('Nomade Bryn · Lv40');
+  });
+
   it('plays a battle through the match component and picks a reward', async () => {
     await mount();
     await beginRun();
@@ -288,6 +299,46 @@ describe('SpireComponent', () => {
     await flush();
     expect(text()).toContain('Best depth');
     expect(svc.meta().bestDepth).toBe(1);
+  });
+
+  it('the end screen says what the climb paid and why', async () => {
+    await mount();
+    const end = async (coins: number) => {
+      await beginRun();
+      svc.coins.set(coins);
+      svc.abandon();
+      await flush();
+      const shown = [...root().querySelectorAll('.finale .payout p')].map((p) =>
+        p.textContent.trim(),
+      );
+      byText('Return')!.click();
+      await flush();
+      return shown;
+    };
+    expect(await end(0)).toEqual([]);
+    expect(await end(145)).toEqual(['+145 coins']);
+    expect(await end(1300)).toEqual([
+      '+1,155 coins',
+      'Your best climb today counts: 1,300 coins. You already have 145 of them.',
+    ]);
+    expect(await end(200)).toEqual([
+      'No new coins',
+      'Your best climb today already paid 1,300 coins.',
+    ]);
+  });
+
+  it('shows the payout of a saved climb that is given up for a new one', async () => {
+    await mount();
+    await beginRun();
+    await svc.chooseReward({ kind: 'coins', label: '', icon: 'gem', blurb: '', payload: 70 });
+    TestBed.resetTestingModule();
+    configure();
+    await mount();
+    vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+    byText('New Run')!.click();
+    await vi.waitFor(() => expect(svc.draftPool().length).toBe(6));
+    expect(TestBed.inject(ToastService).toasts()).toMatchObject([{ title: '+70 coins' }]);
+    expect(svc.meta().bankedCoins).toBe(70);
   });
 
   it('shows the victory screen after clearing the spire', async () => {

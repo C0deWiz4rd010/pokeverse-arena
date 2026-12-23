@@ -53,6 +53,7 @@ import { tr } from '../../core/i18n/i18n-params';
 import { titleCase } from '../../core/ui/format';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { CollectionService } from '../../core/collection/collection.service';
+import { DayPayStore } from '../../core/economy/day-pay.store';
 import { SaveService } from '../../core/storage/save.service';
 import { DailyService } from '../battle/daily.service';
 import type { MatchOutcome, PlayerMatchSetup } from '../../game/tournament';
@@ -66,6 +67,16 @@ const RUN_KEY = 'spire:run';
 export const SPIRE_DAILY_KEY = 'spire:daily';
 /** Coins a recruit that could not be fetched turns into. */
 const RECRUIT_FALLBACK_COINS = 60;
+
+/** What an ended climb paid: only the best climb of the day counts. */
+export interface ClimbPayout {
+  /** Coins held when the climb ended. */
+  readonly held: number;
+  /** Coins really added to the wallet. */
+  readonly kept: number;
+  /** The best climb paid today, this one included. */
+  readonly best: number;
+}
 
 /** Display name of a held item. */
 function itemName(id: ItemId): string {
@@ -99,6 +110,7 @@ export class SpireService {
   private readonly dailyClock = inject(DailyService);
   private readonly collection = inject(CollectionService);
   private readonly seals = inject(SealStore);
+  private readonly dayPay = inject(DayPayStore);
 
   readonly phase = signal<RunPhase>('setup');
   readonly busy = signal(false);
@@ -108,6 +120,10 @@ export class SpireService {
   readonly coins = signal(0);
   readonly relics = signal<RelicId[]>([]);
   readonly meta = signal<SpireMeta>(loadMeta());
+  /** Our last write of {@link meta} failed, so memory is newer than storage. */
+  private metaUnsaved = false;
+  /** What the last ended climb paid (null before the first one). */
+  readonly payout = signal<ClimbPayout | null>(null);
   /** A saved run — offered as "Continue run". */
   readonly savedRun = signal<SpireRunSnapshot | null>(parseSpireRun(this.save.read(RUN_KEY, null)));
   /** The daily climb's record (today's attempt, best, streak). */
@@ -335,11 +351,7 @@ export class SpireService {
     const run = this.savedRun();
     if (!run) return;
     this.newGeneration();
-    this.meta.set(recordRun(this.meta(), run.floor, run.coins, false));
-    if (run.isDaily) {
-      this.setDaily(finishDailyRun(this.daily(), run.dailyKey ?? dailyKey(), run.floor));
-    }
-    this.clearSavedRun();
+    this.bookRun(run.floor, run.coins, false, run.isDaily ? (run.dailyKey ?? dailyKey()) : null);
   }
 
   /**
@@ -516,7 +528,7 @@ export class SpireService {
     this.addCoins(base);
     if (boss) this.seals.earn('spire', this.pacts(), this.floor());
     if (this.pendingChimera) {
-      this.meta.set(recordChimeraWin(this.meta()));
+      this.updateMeta(recordChimeraWin);
       this.addCoins(60);
     }
     this.persistRun('reward', kind);
@@ -800,13 +812,29 @@ export class SpireService {
     this.phase.set(cleared ? 'won' : 'lost');
   }
 
-  /** Drop the save and book the run in the records (without changing the screen). */
+  /** Book the running climb as ended (without changing the screen). */
   private recordEnd(cleared: boolean): void {
+    this.bookRun(this.floor(), this.coins(), cleared, this.isDaily() ? this.dailyDay : null);
+  }
+
+  /**
+   * The one place where a climb ends: drop the save, pay the coins and write the records.
+   * Free and daily climbs share the day's best, and the day of the ending counts.
+   */
+  private bookRun(floor: number, coins: number, cleared: boolean, dailyDay: string | null): void {
     this.clearSavedRun();
-    this.meta.set(recordRun(this.meta(), this.floor(), this.coins(), cleared));
-    if (this.isDaily() && this.dailyDay) {
-      this.setDaily(finishDailyRun(this.daily(), this.dailyDay, this.floor()));
-    }
+    const kept = this.dayPay.claim('spire', coins);
+    this.updateMeta((meta) => recordRun(meta, floor, kept, cleared));
+    this.payout.set({ held: coins, kept, best: this.dayPay.paidToday('spire') });
+    if (dailyDay) this.setDaily(finishDailyRun(this.daily(), dailyDay, floor));
+  }
+
+  /** Change the records on top of what is stored now: another tab may have added to them. */
+  private updateMeta(change: (meta: SpireMeta) => SpireMeta): void {
+    const next = change(this.metaUnsaved ? this.meta() : loadMeta());
+    const stored = loadMeta();
+    this.metaUnsaved = stored.runs !== next.runs || stored.chimeraWins !== next.chimeraWins;
+    this.meta.set(next);
   }
 
   private setDaily(rec: DailyRunRecord): void {
