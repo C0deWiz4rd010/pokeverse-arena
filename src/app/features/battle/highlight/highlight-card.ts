@@ -17,7 +17,7 @@ import {
 import { I18nFormat } from '../../../core/i18n/i18n-format';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { safeGet } from '../../../core/storage/safe-storage';
+import { readBattleSpeed } from '../../../core/battle/battle-speed';
 import { ToastService } from '../../../core/ui/toast/toast.service';
 import { shareOrCopy } from '../../../core/ui/share';
 import { dailyNumber } from '../../../game/daily/daily';
@@ -34,12 +34,6 @@ const WINDUP_MS = 420;
 const SETTLE_MS = 500;
 /** With reduced motion the bar shows "before" this long, then jumps to "after". */
 const STILL_MS = 600;
-
-/** The battle speed the player chose; the replay runs at the same pace. */
-function storedSpeed(): number {
-  const v = Number(safeGet('pv:battle:speed'));
-  return v === 2 || v === 3 ? v : 1;
-}
 
 /** "Play of the Battle": the one move of a won fight, to watch again and to share. */
 @Component({
@@ -96,7 +90,7 @@ export class HighlightCardComponent {
     if (this.phase() !== 'rest') return;
     this.clear();
     const m = this.moment();
-    const speed = storedSpeed();
+    const speed = readBattleSpeed();
     this.spoken.set(null);
     this.phase.set('windup');
     if (this.still()) {

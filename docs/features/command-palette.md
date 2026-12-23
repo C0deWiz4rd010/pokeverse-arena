@@ -5,10 +5,11 @@ A global, keyboard-first launcher: from anywhere in the app, `Ctrl+K` / `⌘K` (
 ## What it does
 
 - **Recent**: with an empty query, the last eight Pokémon detail pages visited (most recent first, with sprite thumbnails).
-- **Go to**: 15 pages (Home, Pokédex, Type Lab, Team Builder, Battle, Arena, Tournaments, Ascension Spire, Odyssey, World Explorer, Fusion Lab, Pokédex Showcase, Contest Hall, Adventure, Trainer Profile). Matching uses the label and hidden keywords, in English and in the active translation, so `gym` finds Arena and `roguelike` finds Spire and Odyssey. Stat Showdown has no palette entry.
+- **Go to**: every page of the registry `core/pages/app-pages.ts` (Home, the Pokédex pages, the battle modes, Adventure, Play, Daybook, the Lab, Trainer Profile and Settings). Matching uses the page title and hidden search words, in English and in the active translation, so `gym` or `orden` finds Arena and `roguelike` finds Spire and Odyssey.
 - **Actions** (filtered by label too):
   - Fight the Daily Challenge (`/battle?daily=1`)
   - Surprise me: random Pokémon (id 1-1025)
+  - Play Stat Showdown
   - Splice today's Lab Special (the seeded fusion pair)
   - Fuse two random Pokémon
   - Enable/Disable shiny sprites (label follows the current Pokédex shiny state)
@@ -19,16 +20,17 @@ A global, keyboard-first launcher: from anywhere in the app, `Ctrl+K` / `⌘K` (
 
 ## Files
 
-| Path | Responsibility |
-| ---- | -------------- |
-| `src/app/features/command-palette/command-palette.ts` | Component: page and action tables, result groups (`computed`), Pokémon search, keyboard handling, execution. |
-| `src/app/features/command-palette/command-palette.html` | Dialog markup: search input (combobox), grouped listbox, key-hint footer. |
-| `src/app/features/command-palette/command-palette.scss` | Glass panel, active-row highlight, fade/pop-in animation, small-screen trims. |
-| `src/app/core/recent/recent-pokemon.service.ts` | `RecentPokemonService` and pure `pushRecent` (dedupe, cap 8), persisted under `recent:pokemon` via `SaveService`. |
-| `src/app/features/pokemon-detail/pokemon-detail.service.ts` | Records each successfully loaded Pokémon into the recent list. |
-| `src/app/features/pokedex/pokedex.service.ts` | Source of the index (`entries()`), `ensureLoaded()`, `shiny` and `toggleShiny()`. |
-| `src/app/app.ts`, `src/app/app.html` | Shell: owns `paletteOpen`, the global key listener, the topbar search button and the `@defer (on idle)` mount. |
-| `src/app/core/ui/modal/modal.ts` | `pvModal` directive providing dialog behaviour. |
+| Path                                                        | Responsibility                                                                                                    |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `src/app/core/pages/app-pages.ts`, `page-details.ts`        | The page registry: titles and hints, and the search words per path.                                               |
+| `src/app/features/command-palette/command-palette.ts`       | Component: action table, result groups (`computed`), Pokémon search, keyboard handling, execution.                |
+| `src/app/features/command-palette/command-palette.html`     | Dialog markup: search input (combobox), grouped listbox, key-hint footer.                                         |
+| `src/app/features/command-palette/command-palette.scss`     | Glass panel, active-row highlight, fade/pop-in animation, small-screen trims.                                     |
+| `src/app/core/recent/recent-pokemon.service.ts`             | `RecentPokemonService` and pure `pushRecent` (dedupe, cap 8), persisted under `recent:pokemon` via `SaveService`. |
+| `src/app/features/pokemon-detail/pokemon-detail.service.ts` | Records each successfully loaded Pokémon into the recent list.                                                    |
+| `src/app/features/pokedex/pokedex.service.ts`               | Source of the index (`entries()`), `ensureLoaded()`, `shiny` and `toggleShiny()`.                                 |
+| `src/app/app.ts`, `src/app/app.html`                        | Shell: owns `paletteOpen`, the global key listener, the topbar search button and the `@defer (on idle)` mount.    |
+| `src/app/core/ui/modal/modal.ts`                            | `pvModal` directive providing dialog behaviour.                                                                   |
 
 ## How it works
 
@@ -44,6 +46,7 @@ A global, keyboard-first launcher: from anywhere in the app, `Ctrl+K` / `⌘K` (
 - **Reuse the Pokédex index.** Search is instant and works offline once the index is loaded.
 - **Recents at the data layer**, not in the component.
 - **Keywords for discovery.** Hidden search words let people find features by concept rather than exact name.
+- **One German line per page.** The German search words are a dictionary entry whose key is the whole English keyword string (lower case). Changing the English words means changing that key too; `npm run i18n:check` does not see it, the specs below do.
 
 ## Accessibility & mobile
 
@@ -55,4 +58,6 @@ A global, keyboard-first launcher: from anywhere in the app, `Ctrl+K` / `⌘K` (
 ## Tests
 
 - `src/app/features/command-palette/command-palette.spec.ts`: closed state, opening and focus, recents, page filtering by label and keyword, Pokémon search ranking and number lookup, empty state, arrow-key wrapping and `aria-activedescendant`, Enter, click, hover, Escape, backdrop, reset on reopen, and each action.
+- `src/app/core/pages/app-pages.spec.ts`: every page has German title, hint and search words.
+- `src/app/app.routes.spec.ts`: every route has a German tab title.
 - `src/app/core/recent/recent-pokemon.spec.ts` (pure `pushRecent`) and `recent-pokemon.service.spec.ts` (persistence).

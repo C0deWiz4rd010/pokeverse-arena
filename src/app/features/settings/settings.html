@@ -125,6 +125,24 @@
           (input)="music.setVolume(+$any($event.target).value / 100)"
         />
       </label>
+
+      <button
+        type="button"
+        class="setting-row cry-row"
+        [class.on]="!cries.muted()"
+        role="switch"
+        [attr.aria-checked]="!cries.muted()"
+        (click)="cries.toggleMute()"
+      >
+        <span class="setting-info">
+          <span class="setting-icon"><pv-icon name="volume-2" /></span>
+          <span>
+            <strong>{{ 'Pokémon cries' | t }}</strong>
+            <span class="setting-sub">{{ 'You hear a Pokémon when you meet it.' | t }}</span>
+          </span>
+        </span>
+        <span class="switch" aria-hidden="true"><span class="knob"></span></span>
+      </button>
     </div>
     <div class="feel">
       <h2 class="h">{{ 'Vibration and keys' | t }}</h2>
@@ -169,6 +187,51 @@
             <strong>{{ 'Single-key shortcuts' | t }}</strong>
             <span class="setting-sub">{{
               'Keys like S (shiny) and the arrow keys on the Pokédex and detail pages' | t
+            }}</span>
+          </span>
+        </span>
+        <span class="switch" aria-hidden="true"><span class="knob"></span></span>
+      </button>
+      <p class="note">
+        {{ 'Movement follows your device\'s "reduce motion" setting.' | t }}
+      </p>
+    </div>
+    <div class="battle">
+      <h2 class="h">{{ 'Battle' | t }}</h2>
+      <div class="speed-row">
+        <span id="pv-battle-speed">{{ 'Battle speed' | t }}</span>
+        <div class="seg" pvRadioGroup aria-labelledby="pv-battle-speed">
+          @for (s of speeds; track s) {
+            <button
+              type="button"
+              role="radio"
+              [class.on]="speed() === s"
+              [attr.aria-checked]="speed() === s"
+              [attr.tabindex]="speed() === s ? 0 : -1"
+              (click)="setSpeed(s)"
+            >
+              {{ s }}×
+              @if (speed() === s) {
+                <pv-icon name="check" />
+              }
+            </button>
+          }
+        </div>
+      </div>
+      <button
+        type="button"
+        class="setting-row coach-row"
+        [class.on]="coach()"
+        role="switch"
+        [attr.aria-checked]="coach()"
+        (click)="toggleCoach()"
+      >
+        <span class="setting-info">
+          <span class="setting-icon"><pv-icon name="swords" /></span>
+          <span>
+            <strong>{{ 'Battle coach' | t }}</strong>
+            <span class="setting-sub">{{
+              'The coach shows after a lost battle what could have helped.' | t
             }}</span>
           </span>
         </span>

@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.2 — 2026-12-23
+
+**Battle speed, coach and cries in Settings**
+
+- Settings now has battle speed, the battle coach and a switch for Pokémon cries.
+- In German, every page now has a German browser tab title.
+- The search (Ctrl+K) now finds more pages with German words, such as "Rätsel", "Schwäche" or "Rechner".
+
 ## v3.6.1 — 2026-12-23
 
 **The best cup of the day counts**

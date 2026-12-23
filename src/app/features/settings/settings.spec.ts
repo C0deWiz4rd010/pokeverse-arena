@@ -176,6 +176,54 @@ describe('SettingsComponent', () => {
     expect(hint.textContent).toContain('reduced motion');
   });
 
+  it('switches the Pokémon cries off and on, once per tap', async () => {
+    await mount();
+    const row = () => root().querySelector<HTMLButtonElement>('.cry-row')!;
+    expect(row().getAttribute('aria-checked')).toBe('true');
+    row().click();
+    await flush();
+    expect(row().getAttribute('aria-checked')).toBe('false');
+    expect(localStorage.getItem('cry:muted')).toBe('1');
+    row().click();
+    await flush();
+    expect(row().getAttribute('aria-checked')).toBe('true');
+    expect(localStorage.getItem('cry:muted')).toBe('0');
+  });
+
+  it('keeps the chosen battle speed, and arrow keys move it', async () => {
+    localStorage.setItem('pv:battle:speed', '2');
+    await mount();
+    const radios = [...root().querySelectorAll<HTMLButtonElement>('.speed-row [role="radio"]')];
+    const checked = () => radios.map((r) => r.getAttribute('aria-checked') === 'true');
+    expect(checked()).toEqual([false, true, false]);
+    radios[2]!.click();
+    await flush();
+    expect(checked()).toEqual([false, false, true]);
+    expect(radios.map((r) => r.tabIndex)).toEqual([-1, -1, 0]);
+    expect(localStorage.getItem('pv:battle:speed')).toBe('3');
+    radios[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await flush();
+    expect(localStorage.getItem('pv:battle:speed')).toBe('1');
+  });
+
+  it('switches the battle coach off and on', async () => {
+    await mount();
+    const row = () => root().querySelector<HTMLButtonElement>('.coach-row')!;
+    expect(row().getAttribute('aria-checked')).toBe('true');
+    row().click();
+    await flush();
+    expect(row().getAttribute('aria-checked')).toBe('false');
+    expect(localStorage.getItem('pv:battle:coach')).toBe('off');
+    row().click();
+    await flush();
+    expect(localStorage.getItem('pv:battle:coach')).toBe('on');
+  });
+
+  it('says that movement follows the device', async () => {
+    await mount();
+    expect(text()).toContain('reduce motion');
+  });
+
   it('hides the haptics switch on devices without vibration', async () => {
     haptics.supported = false;
     await mount();

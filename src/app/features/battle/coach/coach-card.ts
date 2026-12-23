@@ -14,11 +14,11 @@ import {
 } from '@angular/core';
 import { MoveNamePipe, SpeciesNamePipe } from '../../../core/api/species-names';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { safeGet, safeSet } from '../../../core/storage/safe-storage';
+import { COACH_KEY, coachOn, setCoachOn } from '../../../core/battle/coach-preference';
 import type { BattleRecord, CoachChoice, CoachResult } from '../../../game/coach/types';
 import { runCoach } from './coach-runner';
 
-export const COACH_KEY = 'pv:battle:coach';
+export { COACH_KEY };
 
 /** Swapped in specs. */
 export const COACH_RUNNER = new InjectionToken<typeof runCoach>('COACH_RUNNER', {
@@ -48,7 +48,7 @@ export class CoachCardComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
-  protected readonly on = signal(safeGet(COACH_KEY) !== 'off');
+  protected readonly on = signal(coachOn());
   protected readonly progress = signal(0);
   protected readonly result = signal<CoachResult | null>(null);
 
@@ -74,7 +74,7 @@ export class CoachCardComponent {
   }
 
   protected toggle(on: boolean): void {
-    safeSet(COACH_KEY, on ? 'on' : 'off');
+    setCoachOn(on);
     this.on.set(on);
     // The pressed button is gone with the switch; focus moves to the one that undoes it.
     afterNextRender(

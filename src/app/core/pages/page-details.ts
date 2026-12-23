@@ -169,7 +169,8 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
     },
   },
   '/settings': {
-    keywords: 'settings options sound music volume language colour color theme vibration shortcuts',
+    keywords:
+      'settings options sound music volume language colour color theme vibration shortcuts battle speed coach cry cries',
   },
 };
 

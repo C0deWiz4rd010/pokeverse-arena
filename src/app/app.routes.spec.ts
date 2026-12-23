@@ -47,9 +47,8 @@ describe('route table', () => {
   });
 
   // The i18n check does not see route titles, and the tab and screen readers use them.
-  it('names the settings page in German too', () => {
-    const settings = pages.find((r) => r.path === 'settings')!;
-    expect(DE[settings.title as string]).toBe('Einstellungen · PokéVerse Arena');
+  it.each(routes.map((r) => [r.title as string]))('has a German tab title for "%s"', (title) => {
+    expect(DE[title]?.trim()).toBeTruthy();
   });
 
   it('matches the home page only on the exact empty path', () => {

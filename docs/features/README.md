@@ -31,7 +31,7 @@ For the milestones see [../roadmap.md](../roadmap.md), for the folder structure 
 | Contest Hall (Poffins, multi-round appeals, ranks) | [contest.md](contest.md) | `/contest` |
 | Stat Showdown (higher-or-lower duel) | [showdown.md](showdown.md) | `/showdown` |
 | Trainer Profile (progress, achievements, backup) | [profile.md](profile.md) | `/profile` |
-| Settings (language, colours, sound, music, vibration, shortcut keys) | [settings.md](settings.md) | `/settings` |
+| Settings (language, colours, sound, music, cries, vibration, shortcut keys, battle speed, coach) | [settings.md](settings.md) | `/settings` |
 | ⌘K Command Palette (search, actions, recents) | [command-palette.md](command-palette.md) | global |
 
 The Adventure (RPG) is documented separately: [rpg.md](rpg.md) and the finished `rpg-*.md` plans in [../archive/](../archive/).

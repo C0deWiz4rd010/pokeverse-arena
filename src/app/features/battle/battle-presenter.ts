@@ -42,9 +42,15 @@ import { impactOf, type Impact } from '../../game/battle/impact';
 import type { VoiceSpec } from '../../game/battle/impact-voice';
 import type { BattleFxComponent } from './pixi/battle-fx';
 import { fieldChips, stageChips, volatileChips } from './battle-view';
-import { safeGet, safeSet } from '../../core/storage/safe-storage';
+import {
+  SPEEDS,
+  readBattleSpeed,
+  writeBattleSpeed,
+  type BattleSpeed,
+} from '../../core/battle/battle-speed';
 
 export { isIndirectDamage };
+export type { BattleSpeed };
 
 export type LogTone = 'crit' | 'super' | 'resist' | 'faint' | 'win' | 'switch' | 'turn';
 export interface LogLine {
@@ -66,19 +72,6 @@ export interface FloatNum {
 }
 
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
-
-const SPEED_KEY = 'pv:battle:speed';
-const SPEEDS = [1, 2, 3] as const;
-export type BattleSpeed = (typeof SPEEDS)[number];
-
-function readSpeed(): BattleSpeed {
-  try {
-    const v = Number(safeGet(SPEED_KEY));
-    return (SPEEDS as readonly number[]).includes(v) ? (v as BattleSpeed) : 1;
-  } catch {
-    return 1;
-  }
-}
 
 export function effectivenessNote(mult: number): string | null {
   if (mult === 0) return "It doesn't affect the foe…";
@@ -201,7 +194,7 @@ export abstract class BattlePresenterBase {
   };
 
   /** Playback speed (1×/2×/3×) — divides every pacing beat; persisted app-wide. */
-  protected readonly speed = signal<BattleSpeed>(readSpeed());
+  protected readonly speed = signal<BattleSpeed>(readBattleSpeed());
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.dispose());
@@ -318,11 +311,7 @@ export abstract class BattlePresenterBase {
   protected cycleSpeed(): void {
     const next = SPEEDS[(SPEEDS.indexOf(this.speed()) + 1) % SPEEDS.length]!;
     this.speed.set(next);
-    try {
-      safeSet(SPEED_KEY, String(next));
-    } catch {
-      /* persistence is best-effort */
-    }
+    writeBattleSpeed(next);
   }
 
   /**

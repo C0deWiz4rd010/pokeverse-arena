@@ -333,12 +333,14 @@ describe('CommandPaletteComponent', () => {
   it('finds the settings page by what can be changed there, in both languages', async () => {
     vi.useRealTimers();
     await open();
-    for (const query of ['language', 'music', 'colour', 'color', 'theme']) {
+    const english = ['language', 'music', 'colour', 'color', 'theme'];
+    for (const query of [...english, 'Speed', 'Coach', 'cry', 'cries']) {
       await type(query);
       expect(labels(), query).toContain('Settings');
     }
     await useGerman();
-    for (const query of ['Sprache', 'Musik', 'Ton', 'Lautst', 'Farbe', 'Vibration', 'Tasten']) {
+    const german = ['Sprache', 'Musik', 'Ton', 'Lautst', 'Farbe', 'Vibration', 'Tasten'];
+    for (const query of [...german, 'Tempo', 'Geschwindigkeit', 'Coach', 'Rufe']) {
       await type(query);
       expect(labels(), query).toContain('Einstellungen');
     }

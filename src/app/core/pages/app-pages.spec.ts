@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { routes } from '../../app.routes';
+import { DE } from '../i18n/de.bundle';
 import { APP_PAGES, NAV_GROUPS, NAV_PAGES, NAV_SECTIONS, pageByPath } from './app-pages';
 import { HOME_PAGES, PAGE_DETAILS } from './page-details';
 
@@ -53,6 +54,19 @@ describe('APP_PAGES registry', () => {
   it('has details for exactly the registered pages', () => {
     expect(Object.keys(PAGE_DETAILS).sort()).toEqual(APP_PAGES.map((p) => p.path).sort());
   });
+
+  // The palette translates these as data, so the i18n check does not see them.
+  it.each(APP_PAGES.map((p) => [p.path, p] as const))(
+    'can be found in German: "%s"',
+    (path, page) => {
+      for (const text of [page.title, page.hint, page.navLabel])
+        expect(DE[text]?.trim(), text).toBeTruthy();
+      const words = DE[PAGE_DETAILS[path]!.keywords];
+      expect(words?.trim(), 'German search words').toBeTruthy();
+      // The typed text is lower-cased before it is compared.
+      expect(words).toBe(words!.toLowerCase());
+    },
+  );
 
   it('derives the Home cards from the registry', () => {
     expect(HOME_PAGES.length).toBeGreaterThan(10);
