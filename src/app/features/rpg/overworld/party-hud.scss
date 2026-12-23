@@ -2,7 +2,8 @@
 
 .party-hud {
   position: absolute;
-  top: 3.1rem;
+  /* lower when the place chip needs a second line */
+  top: var(--ow-party-top, 3.1rem);
   left: 0.6rem;
   display: grid;
   gap: 0.28rem;
@@ -88,7 +89,7 @@
 /* phones: a compact grid under the top bar, so a full team never reaches the d-pad */
 @include touch {
   .party-hud {
-    top: 3.6rem;
+    top: var(--ow-party-top, 3.6rem);
     right: 0.6rem;
     width: auto;
     grid-template-columns: repeat(3, minmax(0, 1fr));

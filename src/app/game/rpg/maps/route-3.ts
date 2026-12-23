@@ -1,5 +1,6 @@
 import type { MapDef } from '../rpg-types';
 import { parseTiles } from './legend';
+import { trainerNpc } from './trainer-npc';
 
 // Route 3 — a wind-scoured desert pass between Stonehollow (north) and
 // Sunreach (south). Sandstorm weather, ledges along the road, ground/fighting
@@ -33,6 +34,17 @@ export const ROUTE_3: MapDef = {
   ],
   signs: [{ x: 5, y: 4, text: 'ROUTE 3 — sandstorm country. Sunreach lies south.' }],
   npcs: [
+    trainerNpc({
+      name: 'Hiker Marlo',
+      at: [2, 4],
+      facing: 'right',
+      sprite: 'hiker',
+      team: [['geodude', 15], ['mankey', 16]],
+      reward: 800,
+      intro: 'Sand, sun and a good scrap!',
+      defeat: 'Phew. I need water.',
+      sight: 3,
+    }),
     {
       id: 'Ranger Dune',
       x: 8,
@@ -75,6 +87,7 @@ export const ROUTE_3: MapDef = {
       },
     },
   ],
+  forage: [{ x: 2, y: 9 }, { x: 9, y: 11 }],
   items: [
     { x: 9, y: 2, item: 'hyper-potion', qty: 1, flag: 'route3-hyperpotion' },
     { x: 2, y: 8, item: 'ultra-ball', qty: 2, flag: 'route3-ultraballs' },

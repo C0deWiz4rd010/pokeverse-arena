@@ -3,7 +3,7 @@
  * the PixiJS renderer, painted statically at the art's own resolution and scaled up with hard edges.
  */
 import { SHEET_IDS, SHEET_URL, TILE_PX, type Rect, type SheetId } from './atlas';
-import { makePropSheet } from './props';
+import { makeLakeSheet, makePropSheet } from './props';
 import type { Op, ScenePlan, SpriteOp } from './plan';
 
 export const VOID = '#05060f';
@@ -23,7 +23,12 @@ export function loadSheets(): Promise<Sheets> {
         return [id, img] as const;
       }),
     );
-    return new Map<SheetId, CanvasImageSource>([...entries, ['props', makePropSheet()]]);
+    const water = entries.find(([id]) => id === 'water')![1];
+    return new Map<SheetId, CanvasImageSource>([
+      ...entries,
+      ['props', makePropSheet()],
+      ['lake', makeLakeSheet(water, water.naturalWidth, water.naturalHeight)],
+    ]);
   })().catch((e: unknown) => {
     loading = null;
     throw e;

@@ -18,6 +18,24 @@ describe('rpg battle outcome', () => {
     expect(first.save.battle!.setup).toBe(wild);
   });
 
+  it('shares one Nuzlocke catch among five Depths floors', () => {
+    const wild = { kind: 'wild' as const, foeSpecies: 'zubat', foeLevel: 40, foeCatchRate: 255 };
+    const first = openCheckpoint({ ...defaultSave('Red', true), map: 'depths:a:1' }, wild);
+    expect(first.save.nuzlocke!.usedEncounters).toEqual(['depths:zone:1']);
+    expect(openCheckpoint({ ...first.save, map: 'depths:a:5' }, wild).catchAllowed).toBe(false);
+    expect(openCheckpoint({ ...first.save, map: 'depths:a:6' }, wild).catchAllowed).toBe(true);
+  });
+
+  it('ends a camp meal at the Center and on a wipe, keeping the day’s claims', () => {
+    const camp = { meal: 'stew' as const, fed: '2026-12-23', played: '2026-12-23' };
+    const s = { ...defaultSave(), party: [mon(0)], camp };
+    const claims = { fed: camp.fed, played: camp.played };
+    expect(healAtCenter(s).camp).toEqual(claims);
+    expect(whiteout(s).camp).toEqual(claims);
+    expect(s.camp).toEqual(camp);
+    expect(healAtCenter(defaultSave())).not.toHaveProperty('camp');
+  });
+
   it('decides what a loaded save needs', () => {
     const s = defaultSave();
     expect(wipeVerdict(s)).toBe('none');

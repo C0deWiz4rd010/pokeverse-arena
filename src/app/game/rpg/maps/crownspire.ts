@@ -11,7 +11,7 @@ const ROWS = [
   'TPPPPPPPPPPPT',
   'TPRRRPPPRRRPT',
   'TPHDHPPPHDHPT',
-  'TPPPPP!PPPPPT',
+  'TPPP!P!PPPPPT',
   'TPffPPPPPffPT',
   'TPPPPPPPPPPPT',
   'TPPPPPPPPPPPT',
@@ -34,6 +34,7 @@ export const CROWNSPIRE: MapDef = {
     { x: 6, y: 2, to: 'elite-hall', toX: 4, toY: 14, toFacing: 'up' },
   ],
   signs: [{ x: 6, y: 6, text: 'ELITE HALL — where champions are made. Trainers enter; legends leave.' }],
+  board: { x: 4, y: 6 },
   npcs: [
     {
       id: 'Gatekeeper Sol',

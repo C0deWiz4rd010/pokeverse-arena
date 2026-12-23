@@ -2,7 +2,9 @@ import { MAPS } from '../../../game/rpg/maps';
 import { THEMES, buildingFor, themeFor } from '../../../game/rpg/regions';
 import { TILE_PX } from './atlas';
 import { findBuildings } from './buildings';
-import { buildScene, treeSpots } from './scene';
+import { buildScene, gardenPlants, treeSpots } from './scene';
+import { GROW_MS } from '../../../game/rpg/garden';
+import { depthsMap } from '../../../game/rpg/depths/layout';
 
 const maps = Object.values(MAPS);
 
@@ -48,5 +50,38 @@ describe('overworld scene', () => {
     // from the left edge of the forest: pairs packed away from the open side
     expect(treeSpots((x) => x < 3, 0, 6).map((t) => t.x)).toEqual([-1, 1]);
     expect(treeSpots((x) => x === 4, 0, 6)).toEqual([{ x: 3.5, lone: true }]);
+  });
+
+  it('draws Depths features and shows which are used up', () => {
+    const map = depthsMap('depths:q:8')!;
+    const spent = new Set(map.signs.map((s) => `${s.x},${s.y}`));
+    const fresh = buildScene(map);
+    const used = buildScene(map, spent);
+    expect(used.lights.length).toBeLessThan(fresh.lights.length);
+    expect(used.decor).not.toEqual(fresh.decor);
+  });
+
+  it('puts a signboard where the notice board is', () => {
+    const base = MAPS['route-1']!;
+    const map = { ...base, board: { x: 3, y: 3 } };
+    expect(buildScene(map).lights.length).toBe(buildScene(base).lights.length + 1);
+  });
+
+  it('grows a plant from seedling to leaves to fruit', () => {
+    const map = { ...MAPS['route-1']!, plots: [{ x: 5, y: 8 }, { x: 6, y: 8 }, { x: 5, y: 9 }, { x: 6, y: 9 }] };
+    const grow = GROW_MS['oran-berry'];
+    const plot = (left: number) => ({ berry: 'oran-berry' as const, readyAt: 1000 + left });
+    const plants = gardenPlants(map, [null, plot(grow), plot(grow / 2), plot(0)], 1000);
+    expect(plants.map((p) => [p.x, p.y, p.stage])).toEqual([
+      [6, 8, 'sprout'],
+      [5, 9, 'leafy'],
+      [6, 9, 'ripe'],
+    ]);
+  });
+
+  it('carries a sea at the edge of a map on beyond it', () => {
+    const plan = buildScene(MAPS['glimmer-cove']!);
+    expect(plan.water.some((w) => w.x > MAPS['glimmer-cove']!.width)).toBe(true);
+    expect(plan.water.some((w) => w.y > MAPS['glimmer-cove']!.height)).toBe(true);
   });
 });

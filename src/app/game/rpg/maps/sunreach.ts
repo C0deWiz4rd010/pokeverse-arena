@@ -8,7 +8,7 @@ const ROWS = [
   'TSSSSSPSSSSST',
   'TSRRRSSSRRRST',
   'TSHDHSSSHDHST',
-  'TSSSSSfSSSSST',
+  'TSSSSSfS!SSST',
   'TSSf~~~~~fSST',
   'TSSSSSSSSSSST',
   'TSSSRRRRRSSST',
@@ -39,6 +39,7 @@ export const SUNREACH: MapDef = {
     { x: 6, y: 4, text: 'SUNREACH GYM — Leader Vala, the Blazing Fist.' },
     { x: 5, y: 10, text: 'SOUTH — Route 4 to Mistfall. Knuckle Badge required.' },
   ],
+  board: { x: 8, y: 4 },
   npcs: [
     {
       id: 'Fisher Manu',

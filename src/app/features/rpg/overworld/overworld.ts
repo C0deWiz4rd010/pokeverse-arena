@@ -16,9 +16,10 @@ import { VOID, drawOp, drawRect, loadSheets, paintScene, type Painted, type Shee
 import { CHAR_LIFT, TILE_PX, charFrameRect, type Rect } from './atlas';
 import { lookFor } from '../../../game/rpg/trainer/cast-looks';
 import { TrainerArt } from '../ui/trainer-art';
-import { buildScene } from './scene';
+import { buildScene, gardenPlants, spentOn, type GardenPlant } from './scene';
+import { plotsOf } from '../../../game/rpg/garden';
 import type { ScenePlan } from './plan';
-import { BERRY_DOTS, ITEM_BALL } from './props';
+import { ITEM_BALL, LEAFY_PLANT, SPROUT_PLANT, berryCluster, plantFruit } from './props';
 import { crittersOf, critterFrame, type CritterState } from './critter-sprites';
 import { EMOTES, type EmoteKey } from '../../../game/rpg/cast';
 import { themeFor, type Theme } from '../../../game/rpg/regions';
@@ -35,6 +36,8 @@ const REDUCED =
 const STEP_MS = 140;
 
 interface Scene {
+  /** Map, staging and dirty counter the plan was built from. */
+  readonly key: string;
   readonly mapId: string;
   readonly plan: ScenePlan;
   readonly theme: Theme;
@@ -78,8 +81,9 @@ export class OverworldComponent implements OnDestroy {
   private cssH = 0;
   private emotes = new Map<string, { key: EmoteKey; until: number }>();
 
-  /** Today's ripeness of the map's berry bushes, re-read only when something changed. */
+  /** Today's ripeness of the map's berry bushes and garden plots, re-read only when something changed. */
   private bushes: { x: number; y: number; ripe: boolean }[] = [];
+  private plants: GardenPlant[] = [];
   private bushKey = '';
   private sky = 0xffffff;
   private fire = 0;
@@ -178,9 +182,12 @@ export class OverworldComponent implements OnDestroy {
   };
 
   private sceneOf(sheets: Sheets, map: MapDef): Scene {
-    if (this.scene?.mapId !== map.id) {
-      const plan = buildScene(map);
-      this.scene = { mapId: map.id, plan, theme: themeFor(map.id), painted: paintScene(sheets, plan), critters: crittersOf(map) };
+    const key = `${map.id}:${map.variant ?? ''}:${this.svc.mapDirty()}`;
+    if (this.scene?.key !== key) {
+      // walking never leaves a map without a warp, but a choice in a dialogue does
+      if (this.scene && this.scene.mapId !== map.id) this.movement.snap();
+      const plan = buildScene(map, spentOn(map, this.svc.game()));
+      this.scene = { key, mapId: map.id, plan, theme: themeFor(map.id), painted: paintScene(sheets, plan), critters: crittersOf(map) };
     }
     return this.scene;
   }
@@ -228,7 +235,11 @@ export class OverworldComponent implements OnDestroy {
     const [col, row] = scene.theme.kind === 'outdoor' ? scene.theme.bush : [1, 10];
     for (const b of this.bushes) {
       drawOp(ctx, sheets, { s: 'nature', sx: col * TILE_PX, sy: row * TILE_PX, w: TILE_PX, h: TILE_PX, x: b.x * TILE_PX, y: b.y * TILE_PX, tint: b.ripe ? undefined : 0x9aa39a });
-      if (b.ripe) prop(BERRY_DOTS, b.x, b.y);
+      if (b.ripe) prop(berryCluster(), b.x, b.y);
+    }
+    for (const p of this.plants) {
+      prop(p.stage === 'sprout' ? SPROUT_PLANT : LEAFY_PLANT, p.x, p.y);
+      if (p.stage === 'ripe') prop(plantFruit(p.berry), p.x, p.y);
     }
   }
 
@@ -262,10 +273,14 @@ export class OverworldComponent implements OnDestroy {
   }
 
   private refreshBushes(map: MapDef): void {
-    const key = `${map.id}:${this.svc.mapDirty()}`;
+    const game = this.svc.game();
+    // plants grow by the clock, so their stage is part of the key
+    const plants = game ? gardenPlants(map, plotsOf(game), Date.now()) : [];
+    const key = `${map.id}:${this.svc.mapDirty()}:${plants.map((p) => `${p.x},${p.y},${p.stage},${p.berry}`).join()}`;
     if (key === this.bushKey) return;
     this.bushKey = key;
     this.bushes = (map.forage ?? []).map((f) => ({ x: f.x, y: f.y, ripe: this.svc.canForageAt(f.x, f.y) }));
+    this.plants = plants;
   }
 
   /** The same mood, night, cave gloom and glows the Pixi renderer lays over the scene. */

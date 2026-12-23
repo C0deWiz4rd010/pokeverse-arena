@@ -830,4 +830,50 @@ describe('TeamBuilderService', () => {
     expect(await svc.add('pikachu')).toBe(true);
     expect(await svc.add('missingno')).toBe(false);
   });
+
+  describe('copies from the Adventure', () => {
+    const copy = (id: number, level = 12) => ({
+      id,
+      nickname: '',
+      ability: '',
+      moves: [],
+      level,
+      natureName: '',
+    });
+
+    it('fills free slots only, never replacing anyone, and reports duplicates', async () => {
+      const { svc } = setup();
+      await svc.ready;
+      await svc.add('mew');
+      const first = await svc.addStored([
+        copy(1),
+        copy(4),
+        copy(7),
+        copy(25),
+        copy(133),
+        copy(152),
+      ]);
+      expect(first).toEqual({ added: 5, waiting: 0, duplicates: 0, noRoom: 1 });
+      expect(svc.team().map((m) => m.id)).toEqual([151, 1, 4, 7, 25, 133]);
+      const again = await svc.addStored([copy(1), copy(152)]);
+      expect(again).toEqual({ added: 0, waiting: 0, duplicates: 1, noRoom: 1 });
+    });
+
+    it('adds nothing twice when asked twice at once', async () => {
+      const { svc } = setup();
+      const results = await Promise.all([svc.addStored([copy(25)]), svc.addStored([copy(25)])]);
+      expect(results.map((r) => r.added)).toEqual([1, 0]);
+      expect(svc.team()).toHaveLength(1);
+    });
+
+    it('keeps what cannot be loaded offline as pending', async () => {
+      const { svc, api } = setup();
+      await svc.ready;
+      api.pokemon.mockRejectedValue(new Error('offline'));
+      expect(await svc.addStored([copy(25)])).toMatchObject({ added: 0, waiting: 1 });
+      expect(svc.pending()).toEqual([copy(25)]);
+      await settle();
+      expect(savedRoster()).toMatchObject([{ id: 25 }]);
+    });
+  });
 });

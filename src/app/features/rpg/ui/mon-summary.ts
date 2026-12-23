@@ -24,6 +24,7 @@ import { TypeBadgeComponent } from '../../../core/ui/type-badge/type-badge';
 import { natureByName } from '../../../core/utils/natures';
 import { quickStats, type StatKey } from '../../../core/utils/stat-calculator';
 import { abilityById, isAbilityId, itemName } from '../../../game/engine';
+import { happinessOf, hearts } from '../../../game/rpg/happiness';
 import { xpProgress } from '../../../game/rpg/xp';
 import { IndividualService, type MoveInfo } from '../state/individual.service';
 import { MoveCardComponent } from './move-card';
@@ -77,6 +78,7 @@ interface Details {
               <span class="bar" role="progressbar" [attr.aria-label]="'XP of {0}' | t: [name()]" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="xp().pct"><span [style.width.%]="xp().pct"></span></span>
               <p class="sub">{{ 'XP: {0}' | t: [(m.xp | pvNumber)] }} · {{ '{0} to next' | t: [xp().span - xp().into] }}</p>
             </div>
+            <p class="friendship" role="img" [attr.aria-label]="'Friendship {0} of 5' | t: [friendship()]">@for (n of HEARTS; track n) {<span [class.full]="n <= friendship()">♥&#xFE0E;</span>}</p>
             <p class="sub">{{ m.heldItem ? ('Holding: {0}' | t: [item()] : true) : ('Holding nothing' | t) }}</p>
           </div>
         </header>
@@ -215,6 +217,8 @@ export class MonSummaryComponent {
     return officialArtwork(m.dexId, m.shiny);
   });
   protected readonly xp = computed(() => xpProgress(this.mon()?.xp ?? 0, this.mon()?.level ?? 1));
+  protected readonly HEARTS = [1, 2, 3, 4, 5];
+  protected readonly friendship = computed(() => hearts(happinessOf(this.mon() ?? {})));
   protected readonly item = computed(() => itemName(this.mon()?.heldItem));
   protected readonly nature = computed(() => natureByName(this.mon()?.nature ?? ''));
   protected readonly ability = computed(() => {

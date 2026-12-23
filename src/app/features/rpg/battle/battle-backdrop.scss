@@ -82,6 +82,19 @@ span { position: absolute; }
 :host([data-ground='grass']) .floor { background: repeating-linear-gradient(180deg, transparent 0 14px, rgba(20, 70, 30, 0.16) 14px 18px), linear-gradient(180deg, #7cc15a 0 6px, #5ba34a 6px, #3f7f3e); }
 :host([data-ground='sand']) .floor { background: repeating-linear-gradient(180deg, transparent 0 14px, rgba(150, 90, 30, 0.14) 14px 18px), linear-gradient(180deg, #f6d488 0 6px, #e8bd6a 6px, #c99347); }
 :host([data-ground='snow']) .floor { background: repeating-linear-gradient(180deg, transparent 0 14px, rgba(90, 130, 180, 0.12) 14px 18px), linear-gradient(180deg, #fff 0 6px, #e2eef8 6px, #a9c3dc); }
+:host([data-ground='rock']) .floor {
+  /* pebbles on tiles of unequal size, so that no grid shows */
+  background:
+    radial-gradient(ellipse 11px 4px at 22% 38%, rgba(60, 30, 20, 0.34) 96%, transparent) 0 0 / 197px 83px,
+    radial-gradient(ellipse 6px 3px at 71% 64%, rgba(60, 30, 20, 0.3) 96%, transparent) 0 0 / 131px 59px,
+    radial-gradient(ellipse 8px 3px at 58% 24%, rgba(255, 220, 180, 0.24) 96%, transparent) 0 0 / 173px 71px,
+    repeating-linear-gradient(180deg, transparent 0 14px, rgba(70, 30, 15, 0.14) 14px 18px),
+    linear-gradient(180deg, #c99a78 0 6px, #a87658 6px, #6c4638);
+}
+/* the crater: the snowy range turns to bare brown rock under a dusty violet sky */
+:host([data-scenery='crater']) .sky { background: linear-gradient(180deg, #6b5a94 0%, #b98a9c 45%, #e8b890 70%); }
+:host([data-scenery='crater']) .clouds { opacity: 0.35; }
+:host([data-scenery='crater']) .layer.loop { filter: sepia(1) saturate(1.5) hue-rotate(-14deg) brightness(0.72); }
 :host([data-ground='stone']) .floor {
   background:
     repeating-linear-gradient(90deg, transparent 0 46px, rgba(20, 20, 45, 0.3) 46px 49px),

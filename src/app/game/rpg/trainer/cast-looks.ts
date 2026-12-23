@@ -87,6 +87,15 @@ const CAST_LOOKS: Readonly<Record<CastKey, TrainerLook>> = {
   // Sam, bug catcher
   frog: look({ hat: 'sunhat', hatColor: '#e8d890', accent: '#3a8a3a', hairColor: '#2e2420', top: 'tee', topColor: '#7ac04a', shirtColor: '#f4f1e8', legColor: '#8a6a3a', shorts: true, pack: '#3a8a5a', glasses: true, mouth: 'grin', eyeColor: '#5a3a28' }),
 
+  // Jonas, who sleeps under the stars
+  camper: look({ hat: 'cap', hatColor: '#6aa84a', top: 'tee', topColor: '#e8823a', shorts: true, pack: '#3f9a6a' }),
+  angler: look({ hat: 'sunhat', hatColor: '#3f9a6a', hair: 'ponytail', hairColor: '#c98a3a', topColor: '#4fb0d8' }),
+  sailor: look({ hat: 'beanie', hatColor: '#3b66b8', hairColor: '#e8c45a', top: 'tee', topColor: '#f4f0e8', shirtColor: '#3b66b8' }),
+  dancer: look({ hair: 'bun', hairColor: '#c84f8a', top: 'dress', topColor: '#c84f8a', legColor: FAIR, eyes: 'happy' }),
+  astronomer: look({ hat: 'hood', hatColor: '#2c2a3e', top: 'robe', topColor: '#5a4a9e', accent: '#f0b838', glasses: true }),
+  collector: look({ hair: 'curly', hairColor: '#e8e4f0', top: 'coat', topColor: '#8a5a32', glasses: true, beard: true }),
+  psychic: look({ hair: 'long', hairColor: '#3f8f6a', hat: 'headband', hatColor: '#8a5ac0', top: 'robe', topColor: '#8a5ac0' }),
+
   /* leaders, league, legends */
   // Chitin, the swarm keeper
   leader: look({ skin: WARM, hat: 'goggles', hatColor: '#3a4a2a', accent: '#f0e040', hair: 'spiky', hairColor: '#4a9a3a', top: 'coat', topColor: '#8ab83a', shirtColor: '#3a4a2a', legColor: '#3a4a2a', shoeColor: '#2c3420', eyeColor: '#b83a3a', mouth: 'grin' }),

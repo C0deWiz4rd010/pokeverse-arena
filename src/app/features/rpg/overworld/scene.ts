@@ -2,13 +2,15 @@
  * What to draw where: turns a map and its region theme into a {@link ScenePlan} that both the
  * PixiJS and the canvas renderer draw. Pure; walkability is never decided here.
  */
+import { isDepths } from '../../../game/rpg/depths/ids';
 import { buildingFor, themeFor, type CaveTheme, type OutdoorTheme, type TreeArt } from '../../../game/rpg/regions';
-import type { MapDef, TileKind } from '../../../game/rpg/rpg-types';
+import { GROW_MS } from '../../../game/rpg/garden';
+import type { BerryId, MapDef, Plot, RpgSave, TileKind } from '../../../game/rpg/rpg-types';
 import { TILE_PX, blobCell, blobMask, tileHash } from './atlas';
 import { drawBuilding, findBuildings } from './buildings';
 import { furnishRoom } from './interiors';
-import { FLOWERS } from './props';
-import { emptyPlan, solid, sprite, type ScenePlan } from './plan';
+import { DRY_BASIN, FLOWERS, FULL_POOL, SOIL_BED, SPARKLES, STAIRWELL, STAR_GLINTS } from './props';
+import { emptyPlan, solid, sprite, type Op, type ScenePlan } from './plan';
 
 /** Tiles of scenery beyond the map's edge: enough to fill the widest field. */
 export const MARGIN_X = 14;
@@ -30,13 +32,41 @@ export function kindAt(map: MapDef, x: number, y: number, outside: TileKind = 't
       (w.x === map.width - 1 && x >= map.width && y === w.y);
     if (exit) return map.tiles[w.y]![w.x]!;
   }
-  return outside;
+  // a sea that touches the edge goes on beyond it
+  const edge = map.tiles[Math.min(Math.max(y, 0), map.height - 1)]?.[Math.min(Math.max(x, 0), map.width - 1)];
+  return edge === 'water' ? edge : outside;
 }
 
-export function buildScene(map: MapDef): ScenePlan {
+const NONE_SPENT: ReadonlySet<string> = new Set();
+
+/** The "x,y" of the veins and springs used up on the floor on screen. */
+export function spentOn(map: MapDef, save: RpgSave | null): ReadonlySet<string> {
+  return isDepths(map.id) ? new Set(save?.depths?.run?.used) : NONE_SPENT;
+}
+
+/** A garden plant as it is drawn: a seedling up to half time, then leaves, then fruit. */
+export interface GardenPlant {
+  readonly x: number;
+  readonly y: number;
+  readonly stage: 'sprout' | 'leafy' | 'ripe';
+  readonly berry: BerryId;
+}
+
+/** The plots with something growing in them. */
+export function gardenPlants(map: MapDef, plots: readonly (Plot | null)[], now: number): GardenPlant[] {
+  return (map.plots ?? []).flatMap((p, i) => {
+    const plot = plots[i];
+    if (!plot) return [];
+    const left = plot.readyAt - now;
+    const stage = left <= 0 ? 'ripe' : left <= GROW_MS[plot.berry] / 2 ? 'leafy' : 'sprout';
+    return [{ x: p.x, y: p.y, stage, berry: plot.berry }];
+  });
+}
+
+export function buildScene(map: MapDef, spent: ReadonlySet<string> = NONE_SPENT): ScenePlan {
   const theme = themeFor(map.id);
   if (theme.kind === 'interior') return furnishRoom(map, theme);
-  if (theme.kind === 'cave') return caveScene(map, theme);
+  if (theme.kind === 'cave') return caveScene(map, theme, spent);
   return outdoorScene(map, theme);
 }
 
@@ -124,7 +154,9 @@ function outdoorScene(map: MapDef, theme: OutdoorTheme): ScenePlan {
   const busy = (x: number, y: number): boolean =>
     map.warps.some((w) => w.x === x && w.y === y) ||
     map.items.some((i) => i.x === x && i.y === y) ||
-    !!map.forage?.some((f) => f.x === x && f.y === y);
+    !!map.forage?.some((f) => f.x === x && f.y === y) ||
+    !!map.plots?.some((p) => p.x === x && p.y === y);
+  const boards = map.board ? [...map.signs, map.board] : map.signs;
   const tuft = theme.tufts[0]!;
   let hasTall = false;
   /** Whether a walker can get next to the columns around a tree. */
@@ -150,12 +182,15 @@ function outdoorScene(map: MapDef, theme: OutdoorTheme): ScenePlan {
       if (k === 'water') {
         const mask = blobMask((dx, dy) => at(x + dx, y + dy) === 'water');
         const [cx, cy] = blobCell(mask);
-        plan.ground.push(sprite('water', theme.water[0] + cx, theme.water[1] + cy, px, py));
+        plan.ground.push(sprite(theme.starLake ? 'lake' : 'water', theme.water[0] + cx, theme.water[1] + cy, px, py));
         // the ripple frames are painted on the blue of the grass and sand waters only
         plan.water.push({ x, y, open: mask === 255, ripple: theme.water[0] === 0 });
+        if (theme.waterGlow && x % 2 === 0 && y % 2 === 0) plan.lights.push({ x: px + 8, y: py + 8, r: 28, color: theme.waterGlow, always: true, power: 0.45 });
       }
     }
   }
+
+  if (theme.starLake) starGlints(plan, map);
 
   for (let y = y0; y <= y1; y++) {
     const inMapRow = y >= 0 && y < map.height;
@@ -197,8 +232,13 @@ function outdoorScene(map: MapDef, theme: OutdoorTheme): ScenePlan {
       }
     }
 
-    // signboards stand where the map's signs are, whatever the tile below
-    for (const s of map.signs) {
+    // tilled soil under the garden plots
+    for (const p of map.plots ?? []) {
+      if (p.y === y) plan.decor.push({ s: 'props', ...SOIL_BED, w: TILE_PX, h: TILE_PX, x: p.x * TILE_PX, y: p.y * TILE_PX });
+    }
+
+    // signboards stand where the map's signs and notice board are, whatever the tile below
+    for (const s of boards) {
       if (s.y !== y) continue;
       plan.decor.push(sprite('element', 6, 3, s.x * TILE_PX, (s.y - 1) * TILE_PX, 1, 2));
       plan.lights.push({ x: s.x * TILE_PX + 8, y: s.y * TILE_PX, r: 14, color: 0xffe0b0, power: 0.35 });
@@ -250,7 +290,7 @@ function outdoorScene(map: MapDef, theme: OutdoorTheme): ScenePlan {
     for (let x = 0; x < map.width; x++) {
       const h = tileHash(x + 3, y + 11);
       if (map.tiles[y]![x] !== 'tree' || at(x, y + 1) === 'tree' || h % 5 > 1) continue;
-      if (map.signs.some((s) => s.x === x && (s.y === y || s.y === y + 1))) continue;
+      if (boards.some((s) => s.x === x && (s.y === y || s.y === y + 1))) continue;
       if (houses.some((b) => Math.abs(b.doorX - x) <= b.w && Math.abs(b.doorY - y) <= 2)) continue;
       const [col, row] = theme.undergrowth[(h >>> 5) % theme.undergrowth.length]!;
       const px = x * TILE_PX + ((h >>> 9) % 5) - 2, py = y * TILE_PX + 2 + ((h >>> 13) % 3);
@@ -262,6 +302,15 @@ function outdoorScene(map: MapDef, theme: OutdoorTheme): ScenePlan {
     plan.cover = { s: 'detail', sx: tuft[0] * TILE_PX, sy: tuft[1] * TILE_PX + 8, w: TILE_PX, h: 8, x: 0, y: 0, tint: theme.tuftTint };
   }
   return plan;
+}
+
+/** The two-tile picture of glints and shard, in the middle of the map's lake. */
+function starGlints(plan: ScenePlan, map: MapDef): void {
+  const lake = map.tiles.flatMap((row, y) => row.flatMap((k, x) => (k === 'water' ? [{ x, y }] : [])));
+  if (!lake.length) return;
+  const mid = (at: (t: { x: number; y: number }) => number): number => (Math.min(...lake.map(at)) + Math.max(...lake.map(at)) + 1) * (TILE_PX / 2);
+  const size = 2 * TILE_PX;
+  plan.decor.push({ s: 'props', ...STAR_GLINTS, w: size, h: size, x: mid((t) => t.x) - TILE_PX, y: mid((t) => t.y) - TILE_PX });
 }
 
 /** A door without a house: a way into the rock beside it. */
@@ -282,7 +331,41 @@ function caveMouth(plan: ScenePlan, x: number, y: number, tone: 'brown' | 'grey'
 /** Rock formations on the volcano sheet: [column, row, rows]. */
 const SPIKES: readonly (readonly [number, number, number])[] = [[4, 5, 1], [7, 5, 1], [4, 6, 2], [7, 6, 2]];
 
-function caveScene(map: MapDef, theme: CaveTheme): ScenePlan {
+const prop = (at: { sx: number; sy: number }, x: number, y: number): Op => ({ s: 'props', ...at, w: TILE_PX, h: TILE_PX, x, y });
+
+/**
+ * A crystal vein: a pair of ore rocks with a glint on them, so that it differs in shape from the
+ * single shards that only decorate. Broken off, one bare rock is left.
+ */
+function vein(plan: ScenePlan, theme: CaveTheme, px: number, py: number, spent: boolean): void {
+  if (spent) {
+    plan.decor.push(sprite('nature', 6, 14, px, py));
+    return;
+  }
+  const crystal = theme.crystals[1]!;
+  plan.decor.push(
+    sprite('nature', crystal[0], crystal[1], px + 2, py - 8),
+    sprite('nature', 4, 15, px - 4, py - 2),
+    sprite('nature', 5, 15, px + 4, py + 1),
+    prop(SPARKLES, px, py - 7),
+  );
+  plan.lights.push({ x: px + 8, y: py + 6, r: 34, color: 0x5ab8ff, always: true });
+}
+
+/** A round pool in a rim of stone, full or dry. */
+function spring(plan: ScenePlan, px: number, py: number, spent: boolean): void {
+  plan.decor.push(prop(spent ? DRY_BASIN : FULL_POOL, px, py));
+  if (!spent) plan.lights.push({ x: px + 8, y: py + 8, r: 22, color: 0x9ae8ff, always: true });
+}
+
+/** The way out of a floor: two rails and three rungs in white light. */
+function ladder(plan: ScenePlan, px: number, py: number): void {
+  plan.decor.push(solid(px + 3, py - 4, 2, 19, 0xd8b078), solid(px + 11, py - 4, 2, 19, 0xd8b078));
+  for (const row of [0, 5, 10]) plan.decor.push(solid(px + 5, py + row, 6, 2, 0xf0d0a0));
+  plan.lights.push({ x: px + 8, y: py + 4, r: 34, color: 0xffffff, always: true });
+}
+
+function caveScene(map: MapDef, theme: CaveTheme, spent: ReadonlySet<string>): ScenePlan {
   const plan = emptyPlan();
   // no corridor beyond the edge: the rock closes all around, and the way out is drawn below
   const wall = (x: number, y: number): boolean => (map.tiles[y]?.[x] ?? 'wall') === 'wall';
@@ -291,7 +374,7 @@ function caveScene(map: MapDef, theme: CaveTheme): ScenePlan {
       const px = x * TILE_PX, py = y * TILE_PX;
       const h = tileHash(x, y);
       const speckle = h % 6 === 0 ? theme.speckles[(h >>> 8) % theme.speckles.length]! : theme.floor;
-      plan.ground.push(sprite('floor', speckle[0], speckle[1], px, py));
+      plan.ground.push(sprite('floor', speckle[0], speckle[1], px, py, 1, 1, theme.floorTint));
       if (wall(x, y)) {
         const n = wall(x, y - 1), s = wall(x, y + 1), w = wall(x - 1, y), e = wall(x + 1, y);
         // a plateau: its front face shows where floor lies to the south
@@ -304,7 +387,7 @@ function caveScene(map: MapDef, theme: CaveTheme): ScenePlan {
           const [c, r, rows] = SPIKES[(h >>> 8) % SPIKES.length]!;
           plan.decor.push(sprite('volcano', c, r, px, py - (rows - 1) * TILE_PX * 0.5, 1, rows, 0xc0c0d0));
         }
-        if (s === false && x >= 0 && x < map.width && h % 3 === 0) {
+        if (s === false && x >= 0 && x < map.width && h % (theme.crystalEvery ?? 3) === 0) {
           const c = theme.crystals[(h >>> 4) % theme.crystals.length]!;
           plan.decor.push(sprite('nature', c[0], c[1], px, py - 3));
           const color = [0xff9a50, 0x5ab8ff, 0xe47ad8, 0x9ae060][theme.crystals.indexOf(c)]!;
@@ -316,7 +399,17 @@ function caveScene(map: MapDef, theme: CaveTheme): ScenePlan {
       }
     }
   }
+  for (const s of map.signs) {
+    const px = s.x * TILE_PX, py = s.y * TILE_PX;
+    if (s.text === 'depths:vein') vein(plan, theme, px, py, spent.has(`${s.x},${s.y}`));
+    else if (s.text === 'depths:spring') spring(plan, px, py, spent.has(`${s.x},${s.y}`));
+    else if (s.text === 'depths:exit') ladder(plan, px, py);
+  }
   for (const w of map.warps) {
+    if (w.to === '@deeper') {
+      plan.decor.push(prop(STAIRWELL, w.x * TILE_PX, w.y * TILE_PX));
+      continue;
+    }
     // the way out: a gap in the rock below the warp with daylight falling in over the floor
     const px = w.x * TILE_PX, py = (w.y + 1) * TILE_PX;
     plan.ground.push(sprite('floor', theme.floor[0], theme.floor[1], px, py));

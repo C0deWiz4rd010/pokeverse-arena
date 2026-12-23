@@ -187,6 +187,31 @@ describe('RpgBattleComponent', () => {
     expect(svc.game()!.party[0]!.currentHp).toBe(100);
   });
 
+  it('brings the meal and friendship into the fight, for the own side only', async () => {
+    start([mon('brute', 100, { happiness: 159 })], 'dummy');
+    svc.game.set({ ...svc.game()!, camp: { meal: 'salad' } });
+    const f = await mount();
+    const inner = f.componentInstance as unknown as { tb: { active(n: 0 | 1): { battler: Battler; maxHp: number } } };
+    expect(inner.tb.active(0).battler.stats.speed).toBe(220);
+    expect(inner.tb.active(0).maxHp).toBe(100);
+    expect(inner.tb.active(1).battler.stats.speed).toBe(10);
+    await press(f, 'Fight');
+    await press(f, 'Pound');
+    expect(svc.party()[0]!.happiness).toBeGreaterThanOrEqual(161);
+  });
+
+  it('puts new trust into the result, after the XP, even without the evolution lookup', async () => {
+    start([mon('brute', 100, { happiness: 159 })], 'dummy');
+    const f = await mount();
+    await press(f, 'Fight');
+    await press(f, 'Pound');
+    const inner = f.componentInstance as unknown as { resultLines(): { text: string }[] };
+    const texts = inner.resultLines().map((l) => l.text);
+    expect(texts.indexOf('{0} trusts you completely.')).toBeGreaterThan(texts.indexOf('{0} gained {1} XP!'));
+    expect(el(f).querySelector('.rb-gains')!.textContent).toContain('Brute trusts you completely.');
+    expect(svc.toast()).toBeNull();
+  });
+
   it('keeps the result lines as templates and uses plain groups for the commands', async () => {
     start([mon('brute')], 'dummy');
     const f = await mount();

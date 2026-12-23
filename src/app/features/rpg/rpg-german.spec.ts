@@ -7,6 +7,12 @@ import { BADGE_BOONS } from '../../game/rpg/boons';
 import { ITEMS } from '../../game/rpg/items-catalog';
 import { MAPS } from '../../game/rpg/maps';
 import { QUESTS } from '../../game/rpg/quests';
+import { DISHES } from '../../game/rpg/cooking';
+import { DEPTHS_REWARDS, wardenTrainer } from '../../game/rpg/depths/tables';
+import { DEPTHS_RELICS } from '../../game/rpg/depths/ids';
+import { exchangeMenu, exitMenu, petraClosed, petraGreeting, recordsLine, relicMenu, startMenu, wardenDone } from '../../game/rpg/depths/script';
+import { rivalNpc } from '../../game/rpg/rival';
+import { CALLS } from '../../game/rpg/story';
 import type { ScriptNode, TrainerDef } from '../../game/rpg/rpg-types';
 
 /**
@@ -54,6 +60,35 @@ describe('Adventure in German', () => {
     }
     expect(texts.length).toBeGreaterThan(50);
     expect(missingExact(texts)).toEqual([]);
+  });
+
+  it('translates the rival, Oak’s calls and the camp dishes', () => {
+    const texts: string[] = CALLS.flatMap((c) => Object.values(c).flatMap((v) => (Array.isArray(v) ? v : [])) as ScriptNode[]).flatMap((n) => {
+      const out: string[] = [];
+      scriptTexts([n], out);
+      return out;
+    });
+    for (const stage of [1, 2, 3, 4, 5] as const) {
+      const npc = rivalNpc(stage, 0, 0, 'down');
+      scriptTexts(npc.script, texts);
+      if (npc.trainer) texts.push(...trainerTexts(npc.trainer));
+    }
+    for (const d of DISHES) texts.push(...Object.values(d).filter((v): v is string => typeof v === 'string' && /^[A-Z]/.test(v)));
+    expect(texts.length).toBeGreaterThan(30);
+    expect(missingExact(texts)).toEqual([]);
+  });
+
+  it('translates the Crystal Depths', () => {
+    const asked = new Set<string>();
+    const t = (text: string) => (asked.add(text), text);
+    const depths = { shards: 1, deepest: 5, best: 9, guardians: 1, runs: 1, lift: 6 };
+    const texts: string[] = trainerTexts(wardenTrainer(5));
+    for (const script of [petraClosed, petraGreeting(1, t), startMenu(6, true, t), relicMenu(DEPTHS_RELICS, t), exchangeMenu(99, {}, 0, t), recordsLine(depths, t), exitMenu(3, t), wardenDone])
+      scriptTexts(script, texts);
+    for (const r of DEPTHS_REWARDS) texts.push(...Object.values(r).filter((v): v is string => typeof v === 'string' && /^\d* ?[A-Z]/.test(v)));
+    expect(missingExact([...asked])).toEqual([]);
+    // what t() already filled in is no key any more; it was checked above
+    expect(missingExact(texts.filter((s) => !/\d|: /.test(s)))).toEqual([]);
   });
 
   it('translates items, held items, quests, badge boons and status tags', () => {

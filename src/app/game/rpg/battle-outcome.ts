@@ -2,6 +2,8 @@
  * What a battle starts with and leaves behind: the checkpoint, rewards, catches, burials, wipes and
  * evolutions. Pure; callers store the returned save.
  */
+import { areaOf } from './depths/ids';
+import { endRun } from './depths/run';
 import { buryFainted, consumeEncounter } from './nuzlocke';
 import { PARTY_MAX, healParty, partyAlive } from './party';
 import { NIGHT_CATCH_FLAG, NOCTURNAL_DEX } from './quests';
@@ -26,7 +28,7 @@ export function openCheckpoint(save: RpgSave, setup: BattleSetup): { save: RpgSa
   let next = save;
   let catchAllowed = true;
   if (setup.kind === 'wild' && save.nuzlocke) {
-    const r = consumeEncounter(save.nuzlocke, save.map);
+    const r = consumeEncounter(save.nuzlocke, areaOf(save.map));
     catchAllowed = r.catchAllowed;
     if (r.state !== save.nuzlocke) next = { ...save, nuzlocke: r.state };
   }
@@ -107,14 +109,23 @@ export function buryParty(
   return { save: withoutBattle(next), survivors: r.survivors, lost: r.lost };
 }
 
-/** Heal for free and return to the last Center. */
+/** A camp meal lasts until the next Center visit or wipe; the day's claims stay. */
+function withoutMeal(save: RpgSave): RpgSave {
+  if (!save.camp?.meal) return save;
+  const camp = { ...save.camp };
+  delete camp.meal;
+  return { ...save, camp };
+}
+
+/** Heal for free and return to the last Center; a Depths run ends here. */
 export function whiteout(save: RpgSave): RpgSave {
+  const ended = withoutMeal(endRun(save, 'wiped'));
   return withoutBattle({
-    ...save,
-    party: healParty(save.party),
-    map: save.respawn.map,
-    x: save.respawn.x,
-    y: save.respawn.y,
+    ...ended,
+    party: healParty(ended.party),
+    map: ended.respawn.map,
+    x: ended.respawn.x,
+    y: ended.respawn.y,
     facing: 'down',
   });
 }
@@ -128,7 +139,7 @@ function respawnHere(save: RpgSave): RpgSave['respawn'] {
 
 /** A Pokémon Center visit; this is now where a whiteout returns to. */
 export function healAtCenter(save: RpgSave): RpgSave {
-  return { ...save, party: healParty(save.party), respawn: respawnHere(save) };
+  return withoutMeal({ ...save, party: healParty(save.party), respawn: respawnHere(save) });
 }
 
 /**

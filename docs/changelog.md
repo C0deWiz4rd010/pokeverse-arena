@@ -4,6 +4,24 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.3.0 — 2026-12-23
+
+⛺ **New content for the Adventure** (phase B4 of the [plan v3.2](plan-v3.2.md)).
+
+### Added
+
+- **Camp:** rest on any route and cook five dishes from berries. A meal gives a small bonus until your next Pokémon
+  Center.
+- **Friendship:** wins, meals and playing together make friends of your team. Some Pokémon evolve because of it.
+- **Berry garden** in Verdant Town with four plots that grow in real time, also while the app is closed.
+- **Mass outbreaks:** one species a day gathers on one route, with better shiny odds.
+- **Notice boards** in all six towns with three requests a day.
+- **Crystal Depths:** a cave for Champions with new floors on every visit, a Warden every five floors and relics for your
+  team. Leave in time to keep all your shards.
+- **Your rival Blue** challenges you five times with a team chosen against your first partner.
+- **Two new places,** Glimmer Cove and Starfall Crater, 15 new trainers and calls from Prof. Oak that explain the game.
+- **Copy your Adventure team to the Team Builder.** Nothing there is overwritten.
+
 ## v3.2.3 — 2026-12-22
 
 🗺️ **Systems with depth** (phase B3 of the [plan v3.2](plan-v3.2.md)).

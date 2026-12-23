@@ -1,0 +1,108 @@
+import type { MapDef } from '../rpg-types';
+import { rivalNpc } from '../rival';
+import { parseTiles } from './legend';
+import { trainerNpc } from './trainer-npc';
+
+// Starfall Crater — where the star came down, open to Champions (west exit 0,6 → Stonehollow).
+const ROWS = [
+  'TTTTTTTTTTTTTTT',
+  'TooGGG,,,GGGooT',
+  'ToGGG,,,,,GGGoT',
+  'TGG,,oSSSo,,GGT',
+  'TGG,,SSSSSS,GGT',
+  'TG!GoS~~~SoGGGT',
+  'PPPPPS~~~SGGGGT',
+  'TGGGoS~~~SoGGGT',
+  'TGG,,SSSSS,,GGT',
+  'TGG,,oSSSo,,GGT',
+  'TGGGGGGGGGGGGGT',
+  'TooGG,,,,,GGooT',
+  'TTTTTTTTTTTTTTT',
+];
+
+export const STARFALL_CRATER: MapDef = {
+  id: 'starfall-crater',
+  name: 'Starfall Crater',
+  width: 15,
+  height: 13,
+  outdoor: true,
+  tiles: parseTiles(ROWS),
+  warps: [{ x: 0, y: 6, to: 'stonehollow', toX: 11, toY: 4, toFacing: 'left' }],
+  signs: [{ x: 2, y: 5, text: 'STARFALL CRATER — the ground is still warm.' }],
+  npcs: [
+    rivalNpc(5, 7, 3, 'down'),
+    trainerNpc({
+      name: 'Stargazer Vega',
+      at: [3, 4],
+      facing: 'down',
+      sprite: 'astronomer',
+      team: [['lunatone', 39], ['solrock', 39], ['xatu', 40]],
+      reward: 2200,
+      intro: 'I mapped that star. Now I guard it!',
+      defeat: 'It was written up there.',
+      sight: 2,
+    }),
+    trainerNpc({
+      name: 'Collector Brom',
+      at: [11, 6],
+      facing: 'left',
+      sprite: 'collector',
+      team: [['porygon', 39], ['metang', 40]],
+      reward: 2200,
+      intro: 'Every shard belongs in my collection!',
+      defeat: 'Keep it. I have boxes.',
+      sight: 1,
+    }),
+    trainerNpc({
+      name: 'Ace Trainer Isa',
+      at: [11, 10],
+      facing: 'left',
+      sprite: 'fighter',
+      team: [['sneasel', 40], ['rhydon', 40], ['clefable', 41]],
+      reward: 2250,
+      intro: 'A Champion? Prove it again.',
+      defeat: 'Champion indeed.',
+      sight: 3,
+    }),
+    trainerNpc({
+      name: 'Hiker Gerd',
+      at: [3, 10],
+      facing: 'up',
+      sprite: 'hiker',
+      team: [['golem', 39], ['steelix', 40]],
+      reward: 2200,
+      intro: 'This rock fell from the sky. Mine didn’t.',
+      defeat: 'Solid work.',
+    }),
+    trainerNpc({
+      name: 'Psychic Luma',
+      at: [12, 2],
+      facing: 'left',
+      sprite: 'psychic',
+      team: [['hypno', 39], ['alakazam', 40], ['xatu', 40]],
+      reward: 2200,
+      intro: 'The shards whisper your next move.',
+      defeat: 'They lied to me.',
+    }),
+  ],
+  items: [
+    { x: 13, y: 6, item: 'max-revive', qty: 1, flag: 'crater-maxrevive' },
+    { x: 1, y: 10, item: 'max-potion', qty: 1, flag: 'crater-maxpotion' },
+    { x: 7, y: 10, item: 'ultra-ball', qty: 3, flag: 'crater-ultraballs' },
+  ],
+  forage: [{ x: 1, y: 4 }, { x: 13, y: 8 }],
+  encounter: {
+    rate: 0.28,
+    table: [
+      { species: 'graveler', min: 34, max: 38, weight: 4, catchRate: 120 },
+      { species: 'clefairy', min: 34, max: 37, weight: 3, catchRate: 150 },
+      { species: 'xatu', min: 35, max: 39, weight: 2, catchRate: 75 },
+      { species: 'solrock', min: 36, max: 40, weight: 2, catchRate: 45, time: 'day' },
+      { species: 'lunatone', min: 36, max: 40, weight: 2, catchRate: 45, time: 'night' },
+      { species: 'rhydon', min: 38, max: 40, weight: 1, catchRate: 60 },
+      { species: 'porygon', min: 36, max: 38, weight: 1, catchRate: 45 },
+      { species: 'beldum', min: 34, max: 37, weight: 1, catchRate: 45 },
+      { species: 'sneasel', min: 36, max: 40, weight: 2, catchRate: 60, time: 'night' },
+    ],
+  },
+};

@@ -91,6 +91,38 @@ describe('map integrity (all maps)', () => {
     expect(bad).toEqual([]);
   });
 
+  it('every notice board can be read and every garden plot walked on', () => {
+    const bad: string[] = [];
+    for (const m of maps) {
+      const reach = flood(m);
+      if (m.board) {
+        if (tileAt(m, m.board.x, m.board.y) !== 'sign' || !adjacent(reach, m.board.x, m.board.y)) bad.push(`${m.id} board`);
+        if (m.signs.some((s) => s.x === m.board!.x && s.y === m.board!.y)) bad.push(`${m.id} board is also a sign`);
+      }
+      for (const p of m.plots ?? []) if (!reach.has(key(p.x, p.y))) bad.push(`${m.id} plot ${p.x},${p.y}`);
+    }
+    expect(maps.filter((m) => m.board).map((m) => m.id).sort()).toEqual(
+      ['crownspire', 'gym-town', 'home-town', 'mistfall', 'stonehollow', 'sunreach'],
+    );
+    expect(MAPS['home-town']!.plots).toHaveLength(4);
+    expect(bad).toEqual([]);
+  });
+
+  it('gives every trainer a flag of its own', () => {
+    const flags = maps.flatMap((m) => m.npcs.flatMap((n) => (n.trainer ? [n.trainer.flag] : [])));
+    expect(new Set(flags).size).toBe(flags.length);
+  });
+
+  it('lets a beginner walk around every trainer on the way to the first gym', () => {
+    const m = MAPS['route-1']!;
+    const seen = new Set<string>();
+    for (const n of m.npcs)
+      for (let i = 1; i <= (n.trainer?.sight ?? 0); i++) seen.add(key(n.x + D[n.facing][0] * i, n.y + D[n.facing][1] * i));
+    const watched: MapDef = { ...m, tiles: m.tiles.map((row, y) => row.map((t, x) => (seen.has(key(x, y)) ? 'tree' : t))) };
+    expect(seen.size).toBeGreaterThan(0);
+    for (const w of m.warps) expect(flood(watched).has(key(w.x, w.y)), `${w.x},${w.y}`).toBe(true);
+  });
+
   it('no wanderer can stand where it cuts off a warp', () => {
     const bad: string[] = [];
     for (const m of maps) {

@@ -6,6 +6,9 @@ ul, ol { list-style: none; }
 
 .title { font-size: 1.1rem; }
 .sub { color: var(--text-dim); font-size: 0.85rem; }
+.friendship { display: flex; gap: 0.2rem; font-size: 1.5rem; line-height: 1.2; color: #ff5c7a; }
+/* empty ones are the outline only, so they differ by more than the glyph */
+.friendship span:not(.full) { color: transparent; -webkit-text-stroke: 1.5px #ff5c7a; }
 .row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
 .row.end { justify-content: flex-end; }
 .moves { display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 1fr); }

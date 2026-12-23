@@ -1,0 +1,28 @@
+pv-panel { display: contents; }
+.pnl {
+  position: absolute; inset: 0; z-index: 6; overflow: auto; overscroll-behavior: contain;
+  display: grid; gap: 0.6rem; align-content: start; padding: 0.75rem;
+  border-radius: var(--radius); border: 1px solid var(--glass-border);
+  background: var(--bg); color: var(--text); box-shadow: var(--shadow);
+}
+.pnl p, .pnl h2, .pnl h3 { margin: 0; }
+.pnl-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.pnl-head h2 { font-size: 1.15rem; }
+.pnl h3 { font-size: 0.95rem; }
+.pnl-status {
+  /* stays in view however far the list is scrolled */
+  position: sticky; bottom: -0.75rem; padding: 0.5rem 0; font-weight: 700; font-size: 0.9rem; background: var(--bg);
+}
+.pnl-status:empty { padding: 0; }
+.pnl-sub { font-size: 0.82rem; color: var(--text-dim); }
+.pnl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+.pnl-card {
+  display: grid; gap: 0.35rem; align-content: start; padding: 0.6rem 0.7rem; min-width: 0;
+  border-radius: var(--radius-sm); border: 1px solid var(--glass-border); background: var(--surface);
+}
+.pnl-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.pnl-btn {
+  min-height: 44px; min-width: 44px; padding: 0.4rem 0.9rem; cursor: pointer; font: inherit; font-weight: 700; color: var(--text);
+  border-radius: var(--radius-sm); border: 1px solid var(--glass-border); background: var(--surface);
+}
+.pnl-btn:disabled { opacity: 0.5; cursor: not-allowed; border-style: dashed; }

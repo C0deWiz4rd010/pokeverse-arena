@@ -29,6 +29,8 @@ export const CRITTERS: Readonly<Record<string, readonly Critter[]>> = {
   'route-5': [at('racoon', 2, 10)],
   crownspire: [at('cat', 10, 9), at('dog', 2, 9)],
   lab: [at('cat', 7, 4)],
+  'glimmer-cove': [at('frog', 2, 6), at('parrot', 9, 2)],
+  'starfall-crater': [at('racoon', 3, 2)],
 };
 
 /** Whether a critter of this kind may be on the tile. */

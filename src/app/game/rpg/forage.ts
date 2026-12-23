@@ -5,7 +5,7 @@
  * Pure state helpers + loot table; the save carries `{ day, taken[] }`.
  */
 import { SeededRng } from '../../core/utils/rng';
-import type { ItemId } from './rpg-types';
+import type { BerryId, ItemId } from './rpg-types';
 
 export interface ForageState {
   /** Day-key the `taken` list belongs to (stale lists reset automatically). */
@@ -45,14 +45,28 @@ const LOOT: readonly { item: ItemId; weight: number }[] = [
   { item: 'great-ball', weight: 1 },
 ];
 
-/** Deterministic loot for a spot on a day — identical for every trainer. */
-export function forageLoot(id: string, day: string): ItemId {
-  const rng = new SeededRng(`forage-${day}-${id}`);
-  const total = LOOT.reduce((s, l) => s + l.weight, 0);
-  let r = rng.next() * total;
-  for (const l of LOOT) {
+function weighted<T>(table: readonly { item: T; weight: number }[], rng: SeededRng): T {
+  let r = rng.next() * table.reduce((s, l) => s + l.weight, 0);
+  for (const l of table) {
     r -= l.weight;
     if (r <= 0) return l.item;
   }
-  return LOOT[0]!.item;
+  return table[0]!.item;
+}
+
+/** Deterministic loot for a spot on a day — identical for every trainer. */
+export function forageLoot(id: string, day: string): ItemId {
+  return weighted(LOOT, new SeededRng(`forage-${day}-${id}`));
+}
+
+const BERRY_LOOT: readonly { item: BerryId; weight: number }[] = [
+  { item: 'cheri-berry', weight: 4 },
+  { item: 'pecha-berry', weight: 3 },
+  { item: 'oran-berry', weight: 3 },
+  { item: 'leppa-berry', weight: 1 },
+];
+
+/** Every bush also gives a camp berry; seeded apart, so the other loot is as before. */
+export function berryLoot(id: string, day: string): BerryId {
+  return weighted(BERRY_LOOT, new SeededRng(`berry-${day}-${id}`));
 }

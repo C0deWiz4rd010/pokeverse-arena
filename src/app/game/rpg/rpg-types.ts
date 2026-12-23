@@ -4,6 +4,7 @@
  * so every module stays unit-testable.
  */
 import type { ItemId as HeldItemId, StatusCondition } from '../engine';
+import type { RelicId } from '../spire/relics';
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 
@@ -65,7 +66,11 @@ export type ItemId =
   | 'repel'
   // Key items (passive, owned once).
   | 'exp-share'
-  | 'old-rod';
+  | 'old-rod'
+  | BerryId;
+
+/** Cooking ingredients and garden crops; they cannot be bought or sold. */
+export type BerryId = 'cheri-berry' | 'pecha-berry' | 'oran-berry' | 'leppa-berry';
 
 /** A persisted party/box Pokémon (rebuilt into an engine Battler for battle). */
 export interface PartyMon {
@@ -90,6 +95,8 @@ export interface PartyMon {
   nature?: string;
   /** Ability the engine models, as rolled at the catch. */
   ability?: string;
+  /** Friendship 0–255; absent = the starting value. */
+  happiness?: number;
 }
 
 /* ----------------------------------------------------------------- scripting */
@@ -107,7 +114,10 @@ export type ScriptNode =
   | { readonly setFlag: string }
   | { readonly badge: string }
   | { readonly starter: true }
-  | { readonly ifFlag: string; readonly then: readonly ScriptNode[]; readonly else?: readonly ScriptNode[] };
+  | { readonly ifFlag: string; readonly then: readonly ScriptNode[]; readonly else?: readonly ScriptNode[] }
+  /** A quieter tune until the script ends. */
+  | { readonly mood: 'sad' }
+  | { readonly depths: DepthsAction };
 
 /* -------------------------------------------------------------------- world */
 
@@ -120,6 +130,9 @@ export interface WarpDef {
   readonly toFacing?: Direction;
   /** Badge required to pass (a ranger turns you back without it). */
   readonly requiresBadge?: string;
+  /** Flag required to pass; `blocked` is what is said without it. */
+  readonly requiresFlag?: string;
+  readonly blocked?: string;
 }
 
 export interface SignDef {
@@ -183,6 +196,8 @@ export interface NpcDef {
   readonly trainer?: TrainerDef;
   /** Wander radius in tiles around the home tile (omit for a static NPC). */
   readonly wander?: number;
+  /** The rival's appearance at this stage of the story. */
+  readonly rival?: RivalStage;
 }
 
 export interface MapDef {
@@ -204,6 +219,12 @@ export interface MapDef {
   readonly weather?: WeatherKind;
   /** Daily berry-bush spots (one seeded pickup per spot per day). */
   readonly forage?: readonly { readonly x: number; readonly y: number }[];
+  /** Which staging of the map this is; renderers rebuild when it changes. */
+  readonly variant?: string;
+  /** The town's notice board. */
+  readonly board?: { readonly x: number; readonly y: number };
+  /** Garden plots. */
+  readonly plots?: readonly { readonly x: number; readonly y: number }[];
 }
 
 /* --------------------------------------------------------------------- save */
@@ -215,6 +236,72 @@ export interface FallenMon {
   readonly dexId: number;
   readonly level: number;
 }
+
+export type DishId = 'skewer' | 'stew' | 'compote' | 'tart' | 'salad';
+
+export interface CampState {
+  /** The dish whose battle bonus is active. */
+  readonly meal?: DishId;
+  /** Day keys of the last meal and play that counted for friendship. */
+  readonly fed?: string;
+  readonly played?: string;
+}
+
+/** One planted garden plot. */
+export interface Plot {
+  readonly berry: BerryId;
+  readonly readyAt: number;
+  readonly watered?: true;
+}
+
+export interface Outbreak {
+  readonly day: string;
+  readonly map: string;
+  readonly species: string;
+}
+
+/** The notice boards read today: progress and claims per town. */
+export interface BoardState {
+  readonly day: string;
+  readonly towns: Readonly<Record<string, { readonly n: readonly number[]; readonly done: readonly boolean[] }>>;
+}
+
+export type DepthsBuyId = 'balls' | 'ethers' | 'potions' | 'revives' | 'wise' | 'muscle' | 'leftovers';
+
+export interface DepthsRun {
+  readonly seed: number;
+  readonly floor: number;
+  readonly relics: readonly RelicId[];
+  /** Relics waiting to be picked from. */
+  readonly offer?: readonly RelicId[];
+  /** "x,y" of veins and springs spent on this floor. */
+  readonly used: readonly string[];
+  /** Deepest guardian floor beaten in this run (0 = none). */
+  readonly beaten: number;
+  /** Carried, not yet banked. */
+  readonly shards: number;
+}
+
+export interface DepthsState {
+  readonly shards: number;
+  readonly deepest: number;
+  readonly best: number;
+  readonly guardians: number;
+  readonly runs: number;
+  /** Floor the lift starts at (1 = none yet). */
+  readonly lift: number;
+  readonly run?: DepthsRun;
+}
+
+export type DepthsAction =
+  | { readonly do: 'petra' | 'warden' | 'start-menu' | 'records' | 'leave' }
+  | { readonly do: 'enter'; readonly floor: number }
+  | { readonly do: 'relic'; readonly id: RelicId }
+  | { readonly do: 'exchange'; readonly page: number }
+  | { readonly do: 'buy'; readonly id: DepthsBuyId };
+
+export type StarterSpecies = 'bulbasaur' | 'charmander' | 'squirtle';
+export type RivalStage = 1 | 2 | 3 | 4 | 5;
 
 /** Nuzlocke challenge state — its presence on a save marks the run as one. */
 export interface NuzlockeState {
@@ -266,6 +353,15 @@ export interface RpgSave {
   learn?: readonly PendingMove[];
   /** The battle in progress (absent outside battle). */
   battle?: BattleCheckpoint;
+  camp?: CampState;
+  /** The four garden plots; null = empty. */
+  garden?: readonly (Plot | null)[];
+  outbreak?: Outbreak;
+  board?: BoardState;
+  /** Crystal Depths records and the run in progress. */
+  depths?: DepthsState;
+  /** The partner Oak gave; the rival's team follows from it. */
+  starter?: StarterSpecies;
   /** Seed and draw counts of the game's randomness (since v3). */
   rng: import('./random').RpgRngState;
 }

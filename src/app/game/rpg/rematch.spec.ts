@@ -14,9 +14,18 @@ const champion = (flags: Record<string, boolean> = {}): RpgSave => ({
 });
 
 describe('league rematches', () => {
-  it('exist for every leader, the Elite and the Champion', () => {
-    const league = trainers.filter((t) => t.badge || /beat-elite|beat-champion/.test(t.flag)).map((t) => t.flag);
+  it('exist for every leader, the Elite, the Champion and the last rival fight', () => {
+    const league = trainers.filter((t) => t.badge || /beat-elite|beat-champion|beat-rival-5/.test(t.flag)).map((t) => t.flag);
     expect(Object.keys(REMATCHES).sort()).toEqual(league.sort());
+  });
+
+  it('keeps the daily prize closed when the clock is set back', () => {
+    const won = recordRematchWin(champion(), 'beat-rival-5', '2026-12-23').save;
+    expect(rewardOpen(won, 'beat-rival-5', '2026-12-22')).toBe(false);
+    const again = recordRematchWin(won, 'beat-rival-5', '2026-12-22');
+    expect(again.prize).toBeNull();
+    expect(rewardOpen(again.save, 'beat-rival-5', '2026-12-23')).toBe(false);
+    expect(rewardOpen(again.save, 'beat-rival-5', '2026-12-24')).toBe(true);
   });
 
   it('field real species in teams of 4–6, stronger than the first fight', () => {

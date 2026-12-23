@@ -110,7 +110,7 @@ export const DE_UI: Readonly<Record<string, string>> = {
   'You already claimed today’s big reward here. Another win pays less.': 'Die große Belohnung von heute hast du hier schon erhalten. Ein weiterer Sieg bringt weniger.',
   'Take on the league rematch?': 'Die Liga-Revanche annehmen?',
   'Rematch prize: {0} ×{1}': 'Revanche-Preis: {0} ×{1}',
-  'All healed! Open the Map (M) to fly back to any town whose Center you have used.': 'Alle geheilt! Öffne die Karte (M), um in jede Stadt zurückzufliegen, deren Center du genutzt hast.',
+  'All healed! Open the Map (button or M) to fly back to any town whose Center you have used.': 'Alle geheilt! Öffne die Karte (Knopf oder M), um in jede Stadt zurückzufliegen, deren Center du genutzt hast.',
   'Welcome! I also buy what you no longer need, at half price. Pick Sell at the counter.': 'Willkommen! Ich kaufe auch, was du nicht mehr brauchst, zum halben Preis. Wähle an der Theke „Verkaufen“.',
   'Nurse': 'Schwester Joy',
   'Clerk': 'Verkäufer',

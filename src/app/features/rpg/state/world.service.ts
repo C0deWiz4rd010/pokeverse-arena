@@ -1,11 +1,12 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { I18nService, tr } from '../../../core/i18n/i18n.service';
-import { canForage, collectForage, forageDay, forageId, forageLoot } from '../../../game/rpg/forage';
+import { berryLoot, canForage, collectForage, forageDay, forageId, forageLoot } from '../../../game/rpg/forage';
 import { addItem } from '../../../game/rpg/inventory';
 import { ITEMS } from '../../../game/rpg/items-catalog';
 import { getMap } from '../../../game/rpg/maps';
 import { initNpcPositions, stepWanderers, type NpcPositions } from '../../../game/rpg/npc-walk';
+import { stageMap } from '../../../game/rpg/rival';
 import type { Direction, MapDef } from '../../../game/rpg/rpg-types';
 import { canStep, resolveStep, trainerInSight, walkEffects } from '../../../game/rpg/step';
 import { RpgStore } from './rpg-store';
@@ -17,6 +18,8 @@ export interface StepResult {
   readonly grass: boolean;
   /** The step was a two-tile ledge hop. */
   readonly hopped?: boolean;
+  /** Stairs down were stepped on. */
+  readonly deeper?: boolean;
 }
 
 /** The map the player is on: position, villagers, what a step or a bush yields. */
@@ -28,7 +31,7 @@ export class WorldService {
 
   /** Runtime NPC positions (wanderers move; everyone else mirrors the map def). */
   readonly npcPos = signal<NpcPositions>({});
-  private npcMapId: string | null = null;
+  private npcMapKey: string | null = null;
   /** Walkable steps since the last field-status (poison) tick. */
   private fieldSteps = 0;
   /** Bumped whenever tiles change without a map switch (renderer redraws). */
@@ -36,7 +39,8 @@ export class WorldService {
 
   readonly map = computed<MapDef | null>(() => {
     const g = this.store.game();
-    return g ? getMap(g.map) ?? null : null;
+    const m = g && getMap(g.map);
+    return m ? stageMap(m, g) : null;
   });
   readonly player = computed(() => {
     const g = this.store.game();
@@ -46,7 +50,7 @@ export class WorldService {
   /** Another adventure is on screen now: forget what belonged to the previous one. */
   reset(): void {
     this.fieldSteps = 0;
-    this.npcMapId = null;
+    this.npcMapKey = null;
     const m = this.map();
     if (m) this.ensureNpcs(m);
   }
@@ -60,8 +64,9 @@ export class WorldService {
 
   /** Ensure runtime NPC positions exist for the current map. */
   ensureNpcs(m: MapDef): void {
-    if (this.npcMapId === m.id) return;
-    this.npcMapId = m.id;
+    const key = m.id + (m.variant ?? '');
+    if (this.npcMapKey === key) return;
+    this.npcMapKey = key;
     this.npcPos.set(initNpcPositions(m));
   }
 
@@ -93,8 +98,13 @@ export class WorldService {
     }
     if (step.kind === 'gate') {
       this.face(dir);
-      this.store.showToast(`Ranger: “The road ahead is closed until you hold the ${step.badge}.”`, 3000);
+      const text = step.text ?? (step.badge && `Ranger: “The road ahead is closed until you hold the ${step.badge}.”`);
+      if (text) this.store.showToast(text, 3000);
       return none;
+    }
+    if (step.kind === 'deeper') {
+      this.face(dir);
+      return { ...none, deeper: true };
     }
     const { hopped } = step;
     if (step.kind === 'warp') {
@@ -153,8 +163,9 @@ export class WorldService {
       return true;
     }
     const loot = forageLoot(id, day);
-    this.store.commit(addItem({ ...g, forage: collectForage(g.forage, id, day) }, loot));
-    this.store.showToast(`🫐 You foraged a ${ITEMS[loot].name}!`, 2600);
+    const berry = berryLoot(id, day);
+    this.store.commit(addItem(addItem({ ...g, forage: collectForage(g.forage, id, day) }, loot), berry, 2));
+    this.store.showToast(this.i18n.t('🫐 You foraged a {0} and {1} ×2!', [tr(ITEMS[loot].name), tr(ITEMS[berry].name)]), 2600);
     this.mapDirty.update((v) => v + 1);
     return true;
   }

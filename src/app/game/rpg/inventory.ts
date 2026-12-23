@@ -1,4 +1,5 @@
 /** The Bag: counting, adding, spending and using items on the field. Pure; callers store the returned save. */
+import { asName } from '../../core/i18n/i18n-params';
 import { titleCase } from '../../core/ui/format';
 import { ITEMS, bagIdForHeld, curesStatus } from './items-catalog';
 import { restorePp } from './ethers';
@@ -57,7 +58,7 @@ export function useFieldItem(save: RpgSave, id: ItemId, index: number, pp?: PpTa
   const mon = save.party[index];
   if (!mon) return { message: 'No Pokémon there.' };
   let t = { ...mon };
-  const name = titleCase(t.nickname ?? t.species);
+  const name = t.nickname ? asName(titleCase(t.nickname)) : titleCase(t.species);
   let message: string;
   if (def.held) {
     if (mon.heldItem === def.held) return { message: `${name} is already holding that.` };
@@ -106,7 +107,7 @@ export function takeHeld(save: RpgSave, index: number): ItemUse | null {
   const bag = backId ? { ...save.bag, [backId]: (save.bag[backId] ?? 0) + 1 } : save.bag;
   const mon = save.party[index]!;
   return {
-    message: `Took the ${backId ? ITEMS[backId].name : 'item'} from ${titleCase(mon.nickname ?? mon.species)}.`,
+    message: `Took the ${backId ? ITEMS[backId].name : 'item'} from ${mon.nickname ? asName(titleCase(mon.nickname)) : titleCase(mon.species)}.`,
     save: { ...save, party: r.party, bag },
   };
 }

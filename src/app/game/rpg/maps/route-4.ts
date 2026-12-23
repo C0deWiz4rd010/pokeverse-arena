@@ -1,5 +1,6 @@
 import type { MapDef } from '../rpg-types';
 import { parseTiles } from './legend';
+import { trainerNpc } from './trainer-npc';
 
 // Route 4 — a rain-swept coastal path south of Sunreach, where the desert gives
 // way to the sea. Tall grass hides day-and-night wilds; one Ranger patrols.
@@ -9,8 +10,8 @@ const ROWS = [
   'TGG,,P,,GGT',
   'TGG,,P,,GGT',
   'T,,,,P,,,,T',
-  'T,,,,P,,,,T',
-  'TGGGGPGGGGT',
+  'T,,,,P,!,,T',
+  'TGGGGPPPPPP',
   'TLLLLPLLLLT',
   'TGGGGPGGGGT',
   'T,,,,P,,,,T',
@@ -31,9 +32,25 @@ export const ROUTE_4: MapDef = {
   warps: [
     { x: 5, y: 0, to: 'sunreach', toX: 6, toY: 10, toFacing: 'up' },
     { x: 5, y: 13, to: 'mistfall', toX: 6, toY: 1, toFacing: 'down' },
+    { x: 10, y: 5, to: 'glimmer-cove', toX: 1, toY: 5, toFacing: 'right' },
   ],
-  signs: [{ x: 6, y: 5, text: 'ROUTE 4 — the sea air stirs different Pokémon by day and night.' }],
+  signs: [
+    { x: 4, y: 5, text: 'ROUTE 4 — the sea air stirs different Pokémon by day and night.' },
+    { x: 7, y: 4, text: 'EAST — Glimmer Cove.' },
+  ],
+  forage: [{ x: 8, y: 5 }, { x: 2, y: 11 }],
   npcs: [
+    trainerNpc({
+      name: 'Angler Ria',
+      at: [8, 10],
+      facing: 'left',
+      sprite: 'angler',
+      team: [['poliwhirl', 21], ['goldeen', 20]],
+      reward: 1100,
+      intro: 'You scared my fish. Pay up in battle!',
+      defeat: 'Fine, the fish forgive you.',
+      sight: 3,
+    }),
     {
       id: 'Ranger Coralie',
       x: 3,

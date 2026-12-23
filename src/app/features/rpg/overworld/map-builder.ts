@@ -1,5 +1,6 @@
 import { TILE_PX, tileHash } from './atlas';
-import { BERRY_DOTS, ITEM_BALL } from './props';
+import { ITEM_BALL, LEAFY_PLANT, SPROUT_PLANT, berryCluster, plantFruit } from './props';
+import type { GardenPlant } from './scene';
 import type { Op, ScenePlan } from './plan';
 import type { MapDef } from '../../../game/rpg/rpg-types';
 import type { Theme } from '../../../game/rpg/regions';
@@ -49,7 +50,7 @@ export class MapBuilder {
     private readonly entitiesLayer: PContainer,
   ) {}
 
-  build(map: MapDef, plan: ScenePlan, theme: Theme, flags: Readonly<Record<string, boolean>>, ripe: (x: number, y: number) => boolean): void {
+  build(map: MapDef, plan: ScenePlan, theme: Theme, flags: Readonly<Record<string, boolean>>, ripe: (x: number, y: number) => boolean, planted: readonly GardenPlant[] = []): void {
     for (const ch of this.chunks.values()) ch.c.destroy({ children: true });
     this.chunks.clear();
     this.balls.clear();
@@ -85,6 +86,8 @@ export class MapBuilder {
     }
     // daily berry bushes — ripe ones carry berries, picked ones sit dull
     for (const f of map.forage ?? []) this.entitiesLayer.addChild(this.bush(theme, f.x, f.y, ripe(f.x, f.y)));
+    // the garden's plots, growing or ready
+    for (const p of planted) this.entitiesLayer.addChild(this.plant(p));
   }
 
   /** Take away the balls of items that have been picked up since the build. */
@@ -138,7 +141,8 @@ export class MapBuilder {
     for (const w of plan.water) {
       const h = tileHash(w.x, w.y);
       const px = w.x * TILE_PX, py = w.y * TILE_PX;
-      if (w.ripple && w.open && h % 2 === 0) {
+      // sparse, or a sea turns into a pattern of dots
+      if (w.ripple && w.open && h % 7 === 0) {
         const s = new this.PIXI.Sprite(this.textures.rect('ripples', 0, 0, TILE_PX, TILE_PX));
         s.position.set(px, py);
         this.chunk('ground', this.groundLayer, px, py).addChild(s);
@@ -198,7 +202,20 @@ export class MapBuilder {
     const leaves = new this.PIXI.Sprite(this.textures.rect('nature', col * TILE_PX, row * TILE_PX, TILE_PX, TILE_PX));
     if (!ripe) leaves.tint = 0x9aa39a;
     c.addChild(leaves);
-    if (ripe) c.addChild(new this.PIXI.Sprite(this.textures.rect('props', BERRY_DOTS.sx, BERRY_DOTS.sy, TILE_PX, TILE_PX)));
+    if (ripe) c.addChild(this.propSprite(berryCluster()));
     return c;
+  }
+
+  private plant(p: GardenPlant): PContainer {
+    const c = new this.PIXI.Container();
+    c.position.set(p.x * TILE_PX, p.y * TILE_PX);
+    c.zIndex = p.y * TILE_PX;
+    c.addChild(this.propSprite(p.stage === 'sprout' ? SPROUT_PLANT : LEAFY_PLANT));
+    if (p.stage === 'ripe') c.addChild(this.propSprite(plantFruit(p.berry)));
+    return c;
+  }
+
+  private propSprite(at: { sx: number; sy: number }): PSprite {
+    return new this.PIXI.Sprite(this.textures.rect('props', at.sx, at.sy, TILE_PX, TILE_PX));
   }
 }

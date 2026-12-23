@@ -1,5 +1,10 @@
 /** German for game logic outside the Adventure: battle log, abilities, items, tournaments, spire, odyssey. Exact English → German. */
 export const DE_DATA_GAME: Readonly<Record<string, string>> = {
+  'Cheri Berry': 'Amrenabeere',
+  'Pecha Berry': 'Pirsifbeere',
+  'Oran Berry': 'Sinelbeere',
+  'Leppa Berry': 'Jonagobeere',
+  'Cook it at a camp or plant it in the garden.': 'Koche damit im Lager oder pflanze sie im Garten.',
   'accuracy': 'Genauigkeit',
   'evasion': 'Fluchtwert',
   '+15% Defense and Sp. Def.': '+15 % Verteidigung und Sp. Vert.',

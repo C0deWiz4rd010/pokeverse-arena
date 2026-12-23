@@ -13,9 +13,12 @@ const SAVE_KEY = 'rpg:save';
 /** Where new adventures get their seed; specs provide a fixed one. */
 export const RPG_SEED = new InjectionToken<() => number>('rpg-seed', { providedIn: 'root', factory: () => randomSeed });
 
-export type RpgPhase = 'title' | 'overworld' | 'battle' | 'dialogue' | 'menu' | 'shop' | 'starter' | 'evolve';
+export type RpgPhase = 'title' | 'overworld' | 'battle' | 'dialogue' | 'menu' | 'shop' | 'starter' | 'evolve' | 'panel';
 
 export type SaveSlot = 1 | 2 | 3;
+
+/** Which camp, garden or notice board screen the `panel` phase shows. */
+export type RpgPanel = { readonly kind: 'camp' } | { readonly kind: 'garden' } | { readonly kind: 'board'; readonly town: string };
 
 /** Title-screen preview of one save slot. */
 export type SlotInfo =
@@ -33,7 +36,7 @@ export type SlotInfo =
     };
 
 /** Phases without the overworld on screen: its toast bubble can't be seen there. */
-const BUBBLELESS: ReadonlySet<RpgPhase> = new Set(['battle', 'menu', 'shop']);
+const BUBBLELESS: ReadonlySet<RpgPhase> = new Set(['battle', 'menu', 'shop', 'panel']);
 
 /**
  * The state every part of the Adventure shares: the current save, its slot and persistence, the
@@ -47,6 +50,7 @@ export class RpgStore {
 
   readonly phase = signal<RpgPhase>('title');
   readonly game = signal<RpgSave | null>(null);
+  readonly panel = signal<RpgPanel | null>(null);
   /** Which of the three save slots the session plays in (slot 1 = legacy key). */
   readonly slot = signal<SaveSlot>(1);
   /** Title-screen previews for all three slots. */
@@ -112,7 +116,7 @@ export class RpgStore {
     this.game.set(null);
     this.phase.set('title');
     this.globalToast.show({
-      title: `${name}'s Nuzlocke run is over`,
+      title: this.i18n.t("{0}'s Nuzlocke run is over", [name]),
       text: this.i18n.plural(
         fallen,
         '{0} partner fell along the way. The save has been laid to rest — honor them with a fresh start.',

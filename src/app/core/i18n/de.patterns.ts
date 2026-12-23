@@ -170,5 +170,6 @@ export const DE_PATTERNS: readonly (readonly [string, string])[] = [
   ['Tera {}', 'Tera-{}'],
   ['It doesn\'t affect {}…', 'Es hat keine Wirkung auf {}…'],
   ['{} can\'t use status moves while holding an Assault Vest!', '{} kann mit der Offensivweste keine Status-Attacken einsetzen!'],
+  ['You scrambled out with {} shards.', 'Du hast dich mit {} Splittern gerettet.'],
   ['{} slept and became healthy!', '{} hat geschlafen und ist wieder gesund!'],
 ];

@@ -9,6 +9,7 @@ const LAYERS: Partial<Record<RpgPhase, string>> = {
   shop: '.shop',
   battle: 'pv-rpg-battle',
   evolve: '.evo',
+  panel: '.pnl',
 };
 
 const CONTROLS = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -41,7 +42,7 @@ export function drivePadLayer(
   if (!layer) return;
   /** Layers that are advanced by clicking the panel itself. */
   const clickable = layer === dialogue || phase === 'evolve';
-  const back = phase === 'menu' || phase === 'shop' ? close : undefined;
+  const back = phase === 'menu' || phase === 'shop' || phase === 'panel' ? close : undefined;
   driveControls(layer, state, back, clickable);
 }
 

@@ -35,6 +35,13 @@ export const CAST = [
   'ember',
   'shadow',
   'frog',
+  'camper',
+  'angler',
+  'sailor',
+  'dancer',
+  'astronomer',
+  'collector',
+  'psychic',
   // leaders, league, legends
   'leader',
   'shaman',

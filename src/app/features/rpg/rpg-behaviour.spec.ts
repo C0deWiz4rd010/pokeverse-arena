@@ -10,6 +10,8 @@ import { forageDay } from '../../game/rpg/forage';
 import { makePartyMon } from '../../game/rpg/party';
 import type { Direction, PartyMon, RpgSave, ScriptNode, TrainerDef } from '../../game/rpg/rpg-types';
 import { RpgService } from './rpg.service';
+import { EncounterService } from './state/encounter.service';
+import { RpgStore } from './state/rpg-store';
 
 /** Behaviour of the Adventure's facade: what has to stay the same however it is built inside. */
 describe('RpgService behaviour', () => {
@@ -296,7 +298,8 @@ describe('RpgService behaviour', () => {
       const dirty = svc.mapDirty();
       expect(svc.canForageAt(2, 9)).toBe(true);
       svc.interact();
-      expect(Object.values(svc.bag())).toEqual([1]);
+      // the usual find, and two camp berries
+      expect(Object.values(svc.bag()).sort()).toEqual([1, 2]);
       expect(svc.game()!.forage).toEqual({ day: forageDay(), taken: ['home-town:2,9'] });
       expect(svc.mapDirty()).toBe(dirty + 1);
       expect(svc.canForageAt(2, 9)).toBe(false);
@@ -331,6 +334,18 @@ describe('RpgService behaviour', () => {
       expect(svc.phase()).toBe('menu');
     });
 
+    it('forgets a cast when a trainer steps in before the bite', () => {
+      vi.useFakeTimers();
+      dice(0);
+      const svc = game({ ...at('home-town', 7, 4), bag: { 'old-rod': 1 } });
+      const npc = getMap('home-town')!.npcs.find((n) => n.trainer?.team.length)!;
+      svc.interact();
+      TestBed.inject(EncounterService).spotted({ npcId: npc.id, trainer: npc.trainer!, portrait: npc.sprite });
+      vi.advanceTimersByTime(900);
+      expect(svc.hasFlag('hooked')).toBe(false);
+      expect(svc.battleSetup()?.fishing).toBeFalsy();
+    });
+
     it('forgets a cast when the adventure is left before the bite', () => {
       vi.useFakeTimers();
       dice(0);
@@ -341,6 +356,102 @@ describe('RpgService behaviour', () => {
       vi.advanceTimersByTime(2000);
       expect(svc.battleSetup()).toBeNull();
       expect(svc.phase()).toBe('overworld');
+    });
+  });
+
+  describe('camp, garden, boards and outbreak', () => {
+    it('pitches a camp on a route only, and closes it again', () => {
+      const town = game(at('home-town', 8, 9));
+      town.openCamp();
+      expect(town.phase()).toBe('overworld');
+      const svc = game(at('route-1', 5, 5));
+      svc.openMenu();
+      svc.openCamp();
+      expect(svc.phase()).toBe('panel');
+      expect(svc.panel()).toEqual({ kind: 'camp' });
+      svc.closeMenu();
+      expect(svc.phase()).toBe('overworld');
+      expect(svc.panel()).toBeNull();
+    });
+
+    it('forgets an open panel when the adventure is left', () => {
+      const svc = game(at('route-1', 5, 5));
+      svc.openCamp();
+      svc.exitToTitle();
+      expect(svc.panel()).toBeNull();
+      svc.continue(1);
+      expect(svc.phase()).toBe('overworld');
+    });
+
+    it('cooks in one write', () => {
+      const svc = game({ ...at('route-1', 5, 5), bag: { 'cheri-berry': 2 } });
+      expect(svc.cook('skewer')!.dish.name).toBe('Spicy Skewer');
+      expect(stored()).toMatchObject({ bag: {}, camp: { meal: 'skewer', fed: forageDay() }, party: [{ happiness: 78 }] });
+    });
+
+    it('opens the garden from a plot and redraws when something is planted or picked', () => {
+      const svc = game({ ...at('home-town', 5, 9), bag: { 'cheri-berry': 1 } });
+      svc.interact();
+      expect(svc.panel()).toEqual({ kind: 'garden' });
+      const dirty = svc.mapDirty();
+      expect(svc.plantBerry(0, 'cheri-berry')).toBe(true);
+      expect(svc.mapDirty()).toBe(dirty + 1);
+      expect(svc.harvestPlot(0)).toBeNull();
+      svc.game.set({ ...svc.game()!, garden: [{ berry: 'cheri-berry', readyAt: 0 }, null, null, null] });
+      expect(svc.harvestPlot(0)).toMatchObject({ qty: 3 });
+      expect(svc.mapDirty()).toBe(dirty + 2);
+    });
+
+    it('opens the notice board that is faced', () => {
+      const svc = game(at('home-town', 10, 4, 'left'));
+      svc.interact();
+      expect(svc.panel()).toEqual({ kind: 'board', town: 'home-town' });
+      expect(Object.keys(stored().board!.towns)).toEqual(['home-town']);
+    });
+
+    it('announces an outbreak on arrival and lets it swarm the tall grass', () => {
+      dice(0);
+      const outbreak = { day: forageDay(), map: 'route-1', species: 'eevee' };
+      const svc = game({ ...at('route-1', 2, 8), outbreak });
+      svc.commitStep('up');
+      expect(svc.battleSetup()).toMatchObject({ foeSpecies: 'eevee', foeCatchRate: 45 });
+    });
+  });
+
+  describe('outbreak news and Oak calls', () => {
+    const due = () =>
+      game({
+        ...at('home-town', 8, 11),
+        outbreak: { day: forageDay(), map: 'route-1', species: 'eevee' },
+        flags: { starter: true, 'first-battle': true },
+      });
+
+    it('holds the news back until the call on the same arrival has ended, and says it once', () => {
+      dice(0.99);
+      const svc = due();
+      svc.commitStep('down');
+      TestBed.tick();
+      expect(svc.phase()).toBe('dialogue');
+      expect(svc.toast()).toBeNull();
+      for (let i = 0; i < 20 && svc.dialogue(); i++) svc.advance();
+      TestBed.tick();
+      expect(svc.toast()).toContain('mass outbreak');
+      TestBed.inject(RpgStore).toast.set(null);
+      svc.phase.set('menu');
+      TestBed.tick();
+      svc.phase.set('overworld');
+      TestBed.tick();
+      expect(svc.toast()).toBeNull();
+    });
+
+    it('drops the news when the dialogue ends on another map', () => {
+      dice(0.99);
+      const svc = due();
+      svc.commitStep('down');
+      svc.game.set({ ...svc.game()!, map: 'home-town' });
+      for (let i = 0; i < 20 && svc.dialogue(); i++) svc.advance();
+      TestBed.tick();
+      expect(svc.toast()).toBeNull();
     });
   });
 

@@ -8,7 +8,7 @@ const ROWS = [
   'TGGGGGGGGGGGT',
   'TGRRRGGGRRRGT',
   'TGHDHGGGHDHGT',
-  'TGGGGGGGGGGGT',
+  'TGGGG!GGGGGGT',
   'TGGGRRRRRGGGT',
   'TGGGRRRRRGGGT',
   'TGGGHHDHHGGGT',
@@ -32,6 +32,7 @@ export const GYM_TOWN: MapDef = {
     { x: 6, y: 11, to: 'route-2', toX: 5, toY: 1, toFacing: 'down' },
   ],
   signs: [{ x: 7, y: 5, text: 'OAKHAVEN GYM — Leader Chitin, the Swarm Keeper.' }],
+  board: { x: 5, y: 5 },
   npcs: [],
   items: [],
 };

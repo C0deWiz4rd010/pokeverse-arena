@@ -1,5 +1,7 @@
 import type { MapDef } from '../rpg-types';
+import { rivalNpc } from '../rival';
 import { parseTiles } from './legend';
+import { trainerNpc } from './trainer-npc';
 
 // Route 5 — "Victory Pass": a snow-swept mountain climb from Mistfall's east
 // gate up to Crownspire City. High-level wilds, two ace trainers barring the
@@ -35,6 +37,18 @@ export const ROUTE_5: MapDef = {
   ],
   signs: [{ x: 7, y: 10, text: 'VICTORY PASS — beyond lies Crownspire, seat of the Champion.' }],
   npcs: [
+    rivalNpc(4, 7, 1, 'left'),
+    trainerNpc({
+      name: 'Skier Lumi',
+      at: [10, 7],
+      facing: 'left',
+      sprite: 'skier',
+      team: [['swinub', 27], ['jynx', 28]],
+      reward: 1600,
+      intro: 'Fresh snow, fresh challenger!',
+      defeat: 'I wiped out…',
+      sight: 4,
+    }),
     {
       id: 'Ace Trainer Silas',
       x: 7,

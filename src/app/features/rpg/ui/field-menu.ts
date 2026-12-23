@@ -6,6 +6,11 @@ import { ITEMS } from '../../../game/rpg/items-catalog';
 import { xpProgress } from '../../../game/rpg/xp';
 import { questLog, questProgress } from '../../../game/rpg/quests';
 import { activeBoons } from '../../../game/rpg/boons';
+import { TASK_TEXT, taskViews } from '../../../game/rpg/board';
+import { claimed } from '../../../game/rpg/cooking';
+import { forageDay } from '../../../game/rpg/forage';
+import { happinessOf, heartText, hearts } from '../../../game/rpg/happiness';
+import { MAPS } from '../../../game/rpg/maps';
 import { SPRITE_BASE } from '../../../core/api/pokeapi-endpoints';
 import { itemName } from '../../../game/engine';
 import type { ItemId } from '../../../game/rpg/rpg-types';
@@ -19,6 +24,7 @@ import { FaceComponent } from './face';
 import { LookEditorComponent } from './look-editor';
 import { MonSummaryComponent } from './mon-summary';
 import { MoveReminderComponent } from './move-reminder';
+import { TeamExportComponent } from './team-export';
 import { SPECIES_IDS } from '../../../game/rpg/species-ids';
 import { nightSeenFlag } from '../../../game/rpg/travel';
 import { IndividualService } from '../state/individual.service';
@@ -32,7 +38,7 @@ const TABS: readonly Tab[] = ['party', 'bag', 'quests', 'box', 'dex'];
 @Component({
   selector: 'pv-field-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, LocaleNumberPipe, StatusBadgeComponent, FaceComponent, LookEditorComponent, MonSummaryComponent, MoveReminderComponent, MoveNamePipe],
+  imports: [TranslatePipe, LocaleNumberPipe, StatusBadgeComponent, FaceComponent, LookEditorComponent, MonSummaryComponent, MoveReminderComponent, TeamExportComponent, MoveNamePipe],
   templateUrl: './field-menu.html',
   styleUrl: './field-menu.scss',
 })
@@ -85,6 +91,10 @@ export class FieldMenuComponent {
   protected readonly summary = signal<{ readonly uids: readonly string[]; readonly start: number } | null>(null);
   protected readonly reminding = signal(false);
   private readonly reminder = viewChild(MoveReminderComponent);
+  protected readonly exporting = signal(false);
+  private readonly exporter = viewChild(TeamExportComponent);
+  /** Camps are pitched on routes only, and not while a trainer is coming over. */
+  protected readonly canCamp = computed(() => !!this.svc.map()?.id.startsWith('route-') && !this.svc.approach());
   /** The move reminder works in a Pokémon Center only. */
   protected readonly atCenter = computed(() => !!this.svc.map()?.npcs.some((n) => n.kind === 'heal'));
 
@@ -101,7 +111,12 @@ export class FieldMenuComponent {
 
   protected closeReminder(): void {
     this.reminding.set(false);
-    this.focusLater('.fm-remind:not(.fm-world)');
+    this.focusLater('.fm-reminder');
+  }
+
+  protected closeExport(): void {
+    this.exporting.set(false);
+    this.focusLater('.fm-export');
   }
 
   constructor() {
@@ -118,6 +133,7 @@ export class FieldMenuComponent {
           if (this.editing()) this.cancelLook();
           else if (this.summary()) this.closeSummary();
           else if (this.reminding()) this.reminder()?.back();
+          else if (this.exporting()) this.exporter()?.back();
           else this.svc.closeMenu();
           return true;
         },
@@ -162,6 +178,8 @@ export class FieldMenuComponent {
       sprite: `${SPRITE_BASE}/pokemon/${m.shiny ? 'shiny/' : ''}${m.dexId}.png`,
       fainted: m.currentHp <= 0,
       held: m.heldItem ? itemName(m.heldItem) : null,
+      hearts: hearts(happinessOf(m)),
+      heartText: heartText(happinessOf(m)),
     })),
   );
 
@@ -208,6 +226,23 @@ export class FieldMenuComponent {
     return { entries: questLog(g), ...questProgress(g) };
   });
 
+  /** Today's requests of every board read, to look up on the road. */
+  protected readonly dailyView = computed(() => {
+    const g = this.svc.game();
+    if (!g?.board || !claimed(g.board.day, forageDay())) return [];
+    return Object.keys(g.board.towns).map((town) => ({
+      town,
+      name: MAPS[town]!.name,
+      tasks: taskViews(g, town).map(({ task, have, done }) => ({
+        text: TASK_TEXT[task.kind],
+        what: task.kind === 'deliver' ? ITEMS[task.item].name : this.names.name(task.species),
+        need: task.need,
+        have,
+        done,
+      })),
+    }));
+  });
+
   protected readonly dexView = computed(() => {
     const g = this.svc.game();
     const caught = [...(g?.caught ?? [])].sort((a, b) => a - b);
@@ -221,7 +256,8 @@ export class FieldMenuComponent {
 
   protected pickItem(id: ItemId): void {
     if (!ITEMS[id].usableOnField) {
-      this.svc.showToast('You can only use that in battle.');
+      // berries say what they are for
+      this.svc.showToast(ITEMS[id].category === 'berry' ? ITEMS[id].desc : 'You can only use that in battle.');
       return;
     }
     // Field-wide items (Repel) apply immediately — no party target needed.

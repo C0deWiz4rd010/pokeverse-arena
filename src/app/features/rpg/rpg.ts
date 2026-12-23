@@ -15,6 +15,9 @@ import { PixiOverworldComponent } from './overworld/pixi-overworld';
 import { RpgBattleComponent } from './battle/rpg-battle';
 import { FieldMenuComponent } from './ui/field-menu';
 import { ShopComponent } from './ui/shop';
+import { CampPanelComponent } from './ui/camp-panel';
+import { GardenPanelComponent } from './ui/garden-panel';
+import { BoardPanelComponent } from './ui/board-panel';
 import { DialogueBoxComponent } from './ui/dialogue-box';
 import { StarterComponent } from './ui/starter';
 import { EvolutionComponent } from './ui/evolution';
@@ -51,6 +54,9 @@ const COVERING: ReadonlySet<RpgPhase> = new Set(['battle', 'menu', 'shop']);
     RpgBattleComponent,
     FieldMenuComponent,
     ShopComponent,
+    CampPanelComponent,
+    GardenPanelComponent,
+    BoardPanelComponent,
     DialogueBoxComponent,
     StarterComponent,
     EvolutionComponent,
@@ -85,7 +91,13 @@ export class RpgComponent {
     // The map's tune; a battle cuts in quickly, the way back is softer.
     effect(() => {
       const battle = this.svc.phase() === 'battle' ? this.svc.battleSetup() : null;
-      const track = trackFor({ title: this.svc.phase() === 'title', map: this.svc.map()?.id, battle });
+      const track = trackFor({
+        title: this.svc.phase() === 'title',
+        map: this.svc.map()?.id,
+        battle,
+        camp: this.svc.panel()?.kind === 'camp',
+        mood: this.svc.mood(),
+      });
       this.music.play(track, { fadeMs: battle ? 250 : 900 });
     });
     inject(DestroyRef).onDestroy(() => {
@@ -105,7 +117,10 @@ export class RpgComponent {
     return COVERING.has(phase);
   });
   /** The map does not run under other screens, nor under the evolution scene. */
-  protected readonly paused = computed(() => COVERING.has(this.svc.phase()) || this.svc.phase() === 'evolve' || this.svc.mapOpen());
+  protected readonly paused = computed(() => {
+    const phase = this.svc.phase();
+    return COVERING.has(phase) || phase === 'evolve' || phase === 'panel' || this.svc.mapOpen();
+  });
   /** Built the first time the map is on screen (a resumed battle comes first), dropped at the title. */
   protected readonly overworldMounted = linkedSignal<RpgPhase, boolean>({
     source: () => this.svc.phase(),
@@ -162,6 +177,11 @@ export class RpgComponent {
     const blocked = this.overlays.anyOpen();
     const mapWasOpen = this.svc.mapOpen();
     const walking = this.hub.pad(blocked ? null : state);
+    // A camp, garden or board panel is a dialog itself: only another one on top takes the pad away.
+    if (phase === 'panel') {
+      if (state && this.overlays.depth() <= 1) drivePadLayer(this.root.nativeElement, phase, state, () => this.svc.closeMenu());
+      return;
+    }
     if (this.svc.mapOpen()) {
       // opened by this very press: the same press must not close it again
       if (!mapWasOpen) return;

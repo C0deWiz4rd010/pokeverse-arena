@@ -16,7 +16,9 @@ import { PluralPipe } from '../../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { ModalDirective } from '../../../core/ui/modal/modal';
 import { RadioGroupDirective } from '../../../core/ui/radio-group/radio-group';
+import { forageDay } from '../../../game/rpg/forage';
 import { MAPS } from '../../../game/rpg/maps';
+import { outbreakOn } from '../../../game/rpg/outbreak';
 import {
   PLACES,
   TRAVEL_BLOCK_TEXT,
@@ -36,6 +38,8 @@ interface PlaceView {
   readonly name: string;
   readonly known: boolean;
   readonly here: boolean;
+  /** Today's mass outbreak is here. */
+  readonly swarming: boolean;
   /** Badge of the place's gym, once won. */
   readonly badge: string | null;
   readonly left: number;
@@ -88,12 +92,14 @@ export class WorldMapComponent {
       const won = badge && g.badges.includes(badge) ? badge : null;
       const c = centre(place);
       const name = known ? MAPS[place.id]!.name : '???';
+      const swarming = !!outbreakOn(g, place.id, forageDay());
       const label = [
         known ? this.i18n.t(name) : this.i18n.t('Unknown place'),
         ...(place.id === here ? [this.i18n.t('you are here')] : []),
         ...(won ? [this.i18n.t(won)] : []),
+        ...(swarming ? [this.i18n.t('mass outbreak')] : []),
       ].join(', ');
-      return { place, name, known, here: place.id === here, badge: won, left: (c.x / MAP_W) * 100, top: (c.y / MAP_H) * 100, label };
+      return { place, name, known, here: place.id === here, swarming, badge: won, left: (c.x / MAP_W) * 100, top: (c.y / MAP_H) * 100, label };
     });
   });
 
@@ -105,6 +111,7 @@ export class WorldMapComponent {
     if (!g || !view?.known) return null;
     const id = view.place.id;
     const species = placeSpecies(g, id);
+    const outbreak = outbreakOn(g, id, forageDay());
     const block = view.place.kind === 'town' ? travelBlock(g, id, !!this.svc.approach()) : null;
     return {
       buildings: interiorsOf(id).map((m) => m.name),
@@ -112,6 +119,7 @@ export class WorldMapComponent {
       unknown: species.filter((s) => s.state === 'unknown').length,
       caught: species.filter((s) => s.state === 'caught').length,
       total: species.length,
+      outbreak: outbreak?.species,
       travel: view.place.kind === 'town',
       block: block && TRAVEL_BLOCK_TEXT[block],
     };

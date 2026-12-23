@@ -1,7 +1,8 @@
 /**
  * Walks the Adventure through the screens a route load never shows, for e2e-axe and i18n-scan:
  * title, the new-trainer step and look editor, intro dialogue, starter choice, overworld, world map, every field-menu
- * tab, a Pokémon's summary, the move question and reminder, the Mart and one wild battle.
+ * tab, a Pokémon's summary, the move question and reminder, the Mart, garden, notice
+ * board, camp, the copy to the Team Builder, a floor of the Crystal Depths and one wild battle.
  * Needs a fresh browser context (no save) with `reducedMotion: 'reduce'`; the starter and the
  * battle load from PokéAPI.
  */
@@ -132,7 +133,7 @@ export async function walkAdventure(page, base, check) {
   await check('new move: decline');
   await page.locator('pv-move-learn .yes').click();
   await page.locator('.ow-menu').click(SLOW);
-  await page.locator('.fm-remind:not(.fm-world)').click();
+  await page.locator('.fm-reminder').click();
   await page.locator('pv-move-reminder').waitFor(SLOW);
   await check('move reminder');
 
@@ -146,6 +147,64 @@ export async function walkAdventure(page, base, check) {
   await check('mart: buy');
   await page.locator('.shop .seg').first().getByRole('radio').nth(1).click();
   await check('mart: sell');
+
+  // Garden, notice board and camp share one panel; the garden shows an empty and a growing plot.
+  await continueWith(page, (save) => {
+    save.bag = { ...save.bag, 'cheri-berry': 9, 'pecha-berry': 2, 'oran-berry': 1 };
+    Object.assign(save.flags, { 'got-seeds': true, 'first-battle': true });
+    Object.assign(save, { map: 'home-town', x: 4, y: 8, facing: 'right' });
+  });
+  await page.locator('.ph-mon').first().waitFor(SLOW);
+  await page.keyboard.press('z');
+  await page.locator('pv-garden-panel .plant').first().click(SLOW);
+  await page.locator('pv-garden-panel .water').first().waitFor(SLOW);
+  await check('garden');
+
+  await continueWith(page, (save) => {
+    Object.assign(save, { map: 'home-town', x: 9, y: 5, facing: 'up' });
+  });
+  await page.locator('.ph-mon').first().waitFor(SLOW);
+  await page.keyboard.press('z');
+  await page.locator('pv-board-panel .pnl-card').first().waitFor(SLOW);
+  await check('notice board');
+
+  await continueWith(page, (save) => {
+    Object.assign(save, { map: 'route-1', x: 5, y: 7, facing: 'down' });
+  });
+  await page.locator('.ph-mon').first().waitFor(SLOW);
+  await page.locator('.ow-menu').click();
+  await page.locator('.fm-export').click();
+  await page.locator('pv-team-export .confirm').waitFor(SLOW);
+  await check('copy to team builder');
+  await page.locator('pv-team-export .close').click();
+  await page.locator('.fm-camp').click();
+  await page.locator('pv-camp-panel .cook').first().waitFor(SLOW);
+  await check('camp');
+
+  // Petra in the Rocky Cave lets Champions into the Crystal Depths.
+  await continueWith(page, (save) => {
+    save.flags['beat-champion'] = true;
+    Object.assign(save, { map: 'cave', x: 5, y: 2, facing: 'up' });
+  });
+  await page.locator('.ph-mon').first().waitFor(SLOW);
+  await page.keyboard.press('z');
+  const CHOICE = '.dbox .choices button';
+  // the second option goes down, then to floor 1
+  for (const label of ['depths: entrance', 'depths: lift']) {
+    await talkUntil(page, CHOICE);
+    await check(label);
+    await page.locator(CHOICE).nth(1).click();
+    await page
+      .locator(CHOICE)
+      .nth(3)
+      .waitFor({ state: 'detached', ...SLOW });
+  }
+  await page.locator('.dbox').waitFor({ ...SLOW });
+  await talkUntil(page, CHOICE);
+  await check('depths: relic');
+  await page.locator(CHOICE).first().click();
+  await page.locator('.dbox').waitFor({ state: 'detached', ...SLOW });
+  await check('depths: floor');
 
   await continueWith(page, (save) => {
     Object.assign(save, { map: 'home-town', x: 7, y: 10, facing: 'right' });

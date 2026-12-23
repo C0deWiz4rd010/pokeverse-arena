@@ -3,6 +3,7 @@
  * field effects, encounter rolls and trainer sight. Pure; randomness is handed in.
  */
 import type { SeededRng } from '../../core/utils/rng';
+import { asName } from '../../core/i18n/i18n-params';
 import { titleCase } from '../../core/ui/format';
 import { fishBiteBonus } from './boons';
 import { comboShinyMultiplier } from './combo';
@@ -40,7 +41,9 @@ export function canStep(map: MapDef, npcs: NpcPositions, x: number, y: number, d
 export type StepOutcome =
   | { readonly kind: 'blocked' }
   /** A ranger turns the player back. */
-  | { readonly kind: 'gate'; readonly badge: string }
+  | { readonly kind: 'gate'; readonly badge?: string; readonly text?: string }
+  /** Stairs down in the Crystal Depths; the player stays put until the next floor exists. */
+  | { readonly kind: 'deeper' }
   | { readonly kind: 'warp'; readonly save: RpgSave; readonly hopped: boolean }
   | { readonly kind: 'pickup'; readonly save: RpgSave; readonly item: ItemId; readonly qty: number; readonly grass: boolean; readonly hopped: boolean }
   | { readonly kind: 'walk'; readonly save: RpgSave; readonly grass: boolean; readonly hopped: boolean };
@@ -52,6 +55,8 @@ export function resolveStep(save: RpgSave, map: MapDef, npcs: NpcPositions, dir:
   const next: RpgSave = { ...save, x: t.x, y: t.y, facing: dir };
   const warp = warpAt(map, t.x, t.y);
   if (warp?.requiresBadge && !save.badges.includes(warp.requiresBadge)) return { kind: 'gate', badge: warp.requiresBadge };
+  if (warp?.requiresFlag && !save.flags[warp.requiresFlag]) return { kind: 'gate', text: warp.blocked };
+  if (warp?.to === '@deeper') return { kind: 'deeper' };
   if (warp) {
     if (warp.to === '@return') {
       const r = save.doorReturn ?? { map: save.respawn.map, x: save.respawn.x, y: save.respawn.y, facing: 'down' as Direction };
@@ -108,7 +113,7 @@ export function walkEffects(save: RpgSave, fieldSteps: number): WalkEffects {
     if (fp.hurt.length) {
       next = { ...next, party: fp.party };
       const hurt = next.party.find((p) => (p.nickname ?? p.species) === fp.hurt[0]);
-      poisoned = hurt?.nickname ?? titleCase(fp.hurt[0]!);
+      poisoned = hurt?.nickname ? asName(hurt.nickname) : titleCase(fp.hurt[0]!);
     }
   }
   return { save: next, fieldSteps: steps, repelled, repelWoreOff, poisoned };
@@ -131,15 +136,19 @@ export function rollWild(
   combo: RpgSave['combo'],
   rng: SeededRng,
   when?: Moment,
+  outbreak?: { readonly species: string; readonly catchRate: number },
 ): BattleSetup | null {
   const roll = rollEncounter(zone, rng, when);
   if (!roll) return null;
-  const boost = combo && combo.species === roll.species ? comboShinyMultiplier(combo.count) : 1;
+  // The extra draw happens only during an outbreak, so other rolls stay as they were.
+  const { species, catchRate } = outbreak && rng.chance(0.6) ? outbreak : roll;
+  let boost = combo && combo.species === species ? comboShinyMultiplier(combo.count) : 1;
+  if (species === outbreak?.species) boost = Math.min(12, boost * 3);
   return {
     kind: 'wild',
-    foeSpecies: roll.species,
+    foeSpecies: species,
     foeLevel: roll.level,
-    foeCatchRate: roll.catchRate,
+    foeCatchRate: catchRate,
     shiny: rng.chance(SHINY_ODDS * boost),
   };
 }

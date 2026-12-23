@@ -9,10 +9,19 @@ import type {
   BattleCheckpoint,
   BattleSetup,
   BattleSideState,
+  BerryId,
+  CampState,
+  DepthsRun,
+  DepthsState,
   Direction,
+  DishId,
   PartyMon,
+  Plot,
   RpgSave,
+  StarterSpecies,
 } from './rpg-types';
+import type { RelicId } from '../spire/relics';
+import { DEPTHS_RELICS, depthsMapId, isDepths } from './depths/ids';
 import { ITEMS } from './items-catalog';
 import { NIGHT_CATCH_FLAG } from './quests';
 import { getMap } from './maps';
@@ -145,6 +154,7 @@ export function sanitizePartyMon(raw: unknown): PartyMon | null {
     ...(typeof raw['nickname'] === 'string' && raw['nickname'] ? { nickname: raw['nickname'].slice(0, 20) } : {}),
     ...(typeof raw['heldItem'] === 'string' ? { heldItem: raw['heldItem'] as PartyMon['heldItem'] } : {}),
     ...(raw['shiny'] === true ? { shiny: true } : {}),
+    ...(Number.isFinite(raw['happiness']) ? { happiness: clampInt(raw['happiness'], 0, 255, 0) } : {}),
     ...individualOf(raw),
   };
   return mon;
@@ -218,6 +228,113 @@ function sanitizeBattle(raw: unknown): BattleCheckpoint | undefined {
   };
 }
 
+/* ----------------------------------------------- camp, garden, boards, depths */
+
+const DISHES: readonly DishId[] = ['skewer', 'stew', 'compote', 'tart', 'salad'];
+const BERRIES: readonly BerryId[] = ['cheri-berry', 'pecha-berry', 'oran-berry', 'leppa-berry'];
+const STARTERS: readonly StarterSpecies[] = ['bulbasaur', 'charmander', 'squirtle'];
+const BOARD_TOWNS = ['home-town', 'gym-town', 'stonehollow', 'sunreach', 'mistfall', 'crownspire'];
+const GARDEN_SIZE = 4;
+
+const isDay = (x: unknown): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+
+function sanitizeCamp(raw: unknown): CampState | undefined {
+  if (!isObj(raw)) return undefined;
+  const { meal, fed, played } = raw;
+  return {
+    ...(DISHES.includes(meal as DishId) ? { meal: meal as DishId } : {}),
+    ...(isDay(fed) ? { fed } : {}),
+    ...(isDay(played) ? { played } : {}),
+  };
+}
+
+function sanitizePlot(raw: unknown): Plot | null {
+  if (!isObj(raw) || !BERRIES.includes(raw['berry'] as BerryId)) return null;
+  const readyAt = num(raw['readyAt'], -1);
+  if (readyAt < 0) return null;
+  return { berry: raw['berry'] as BerryId, readyAt, ...(raw['watered'] === true ? { watered: true } : {}) };
+}
+
+function sanitizeBoard(raw: unknown): RpgSave['board'] {
+  if (!isObj(raw) || !isDay(raw['day'])) return undefined;
+  const stored = isObj(raw['towns']) ? raw['towns'] : {};
+  const towns: Record<string, { n: number[]; done: boolean[] }> = {};
+  for (const id of BOARD_TOWNS) {
+    const t = stored[id];
+    if (!isObj(t)) continue;
+    const { n, done } = t;
+    if (!Array.isArray(n) || n.length !== 3 || !n.every((v) => Number.isInteger(v) && v >= 0 && v <= 9)) continue;
+    if (!Array.isArray(done) || done.length !== 3 || !done.every((v) => typeof v === 'boolean')) continue;
+    towns[id] = { n: [...(n as number[])], done: [...(done as boolean[])] };
+  }
+  return { day: raw['day'], towns };
+}
+
+const count = (x: unknown): number => clampInt(x, 0, 99999, 0);
+
+const relicList = (x: unknown): RelicId[] => [...new Set(strList(x))].filter((id): id is RelicId => DEPTHS_RELICS.includes(id as RelicId));
+
+function sanitizeRun(raw: unknown): DepthsRun | undefined {
+  if (!isObj(raw)) return undefined;
+  const seed = num(raw['seed'], -1);
+  const floor = num(raw['floor'], 0);
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) return undefined;
+  if (!Number.isInteger(floor) || floor < 1 || floor > 999) return undefined;
+  const offer = relicList(raw['offer']);
+  return {
+    seed,
+    floor,
+    relics: relicList(raw['relics']),
+    ...(offer.length ? { offer } : {}),
+    used: strList(raw['used'])
+      .filter((s) => /^\d{1,2},\d{1,2}$/.test(s))
+      .slice(0, 8),
+    beaten: clampInt(raw['beaten'], 0, 999, 0),
+    shards: count(raw['shards']),
+  };
+}
+
+function sanitizeDepths(raw: unknown): DepthsState | undefined {
+  if (!isObj(raw)) return undefined;
+  const run = sanitizeRun(raw['run']);
+  return {
+    shards: count(raw['shards']),
+    deepest: count(raw['deepest']),
+    best: count(raw['best']),
+    guardians: count(raw['guardians']),
+    runs: count(raw['runs']),
+    lift: clampInt(raw['lift'], 1, 996, 1),
+    ...(run ? { run } : {}),
+  };
+}
+
+/**
+ * A Depths floor exists only together with its run: a mismatch puts the player back beside the
+ * entrance, and a run left behind elsewhere is dropped.
+ */
+function reconcileDepths(out: RpgSave, mapId: string): void {
+  const run = out.depths?.run;
+  if (run && depthsMapId(run) === mapId) return;
+  if (isDepths(mapId)) Object.assign(out, { map: 'cave', x: 5, y: 2, facing: 'up' });
+  if (run) {
+    const depths = { ...out.depths! };
+    delete depths.run;
+    out.depths = depths;
+  }
+}
+
+/** Keep a section as its sanitiser returns it, or drop it. */
+function repair<K extends 'camp' | 'board' | 'depths' | 'outbreak' | 'garden' | 'starter'>(
+  out: RpgSave,
+  key: K,
+  sanitize: (raw: unknown) => RpgSave[K],
+): void {
+  if (out[key] === undefined) return;
+  const next = sanitize(out[key]);
+  if (next === undefined) delete out[key];
+  else out[key] = next;
+}
+
 /** Optional sections of a save: repaired in place, or dropped when beyond repair. */
 function sanitizeExtras(out: RpgSave): void {
   const nuz: unknown = out.nuzlocke;
@@ -234,6 +351,7 @@ function sanitizeExtras(out: RpgSave): void {
     if (
       isObj(door) &&
       typeof door['map'] === 'string' &&
+      !isDepths(door['map']) &&
       getMap(door['map']) &&
       typeof door['x'] === 'number' &&
       typeof door['y'] === 'number'
@@ -267,6 +385,17 @@ function sanitizeExtras(out: RpgSave): void {
     if (learn.length) out.learn = learn;
     else delete out.learn;
   }
+  repair(out, 'camp', sanitizeCamp);
+  repair(out, 'garden', (g) => (Array.isArray(g) && g.length === GARDEN_SIZE ? g.map(sanitizePlot) : undefined));
+  // Whether the species lives on that route is checked where the outbreak is read.
+  repair(out, 'outbreak', (o) =>
+    isObj(o) && isDay(o['day']) && isSlug(o['map']) && isSlug(o['species'])
+      ? { day: o['day'], map: o['map'], species: o['species'] }
+      : undefined,
+  );
+  repair(out, 'board', sanitizeBoard);
+  repair(out, 'starter', (s) => STARTERS.find((id) => id === s));
+  repair(out, 'depths', sanitizeDepths);
   const battle = sanitizeBattle(out.battle);
   if (battle) out.battle = battle;
   else delete out.battle;
@@ -284,7 +413,8 @@ export function sanitizeSave(raw: unknown): RpgSave | null {
   if (!Array.isArray(s['party'])) return null;
 
   const base = defaultSave(typeof s['name'] === 'string' && s['name'] ? s['name'].slice(0, 20) : 'Red');
-  const mapKnown = !!getMap(s['map']);
+  // A Depths id is vouched for by its run (see reconcileDepths), not by the map registry.
+  const mapKnown = isDepths(s['map']) || !!getMap(s['map']);
   const bag: RpgSave['bag'] = {};
   for (const [k, v] of Object.entries(s['bag'])) {
     const n = Math.floor(num(v, 0));
@@ -293,7 +423,7 @@ export function sanitizeSave(raw: unknown): RpgSave | null {
   const flags: Record<string, boolean> = {};
   for (const [k, v] of Object.entries(s['flags'])) if (v === true) flags[k] = true;
 
-  const respawn = isObj(s['respawn']) && typeof s['respawn']['map'] === 'string' && getMap(s['respawn']['map'])
+  const respawn = isObj(s['respawn']) && typeof s['respawn']['map'] === 'string' && !isDepths(s['respawn']['map']) && getMap(s['respawn']['map'])
     ? { map: s['respawn']['map'], x: clampInt(s['respawn']['x'], 0, 999, DEFAULT_RESPAWN.x), y: clampInt(s['respawn']['y'], 0, 999, DEFAULT_RESPAWN.y) }
     : { ...DEFAULT_RESPAWN };
 
@@ -318,5 +448,6 @@ export function sanitizeSave(raw: unknown): RpgSave | null {
     rng: sanitizeRng(s['rng'], s),
   };
   sanitizeExtras(out);
+  reconcileDepths(out, s['map']);
   return out;
 }

@@ -21,10 +21,12 @@ describe('rpg script', () => {
       { ifFlag: 'x', then: [{ badge: 'b' }, { rematch: true }], else: [{ openShop: true }] },
       { giveStarter: true },
       { startTrainer: true },
+      { mood: 'sad' },
+      { depths: { do: 'petra' } },
       { giveItem: 'potion' },
       { starter: true },
     ];
-    expect(effects(startScript(nodes))).toEqual(['setFlag', 'badge', 'rematch', 'giveItem', 'starter']);
+    expect(effects(startScript(nodes))).toEqual(['setFlag', 'badge', 'rematch', 'startTrainer', 'mood', 'depths', 'giveItem', 'starter']);
   });
 
   it('runs a chosen branch before the rest, leaving the old stack alone', () => {

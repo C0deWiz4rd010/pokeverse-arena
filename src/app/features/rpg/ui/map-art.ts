@@ -1,5 +1,5 @@
 /** Paints the world map in the game's pixel style: land, water and roads, with the Ninja world-map sprites. */
-import { PLACES, ROADS, type Place } from '../../../game/rpg/travel';
+import { PLACES, ROADS, ROAD_VIA, type Place } from '../../../game/rpg/travel';
 
 export const MAP_W = 320;
 export const MAP_H = 192;
@@ -22,27 +22,27 @@ const TOWNS: Readonly<Record<string, Cut>> = {
   mistfall: [320, 96, 16, 16],
   crownspire: [336, 112, 32, 16],
   cave: [240, 160, 16, 16],
+  'glimmer-cove': [320, 128, 16, 16],
+  'starfall-crater': [400, 128, 16, 16],
 };
 const TREE: Cut = [320, 160, 16, 16];
 const ROUND_TREE: Cut = [336, 160, 16, 16];
 const PINE: Cut = [368, 160, 16, 16];
 const SNOW_TREE: Cut = [384, 160, 16, 16];
-const BUSH: Cut = [400, 160, 16, 16];
 const PALM: Cut = [352, 160, 16, 16];
 const PEAK: Cut = [400, 48, 16, 16];
 const SNOW_PEAK: Cut = [416, 48, 16, 16];
 const HILL: Cut = [400, 96, 16, 16];
 const ROCKS: Cut = [400, 128, 16, 16];
-const TENT: Cut = [320, 128, 16, 16];
 
 /** Scenery between the places: [sprite, centre x, centre y]. */
 const SCENERY: readonly (readonly [Cut, number, number])[] = [
   [TREE, 14, 12], [ROUND_TREE, 62, 14], [TREE, 96, 8], [PINE, 128, 56], [ROUND_TREE, 96, 62], [TREE, 68, 58],
   [PINE, 160, 12], [ROUND_TREE, 190, 58], [TREE, 162, 62], [HILL, 256, 62], [PEAK, 284, 58], [PEAK, 306, 12],
-  [HILL, 260, 92], [ROCKS, 284, 102], [PEAK, 304, 86], [ROCKS, 248, 118], [HILL, 292, 120],
+  [HILL, 260, 92], [ROCKS, 248, 118],
   [PALM, 64, 118], [ROCKS, 98, 122], [PALM, 126, 126], [ROCKS, 162, 120], [HILL, 14, 62],
-  [BUSH, 60, 150], [TENT, 132, 182], [SNOW_PEAK, 164, 138], [SNOW_TREE, 188, 180], [SNOW_PEAK, 204, 140],
-  [SNOW_TREE, 100, 140], [SNOW_PEAK, 232, 182], [SNOW_PEAK, 236, 140],
+  [SNOW_PEAK, 164, 138], [SNOW_TREE, 188, 180], [SNOW_PEAK, 204, 140],
+  [SNOW_PEAK, 232, 182], [SNOW_PEAK, 236, 140],
 ];
 
 function rounded(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, color: string): void {
@@ -82,23 +82,31 @@ function ground(ctx: CanvasRenderingContext2D): void {
   }
   // the bay at Mistfall
   rounded(ctx, 52, 140, 30, 40, 8, '#5b9bb8');
+  // the beach of Glimmer Cove, a patch of sand below the snow line
+  rounded(ctx, 76, 140, 42, 42, 8, '#dcbb78');
 }
 
 /** One pass lays every road's edge, the next its surface, so the line reads as one piece. */
 function roads(ctx: CanvasRenderingContext2D, known: ReadonlySet<string>): void {
   for (const [size, edge] of [[8, true], [4, false]] as const) {
     for (const [a, b] of ROADS) {
-      const from = centre(PLACES.find((p) => p.id === a)!);
-      const to = centre(PLACES.find((p) => p.id === b)!);
+      const start = centre(PLACES.find((p) => p.id === a)!);
+      const end = centre(PLACES.find((p) => p.id === b)!);
+      const via = (ROAD_VIA[`${a}|${b}`] ?? []).map(([x, y]) => ({ x, y }));
+      const points = [start, ...via, end];
       const walked = known.has(a) && known.has(b);
-      const length = Math.hypot(to.x - from.x, to.y - from.y);
       ctx.fillStyle = edge ? '#7a4e33' : walked ? '#f4dcb0' : '#b8a58c';
-      for (let at = 0; at <= length; at += 2) {
-        // roads not yet walked are dashed
-        if (!walked && at % 10 >= 6) continue;
-        const x = Math.round(from.x + ((to.x - from.x) * at) / length);
-        const y = Math.round(from.y + ((to.y - from.y) * at) / length) + 4;
-        ctx.fillRect(x - size / 2, y - size / 2, size, size);
+      for (let i = 1; i < points.length; i++) {
+        const from = points[i - 1]!;
+        const to = points[i]!;
+        const length = Math.hypot(to.x - from.x, to.y - from.y);
+        for (let at = 0; at <= length; at += 2) {
+          // roads not yet walked are dashed
+          if (!walked && at % 10 >= 6) continue;
+          const x = Math.round(from.x + ((to.x - from.x) * at) / length);
+          const y = Math.round(from.y + ((to.y - from.y) * at) / length) + 4;
+          ctx.fillRect(x - size / 2, y - size / 2, size, size);
+        }
       }
     }
   }

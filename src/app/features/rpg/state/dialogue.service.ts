@@ -20,7 +20,7 @@ const SPEAKER_PORTRAITS: Record<string, string> = {
 };
 
 /** An effect that changes the game; lines and choices are handled here. */
-export type GameEffect = Exclude<ScriptEffect, { kind: 'say' | 'choice' }>;
+export type GameEffect = Exclude<ScriptEffect, { kind: 'say' | 'choice' | 'mood' }>;
 
 /** The dialogue box and the running script behind it. */
 @Injectable({ providedIn: 'root' })
@@ -30,13 +30,19 @@ export class DialogueService {
 
   /** Active dialogue box (set by the script VM). */
   readonly dialogue = signal<DialogueState | null>(null);
+  /** The running script's mood, heard in the music. */
+  readonly mood = signal<'sad' | null>(null);
   private stack: ScriptStack = [];
+  /** Counts `run()` calls, so an effect that starts a new script ends the old loop. */
+  private generation = 0;
   private choiceBranches: readonly (readonly ScriptNode[])[] = [];
   /** The character key whose faceset accompanies the running script's lines. */
   private portrait: string | null = null;
 
   /** Run a script up to its first pause; `apply` carries out what changes the game. */
   run(nodes: readonly ScriptNode[], portrait: string | undefined, apply: (effect: GameEffect) => void): void {
+    this.generation++;
+    this.mood.set(null);
     this.portrait = portrait ?? null;
     this.stack = startScript(nodes);
     this.store.phase.set('dialogue');
@@ -47,17 +53,28 @@ export class DialogueService {
   advance(apply: (effect: GameEffect) => void): void {
     if (this.dialogue()?.choices) return; // must pick a choice
     this.dialogue.set(null);
+    const generation = this.generation;
     for (let e = this.next(); e; e = this.next()) {
       if (e === 'pause') return;
+      if (e.kind === 'mood') {
+        this.mood.set(e.mood);
+        continue;
+      }
       apply(e);
-      if (this.store.phase() !== 'dialogue') return; // the effect changed phase (battle/shop)
+      if (generation !== this.generation) return; // the effect ran a script of its own
+      if (this.store.phase() !== 'dialogue') {
+        this.mood.set(null);
+        return; // the effect changed phase (battle/shop)
+      }
     }
+    this.mood.set(null);
     if (this.store.phase() === 'dialogue') this.store.phase.set('overworld');
   }
 
   /** Drop the box and whatever was left of the script. */
   stop(): void {
     this.dialogue.set(null);
+    this.mood.set(null);
     this.stack = [];
   }
 
@@ -65,7 +82,7 @@ export class DialogueService {
    * Run up to the next thing to do: a line or choice is shown (`'pause'`), a game effect is handed
    * back, and null means the script is over.
    */
-  private next(): 'pause' | GameEffect | null {
+  private next(): 'pause' | Exclude<ScriptEffect, { kind: 'say' | 'choice' }> | null {
     const r = nextEffect(this.stack, (flag) => this.store.hasFlag(flag));
     this.stack = r.stack;
     const e = r.effect;

@@ -2,7 +2,7 @@
  * The script VM as a pure state machine: it walks the node stack and hands back one effect at a
  * time. Conditions are resolved here, everything that changes the game is the caller's job.
  */
-import type { ItemId, ScriptNode } from './rpg-types';
+import type { DepthsAction, ItemId, ScriptNode } from './rpg-types';
 
 export interface ScriptFrame {
   readonly nodes: readonly ScriptNode[];
@@ -23,7 +23,10 @@ export type ScriptEffect =
   | { readonly kind: 'starter' }
   | { readonly kind: 'heal' }
   | { readonly kind: 'rematch' }
-  | { readonly kind: 'openShop' };
+  | { readonly kind: 'openShop' }
+  | { readonly kind: 'startTrainer' }
+  | { readonly kind: 'mood'; readonly mood: 'sad' }
+  | { readonly kind: 'depths'; readonly action: DepthsAction };
 
 export function startScript(nodes: readonly ScriptNode[]): ScriptStack {
   return [{ nodes, i: 0 }];
@@ -44,7 +47,10 @@ function effectOf(node: ScriptNode): ScriptEffect | null {
   if ('heal' in node) return { kind: 'heal' };
   if ('rematch' in node) return { kind: 'rematch' };
   if ('openShop' in node) return { kind: 'openShop' };
-  return null; // `giveStarter` / `startTrainer` are declared but do nothing yet
+  if ('startTrainer' in node) return { kind: 'startTrainer' };
+  if ('mood' in node) return { kind: 'mood', mood: node.mood };
+  if ('depths' in node) return { kind: 'depths', action: node.depths };
+  return null; // `giveStarter` is declared but does nothing yet
 }
 
 /**
@@ -110,7 +116,7 @@ export function leagueRematchScript(name: string, rewardOpen: boolean): readonly
 
 /** Said once by the first Center's nurse and the first Mart's clerk. */
 export const TRAVEL_TIP: readonly ScriptNode[] = [
-  { say: 'All healed! Open the Map (M) to fly back to any town whose Center you have used.', speaker: 'Nurse' },
+  { say: 'All healed! Open the Map (button or M) to fly back to any town whose Center you have used.', speaker: 'Nurse' },
 ];
 export const SELL_TIP: readonly ScriptNode[] = [
   { say: 'Welcome! I also buy what you no longer need, at half price. Pick Sell at the counter.', speaker: 'Clerk' },

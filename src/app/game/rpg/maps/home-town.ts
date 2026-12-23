@@ -1,4 +1,5 @@
 import type { MapDef } from '../rpg-types';
+import { rivalNpc } from '../rival';
 import { parseTiles } from './legend';
 
 // 16×13 starter town. Top-left house = the player's home; a pond, a tall-grass
@@ -9,7 +10,7 @@ const ROWS = [
   'TGoGGGGGGGGGGoGT',
   'TGRRRGGGGGGRRRGT',
   'TGHDHGGGGGGHDHGT',
-  'TGGGGG!GGGGGGGGT',
+  'TGGGGG!GG!GGGGGT',
   'TGGGGG~~~~GGGGGT',
   'TGGGGG~~~~GGGGGT',
   'TGRRRGGGGGGRRRGT',
@@ -39,7 +40,10 @@ export const HOME_TOWN: MapDef = {
     { x: 8, y: 12, to: 'route-1', toX: 5, toY: 1, toFacing: 'down' },
   ],
   signs: [{ x: 6, y: 4, text: 'VERDANT TOWN — where every journey begins.' }],
+  board: { x: 9, y: 4 },
+  plots: [{ x: 5, y: 8 }, { x: 6, y: 8 }, { x: 5, y: 9 }, { x: 6, y: 9 }],
   npcs: [
+    rivalNpc(1, 10, 11, 'left'),
     {
       id: 'Youngster',
       x: 10,
@@ -62,8 +66,18 @@ export const HOME_TOWN: MapDef = {
       kind: 'talk',
       wander: 2,
       script: [
-        { say: 'I love watching the flowers sway… oh! A trainer!' },
-        { say: 'They say a ranger guards the road south of Stonehollow.' },
+        {
+          ifFlag: 'got-seeds',
+          then: [{ say: 'Water a plot once and it ripens sooner. Berries love a little care.', speaker: 'Gardener Ivy' }],
+          else: [
+            { say: 'Oh, a trainer! These beds by the pond are free. Plant something, will you?', speaker: 'Gardener Ivy' },
+            { giveItem: 'cheri-berry', qty: 2 },
+            { giveItem: 'pecha-berry', qty: 2 },
+            { setFlag: 'got-seeds' },
+            { say: 'Cook them at a camp on any route. A shared meal makes friends of you all.', speaker: 'Gardener Ivy' },
+            { say: 'They say a ranger guards the road south of Stonehollow.' },
+          ],
+        },
       ],
     },
     {

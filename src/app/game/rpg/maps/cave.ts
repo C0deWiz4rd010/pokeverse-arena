@@ -1,5 +1,6 @@
 import type { MapDef } from '../rpg-types';
 import { parseTiles } from './legend';
+import { trainerNpc } from './trainer-npc';
 
 // Rocky Cave — encounters on every step (everywhere). Holds a Great Ball.
 const ROWS = [
@@ -23,7 +24,28 @@ export const CAVE: MapDef = {
   tiles: parseTiles(ROWS),
   warps: [{ x: 4, y: 7, to: 'route-2', toX: 9, toY: 5, toFacing: 'down' }],
   signs: [],
-  npcs: [],
+  npcs: [
+    {
+      id: 'Miner Petra',
+      x: 5,
+      y: 1,
+      facing: 'down',
+      sprite: 'miner',
+      kind: 'talk',
+      script: [{ depths: { do: 'petra' } }],
+    },
+    trainerNpc({
+      name: 'Miner Olga',
+      at: [9, 3],
+      facing: 'left',
+      sprite: 'miner',
+      team: [['geodude', 12], ['onix', 13]],
+      reward: 650,
+      intro: 'Careful where you dig, and whom you challenge!',
+      defeat: 'You struck gold today.',
+      sight: 3,
+    }),
+  ],
   items: [{ x: 8, y: 1, item: 'great-ball', qty: 1, flag: 'cave-greatball' }],
   encounter: {
     rate: 0.16,

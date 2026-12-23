@@ -2,6 +2,8 @@ import { Injectable, computed, inject } from '@angular/core';
 import { titleCase } from '../../core/ui/format';
 import { PRESET_LOOKS } from '../../game/rpg/trainer/cast-looks';
 import type { TrainerLook } from '../../game/rpg/trainer/look';
+import { takeCall } from '../../game/rpg/story';
+import { ahead } from '../../game/rpg/movement';
 import { clearStarter, rematchOf, refillFromBox, whiteout, wipeVerdict } from '../../game/rpg/battle-outcome';
 import { interactionAt } from '../../game/rpg/interact';
 import { partyAlive } from '../../game/rpg/party';
@@ -13,7 +15,10 @@ import { SELL_TIP, TRAVEL_TIP, introScript, leagueRematchScript, rematchScript }
 import { forageDay } from '../../game/rpg/forage';
 import { hasLeagueRematch, rematchSetup, rewardOpen } from '../../game/rpg/rematch';
 import { markCenter, markVisited, seedVisits } from '../../game/rpg/travel';
+import { ActivityService } from './state/activity.service';
+import { salvage } from '../../game/rpg/depths/run';
 import { DialogueService, type GameEffect } from './state/dialogue.service';
+import { DepthsService, type RunScript } from './state/depths.service';
 import { EncounterService } from './state/encounter.service';
 import { MapService } from './state/map.service';
 import { PartyService, type EvoEntry } from './state/party.service';
@@ -43,6 +48,18 @@ export class RpgService {
   private readonly team = inject(PartyService);
   private readonly talk = inject(DialogueService);
   private readonly maps = inject(MapService);
+  private readonly depths = inject(DepthsService);
+  private readonly activity = inject(ActivityService);
+
+  // --- camp, garden, notice boards
+  readonly openCamp = this.activity.openCamp.bind(this.activity);
+  readonly cook = this.activity.cook.bind(this.activity);
+  readonly playAtCamp = this.activity.play.bind(this.activity);
+  readonly plantBerry = this.activity.plant.bind(this.activity);
+  readonly waterPlot = this.activity.water.bind(this.activity);
+  readonly harvestPlot = this.activity.harvest.bind(this.activity);
+  readonly claimTask = this.activity.claim.bind(this.activity);
+  readonly recordTask = this.activity.recordTask.bind(this.activity);
 
   // --- world map
   readonly mapOpen = this.maps.mapOpen;
@@ -85,6 +102,8 @@ export class RpgService {
   readonly nuzlocke = computed(() => !!this.game()?.nuzlocke);
 
   readonly dialogue = this.talk.dialogue;
+  readonly mood = this.talk.mood;
+  readonly panel = this.store.panel;
 
   /** The chosen preset (character-sheet key); names the player's look until they design their own. */
   readonly appearance = computed(() => this.game()?.appearance ?? 'boy');
@@ -94,8 +113,8 @@ export class RpgService {
   /** Current objective for the on-screen banner. */
   readonly objective = computed<string>(() => objectiveFor(this.game()));
 
-  /** Beaten trainer whose rematch offer is on screen (consumed by the script). */
-  private pendingRematch: { trainer: TrainerDef; portrait: string } | null = null;
+  /** The trainer whose offer to fight is on screen (consumed by the script). */
+  private pendingFight: { trainer: TrainerDef; portrait: string } | null = null;
   private choosingStarter = false;
 
   // --- lifecycle
@@ -104,6 +123,7 @@ export class RpgService {
     this.encounters.cancelCast();
     this.encounters.cancelApproach();
     this.closeMap();
+    this.store.panel.set(null);
     this.store.commit(seedVisits(defaultSave(name, nuzlocke, this.seed())));
     this.world.reset();
     this.phase.set('overworld');
@@ -119,7 +139,9 @@ export class RpgService {
     this.encounters.cancelApproach();
     this.world.reset();
     this.closeMap();
+    this.store.panel.set(null);
     this.store.game.set(seedVisits(g));
+    this.activity.ensureOutbreak();
     // Left mid-fight: straight back into it.
     if (g.battle) {
       this.encounters.resume(g.battle);
@@ -146,6 +168,7 @@ export class RpgService {
     this.encounters.cancelApproach();
     this.persist();
     this.closeMap();
+    this.store.panel.set(null);
     this.phase.set('title');
     this.store.refreshSlots();
   }
@@ -178,7 +201,13 @@ export class RpgService {
     if (this.approach()) return { moved: false, warped: false, grass: false };
     const m = this.map();
     const { walked, quiet, ...result } = this.world.move(dir);
-    if (result.warped) this.record(markVisited);
+    if (result.warped) {
+      this.record(markVisited);
+      // the call first: news of an outbreak waits until it is over
+      this.answerCall();
+      this.activity.arrive();
+    }
+    if (result.deeper) this.depths.deeper(this.runBound);
     if (!walked || !m) return result;
     const at = this.player()!;
     // Drawn before the roll, so a battle's checkpoint already holds the count.
@@ -189,12 +218,28 @@ export class RpgService {
     return result;
   }
 
+  /** Oak may call once the player stands outdoors again. */
+  private answerCall(): void {
+    const g = this.game();
+    if (!g || !this.map()?.outdoor || this.phase() !== 'overworld' || this.approach()) return;
+    const call = takeCall(g);
+    if (!call) return;
+    this.store.commit(call.save);
+    this.runScript(call.script, 'prof');
+  }
+
   /** Interact with whatever the player faces (NPC, sign, bush, water). */
   interact(): void {
     const g = this.game();
     const m = this.map();
     if (!g || !m || this.approach()) return;
     this.world.ensureNpcs(m);
+    const faced = ahead(g.x, g.y, g.facing);
+    // a board is a signboard without a text of its own
+    if (m.board?.x === faced.x && m.board.y === faced.y) {
+      this.activity.openBoard(m.id);
+      return;
+    }
     const it = interactionAt(g, m, this.npcPos());
     switch (it.kind) {
       case 'nurse':
@@ -213,7 +258,7 @@ export class RpgService {
         break;
       // Beaten trainers offer a rematch at half reward (badge/epilogue only once).
       case 'rematch':
-        this.pendingRematch = { trainer: it.trainer, portrait: it.npc.sprite };
+        this.pendingFight = { trainer: it.trainer, portrait: it.npc.sprite };
         this.runScript(
           hasLeagueRematch(g, it.trainer)
             ? leagueRematchScript(it.trainer.name, rewardOpen(g, it.trainer.flag, forageDay()))
@@ -222,18 +267,33 @@ export class RpgService {
         );
         break;
       case 'script':
+        // a talking NPC with a team may offer the fight from its own script
+        this.pendingFight = it.npc.trainer ? { trainer: it.npc.trainer, portrait: it.npc.sprite } : null;
         this.runScript(it.npc.script, it.npc.sprite);
         break;
       case 'mute':
         this.showToast(`${it.npc.id} has nothing to say.`);
         break;
-      case 'sign':
-        this.showToast(it.text);
+      case 'sign': {
+        const feature = /^depths:(exit|vein|spring)$/.exec(it.text)?.[1] as 'exit' | 'vein' | 'spring' | undefined;
+        if (!feature) {
+          this.showToast(it.text);
+          break;
+        }
+        this.depths.touch(feature, faced.x, faced.y, this.runBound);
         break;
-      case 'field':
+      }
+      case 'field': {
+        // A garden plot ahead or underfoot comes first.
+        const plot = (x: number, y: number): boolean => !!m.plots?.some((p) => p.x === x && p.y === y);
+        if (plot(it.x, it.y) || plot(g.x, g.y)) {
+          this.activity.openGarden();
+          break;
+        }
         // A berry bush ahead — or underfoot (bushes sit on walkable grass)? Else cast the Old Rod into water.
         if (this.world.forageAt(it.x, it.y) || this.world.forageAt(g.x, g.y)) break;
         if (it.water) this.encounters.fish(m);
+      }
     }
   }
 
@@ -303,10 +363,16 @@ export class RpgService {
   whiteout(): void {
     const g = this.game();
     if (!g) return;
+    const run = g.depths?.run;
     this.store.commit(markVisited(whiteout(g)));
     this.battleSetup.set(null);
     this.phase.set('overworld');
-    this.showToast('You scurried back to safety, all healed up.');
+    const kept = run ? salvage(run) : null;
+    this.showToast(
+      kept === null
+        ? 'You scurried back to safety, all healed up.'
+        : kept === 1 ? 'You scrambled out with 1 shard.' : `You scrambled out with ${kept} shards.`,
+    );
   }
 
   healAtCenter(): void {
@@ -378,16 +444,34 @@ export class RpgService {
         this.phase.set('shop');
         break;
       case 'rematch': {
-        const pending = this.pendingRematch;
-        this.pendingRematch = null;
+        const pending = this.takeFight();
         if (pending) {
           this.talk.stop();
           this.startRematch(pending.trainer, pending.portrait);
         }
         break;
       }
+      case 'startTrainer': {
+        const pending = this.takeFight();
+        if (pending) {
+          this.talk.stop();
+          this.startTrainer(pending.trainer, pending.portrait);
+        }
+        break;
+      }
+      case 'depths':
+        this.depths.handle(effect.action, this.runBound);
+        break;
     }
   };
+
+  private takeFight(): { trainer: TrainerDef; portrait: string } | null {
+    const pending = this.pendingFight;
+    this.pendingFight = null;
+    return pending;
+  }
+
+  private readonly runBound: RunScript = (nodes, portrait) => this.runScript(nodes, portrait);
 
   /** The small rematch before the title, the league's full teams after it. */
   private startRematch(trainer: TrainerDef, portrait: string): void {
@@ -403,6 +487,8 @@ export class RpgService {
     const mon = await this.grantPokemon(species, 5, 'starter');
     this.choosingStarter = false;
     if (mon) {
+      const g = this.game();
+      if (g && (species === 'bulbasaur' || species === 'charmander' || species === 'squirtle')) this.store.commit({ ...g, starter: species });
       this.runScript([{ say: `${titleCase(species)} — excellent choice! Your adventure begins!`, speaker: 'Prof. Oak' }]);
     } else {
       this.phase.set('overworld');
@@ -417,6 +503,7 @@ export class RpgService {
   }
 
   readonly applyEvolution = this.team.applyEvolution.bind(this.team);
+  readonly trustLines = this.team.trustLines.bind(this.team);
   /** Leave the evolution sequence and return to the overworld. */
   finishEvolutions(): void {
     this.evolutions.set([]);
@@ -430,7 +517,10 @@ export class RpgService {
   }
 
   closeMenu(): void {
-    if (this.phase() === 'menu' || this.phase() === 'shop') this.phase.set('overworld');
+    const phase = this.phase();
+    if (phase !== 'menu' && phase !== 'shop' && phase !== 'panel') return;
+    this.store.panel.set(null);
+    this.phase.set('overworld');
   }
 
   readonly itemCount = this.team.itemCount.bind(this.team);

@@ -3,6 +3,8 @@
  * Loaded lazily together with the dictionary, so English visitors never download it.
  */
 
+import { typedName } from './i18n-params';
+
 export interface GermanBundle {
   readonly DE: Readonly<Record<string, string>>;
   readonly DE_PATTERNS: readonly (readonly [string, string])[];
@@ -97,6 +99,8 @@ export class Translator {
               name === '' ? next++ : /^\d+$/.test(name) ? Number(name) - 1 : p.names.indexOf(name);
             const cap = m[idx + 1];
             if (cap === undefined) return '';
+            const typed = typedName(cap);
+            if (typed !== null) return typed;
             // `{move}` is always a move, even where its name is a common word ("Rest").
             const move = name === 'move' ? this.moves?.get(cap) : undefined;
             if (move !== undefined) return move;

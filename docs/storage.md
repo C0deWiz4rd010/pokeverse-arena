@@ -25,7 +25,7 @@ Paths are relative to `src/app/`.
 
 | Key | Content | Owner |
 | --- | ------- | ----- |
-| `rpg:save`, `rpg:save:2`, `rpg:save:3` | Adventure save slots 1–3 (the data has its own `v`, currently 2, checked by `sanitizeSave`) | `features/rpg/rpg.service.ts`, `game/rpg/save.ts` |
+| `rpg:save`, `rpg:save:2`, `rpg:save:3` | Adventure save slots 1–3 (the data has its own `v`, currently 4, checked by `sanitizeSave`; since v3.3.0 also the optional `camp`, `garden`, `outbreak`, `board`, `depths` and `starter`, and `happiness` per Pokémon) | `features/rpg/rpg.service.ts`, `game/rpg/save.ts` |
 | `rpg:save…:quarantine` | Copy of a slot that could not be sanitised | `features/rpg/rpg.service.ts` |
 | `arena:badges`, `arena:champion`, `arena:coins`, `arena:stars`, `arena:gym-paid` | Gym progress, coins, paid rewards | `features/arena/arena-progress.store.ts` |
 | `arena:gauntlet-run` | Gauntlet run that can be resumed | `features/arena/arena-gauntlet.service.ts` |

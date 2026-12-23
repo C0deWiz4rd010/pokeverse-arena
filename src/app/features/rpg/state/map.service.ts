@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { TRAVEL_BLOCK_TEXT, travelBlock, travelTo } from '../../../game/rpg/travel';
+import { ActivityService } from './activity.service';
 import { EncounterService } from './encounter.service';
 import { RpgStore } from './rpg-store';
 import { WorldService } from './world.service';
@@ -12,6 +13,7 @@ export class MapService {
   private readonly world = inject(WorldService);
   private readonly encounters = inject(EncounterService);
   private readonly sfx = inject(SfxService);
+  private readonly activity = inject(ActivityService);
 
   readonly mapOpen = signal(false);
   /** Set right after flying somewhere, while the new town fades in. */
@@ -48,6 +50,7 @@ export class MapService {
     this.sfx.play('select');
     this.arriving.set(true);
     this.mapOpen.set(false);
+    this.activity.arrive();
     return true;
   }
 }

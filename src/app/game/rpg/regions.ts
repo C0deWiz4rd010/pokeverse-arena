@@ -4,6 +4,8 @@
  * Coordinates are `[column, row]` on the named sheet of `public/rpg/sheets/`.
  */
 
+import { floorOf, isDepths } from './depths/ids';
+
 export type Cell = readonly [col: number, row: number];
 
 /** A 2×2 (or 2×2 palm) tree; `weight` is how often it grows. */
@@ -31,6 +33,10 @@ export interface OutdoorTheme {
   readonly patch: PatchArt;
   /** Origin of the water blob block on the water sheet; it must sit on the ground's colour. */
   readonly water: Cell;
+  /** The water gives off light of its own. */
+  readonly waterGlow?: number;
+  /** A still lake: the block's violet water is painted blue, with glints and the star's shard on it. */
+  readonly starLake?: boolean;
   readonly trees: readonly TreeArt[];
   /** Boulders that stand among the trees beyond the map's edge: nature cells, 2×2. */
   readonly boulders: readonly Cell[];
@@ -92,6 +98,10 @@ export interface CaveTheme {
   readonly rubble: readonly Cell[];
   readonly crystals: readonly Cell[];
   readonly wallTint: number;
+  /** Multiplied over the floor. */
+  readonly floorTint?: number;
+  /** One crystal in this many spots; absent = the scene's default. */
+  readonly crystalEvery?: number;
 }
 
 export type Theme = OutdoorTheme | InteriorTheme | CaveTheme;
@@ -292,6 +302,19 @@ const interior = (col: number, row: number, tint?: number, checker?: boolean): I
   checker,
 });
 
+const ROCKY_CAVE: CaveTheme = {
+  kind: 'cave',
+  floor: [11, 19],
+  speckles: [[12, 19], [13, 19], [14, 19], [15, 19]],
+  rubble: [[15, 18], [16, 18], [17, 18], [18, 18]],
+  crystals: [[0, 14], [1, 14], [2, 14], [3, 14]],
+  wallTint: 0x9090a8,
+};
+
+/** The Crystal Depths: bluer and denser with crystal, turning violet further down. */
+const DEPTHS: CaveTheme = { ...ROCKY_CAVE, wallTint: 0x5868b8, floorTint: 0x9aa8d8, crystalEvery: 2 };
+const DEEP_DEPTHS: CaveTheme = { ...DEPTHS, wallTint: 0x7a58b0 };
+
 export const THEMES: Readonly<Record<string, Theme>> = {
   'home-town': MEADOW,
   'route-1': { ...MEADOW, flowerEvery: 6, trees: [tree(BLOSSOM, 3), tree(ROUND, 3, SPRING), tree(ROUND_LIGHT, 1, SPRING), tree(PINE, 2), tree(SMALL, 1, SPRING)] },
@@ -304,14 +327,7 @@ export const THEMES: Readonly<Record<string, Theme>> = {
   mistfall: BOG,
   'route-5': SNOW,
   crownspire: SUMMIT,
-  cave: {
-    kind: 'cave',
-    floor: [11, 19],
-    speckles: [[12, 19], [13, 19], [14, 19], [15, 19]],
-    rubble: [[15, 18], [16, 18], [17, 18], [18, 18]],
-    crystals: [[0, 14], [1, 14], [2, 14], [3, 14]],
-    wallTint: 0x9090a8,
-  },
+  cave: ROCKY_CAVE,
   'player-home': room('home', { sheet: 'water', at: [1, 13] }, [0, 0], 0xf3d9b1, 0xa8714a, 0x3f8f7a, 0xf3e2b8),
   center: room('center', interior(1, 1), [0, 0], 0xfbe4e0, 0xd8485a, 0xd8485a, 0xf7d6c8),
   mart: room('mart', interior(12, 1), [5, 0], 0xd8e8f8, 0x3f74b8, 0x3f74b8, 0xcfe0f4),
@@ -320,11 +336,37 @@ export const THEMES: Readonly<Record<string, Theme>> = {
   gym2: room('gym-rock', interior(1, 13, 0xb8aa9c), [0, 6], 0xbfa98c, 0x6e5644, 0x8a7a6a, 0xd8cbb0),
   gym3: room('gym-fist', interior(1, 7), [5, 0], 0xf1b27a, 0x8c3b2c, 0xc23b32, 0xf2c14e),
   gym4: room('gym-tide', interior(1, 1, 0xb4daf4), [0, 0], 0xbfe0f0, 0x2f7ea8, 0x2f7ea8, 0xd8f2fa),
+  // a beach: sand like the desert, with the meadow's green tufts in the dune grass
+  'glimmer-cove': {
+    ...DESERT,
+    tufts: MEADOW.tufts,
+    tuftTint: undefined,
+    bed: MEADOW.bed,
+    petal: 0xbfe8ff,
+  },
+  // burnt wood and thrown rock around a glowing lake; its water block sits on this ground
+  'starfall-crater': {
+    ...ROCKS,
+    water: [13, 6],
+    waterGlow: 0x8a5ae0,
+    starLake: true,
+    trees: [tree(DEAD, 3), tree(DEAD, 2, 0x8c7c88), tree(BROWN_BOULDER, 3)],
+    boulderShare: 0.6,
+    undergrowth: [[17, 17], [4, 9], [15, 18]],
+    // the snow's pale grass, scorched to straw on a bed of ash
+    tufts: [[3, 3], [0, 3]],
+    tuftTint: 0xc8a070,
+    bed: DESERT.bed,
+    bedTint: 0xb09498,
+    mood: { color: 0xb8a8e0, alpha: 0.45 },
+    petal: 0xd8c8ff,
+  },
   'elite-hall': room('hall', interior(12, 13), [0, 6], 0x584a70, 0xd9a93e, 0x8e2f45, 0xe2bd58),
 };
 
 /** A map's theme; unknown maps look like the home meadow. */
 export function themeFor(mapId: string): Theme {
+  if (isDepths(mapId)) return floorOf(mapId) >= 11 ? DEEP_DEPTHS : DEPTHS;
   return THEMES[mapId] ?? MEADOW;
 }
 

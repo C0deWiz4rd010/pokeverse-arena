@@ -36,6 +36,8 @@ export interface MovementTiming {
 export class MovementController {
   /** Visual (tweened) position; the logical one lives in the service. */
   readonly tween: StepTween;
+  /** The direction that stepped on the stairs; it has to be let go before it counts again. */
+  private stairs: Direction | null = null;
 
   constructor(
     private readonly world: MovementWorld,
@@ -53,6 +55,7 @@ export class MovementController {
   }
 
   update(now: number): void {
+    if (this.stairs && this.input.next() !== this.stairs) this.stairs = null;
     // When a step ends between two frames, the next one starts where it ended: no hitch.
     let start = now;
     if (this.tween.active) {
@@ -62,7 +65,7 @@ export class MovementController {
     }
     if (this.world.phase() !== 'overworld') return;
     const dir = this.input.next();
-    if (!dir) return;
+    if (!dir || dir === this.stairs) return;
     this.world.face(dir);
     const before = this.world.player();
     if (!before) return;
@@ -70,7 +73,9 @@ export class MovementController {
     const after = this.world.player();
     if (!after) return;
     this.hooks.turned?.(dir);
-    if (res.warped) {
+    if (res.deeper) this.stairs = dir;
+    if (res.warped || res.deeper) {
+      // another map, or another floor of the Depths: no glide from the old one
       this.tween.place(after.x, after.y);
     } else if (res.moved) {
       const hopped = !!res.hopped;

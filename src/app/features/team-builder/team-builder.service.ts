@@ -20,6 +20,7 @@ import {
   type ShowdownSet,
 } from '../../game/team/showdown-format';
 import { natureByName } from '../../core/utils/natures';
+import { sameSet } from '../../game/rpg/export';
 import {
   MAX_MOVES,
   MAX_NICKNAME,
@@ -116,6 +117,8 @@ export class TeamBuilderService {
   readonly error = signal<string | null>(null);
   private restored = false;
   private adoptSeq = 0;
+  /** Copies run one after the other, so none misses what the one before added. */
+  private copying: Promise<unknown> = Promise.resolve();
   /** Resolves once the saved roster has been loaded; every mutation waits for it. */
   readonly ready: Promise<void>;
 
@@ -210,6 +213,48 @@ export class TeamBuilderService {
     } finally {
       this.adding.set(false);
     }
+  }
+
+  /** Whether this set is in the roster already. */
+  holds(copy: StoredMember): boolean {
+    const pool = this.team().find((m) => m.id === copy.id)?.movePool;
+    return this.stored().some((s) => sameSet(copy, s, pool));
+  }
+
+  /**
+   * Add copies of members from elsewhere (the Adventure) into the free slots; nobody is removed or
+   * replaced. Those that cannot be loaded now wait in {@link pending}.
+   */
+  addStored(
+    list: readonly StoredMember[],
+  ): Promise<{ added: number; waiting: number; duplicates: number; noRoom: number }> {
+    const result = this.copying.then(async () => {
+      await this.ready;
+      const fresh = list.filter((copy) => !this.holds(copy));
+      this.adding.set(true);
+      try {
+        const { loaded, failed } = await this.hydrateAll(fresh.slice(0, this.freeSlots()));
+        // The roster may have grown while loading.
+        const joined = loaded.slice(0, this.freeSlots());
+        this.team.update((t) => [...t, ...joined]);
+        const waiting = failed.slice(0, this.freeSlots());
+        this.pending.update((p) => [...p, ...waiting]);
+        return {
+          added: joined.length,
+          waiting: waiting.length,
+          duplicates: list.length - fresh.length,
+          noRoom: fresh.length - joined.length - waiting.length,
+        };
+      } finally {
+        this.adding.set(false);
+      }
+    });
+    this.copying = result.catch(() => undefined);
+    return result;
+  }
+
+  private freeSlots(): number {
+    return Math.max(0, MAX_TEAM - this.team().length - this.pending().length);
   }
 
   /** Remove a member; {@link undo} brings it back. */

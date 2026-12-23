@@ -21,6 +21,22 @@ export class I18nText {
   ) {}
 }
 
+/** Invisible separator around a name the player typed (see {@link asName}). */
+const NAME_MARK = '\u2063';
+
+/**
+ * Marks a player's or nickname inside an English sentence built by hand: the sentence patterns
+ * leave it as typed ("Red" stays "Red", not "Rot"). Slots filled through `t()` need no mark.
+ */
+export const asName = (name: string): string => NAME_MARK + name + NAME_MARK;
+
+/** The name inside an {@link asName} mark; null for any other text. */
+export function typedName(text: string): string | null {
+  return text.length > 1 && text.startsWith(NAME_MARK) && text.endsWith(NAME_MARK)
+    ? text.slice(1, -1)
+    : null;
+}
+
 /** A number that is inserted formatted for the active locale (`1.234,5` in German). */
 export class I18nNumber {
   constructor(

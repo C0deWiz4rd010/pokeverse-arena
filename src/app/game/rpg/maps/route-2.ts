@@ -1,5 +1,6 @@
 import type { MapDef } from '../rpg-types';
 import { parseTiles } from './legend';
+import { trainerNpc } from './trainer-npc';
 
 // Route 2 — Oakhaven (north) ↔ Stonehollow (south), with a cave branch (9,4)
 // and a line-of-sight Hiker. Tougher grass than Route 1.
@@ -34,6 +35,17 @@ export const ROUTE_2: MapDef = {
   ],
   signs: [{ x: 6, y: 3, text: 'ROUTE 2 — a cave cuts east. Stonehollow lies south.' }],
   npcs: [
+    trainerNpc({
+      name: 'Camper Jonas',
+      at: [8, 7],
+      facing: 'left',
+      sprite: 'camper',
+      team: [['sandshrew', 10], ['ekans', 10]],
+      reward: 500,
+      intro: 'I’ve slept out here three nights. I’m dangerous!',
+      defeat: 'I’m going back to my tent.',
+      sight: 3,
+    }),
     {
       id: 'Hiker Bryce',
       x: 3,
@@ -57,6 +69,7 @@ export const ROUTE_2: MapDef = {
     },
   ],
   items: [{ x: 8, y: 11, item: 'super-potion', qty: 1, flag: 'route2-superpotion' }],
+  forage: [{ x: 2, y: 8 }, { x: 8, y: 3 }],
   encounter: {
     rate: 0.26,
     table: [

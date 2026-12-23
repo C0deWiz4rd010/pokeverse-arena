@@ -137,7 +137,7 @@ describe('RpgService adventure fixes', () => {
   });
 
   it('keeps the champion banner for a champion who skipped the bug catcher', () => {
-    const svc = game({ party: [mon()], badges: ['Hive Badge'], flags: { starter: true, 'beat-champion': true } });
+    const svc = game({ party: [mon()], badges: ['Hive Badge'], flags: { starter: true, 'beat-champion': true, 'beat-rival-5': true } });
     expect(svc.objective()).toContain('CHAMPION');
   });
 

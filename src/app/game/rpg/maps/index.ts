@@ -1,4 +1,5 @@
-/** Map registry — id → MapDef. */
+/** Map registry — id → MapDef. `MAPS` holds the authored maps; Depths floors are built from their id. */
+import { depthsMap } from '../depths/layout';
 import type { MapDef } from '../rpg-types';
 import { PLAYER_HOME } from './player-home';
 import { HOME_TOWN } from './home-town';
@@ -21,6 +22,8 @@ import { GYM4 } from './gym4';
 import { ROUTE_5 } from './route-5';
 import { CROWNSPIRE } from './crownspire';
 import { ELITE_HALL } from './elite-hall';
+import { GLIMMER_COVE } from './glimmer-cove';
+import { STARFALL_CRATER } from './starfall-crater';
 
 export const MAPS: Record<string, MapDef> = {
   [PLAYER_HOME.id]: PLAYER_HOME,
@@ -44,8 +47,10 @@ export const MAPS: Record<string, MapDef> = {
   [ROUTE_5.id]: ROUTE_5,
   [CROWNSPIRE.id]: CROWNSPIRE,
   [ELITE_HALL.id]: ELITE_HALL,
+  [GLIMMER_COVE.id]: GLIMMER_COVE,
+  [STARFALL_CRATER.id]: STARFALL_CRATER,
 };
 
 export function getMap(id: string): MapDef | undefined {
-  return MAPS[id];
+  return MAPS[id] ?? depthsMap(id);
 }

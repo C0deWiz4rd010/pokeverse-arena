@@ -4,6 +4,7 @@
  * only draws the result.
  */
 import { battleScene, type BattlePrecip } from './battle-scene';
+import { floorOf, isDepths } from './depths/ids';
 import type { MapDef } from './rpg-types';
 import { dayGrade, timeOfDay, type TimeOfDay } from './time';
 
@@ -31,7 +32,7 @@ export type Ground = 'grass' | 'forest' | 'sand' | 'rock' | 'snow' | 'marsh' | '
 /** `open` is outdoors (sky, trees, pictures); the others are rooms drawn in CSS. */
 export type BackdropKind = 'open' | 'room' | 'gym' | 'league';
 
-type Scenery = 'meadow' | 'forest' | 'cave-mouth' | 'cave' | 'highland' | 'desert' | 'beach' | 'marsh' | 'peak' | 'city' | 'room' | 'gym' | 'league' | 'water';
+type Scenery = 'meadow' | 'forest' | 'cave-mouth' | 'cave' | 'highland' | 'desert' | 'beach' | 'marsh' | 'peak' | 'city' | 'crater' | 'depths' | 'room' | 'gym' | 'league' | 'water';
 
 interface Place {
   readonly scenery: Scenery;
@@ -62,6 +63,8 @@ export const PLACES: Readonly<Record<string, Place>> = {
   'route-5': { scenery: 'peak' },
   crownspire: { scenery: 'city' },
   'elite-hall': { scenery: 'league' },
+  'glimmer-cove': { scenery: 'beach' },
+  'starfall-crater': { scenery: 'crater' },
 };
 
 export interface Backdrop {
@@ -92,6 +95,8 @@ interface Look {
   readonly trees?: boolean;
   /** No sky: no daylight, no weather. */
   readonly enclosed?: boolean;
+  /** A fixed colour grade where there is no daylight. */
+  readonly grade?: { readonly color: number; readonly alpha: number };
 }
 
 const MOUNTAINS: BackdropLayer = { image: 'mountains', mode: 'loop', bottom: 34 };
@@ -109,6 +114,8 @@ const LOOKS: Readonly<Record<Scenery, Look>> = {
   marsh: { layers: [], sky: true, trees: true, ground: 'marsh', floor: true },
   peak: { layers: [MOUNTAINS], sky: true, ground: 'snow', floor: true },
   city: { layers: [MOUNTAINS], sky: true, ground: 'stone', floor: true },
+  crater: { layers: [MOUNTAINS], sky: true, ground: 'rock', floor: true },
+  depths: { layers: [picture('cave')], ground: 'rock', enclosed: true, grade: { color: 0x4a5cd0, alpha: 0.35 } },
   room: { kind: 'room', layers: [], ground: 'wood', enclosed: true },
   gym: { kind: 'gym', layers: [], ground: 'court', enclosed: true },
   league: { kind: 'league', layers: [], ground: 'carpet', enclosed: true },
@@ -122,10 +129,17 @@ export function backdropFor(
   hour: number,
   fishing = false,
 ): Backdrop {
-  const place: Place = fishing ? { scenery: 'water' } : (map && PLACES[map.id]) || { scenery: 'meadow' };
+  const depths = !!map && isDepths(map.id);
+  const place: Place = depths
+    ? { scenery: 'depths' }
+    : fishing
+      ? { scenery: 'water' }
+      : (map && PLACES[map.id]) || { scenery: 'meadow' };
   const look = LOOKS[place.scenery];
   const light = look.enclosed ? 'day' : timeOfDay(Math.floor(hour));
-  const grade = look.enclosed ? { color: 0xffffff, alpha: 0 } : dayGrade(hour);
+  let grade = look.enclosed ? look.grade ?? { color: 0xffffff, alpha: 0 } : dayGrade(hour);
+  // every fifth floor is a Warden's arena: a shade deeper
+  if (depths && floorOf(map.id) % 5 === 0) grade = { ...grade, alpha: 0.45 };
   return {
     key: place.scenery,
     kind: look.kind ?? 'open',

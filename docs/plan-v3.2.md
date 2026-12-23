@@ -26,7 +26,7 @@ Auftrag: das ganze Projekt prüfen, jeden Punkt im Detail verbessern, neue Featu
 | B2 Grafik & Spielgefühl | v3.2.1 | ✅ |
 | B2b Passende Figuren (Wunsch) | v3.2.2 | ✅ |
 | B3 Systeme mit Tiefe | v3.2.3 | ✅ |
-| B4 Neue Inhalte | v3.3.0 | ⏳ |
+| B4 Neue Inhalte | v3.3.0 | ✅ |
 | E0–E1 Modus-Fundament + Tagesheft (vorgezogen) | v3.3.1–v3.3.2 | ⏳ |
 | C1–C3 Übrige Modi | v3.4.0–v3.6.0 | ⏳ |
 | D1–D2 Roguelite-Modus „Rissjäger“ (neu) | v3.7.0–v3.7.1 | ⏳ |

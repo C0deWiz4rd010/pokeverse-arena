@@ -26,6 +26,13 @@ describe('Mart stock', () => {
     expect(martStock(badges)).not.toContain('premier-ball');
   });
 
+  it('neither sells nor buys back berries', () => {
+    for (const id of ITEM_ORDER.filter((i) => ITEMS[i].category === 'berry')) {
+      expect(martStock(badges)).not.toContain(id);
+      expect(sellable(id)).toBe(false);
+    }
+  });
+
   it('orders every catalogue item once', () => {
     expect([...ITEM_ORDER].sort()).toEqual(Object.keys(ITEMS).sort());
   });

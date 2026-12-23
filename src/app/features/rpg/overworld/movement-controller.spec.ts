@@ -79,6 +79,21 @@ describe('MovementController', () => {
     }
   });
 
+  it('takes the stairs once per press', () => {
+    const { state, movement, log } = setup();
+    state.dir = 'right';
+    state.result = { moved: false, warped: false, grass: false, deeper: true };
+    movement.update(0);
+    movement.update(200);
+    movement.update(400);
+    expect(log).toEqual(['face right', 'turned right']);
+    state.dir = null;
+    movement.update(401);
+    state.dir = 'right';
+    movement.update(402);
+    expect(log).toHaveLength(4);
+  });
+
   it('places the walker at once on a warp and stands still outside the overworld phase', () => {
     const { state, movement, log } = setup();
     state.dir = 'right';

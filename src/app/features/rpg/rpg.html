@@ -107,6 +107,13 @@
       @if (returned()) { <span class="ow-return" aria-hidden="true" (animationend)="returned.set(false)"></span> }
       @if (svc.dialogue() && !covered()) { <pv-dialogue-box /> }
       @if (svc.phase() === 'starter') { <pv-starter /> }
+      @if (svc.phase() === 'panel') {
+        @switch (svc.panel()?.kind) {
+          @case ('camp') { <pv-camp-panel /> }
+          @case ('garden') { <pv-garden-panel /> }
+          @case ('board') { <pv-board-panel /> }
+        }
+      }
       @if (svc.phase() === 'evolve') { <pv-evolution /> }
     </div>
     <p class="rpg-hint">

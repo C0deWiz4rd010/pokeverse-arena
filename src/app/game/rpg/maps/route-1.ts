@@ -1,5 +1,6 @@
 import type { MapDef } from '../rpg-types';
 import { parseTiles } from './legend';
+import { trainerNpc } from './trainer-npc';
 
 // Route 1 — a vertical path lined with tall grass, a trainer and a hidden Potion.
 // North (5,0) ↔ Verdant Town; South (5,13) ↔ Oakhaven (gym town).
@@ -34,6 +35,17 @@ export const ROUTE_1: MapDef = {
   signs: [{ x: 6, y: 4, text: 'ROUTE 1 — Oakhaven ahead. Watch the grass!' }],
   forage: [{ x: 1, y: 4 }, { x: 9, y: 9 }],
   npcs: [
+    trainerNpc({
+      name: 'Youngster Tim',
+      at: [8, 12],
+      facing: 'left',
+      sprite: 'youngster',
+      team: [['rattata', 6], ['spearow', 6]],
+      reward: 300,
+      intro: 'My Rattata is in the top percentage!',
+      defeat: 'Top percentage of losing…',
+      sight: 2, // never the tile before the south exit
+    }),
     {
       id: 'Lass Mia',
       x: 3,

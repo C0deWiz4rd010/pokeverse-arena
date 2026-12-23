@@ -10,6 +10,8 @@
   <pv-mon-summary [uids]="s.uids" [start]="s.start" (closed)="closeSummary()" />
   } @else if (reminding()) {
   <pv-move-reminder (closed)="closeReminder()" />
+  } @else if (exporting()) {
+  <pv-team-export (closed)="closeExport()" />
   } @else {
   <header class="fm-head">
     <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -->
@@ -43,8 +45,12 @@
       {{ 'Change look' | t }}
     </button>
     <button type="button" class="fm-look-edit fm-remind fm-world" (click)="svc.openMap()">{{ 'World map' | t }}</button>
+    @if (canCamp()) {
+      <button type="button" class="fm-look-edit fm-remind fm-camp" (click)="svc.openCamp()">{{ 'Set up camp' | t }}</button>
+    }
+    <button type="button" class="fm-look-edit fm-remind fm-export" (click)="exporting.set(true)">{{ 'Copy to Team Builder' | t }}</button>
     @if (atCenter()) {
-      <button type="button" class="fm-look-edit fm-remind" (click)="reminding.set(true)">{{ 'Move reminder' | t }}</button>
+      <button type="button" class="fm-look-edit fm-remind fm-reminder" (click)="reminding.set(true)">{{ 'Move reminder' | t }}</button>
     }
     <div class="fm-party">
       @for (m of partyView(); track m.uid) {
@@ -59,7 +65,7 @@
                 @if (m.held) { <span class="held" [title]="'Holding: {0}' | t: [m.held] : true">🎒 {{ m.held | t }}</span> }
               </div>
               <div class="hpbar" role="progressbar" [attr.aria-label]="'HP of {0}' | t: [m.plain]" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="m.hpPct"><span class="fill" [class.mid]="m.hpPct <= 55 && m.hpPct > 25" [class.low]="m.hpPct <= 25" [style.width.%]="m.hpPct"></span></div>
-              <div class="mon-foot"><span>{{ 'HP {0}/{1}' | t: [(m.hp), (m.maxHp)] }}</span></div>
+              <div class="mon-foot"><span>{{ 'HP {0}/{1}' | t: [(m.hp), (m.maxHp)] }}</span><span class="hearts" role="img" [attr.aria-label]="'Friendship {0} of 5' | t: [m.hearts]">{{ m.heartText }}</span></div>
               <div class="mon-xp"><span>{{ 'XP' | t }}</span><span class="xpbar" role="progressbar" [attr.aria-label]="'XP of {0}' | t: [m.plain]" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="m.xpPct"><span [style.width.%]="m.xpPct"></span></span><span class="xp-left">{{ '{0} to next' | t: [m.xpLeft] }}</span></div>
             </div>
           </button>
@@ -111,11 +117,27 @@
             <span class="q-check" aria-hidden="true">{{ e.done ? '✔' : '○' }}</span>
             <span class="q-body">
               <span class="q-title">{{ e.quest.title | t }}</span>
-              @if (!e.done) { <span class="q-hint">{{ e.quest.hint | t }}</span> }
+              @if (!e.done) { <span class="q-hint">{{ e.hint | t }}</span> }
             </span>
           </li>
         }
       </ul>
+      @if (dailyView().length) {
+        <h3 class="q-daily">{{ 'Daily tasks' | t }}</h3>
+        <ul class="q-list">
+          @for (town of dailyView(); track town.town) {
+            @for (task of town.tasks; track $index) {
+              <li [class.done]="task.done">
+                <span class="q-check" aria-hidden="true">{{ task.done ? '✔' : '○' }}</span>
+                <span class="q-body">
+                  <span class="q-title">{{ town.name | t }} · {{ task.text | t: [task.what, task.need] : true }}</span>
+                  <span class="q-hint">{{ (task.done ? 'Done for today' : 'Progress {0}/{1}') | t: [task.have, task.need] }}</span>
+                </span>
+              </li>
+            }
+          }
+        </ul>
+      }
     </div>
   } @else if (tab() === 'dex') {
     <div class="fm-dex">

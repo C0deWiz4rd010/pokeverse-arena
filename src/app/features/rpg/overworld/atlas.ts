@@ -32,8 +32,8 @@ export const SHEET_URL = {
   emotes: EMOTES_URL,
 } as const;
 
-/** `props` is drawn at runtime (see props.ts); every other sheet is a file. */
-export type SheetId = keyof typeof SHEET_URL | 'props';
+/** `props` and `lake` are drawn at runtime (see props.ts); every other sheet is a file. */
+export type SheetId = keyof typeof SHEET_URL | 'props' | 'lake';
 export const SHEET_IDS = Object.keys(SHEET_URL) as (keyof typeof SHEET_URL)[];
 
 /* ------------------------------------------------------------- autotiling */

@@ -31,7 +31,7 @@ describe('world places', () => {
   it('covers every map as a place or a building of one', () => {
     const covered = new Set(PLACES.flatMap((p) => [p.id, ...interiorsOf(p.id).map((m) => m.id)]));
     expect([...covered].sort()).toEqual(Object.keys(MAPS).sort());
-    expect(PLACES).toHaveLength(12);
+    expect(PLACES).toHaveLength(14);
   });
 
   it('draws a road exactly where a warp connects two places', () => {
@@ -138,7 +138,7 @@ describe('wild species of a place', () => {
 
   it('lists what only the night brings', () => {
     expect(nightOnlySpecies()).toEqual([
-      'chinchou', 'clefairy', 'gastly', 'hoothoot', 'houndour', 'jynx', 'misdreavus', 'murkrow', 'spinarak',
+      'chinchou', 'gastly', 'hoothoot', 'houndour', 'jynx', 'lunatone', 'misdreavus', 'murkrow', 'spinarak',
     ]);
   });
 });

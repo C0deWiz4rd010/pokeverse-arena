@@ -18,7 +18,8 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { AtlasTextures } from './atlas-textures';
 import { MapBuilder } from './map-builder';
 import { Actors } from './actors';
-import { buildScene } from './scene';
+import { buildScene, gardenPlants, spentOn, type GardenPlant } from './scene';
+import { plotsOf } from '../../../game/rpg/garden';
 import { crittersOf, critterFrame, type CritterState } from './critter-sprites';
 import { themeFor } from '../../../game/rpg/regions';
 import type { EmoteKey } from '../../../game/rpg/cast';
@@ -95,6 +96,7 @@ export class PixiOverworldComponent implements OnDestroy {
   private builtKey = '';
   private builtMapId = '';
   private builtRipe = '';
+  private ripeCheckedAt = 0;
   private seenGame: unknown = null;
   private critters: CritterSprite[] = [];
   /** Where the camera looks, trailing the walker a little. */
@@ -285,12 +287,20 @@ export class PixiOverworldComponent implements OnDestroy {
   }
 
   private staleKey(): string {
-    return `${this.svc.slot()}:${this.svc.map()?.id}:${this.svc.mapDirty()}`;
+    const map = this.svc.map();
+    return `${this.svc.slot()}:${map?.id}:${map?.variant ?? ''}:${this.svc.mapDirty()}`;
   }
 
-  /** Which berry bushes are ripe: a new day changes it without touching the dirty counter. */
+  /** What grows: a new day or the clock changes it without touching the dirty counter. */
   private ripeKey(): string {
-    return (this.svc.map()?.forage ?? []).map((f) => (this.svc.canForageAt(f.x, f.y) ? 1 : 0)).join('');
+    const bushes = (this.svc.map()?.forage ?? []).map((f) => (this.svc.canForageAt(f.x, f.y) ? 1 : 0)).join('');
+    return `${bushes}:${this.plants().map((p) => `${p.x},${p.y},${p.stage},${p.berry}`).join()}`;
+  }
+
+  private plants(): GardenPlant[] {
+    const map = this.svc.map();
+    const game = this.svc.game();
+    return map && game ? gardenPlants(map, plotsOf(game), Date.now()) : [];
   }
 
   private rebuildMap(): void {
@@ -305,9 +315,9 @@ export class PixiOverworldComponent implements OnDestroy {
     this.seenGame = this.svc.game();
     this.focus = null;
     clearLayer(scene.entities);
-    const plan = buildScene(map);
+    const plan = buildScene(map, spentOn(map, this.svc.game()));
     const theme = themeFor(map.id);
-    scene.map.build(map, plan, theme, this.svc.game()?.flags ?? {}, (x, y) => this.svc.canForageAt(x, y));
+    scene.map.build(map, plan, theme, this.svc.game()?.flags ?? {}, (x, y) => this.svc.canForageAt(x, y), this.plants());
     scene.actors.spawn(map, plan.cover, this.svc.npcPos(), this.svc.look(), this.movement.tween, player.facing);
     this.critters = crittersOf(map).map((state) => {
       const s = new scene.PIXI.Sprite();
@@ -346,7 +356,13 @@ export class PixiOverworldComponent implements OnDestroy {
     const dt = Math.min(delta, 3);
     // only a frame at full rate says something about the device
     if (!app.ticker.maxFPS) scene.fx.watchFps(delta);
-    if (this.svc.map() && this.staleKey() !== this.builtKey) {
+    // a plot can ripen while the player stands beside it: looked at once a second
+    let ripened = false;
+    if (this.svc.map()?.plots && performance.now() - this.ripeCheckedAt > 1000) {
+      this.ripeCheckedAt = performance.now();
+      ripened = this.ripeKey() !== this.builtRipe;
+    }
+    if (this.svc.map() && (ripened || this.staleKey() !== this.builtKey)) {
       this.movement.snap();
       this.rebuildMap();
     }

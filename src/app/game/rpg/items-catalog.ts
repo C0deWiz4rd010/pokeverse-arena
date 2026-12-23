@@ -6,7 +6,7 @@ import type { ItemId } from './rpg-types';
 import type { RpgBallId } from './catch';
 import type { ItemId as HeldItemId, StatusCondition } from '../engine';
 
-export type ItemCategory = 'ball' | 'heal' | 'status' | 'revive' | 'pp' | 'held' | 'field' | 'key';
+export type ItemCategory = 'ball' | 'heal' | 'status' | 'revive' | 'pp' | 'held' | 'field' | 'key' | 'berry';
 
 export interface ItemDef {
   readonly id: ItemId;
@@ -60,6 +60,10 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   'exp-share': { id: 'exp-share', name: 'EXP Share', category: 'key', price: 4000, desc: 'While in your Bag, benched party members earn half XP from wins.', usableInBattle: false, usableOnField: false },
   repel: { id: 'repel', name: 'Repel', category: 'field', price: 350, desc: 'Keeps wild Pokémon away for 100 steps.', repel: 100, usableInBattle: false, usableOnField: true },
   'old-rod': { id: 'old-rod', name: 'Old Rod', category: 'key', price: 0, desc: 'Face the water and press A to fish. Even old rods catch new friends.', usableInBattle: false, usableOnField: false },
+  'cheri-berry': { id: 'cheri-berry', name: 'Cheri Berry', category: 'berry', price: 0, desc: 'Cook it at a camp or plant it in the garden.', usableInBattle: false, usableOnField: false },
+  'pecha-berry': { id: 'pecha-berry', name: 'Pecha Berry', category: 'berry', price: 0, desc: 'Cook it at a camp or plant it in the garden.', usableInBattle: false, usableOnField: false },
+  'oran-berry': { id: 'oran-berry', name: 'Oran Berry', category: 'berry', price: 0, desc: 'Cook it at a camp or plant it in the garden.', usableInBattle: false, usableOnField: false },
+  'leppa-berry': { id: 'leppa-berry', name: 'Leppa Berry', category: 'berry', price: 0, desc: 'Cook it at a camp or plant it in the garden.', usableInBattle: false, usableOnField: false },
 };
 
 export const ITEM_ORDER: readonly ItemId[] = [
@@ -71,6 +75,7 @@ export const ITEM_ORDER: readonly ItemId[] = [
   'repel',
   'leftovers', 'sitrus-berry', 'lum-berry', 'muscle-band', 'wise-glasses',
   'exp-share', 'old-rod',
+  'cheri-berry', 'pecha-berry', 'oran-berry', 'leppa-berry',
 ];
 
 /** Bag id for an engine held-item id (to return a swapped-out item to the Bag). */

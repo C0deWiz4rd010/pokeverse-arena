@@ -4,10 +4,13 @@
  */
 import type { AiTier } from '../engine';
 import { REMATCH_WON_FLAG } from './quests';
+import { rivalTeam } from './rival';
 import type { BattleSetup, ItemId, RpgSave, TrainerDef, WeatherKind } from './rpg-types';
 
 export interface RematchSpec {
   readonly team: readonly { readonly species: string; readonly level: number }[];
+  /** Field the trainer's own team this many levels higher instead of `team`. */
+  readonly ownTeam?: number;
   /** Index of the Pokémon that may Terastallise. */
   readonly teraAce: number;
   readonly weather?: WeatherKind;
@@ -20,6 +23,7 @@ const AI: AiTier = 'elite';
 const CHAMPION_FLAG = 'beat-champion';
 /** Levels the Champion gains per lost defence, and for how many defences. */
 const DEFENCE_STEP = 2;
+const RIVAL_BOOST = 10;
 export const MAX_DEFENCES = 5;
 
 const team = (...members: readonly (readonly [string, number])[]): RematchSpec['team'] =>
@@ -73,6 +77,14 @@ export const REMATCHES: Readonly<Record<string, RematchSpec>> = {
     reward: 15000,
     prize: { item: 'max-revive', qty: 3 },
   },
+  // the rival's team depends on the player's starter; this one is the case against a Bulbasaur
+  'beat-rival-5': {
+    team: rivalTeam('bulbasaur', 5).map((m) => ({ ...m, level: m.level + RIVAL_BOOST })),
+    ownTeam: RIVAL_BOOST,
+    teraAce: 5,
+    reward: 6000,
+    prize: { item: 'max-revive', qty: 1 },
+  },
 };
 
 /** Whether talking to this beaten trainer starts the league-tier rematch. */
@@ -89,9 +101,10 @@ export function defences(save: RpgSave): number {
 
 const dayFlag = (flag: string, day: string): string => `rematch-day:${flag}:${day}`;
 
-/** Whether today's big reward is still to be had. */
+/** Whether today's big reward is still to be had. A later day on record counts too: the clock was set back. */
 export function rewardOpen(save: RpgSave, flag: string, day: string): boolean {
-  return !save.flags[dayFlag(flag, day)];
+  const prefix = dayFlag(flag, '');
+  return !Object.keys(save.flags).some((f) => save.flags[f] && f.startsWith(prefix) && f.slice(prefix.length) >= day);
 }
 
 /** The battle for a league rematch; a second win on the same day pays a quarter. */
@@ -99,7 +112,8 @@ export function rematchSetup(save: RpgSave, trainer: TrainerDef, day: string, po
   const spec = REMATCHES[trainer.flag];
   if (!spec) return null;
   const extra = trainer.flag === CHAMPION_FLAG ? defences(save) * DEFENCE_STEP : 0;
-  const members = spec.team.map((m) => ({ species: m.species, level: m.level + extra }));
+  const bonus = extra + (spec.ownTeam ?? 0);
+  const members = (spec.ownTeam === undefined ? spec.team : trainer.team).map((m) => ({ species: m.species, level: m.level + bonus }));
   return {
     kind: 'trainer',
     foeSpecies: members[0]!.species,
@@ -120,11 +134,11 @@ export function recordRematchWin(save: RpgSave, flag: string, day: string): { sa
   const spec = REMATCHES[flag];
   if (!spec) return { save, prize: null };
   const first = rewardOpen(save, flag, day);
-  const flags = Object.fromEntries(
-    // only today's mark is kept, so the save does not collect old days
-    Object.entries(save.flags).filter(([key]) => !key.startsWith(`rematch-day:${flag}:`)),
-  );
-  flags[dayFlag(flag, day)] = true;
+  // only the newest mark is kept, so the save does not collect old days
+  const flags = first
+    ? Object.fromEntries(Object.entries(save.flags).filter(([key]) => !key.startsWith(dayFlag(flag, ''))))
+    : { ...save.flags };
+  if (first) flags[dayFlag(flag, day)] = true;
   flags[REMATCH_WON_FLAG] = true;
   if (flag === CHAMPION_FLAG) {
     const n = defences(save);

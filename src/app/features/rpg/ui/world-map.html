@@ -29,14 +29,16 @@
             >
               @if (!p.known) { <span class="wm-mark unknown" [class.small]="p.place.kind === 'route'">?</span> }
               @if (p.badge) { <span class="wm-mark badge">★</span> }
+              @if (p.swarming) { <span class="wm-mark swarm">!</span> }
               @if (p.here) { <pv-face class="wm-you" [look]="svc.look()" /> }
-              @if (p.known) { <span class="wm-label" [class.town]="p.place.kind === 'town'" [class.keep]="p.here || selected() === p.place.id">{{ p.name | t }}</span> }
+              @if (p.known) { <span class="wm-label" [class.town]="p.place.kind === 'town'" [class.keep]="p.here || selected() === p.place.id" [class.edge]="p.left > 75">{{ p.name | t }}</span> }
             </button>
           }
         </div>
       </div>
       <p class="wm-legend">
         <span><span aria-hidden="true">★</span> {{ 'Badge won' | t }}</span>
+        <span><span aria-hidden="true">!</span> {{ 'Mass outbreak today' | t }}</span>
         <span><span aria-hidden="true">?</span> {{ 'Not visited yet' | t }}</span>
         <span>{{ 'Your portrait shows where you are' | t }}</span>
       </p>
@@ -48,6 +50,7 @@
         @if (v.here) { <p class="wm-tag">{{ 'You are here' | t }}</p> }
         @if (v.badge) { <p class="wm-tag">★ {{ v.badge | t }}</p> }
         @if (details(); as d) {
+          @if (d.outbreak) { <p class="wm-tag">! {{ 'Today: mass outbreak of {0}' | t: [(d.outbreak | pvSpecies)] }}</p> }
           @if (d.travel && !v.here) {
             <button type="button" class="wm-travel" [disabled]="!!d.block" [attr.aria-describedby]="d.block ? 'wm-why' : null" (click)="travel()">
               {{ 'Travel here' | t }}

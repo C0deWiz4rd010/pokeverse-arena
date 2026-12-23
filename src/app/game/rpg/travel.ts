@@ -2,6 +2,7 @@
  * The world as places: what the map screen shows, which places are known, and where one may fly.
  * Pure; visits are additive save flags, older saves get theirs derived once from their progress.
  */
+import { isDepths } from './depths/ids';
 import { MAPS } from './maps';
 import { SPECIES_IDS } from './species-ids';
 import type { Direction, MapDef, RpgSave } from './rpg-types';
@@ -30,6 +31,9 @@ export const PLACES: readonly Place[] = [
   { id: 'mistfall', kind: 'town', col: 0, row: 2 },
   { id: 'route-5', kind: 'route', col: 2, row: 2 },
   { id: 'crownspire', kind: 'town', col: 4, row: 2 },
+  // side trips come last, so a save from before the map is never credited with them
+  { id: 'glimmer-cove', kind: 'route', col: 1, row: 2 },
+  { id: 'starfall-crater', kind: 'cave', col: 4, row: 1 },
 ];
 
 /** The roads between places. */
@@ -45,7 +49,15 @@ export const ROADS: readonly (readonly [string, string])[] = [
   ['route-4', 'mistfall'],
   ['mistfall', 'route-5'],
   ['route-5', 'crownspire'],
+  ['route-4', 'glimmer-cove'],
+  ['stonehollow', 'starfall-crater'],
 ];
+
+/** Roads that bend around another place: 'from|to' → waypoints in the map art's pixels. */
+export const ROAD_VIA: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
+  // below Glimmer Cove, which sits between the two
+  'mistfall|route-5': [[60, 184], [136, 184]],
+};
 
 const PLACE_IDS = new Set(PLACES.map((p) => p.id));
 /** Indoors without a way to the sky: no flying from here. */
@@ -64,6 +76,8 @@ export function interiorsOf(placeId: string): MapDef[] {
 
 /** The place the player is in: interiors belong to the town they were entered from. */
 export function placeOf(save: Pick<RpgSave, 'map' | 'doorReturn'>): string {
+  // the Crystal Depths lie under the Rocky Cave
+  if (isDepths(save.map)) return 'cave';
   if (PLACE_IDS.has(save.map)) return save.map;
   // The Center and the Mart are shared rooms: only the way in tells the town.
   const door = save.doorReturn?.map;
@@ -77,7 +91,9 @@ export function isDiscovered(save: RpgSave, placeId: string): boolean {
 
 /** Record where the player is now; the same save back when nothing is new. */
 export function markVisited(save: RpgSave): RpgSave {
-  const add = [visitedFlag(save.map), visitedFlag(placeOf(save))].filter((f) => !save.flags[f]);
+  // a Depths floor is no place of its own: only the cave above it is recorded
+  const here = isDepths(save.map) ? [] : [visitedFlag(save.map)];
+  const add = [...here, visitedFlag(placeOf(save))].filter((f) => !save.flags[f]);
   if (!add.length) return save;
   return { ...save, flags: { ...save.flags, ...Object.fromEntries(add.map((f) => [f, true])) } };
 }
@@ -146,7 +162,7 @@ export function travelBlock(save: RpgSave, placeId: string, approaching = false)
   if (!save.flags[centerFlag(placeId)]) return 'unused';
   if (save.map === placeId) return 'here';
   if (approaching) return 'approach';
-  return ENCLOSED.has(save.map) ? 'indoors' : null;
+  return ENCLOSED.has(save.map) || isDepths(save.map) ? 'indoors' : null;
 }
 
 export const TRAVEL_BLOCK_TEXT: Readonly<Record<TravelBlock, string>> = {

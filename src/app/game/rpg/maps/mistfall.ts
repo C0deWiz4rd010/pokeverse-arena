@@ -9,7 +9,7 @@ const ROWS = [
   'TSSSSSPSSSSST',
   'TSRRRSSSRRRST',
   'TSHDHSSSHDHST',
-  'TSSSSSSSSSSST',
+  'TSSSS!SSSSSST',
   'TSS~~~~~~~SST',
   'TSS~~~~~~~SST',
   'TSSSSSSSSSSSP',
@@ -38,6 +38,7 @@ export const MISTFALL: MapDef = {
     { x: 6, y: 4, text: 'MISTFALL GYM — Leader Nerida, Warden of the Tides.' },
     { x: 2, y: 7, text: 'The bay never empties. Cast a line and see what stirs below.' },
   ],
+  board: { x: 5, y: 4 },
   npcs: [
     {
       id: 'Sailor Bruno',

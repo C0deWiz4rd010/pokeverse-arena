@@ -37,6 +37,10 @@ import { applyXp, shareXp, xpProgress, xpSegments, xpYield, type XpSegment } fro
 import { firstAlive, makePartyMon } from '../../../game/rpg/party';
 import { rollCatch, type CatchRoll, type RpgBallId } from '../../../game/rpg/catch';
 import { comboXpMultiplier } from '../../../game/rpg/combo';
+import { mealOf, mealStats } from '../../../game/rpg/cooking';
+import { isDepths } from '../../../game/rpg/depths/ids';
+import { depthsTeam } from '../../../game/rpg/depths/run';
+import { battleFriendship, friendXp } from '../../../game/rpg/happiness';
 import { catchBonus, xpBonus } from '../../../game/rpg/boons';
 import { ITEMS, curesStatus, isBall } from '../../../game/rpg/items-catalog';
 import { ballBonus } from '../../../game/rpg/balls';
@@ -537,7 +541,8 @@ export class RpgBattleComponent extends BattlePresenterBase {
       // Hard Training (Knuckle Badge) + an active same-species catch combo pay bonus XP.
       const combo = this.svc.game()?.combo;
       const comboMult = !isTrainer && combo && setup.foeSpecies === combo.species ? comboXpMultiplier(combo.count) : 1;
-      this.xpReward = Math.round(this.xpReward * xpBonus(this.svc.badges()) * comboMult);
+      const game = this.svc.game()!;
+      this.xpReward = Math.round(this.xpReward * xpBonus(this.svc.badges()) * comboMult * (mealOf(game)?.xp ?? 1));
 
       foeTeam.forEach((f) => this.svc.markSeen(f.id));
 
@@ -546,12 +551,15 @@ export class RpgBattleComponent extends BattlePresenterBase {
       const ace = elite?.teraAce === undefined ? undefined : foeTeam[elite.teraAce];
       if (ace) foeTeam = foeTeam.map((f) => (f === ace ? { ...f, teraType: pickTeraType(f, f.moves) } : f));
 
-      const playerBattlers = await Promise.all(party.map(async (m) => {
+      let playerBattlers = await Promise.all(party.map(async (m) => {
         const b = await this.individuals.build(m);
-        const own = m.shiny ? { ...b, sprite: officialArtwork(b.id, true) } : b;
+        const fed = { ...b, stats: mealStats(b.stats, game) };
+        const own = m.shiny ? { ...fed, sprite: officialArtwork(b.id, true) } : fed;
         return m.heldItem ? { ...own, item: m.heldItem } : own;
       }));
       if (this.isDisposed) return;
+      const run = isDepths(game.map) ? game.depths?.run : undefined;
+      if (run) playerBattlers = depthsTeam(playerBattlers, run.relics, saved.participants[0] ?? Math.max(0, firstAlive(party)));
       const startHpA = party.map((m) => m.currentHp);
 
       this.tb = new TeamBattle(playerBattlers, foeTeam, `rpg-${Date.now()}`, {
@@ -748,7 +756,8 @@ export class RpgBattleComponent extends BattlePresenterBase {
       cave: !!this.svc.map()?.encounter?.everywhere,
       types: foe.battler.types,
     });
-    const rate = Math.min(255, this.foeCatchRate * catchBonus(this.svc.badges()) * special);
+    const meal = mealOf(this.svc.game()!)?.catch ?? 1;
+    const rate = Math.min(255, this.foeCatchRate * catchBonus(this.svc.badges()) * special * meal);
     const roll = rollCatch(rate, hpPct, foe.status, ball, rng);
     if (!roll.caught) this.checkpoint(true);
     await this.playThrow(ball, roll);
@@ -939,7 +948,8 @@ export class RpgBattleComponent extends BattlePresenterBase {
       const mon = { ...fought[i]! };
 
       // XP on a win: participants earn the full yield, the bench needs an EXP Share.
-      const gain = won && mon.currentHp > 0 ? shareXp(this.xpReward, this.participants.has(i), hasShare) : 0;
+      const gain = won && mon.currentHp > 0 ? friendXp(mon, shareXp(this.xpReward, this.participants.has(i), hasShare)) : 0;
+      let levels = 0;
       if (gain > 0) {
         const r = applyXp(mon.xp, mon.level, gain);
         const segments = xpSegments(mon.xp, mon.level, gain);
@@ -965,6 +975,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
         plans.push({ segments, stats });
         mon.xp = r.xp;
         if (r.leveledTo.length) {
+          levels = r.leveledTo.length;
           mon.level = r.level;
           lines.push(tr('{0} grew to Lv{1}!', [monLabel(mon), r.level]));
           xpLines++;
@@ -994,10 +1005,13 @@ export class RpgBattleComponent extends BattlePresenterBase {
           if (this.isDisposed) return;
         }
       }
-      updated.push(mon);
+      updated.push(battleFriendship(mon, { participated: this.participants.has(i), won, levels }));
     }
 
-    lines.push(...learned);
+    // Looked up before anything is booked, so the XP and the trainer's flag stay one write.
+    const trust = await this.svc.trustLines(party, updated);
+    if (this.isDisposed) return;
+    lines.push(...learned, ...trust);
 
     // Nuzlocke permadeath: the fainted leave the party for the memorial.
     const burial = this.svc.applyPartyWithBurial(updated);
@@ -1006,6 +1020,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
     for (const f of burial.lost) {
       lines.push(fellLine(f));
     }
+    if (won && this.isWild()) this.svc.recordTask('defeat', this.svc.battleSetup()!.foeSpecies);
 
     // Trainer payout + win flag (+ badge).
     if (won && !this.isWild()) {
@@ -1024,7 +1039,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
     if (won) {
       for (let i = 0; i < updated.length; i++) {
         if (updated[i]!.level > party[i]!.level) {
-          const step = await this.svc.evolutionFor(updated[i]!.species, updated[i]!.level);
+          const step = await this.svc.evolutionFor(updated[i]!.species, updated[i]!.level, updated[i]!.happiness);
           if (step) this.pendingEvos.push({ uid: updated[i]!.uid, from: updated[i]!.species, fromId: party[i]!.dexId, to: step.to, toId: step.toId, level: updated[i]!.level });
         }
       }
@@ -1111,6 +1126,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
     const first = !this.svc.game()?.caught.includes(mon.dexId);
     const where = this.svc.addCaught(mon);
     this.svc.bumpCatchCombo(this.svc.battleSetup()?.foeSpecies ?? foe.battler.name);
+    this.svc.recordTask('catch', this.svc.battleSetup()?.foeSpecies ?? foe.battler.name);
     this.resultLines.set([
       addedLine(where, !!mon.shiny, tr(titleCase(foe.battler.name))),
       ...burial.lost.map(fellLine),

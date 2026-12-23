@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSave, isValidSave, RPG_SAVE_VERSION, sanitizeSave, START } from './save';
+import { depthsMapId } from './depths/ids';
+import { DEFAULT_RESPAWN, defaultSave, isValidSave, RPG_SAVE_VERSION, sanitizeSave, START } from './save';
 import { makePartyMon, healParty } from './party';
 
 describe('rpg save', () => {
@@ -180,5 +181,75 @@ describe('save v4: individuals', () => {
   it('gives a healed Pokémon all its PP back', () => {
     const [healed] = healParty([{ ...makePartyMon('charmander', 4, 5, 19), moves: ['ember'], pp: [0] }]);
     expect(healed!.pp).toBeUndefined();
+  });
+});
+
+describe('camp, garden, boards and depths fields', () => {
+  const load = (extra: object) => sanitizeSave({ ...JSON.parse(JSON.stringify(defaultSave('Ash', false, 99))), ...extra })!;
+  const run = { seed: 1234, floor: 7, relics: ['lucky-coin'], used: ['3,4'], beaten: 5, shards: 12 };
+  const depths = { shards: 3, deepest: 9, best: 40, guardians: 1, runs: 2, lift: 6 };
+
+  it('adds nothing to a save without them', () => {
+    const out = load({});
+    for (const key of ['camp', 'garden', 'outbreak', 'board', 'depths', 'starter']) expect(out).not.toHaveProperty(key);
+  });
+
+  it('keeps sound values as they are', () => {
+    const extra = {
+      camp: { meal: 'stew', fed: '2026-12-23', played: '2026-12-22' },
+      garden: [{ berry: 'oran-berry', readyAt: 5, watered: true }, null, null, { berry: 'leppa-berry', readyAt: 0 }],
+      outbreak: { day: '2026-12-23', map: 'route-1', species: 'pidgey' },
+      board: { day: '2026-12-23', towns: { 'gym-town': { n: [0, 3, 9], done: [true, false, false] } } },
+      starter: 'squirtle',
+      depths,
+    };
+    expect(load(extra)).toMatchObject(extra);
+  });
+
+  it('drops junk', () => {
+    const bad = load({ camp: 'x', garden: [null, null], outbreak: { day: 'today', map: 'route-1', species: 'pidgey' }, board: { day: 5 }, depths: 7, starter: 'mew' });
+    for (const key of ['camp', 'garden', 'outbreak', 'board', 'depths', 'starter']) expect(bad).not.toHaveProperty(key);
+    expect(load({ outbreak: { day: '2026-12-23', map: 3, species: 'pidgey' } }).outbreak).toBeUndefined();
+    expect(load({ camp: { meal: 'curry', fed: '23.12.', played: '2026-12-23' } }).camp).toEqual({ played: '2026-12-23' });
+  });
+
+  it('repairs plots, board entries and depths numbers one by one', () => {
+    const out = load({
+      garden: [{ berry: 'sitrus-berry', readyAt: 1 }, { berry: 'oran-berry', readyAt: -1 }, { berry: 'oran-berry', readyAt: 'x' }, { berry: 'cheri-berry', readyAt: 2, watered: 1 }],
+      board: {
+        day: '2026-12-23',
+        towns: { 'gym-town': { n: [0, 0, 10], done: [false, false, false] }, mistfall: { n: [1, 1, 1], done: [0, 0, 0] }, nowhere: { n: [0, 0, 0], done: [false, false, false] } },
+      },
+      depths: { shards: -4, deepest: 1e9, lift: 0, run: { seed: -1, floor: 1 } },
+    });
+    expect(out.garden).toEqual([null, null, null, { berry: 'cheri-berry', readyAt: 2 }]);
+    expect(out.board).toEqual({ day: '2026-12-23', towns: {} });
+    expect(out.depths).toEqual({ shards: 0, deepest: 99999, best: 0, guardians: 0, runs: 0, lift: 1 });
+  });
+
+  it('clamps friendship and drops what is not a number', () => {
+    const mon = makePartyMon('pikachu', 25, 5, 20);
+    const out = load({ party: [{ ...mon, happiness: 999 }, { ...mon, happiness: -3 }, { ...mon, happiness: 'lots' }] });
+    expect(out.party.map((m) => m.happiness)).toEqual([255, 0, undefined]);
+  });
+
+  it('keeps a depths floor only together with its run', () => {
+    const map = depthsMapId(run);
+    const kept = load({ map, x: 4, y: 4, depths: { ...depths, run: { ...run, relics: ['lucky-coin', 'lucky-coin', 'sand-charm'], offer: ['nope'], used: ['3,4', 'junk'] } } });
+    expect(kept).toMatchObject({ map, x: 4, y: 4 });
+    expect(kept.depths!.run).toEqual(run);
+    for (const extra of [{ map, depths }, { map }, { map: 'depths:zz:1', depths: { ...depths, run } }]) {
+      const out = load(extra);
+      expect(out).toMatchObject({ map: 'cave', x: 5, y: 2, facing: 'up' });
+      expect(out.depths?.run).toBeUndefined();
+    }
+    expect(load({ map: 'route-1', depths: { ...depths, run } }).depths).toEqual(depths);
+  });
+
+  it('never wakes or exits into a depths floor', () => {
+    const floor = { map: depthsMapId(run), x: 1, y: 1 };
+    const out = load({ respawn: floor, doorReturn: { ...floor, facing: 'down' } });
+    expect(out.respawn).toEqual(DEFAULT_RESPAWN);
+    expect(out.doorReturn).toBeUndefined();
   });
 });

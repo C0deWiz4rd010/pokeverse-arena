@@ -1,9 +1,13 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { PokeApiClient } from '../../../core/api/pokeapi.client';
 import { idFromUrl } from '../../../core/api/pokeapi-endpoints';
+import { SpeciesNamesService } from '../../../core/api/species-names';
 import { CollectionService } from '../../../core/collection/collection.service';
+import { I18nService, tr, type I18nText } from '../../../core/i18n/i18n.service';
+import { titleCase } from '../../../core/ui/format';
 import { addCatch, buryParty, evolveMon, healAtCenter, placeMon, withoutBattle } from '../../../game/rpg/battle-outcome';
-import { evolutionAt, levelUpEvolutions } from '../../../game/rpg/evolution';
+import { evolutionAt, friendshipAt, friendshipEvolutions, levelUpEvolutions } from '../../../game/rpg/evolution';
+import { BASE_HAPPINESS, newlyTrusting } from '../../../game/rpg/happiness';
 import * as inventory from '../../../game/rpg/inventory';
 import { depositToBox, makePartyMon, rename, setLead, withdrawFromBox } from '../../../game/rpg/party';
 import type { FallenMon, ItemId, PartyMon } from '../../../game/rpg/rpg-types';
@@ -30,6 +34,8 @@ export class PartyService {
   private readonly api = inject(PokeApiClient);
   private readonly collection = inject(CollectionService);
   private readonly individuals = inject(IndividualService);
+  private readonly i18n = inject(I18nService);
+  private readonly names = inject(SpeciesNamesService);
 
   readonly party = computed<PartyMon[]>(() => this.store.game()?.party ?? []);
   readonly box = computed(() => this.store.game()?.box ?? []);
@@ -188,15 +194,56 @@ export class PartyService {
     this.store.showToast(r.message);
   }
 
-  /** The level-up evolution a species qualifies for at `level`, or null (cache-first). */
-  async evolutionFor(species: string, level: number): Promise<{ to: string; toId: number; minLevel: number } | null> {
+  /** The evolution a species qualifies for at `level`, by level or else by friendship (cache-first). */
+  async evolutionFor(
+    species: string,
+    level: number,
+    happiness = BASE_HAPPINESS,
+  ): Promise<{ to: string; toId: number; minLevel: number } | null> {
     try {
-      const sp = await this.api.species(species);
-      const chain = await this.api.evolutionChain(idFromUrl(sp.evolution_chain.url));
-      return evolutionAt(levelUpEvolutions(chain), species, level);
+      const chain = await this.chainOf(species);
+      const byLevel = evolutionAt(levelUpEvolutions(chain), species, level);
+      if (byLevel) return byLevel;
+      const friend = friendshipAt(friendshipEvolutions(chain), species, happiness, timeBand());
+      return friend && { to: friend.to, toId: friend.toId, minLevel: level };
     } catch {
       return null;
     }
+  }
+
+  /** What to say about who has just come to trust the trainer, and whether an evolution may follow. */
+  async trustLines(before: readonly PartyMon[], after: readonly PartyMon[]): Promise<I18nText[]> {
+    const lines: I18nText[] = [];
+    for (const mon of newlyTrusting(before, after)) {
+      const grew = mon.level > before.find((b) => b.uid === mon.uid)!.level;
+      let mayEvolve = false;
+      try {
+        // an evolution that follows from this very level-up needs no forecast
+        mayEvolve =
+          !!friendshipEvolutions(await this.chainOf(mon.species))[mon.species] &&
+          !(grew && (await this.evolutionFor(mon.species, mon.level, mon.happiness)));
+      } catch {
+        /* offline: the plain sentence still holds */
+      }
+      const name = mon.nickname ? titleCase(mon.nickname) : this.names.name(mon.species);
+      const text = mayEvolve
+        ? '{0} trusts you completely. It may evolve at its next level.'
+        : '{0} trusts you completely.';
+      lines.push(tr(text, [name]));
+    }
+    return lines;
+  }
+
+  /** {@link trustLines} as toasts, for where there is no result screen. */
+  async trustTips(before: readonly PartyMon[], after: readonly PartyMon[]): Promise<void> {
+    for (const line of await this.trustLines(before, after)) {
+      this.store.showToast(this.i18n.t(line.text, line.params), 4200);
+    }
+  }
+
+  private async chainOf(species: string) {
+    const sp = await this.api.species(species);
+    return this.api.evolutionChain(idFromUrl(sp.evolution_chain.url));
   }
 
   /** Apply one evolution to a party member (recompute max HP, keep HP ratio, dex). */

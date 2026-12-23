@@ -6,6 +6,7 @@ import { titleCase } from '../../../core/ui/format';
 import type { SeededRng } from '../../../core/utils/rng';
 import { openCheckpoint, trainerSetup, withoutBattle } from '../../../game/rpg/battle-outcome';
 import { bumpCombo, comboLabel } from '../../../game/rpg/combo';
+import { guardianWon } from '../../../game/rpg/depths/run';
 import type { BattleCheckpoint, BattleSetup, MapDef, PartyMon, TrainerDef } from '../../../game/rpg/rpg-types';
 import type { NpcRuntime } from '../../../game/rpg/npc-walk';
 import { encounterZone, fishingZone, rollWild, type trainerInSight } from '../../../game/rpg/step';
@@ -13,6 +14,7 @@ import { forageDay } from '../../../game/rpg/forage';
 import { ITEMS } from '../../../game/rpg/items-catalog';
 import { recordRematchWin } from '../../../game/rpg/rematch';
 import { timeBand } from '../../../game/rpg/time';
+import { ensureOutbreak, outbreakOn } from '../../../game/rpg/outbreak';
 import { nightSeenFlag } from '../../../game/rpg/travel';
 import { RpgStore } from './rpg-store';
 import { WorldService } from './world.service';
@@ -101,14 +103,18 @@ export class EncounterService {
 
   /** Roll the step just taken; a hit starts the battle. */
   rollStep(map: MapDef, grass: boolean): void {
-    const g = this.store.game();
+    let g = this.store.game();
     if (!g) return;
+    const day = forageDay();
+    const swarmed = ensureOutbreak(g, day);
+    if (swarmed !== g) this.store.commit((g = swarmed));
     const zone = encounterZone(map, g, grass);
     if (!zone) return;
     const rng = this.store.draw('encounter');
     // the clock is the only thing from outside; the roll itself comes from the save
     const hour = new Date().getHours();
-    const setup = rng && rollWild(zone, g.combo, rng, hour);
+    const outbreak = grass ? outbreakOn(g, map.id, day) : null;
+    const setup = rng && rollWild(zone, g.combo, rng, hour, outbreak ?? undefined);
     if (!setup) return;
     if (!this.store.hasFlag('first-battle')) this.store.setFlag('first-battle');
     this.noteNight(setup.foeSpecies, hour);
@@ -182,6 +188,7 @@ export class EncounterService {
     const g = this.store.game();
     const from = this.world.npcPos()[seen.npcId];
     if (this.approach() || !g || !from || !seen.trainer.team.length) return;
+    this.cancelCast(); // a bite now would start a second battle
     const reduced = reducedMotion();
     const alertMs = reduced ? APPROACH.reducedAlert : APPROACH.alert;
     this.approachHome = from;
@@ -222,10 +229,13 @@ export class EncounterService {
   finishTrainer(reward: number, flag?: string, badge?: string): void {
     const g = this.store.game();
     if (!g) return;
-    this.store.game.set({ ...g, money: g.money + reward });
-    if (flag) this.store.setFlag(flag);
+    const paid = { ...g, money: g.money + reward };
+    // A Crystal Warden counts for the run: no flag, and no rematch to book.
+    const floor = flag?.startsWith('depths-guard:') ? Number(flag.slice('depths-guard:'.length)) : null;
+    this.store.game.set(floor === null ? paid : guardianWon(paid, floor));
+    if (flag && floor === null) this.store.setFlag(flag);
     if (badge) this.store.awardBadge(badge);
-    if (flag && this.battleSetup()?.elite) this.bookRematch(flag);
+    if (flag && floor === null && this.battleSetup()?.elite) this.bookRematch(flag);
     this.store.persist();
   }
 

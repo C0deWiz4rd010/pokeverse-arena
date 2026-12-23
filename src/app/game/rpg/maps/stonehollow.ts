@@ -1,4 +1,5 @@
 import type { MapDef } from '../rpg-types';
+import { rivalNpc } from '../rival';
 import { parseTiles } from './legend';
 
 // Stonehollow — second town: Pokémon Center, the Rock Gym, and a Rival battle.
@@ -8,7 +9,7 @@ const ROWS = [
   'TGGGGGGGGGGGT',
   'TGRRRGGGGGGGT',
   'TGHDHGGGGGGGT',
-  'TGGGGGGGGGGGT',
+  'TGGGG!GGGGGGP',
   'TGGGRRRRRGGGT',
   'TGGGRRRRRGGGT',
   'TGGGHHDHHGGGT',
@@ -29,36 +30,29 @@ export const STONEHOLLOW: MapDef = {
     { x: 6, y: 7, to: 'gym2', toX: 4, toY: 7, toFacing: 'up' },
     // South road — a ranger turns you back until you hold the Boulder Badge.
     { x: 6, y: 9, to: 'route-3', toX: 6, toY: 1, toFacing: 'down', requiresBadge: 'Boulder Badge' },
+    // East road — open to the Champion only.
+    {
+      x: 12,
+      y: 4,
+      to: 'starfall-crater',
+      toX: 1,
+      toY: 6,
+      toFacing: 'right',
+      requiresFlag: 'beat-champion',
+      blocked: 'Ranger: “The crater road is closed. Only the Champion may pass.”',
+    },
   ],
   signs: [
     { x: 7, y: 4, text: 'STONEHOLLOW GYM — Leader Boulder, the Stone Wall.' },
     { x: 5, y: 8, text: 'ROUTE 3 south — badge holders only beyond this point.' },
   ],
+  board: { x: 5, y: 4 },
   npcs: [
-    {
-      id: 'Rival Blue',
-      x: 9,
-      y: 4,
-      facing: 'left',
-      sprite: 'rival',
-      kind: 'trainer',
-      script: [],
-      trainer: {
-        name: 'Rival Blue',
-        team: [
-          { species: 'pidgeotto', level: 12 },
-          { species: 'ivysaur', level: 14 },
-        ],
-        reward: 800,
-        intro: 'Heh, took you long enough. Let’s see your team!',
-        defeat: 'Not bad… I’ll be back stronger.',
-        flag: 'beat-rival',
-      },
-    },
+    rivalNpc(2, 9, 4, 'left'),
     {
       id: 'Elder Rowan',
       x: 10,
-      y: 2,
+      y: 1,
       facing: 'down',
       sprite: 'gentleman',
       kind: 'talk',
