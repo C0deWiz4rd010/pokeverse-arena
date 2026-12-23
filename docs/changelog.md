@@ -4,6 +4,12 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.4.1 — 2026-12-23
+
+### Fixed
+
+- Adventure battles on short phones: the way back out of the moves is no longer half hidden by the bottom bar.
+
 ## v3.4.0 — 2026-12-23
 
 ⚔️ **Battles with more weight, new rules and a coach** (phase C1 of the [plan v3.2](plan-v3.2.md)).
