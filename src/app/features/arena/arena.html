@@ -313,6 +313,9 @@
           <span class="muted">{{
             'Elite Four + Champion, back-to-back. No healing between matches.' | t
           }}</span>
+          <span class="muted">{{
+            'Each stage pays once a day, up to {0} coins in all' | t: [svc.gauntletDayCoins]
+          }}</span>
         } @else {
           <span class="muted">{{
             svc.progress().toGauntlet
@@ -347,6 +350,21 @@
           {{ 'You bested the Elite Four and the Champion — you are the Arena Champion!' | t }}
         } @else {
           {{ 'The gauntlet bested you this time. Heal up and try again.' | t }}
+        }
+        @if (svc.gauntletEarned() !== null) {
+          <span class="toast-coins">
+            <pv-icon name="gem" />
+            @if (svc.gauntletEarned()) {
+              {{ '+{0} coins' | t: [svc.gauntletEarned() ?? 0] }}
+            } @else if (svc.gauntletOpenToday()) {
+              {{
+                'These stages already paid you today. There are still {0} coins to win.'
+                  | t: [svc.gauntletOpenToday()]
+              }}
+            } @else {
+              {{ 'The gauntlet already paid you today.' | t }}
+            }
+          </span>
         }
       </p>
     }

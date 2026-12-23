@@ -25,7 +25,7 @@ import {
 } from '../../game/arena/gym-progression';
 import { gauntletUnlocked } from '../../game/arena/elite-four';
 import { dummyMatch, playerTrainer } from '../../game/arena/match-setup';
-import { ArenaGauntlet } from './arena-gauntlet.service';
+import { ArenaGauntlet, GAUNTLET_DAY_COINS } from './arena-gauntlet.service';
 import { ArenaProgressStore, type GymPayout } from './arena-progress.store';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { dailyKey } from '../../game/daily/daily';
@@ -114,6 +114,9 @@ export class ArenaService {
   readonly gauntletSetup = this.gauntlet.setup;
   readonly gauntletView = this.gauntlet.view;
   readonly gauntletResult = this.gauntlet.result;
+  readonly gauntletEarned = this.gauntlet.earned;
+  readonly gauntletOpenToday = this.gauntlet.openToday;
+  readonly gauntletDayCoins = GAUNTLET_DAY_COINS;
 
   private isRematch = false;
   /** A gym battle is on screen and has not reported back yet. */

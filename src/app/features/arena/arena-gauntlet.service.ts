@@ -1,4 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
+import { DayPayStore } from '../../core/economy/day-pay.store';
 import { SaveService } from '../../core/storage/save.service';
 import { AttemptCounter, attemptSeed } from '../../core/utils/rng';
 import { GAUNTLET, type EliteTrainer } from '../../game/arena/elite-four';
@@ -18,6 +19,14 @@ import { ArenaTeams, GAUNTLET_TEAM_SIZE } from './arena-teams.service';
 const GAUNTLET_LEVEL = 75;
 const STAGE_COINS = 60;
 const CHAMPION_COINS = 300;
+/** What each stage pays once a day, by 0-based index; the last one is the title fight. */
+const STAGE_PAY: readonly number[] = GAUNTLET.map(
+  (_, i) => STAGE_COINS + (i === GAUNTLET.length - 1 ? CHAMPION_COINS : 0),
+);
+/** What a full clear pays. */
+export const GAUNTLET_DAY_COINS = STAGE_PAY.reduce((sum, pay) => sum + pay, 0);
+/** Day ledger id of a 0-based stage. */
+const stageId = (index: number) => `gauntlet:${index + 1}`;
 /** Storage key of the resumable gauntlet run. */
 export const GAUNTLET_RUN_KEY = 'arena:gauntlet-run';
 
@@ -51,10 +60,18 @@ export class ArenaGauntlet {
   private readonly teams = inject(ArenaTeams);
   private readonly progress = inject(ArenaProgressStore);
   private readonly save = inject(SaveService);
+  private readonly dayPay = inject(DayPayStore);
 
   readonly setup = signal<PlayerMatchSetup | null>(null);
   readonly view = signal<GauntletView | null>(null);
   readonly result = signal<'won' | 'lost' | null>(null);
+  /**
+   * Coins paid for the stages won since this page loaded; null while none was won, so a
+   * first-fight loss does not claim that today's coins are gone.
+   */
+  readonly earned = signal<number | null>(null);
+  /** Coins the stages can still pay today, as of the last won stage. */
+  readonly openToday = signal(GAUNTLET_DAY_COINS);
   /** 1-based stage of a run that can be continued (null when there is none). */
   /** 1-based stage of a saved run (same numbering as {@link persist}), or null. */
   readonly resumableStage = signal<number | null>(this.savedStage());
@@ -85,6 +102,7 @@ export class ArenaGauntlet {
   async start(): Promise<void> {
     this.end();
     this.result.set(null);
+    this.earned.set(null);
     this.playerTeam = this.teams.applyBadgeBoosts(
       // A full squad: the Elites bring four each and the Champion six (HP carries over).
       await this.teams.buildPlayerTeam(GAUNTLET_LEVEL, GAUNTLET_TEAM_SIZE),
@@ -120,10 +138,18 @@ export class ArenaGauntlet {
       return;
     }
     run.playerHp = outcome.playerFinalHp.slice();
+    // One claim per stage, so a reload or a new run cannot collect the same stage twice a day.
+    const paid = this.dayPay.claim(stageId(run.index), STAGE_PAY[run.index]!);
+    this.progress.addCoins(paid);
+    this.earned.update((n) => (n ?? 0) + paid);
+    this.openToday.set(
+      STAGE_PAY.reduce(
+        (sum, pay, i) => sum + Math.max(0, pay - this.dayPay.paidToday(stageId(i))),
+        0,
+      ),
+    );
     run.index += 1;
-    this.progress.addCoins(STAGE_COINS);
     if (run.index >= run.trainers.length) {
-      this.progress.addCoins(CHAMPION_COINS);
       this.progress.crown();
       this.result.set('won');
       this.close();

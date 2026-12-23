@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.3 — 2026-12-23
+
+**The Champion Gauntlet pays once a day**
+
+- Each stage of the Champion Gauntlet now pays once a day, up to 600 coins per day.
+- The Arena shows what your gauntlet run earned and how many coins are still open today.
+
 ## v3.6.2 — 2026-12-23
 
 **Battle speed, coach and cries in Settings**

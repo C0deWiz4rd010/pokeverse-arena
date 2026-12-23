@@ -260,6 +260,22 @@ describe('ArenaComponent', () => {
       expect(svc().gauntletResult()).toBe('lost');
     });
 
+    it('names the coins still open when only the repeated stages were paid today', async () => {
+      const winOneThenLose = async () => {
+        click('.gauntlet-panel .btn');
+        await flush();
+        matchStub().finished.emit({ playerWon: true, playerFinalHp: [5, 5, 5] });
+        await flush();
+        matchStub().finished.emit({ playerWon: false, playerFinalHp: [0, 0, 0] });
+        await flush();
+        return el().querySelector('.toast-coins')!.textContent;
+      };
+      expect(await winOneThenLose()).toContain('+60 coins');
+      const again = await winOneThenLose();
+      expect(again).toContain('540 coins');
+      expect(again).not.toContain('The gauntlet already paid you');
+    });
+
     it('offers to continue an interrupted gauntlet from the hub', async () => {
       click('.gauntlet-panel .btn');
       await flush();

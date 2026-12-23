@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GAUNTLET } from '../../game/arena/elite-four';
 import type { Battler } from '../../game/engine';
 import type { MatchOutcome } from '../../game/tournament';
@@ -45,6 +45,8 @@ describe('ArenaGauntlet', () => {
     eliteTeam = [mon(90)];
     configure();
   });
+
+  afterEach(() => vi.useRealTimers());
 
   const gauntlet = () => TestBed.inject(ArenaGauntlet);
   /** A page reload: fresh services over the same storage. */
@@ -169,6 +171,65 @@ describe('ArenaGauntlet', () => {
     expect(g.result()).toBe('won');
     expect(progress.isChampion()).toBe(true);
     expect(progress.coins()).toBe(60 * GAUNTLET.length + 300);
+  });
+
+  /** Win `stages` fights in a row of a fresh run. */
+  const winStages = async (g: ArenaGauntlet, stages: number) => {
+    await g.start();
+    for (let i = 0; i < stages; i++) {
+      if (i) await g.loadMatch();
+      g.advance(won([10, 10, 10]));
+    }
+  };
+
+  it('pays each stage only once a day, and again the next day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-23T12:00:00Z'));
+    const g = gauntlet();
+    const progress = TestBed.inject(ArenaProgressStore);
+    await winStages(g, GAUNTLET.length);
+    expect(g.earned()).toBe(600);
+    await winStages(g, GAUNTLET.length);
+    expect(g.earned()).toBe(0);
+    expect(progress.coins()).toBe(600);
+    vi.setSystemTime(new Date('2026-12-24T12:00:00Z'));
+    await winStages(g, 1);
+    expect(progress.coins()).toBe(660);
+  });
+
+  it('pays the rest of a clear after an earlier loss, also over a reload', async () => {
+    await winStages(gauntlet(), 2);
+    await gauntlet().loadMatch();
+    gauntlet().advance(lost);
+    reload();
+    await winStages(gauntlet(), GAUNTLET.length);
+    expect(gauntlet().earned()).toBe(600 - 2 * 60);
+    expect(TestBed.inject(ArenaProgressStore).coins()).toBe(600);
+  });
+
+  it('tells a repeated stage apart from a day that is paid in full', async () => {
+    const g = gauntlet();
+    const winOneThenLose = async () => {
+      await winStages(g, 1);
+      await g.loadMatch();
+      g.advance(lost);
+    };
+    await winOneThenLose();
+    await winOneThenLose();
+    expect(g.earned()).toBe(0);
+    expect(g.openToday()).toBe(540);
+    await winStages(g, GAUNTLET.length);
+    expect(g.earned()).toBe(540);
+    await winOneThenLose();
+    expect(g.earned()).toBe(0);
+    expect(g.openToday()).toBe(0);
+  });
+
+  it('reports no payout for a run without a won stage', async () => {
+    const g = gauntlet();
+    await g.start();
+    g.advance(lost);
+    expect(g.earned()).toBeNull();
   });
 
   it('advancing without a run is a no-op "over"', () => {

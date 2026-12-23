@@ -137,17 +137,28 @@ else {
   const runBtn = page.locator('button', { hasText: /^Run$/ }).first();
   if (await runBtn.count()) {
     await runBtn.click();
-    await page.waitForTimeout(900);
-    const cont = page.locator('button', { hasText: /Continue/i }).first();
-    if (await cont.count()) await cont.click();
+    // The end of the battle may ask for a click. On a busy machine it comes late: wait until it is gone.
+    const cont = page.locator('.rb button', { hasText: /Continue/i }).first();
+    const over = () =>
+      page
+        .locator('.rb, pv-rpg-battle')
+        .count()
+        .then((n) => n === 0);
+    for (let i = 0; i < 100 && !(await over()); i++) {
+      if (await cont.isVisible()) await cont.click({ timeout: 1000 }).catch(() => {});
+      await page.waitForTimeout(200);
+    }
+    if (!(await over())) fail('battle: still open after running away');
     log('ran from battle');
   } else fail('battle: Run button missing');
 }
 
 // 6 — Open the menu and save.
-await page.waitForTimeout(700);
-await page.keyboard.press('Escape');
-await page.waitForTimeout(600);
+const menu = page.locator('.fm-panel');
+for (let i = 0; i < 10 && !(await menu.isVisible()); i++) {
+  await page.keyboard.press('Escape');
+  await menu.waitFor({ timeout: 2000 }).catch(() => {});
+}
 // the look editor from the menu: a change applies, Cancel takes it back
 const savedHair = () =>
   page.evaluate(() => JSON.parse(localStorage.getItem('pv:rpg:save'))?.data.look?.hair);
