@@ -54,7 +54,9 @@ async function setup(query: Record<string, string>, offline = false, moves = [ta
   const params = new BehaviorSubject(convertToParamMap(query));
   const api = {
     pokemon: vi.fn((id: number | string) =>
-      offline ? Promise.reject(new Error('offline')) : Promise.resolve(dto(Number(id))),
+      offline
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve(dto(Number(id) || NAMES.indexOf(String(id)))),
     ),
     move: vi.fn(() =>
       Promise.resolve({
@@ -98,6 +100,14 @@ async function setup(query: Record<string, string>, offline = false, moves = [ta
 }
 
 const sentence = (el: HTMLElement) => el.querySelector('.sentence')!.textContent!.trim();
+const text = (el: HTMLElement, selector: string) =>
+  el.querySelector(selector)!.textContent!.replace(/\s+/g, ' ').trim();
+const attacker = (el: HTMLElement) => el.querySelector<HTMLElement>('pv-calc-side.attacker')!;
+
+function change(field: HTMLInputElement | HTMLSelectElement, value: string): void {
+  field.value = value;
+  field.dispatchEvent(new Event('change'));
+}
 
 describe('DamageCalcComponent', () => {
   beforeEach(() => TestBed.resetTestingModule());
@@ -189,5 +199,79 @@ describe('DamageCalcComponent', () => {
     const shaky = { ...tackle, power: 110, accuracy: 70 };
     const weak = await setup({ a: '1', d: '2' }, false, [shaky]);
     expect(sentence(weak.el)).not.toMatch(/always/);
+  });
+
+  it('shows one number when the lowest and the highest value are the same', async () => {
+    const fissure = { ...tackle, name: 'fissure', accuracy: 30, ohko: true };
+    const { el } = await setup({ a: '1', d: '2' }, false, [fissure]);
+    expect(text(el, '.damage')).toBe('135 damage');
+    expect(text(el, '.share')).toBe('100 % of 135 HP');
+  });
+
+  it('keeps level and HP inside their limits', async () => {
+    const { el, fixture } = await setup({ a: '1', d: '2' });
+    const [level, hp] = attacker(el).querySelectorAll<HTMLInputElement>('input[type="number"]');
+    change(level!, '500');
+    change(hp!, '-3');
+    expect([level!.value, hp!.value]).toEqual(['100', '1']);
+    change(level!, '');
+    change(hp!, 'abc');
+    expect([level!.value, hp!.value]).toEqual(['100', '1']);
+    await fixture.whenStable();
+  });
+
+  it('raises a stat up to six steps and counts it in the damage', async () => {
+    const { el, fixture } = await setup({ a: '1', d: '2' });
+    const before = text(el, '.damage');
+    const raise = attacker(el).querySelector<HTMLButtonElement>('[aria-label="Raise Attack"]')!;
+    for (let i = 0; i < 8; i++) {
+      raise.click();
+      await fixture.whenStable();
+    }
+    expect(attacker(el).querySelector('.stage output')!.textContent).toBe('+6');
+    expect(raise.getAttribute('aria-disabled')).toBe('true');
+    expect(text(el, '.damage')).not.toBe(before);
+  });
+
+  it('refuses text that cannot be a Pokémon and loads a typed name', async () => {
+    const { el, api, fixture } = await setup({});
+    const field = attacker(el).querySelector<HTMLInputElement>('.pick input')!;
+    const form = attacker(el).querySelector('form')!;
+    field.value = '<b>';
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+    expect(attacker(el).textContent).toContain('That is not a Pokémon name or number.');
+    expect(api.pokemon).not.toHaveBeenCalled();
+    field.value = 'ivysaur';
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await fixture.whenStable();
+    expect(field.value).toBe('');
+    expect(text(attacker(el), '.who .name')).toBe('Ivysaur');
+    expect(attacker(el).textContent).not.toContain('That is not a Pokémon name or number.');
+  });
+
+  it('swaps the sides and works out the other direction', async () => {
+    const { el, fixture, address } = await setup({ a: '1', d: '2' });
+    el.querySelector<HTMLButtonElement>('.swap')!.click();
+    await fixture.whenStable();
+    expect(text(attacker(el), '.who .name')).toBe('Ivysaur');
+    expect(sentence(el)).toContain('Bulbasaur');
+    expect(address.mock.lastCall![0]).toContain('a=2&d=1&m=tackle');
+  });
+
+  it('counts a critical hit and a screen', async () => {
+    const { el, fixture } = await setup({ a: '1', d: '2' });
+    const damage = () => Number(/\d+/.exec(text(el, '.damage'))![0]);
+    const plain = damage();
+    const [reflect] = el.querySelectorAll<HTMLInputElement>('.conditions fieldset input');
+    reflect!.click();
+    await fixture.whenStable();
+    expect(damage()).toBeLessThan(plain);
+    reflect!.click();
+    const crit = [...el.querySelectorAll<HTMLInputElement>('.conditions .check input')].at(-1)!;
+    crit.click();
+    await fixture.whenStable();
+    expect(damage()).toBeGreaterThan(plain);
+    expect(text(el, '.facts')).toContain('Critical hit');
   });
 });

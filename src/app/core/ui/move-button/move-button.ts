@@ -58,17 +58,8 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
 
       <span class="mv-head">
         <span class="mv-name">{{ label() }}</span>
-        @if (pressed()) {
-          <span class="mv-check" aria-hidden="true"><pv-icon name="check" /></span>
-        }
         @if (hotkey() !== null) {
           <kbd class="mv-key" aria-hidden="true">{{ hotkey() }}</kbd>
-        }
-        <!-- in the row (not absolutely placed), so it never covers the category icon -->
-        @if (eff(); as e) {
-          <span class="mv-eff" aria-hidden="true" [attr.data-tier]="e.tier">{{
-            effShort(e.mult)
-          }}</span>
         }
         <span class="mv-cat" [attr.data-cat]="move().damageClass" [title]="cat().label | t">
           <pv-icon [name]="cat().icon" />
@@ -76,7 +67,13 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
       </span>
 
       <span class="mv-foot" aria-hidden="true">
-        <pv-type-badge [type]="move().type" />
+        <!-- the badge sits beside the type: in the name row it would break long names -->
+        <span class="mv-type">
+          <pv-type-badge [type]="move().type" />
+          @if (eff(); as e) {
+            <span class="mv-eff" [attr.data-tier]="e.tier">{{ effShort(e.mult) }}</span>
+          }
+        </span>
         <span class="mv-stats">
           <span class="stat" [attr.title]="'Power' | t"
             ><pv-icon name="sword" /> {{ move().power || '—' }}</span
@@ -92,6 +89,11 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
         </span>
       </span>
     </button>
+
+    <!-- on the corner, so marking a move never takes room from its name -->
+    @if (pressed()) {
+      <span class="mv-check" aria-hidden="true"><pv-icon name="check" /></span>
+    }
 
     <!-- Touch screens have no hover: this toggle opens the details instead (shown via CSS
          only where hover is unavailable). The tooltip sits OUTSIDE the button, so the

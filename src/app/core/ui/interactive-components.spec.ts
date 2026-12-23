@@ -256,15 +256,13 @@ describe('MoveButtonComponent', () => {
     expect(picked).toHaveBeenCalledTimes(1);
   });
 
-  it('renders the tooltip outside the clipping button and the badge beside the category icon', () => {
+  it('renders the tooltip outside the clipping button and the badge beside the type', () => {
     const { el, btn } = render(move(), { defenderTypes: ['grass'] as PokemonType[] });
     const tip = el.querySelector('[role="tooltip"]')!;
     expect(btn.contains(tip)).toBe(false);
-    const head = el.querySelector('.mv-head')!;
-    const eff = head.querySelector('.mv-eff')!;
-    expect(eff).not.toBeNull();
-    // the badge comes before the category chip in the row instead of overlapping it
-    expect(eff.nextElementSibling?.classList.contains('mv-cat')).toBe(true);
+    // not in the row of the name and the category icon, which has no room for it
+    expect(el.querySelector('.mv-head .mv-eff')).toBeNull();
+    expect(el.querySelector('pv-type-badge + .mv-eff')).not.toBeNull();
   });
 
   it('toggles the details with the info button (touch) and closes on outside tap or Escape', () => {

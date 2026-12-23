@@ -72,7 +72,20 @@ describe('MoveButtonComponent PP display', () => {
     fixture.componentRef.setInput('pressed', true);
     fixture.detectChanges();
     expect(button.getAttribute('aria-pressed')).toBe('true');
+    // the check mark must not share the row of the name, or the name breaks when it appears
     expect(el.querySelector('.mv-check')).not.toBeNull();
+    expect(el.querySelector('.mv-head .mv-check')).toBeNull();
+  });
+
+  it('keeps the effectiveness out of the row of the name, whatever its length', () => {
+    const el = mount(flamethrower);
+    fixture.componentRef.setInput('defenderTypes', ['grass']);
+    for (const name of ['flamethrower', 'ember', 'earthquake']) {
+      fixture.componentRef.setInput('move', { ...flamethrower, name });
+      fixture.detectChanges();
+      expect(el.querySelector('.mv-type .mv-eff')?.textContent?.trim()).toBe('×2');
+      expect(el.querySelectorAll('.mv-eff')).toHaveLength(1);
+    }
   });
 
   it('shows no PP for moves without a PP budget', () => {

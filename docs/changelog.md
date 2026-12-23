@@ -4,6 +4,16 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.5.2 — 2026-12-23
+
+**Move names that do not break, and small polish**
+
+- Move names no longer break in the middle of a word on phones and tablets: the effectiveness badge now always sits
+  beside the type.
+- In a duel, the check mark sits on the corner of the chosen move, so the buttons no longer jump when you tap one.
+- The damage calculator shows a single number when a move always does the same damage.
+- German names of regional forms are written with a hyphen, such as Alola-Raichu.
+
 ## v3.5.1 — 2026-12-23
 
 **Damage rules as in the current games**

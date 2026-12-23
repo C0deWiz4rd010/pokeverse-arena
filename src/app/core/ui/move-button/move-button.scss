@@ -7,6 +7,7 @@
 
 .mv {
   position: relative;
+  container-type: inline-size;
   width: 100%;
   /* As tall as its neighbours in a row. */
   height: 100%;
@@ -88,7 +89,11 @@
   box-shadow: inset 0 0 0 2px var(--text);
 }
 .mv-check {
-  flex: none;
+  position: absolute;
+  top: -0.45rem;
+  right: -0.45rem;
+  z-index: 1;
+  pointer-events: none;
   display: grid;
   place-items: center;
   width: 1.2rem;
@@ -156,6 +161,11 @@
   min-width: 0;
   flex-wrap: wrap;
 }
+.mv-type {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
 .mv-stats {
   display: flex;
   flex-wrap: wrap; /* power · accuracy · PP fit a narrow phone button */
@@ -183,7 +193,7 @@
   color: var(--danger);
 }
 
-/* effectiveness badge — part of the head row, right before the category chip */
+/* effectiveness badge, beside the type */
 .mv-eff {
   flex: none;
   font-size: var(--fs-xs);
@@ -223,6 +233,22 @@
     display: none;
   }
 }
+/* The same for the narrow buttons of a tablet or a phone on its side. */
+@container (max-width: 12rem) {
+  .mv-key,
+  .mv-cat {
+    display: none;
+  }
+}
+/* The smallest phones: type and effectiveness side by side without touching the edge. */
+@container (max-width: 8rem) {
+  .mv-type ::ng-deep .badge {
+    padding-inline: 0.4rem;
+  }
+  .mv-eff {
+    padding-inline: 0.25rem;
+  }
+}
 
 /* ---- touch: info toggle (hover devices use hover/focus instead) ---- */
 .mv-info {
@@ -256,8 +282,8 @@
     color: var(--text);
     border-color: var(--c, var(--accent));
   }
-  /* keep the stats clear of the toggle */
-  .mv-foot {
+  /* keep the stats clear of the toggle; the row of the type may use the full width */
+  .mv-stats {
     padding-right: 1.9rem;
   }
 }

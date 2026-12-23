@@ -78,7 +78,8 @@ const BY_HAND = {
 
 /** The German name of a kept form; `official` is PokéAPI's own full name, when it has one. */
 export function germanFormName(slug, official, species) {
-  if (official) return official;
+  // PokéAPI writes "Alola Raichu"; German joins a region and a name with a hyphen.
+  if (official) return official.replace(/^(Alola|Galar|Hisui|Paldea) /, '$1-');
   if (!species) return '';
   const mega = /-mega(?:-([xyz]))?$/.exec(slug);
   if (mega) return `Mega-${species}${mega[1] ? ` ${mega[1].toUpperCase()}` : ''}`;

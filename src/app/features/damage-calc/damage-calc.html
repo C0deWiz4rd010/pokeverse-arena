@@ -68,9 +68,20 @@
         @let r = found.r;
         <div [class.dim]="busy()">
           @if (r.block !== 'status-move') {
-            <p class="damage">{{ '{0}–{1} damage' | t: [r.use.min, r.use.max] }}</p>
+            <p class="damage">
+              {{
+                r.use.min === r.use.max
+                  ? ('{0} damage' | t: [r.use.max])
+                  : ('{0}–{1} damage' | t: [r.use.min, r.use.max])
+              }}
+            </p>
             <p class="share">
-              {{ '{0}–{1} % of {2} HP' | t: [r.use.minPercent, r.use.maxPercent, r.defenderMaxHp] }}
+              {{
+                r.use.minPercent === r.use.maxPercent
+                  ? ('{0} % of {1} HP' | t: [r.use.maxPercent, r.defenderMaxHp])
+                  : ('{0}–{1} % of {2} HP'
+                    | t: [r.use.minPercent, r.use.maxPercent, r.defenderMaxHp])
+              }}
             </p>
             <div class="bar" aria-hidden="true">
               <span class="max" [style.width.%]="bar(r.use.max, r.defenderMaxHp)"></span>
