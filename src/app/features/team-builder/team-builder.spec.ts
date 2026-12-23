@@ -454,10 +454,7 @@ describe('TeamBuilderComponent', () => {
       const { add, button, q, fixture, store } = setup();
       await add('pikachu');
       const writeText = vi.fn(() => Promise.resolve());
-      vi.stubGlobal(
-        'navigator',
-        Object.assign(Object.create(navigator), { clipboard: { writeText } }),
-      );
+      vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
       button('Copy').click();
       await vi.waitFor(() => {
         fixture.detectChanges();
@@ -473,8 +470,8 @@ describe('TeamBuilderComponent', () => {
       await add('pikachu');
       vi.stubGlobal(
         'navigator',
-        Object.assign(Object.create(navigator), {
-          clipboard: { writeText: () => Promise.reject(new Error('denied')) },
+        Object.create(navigator, {
+          clipboard: { value: { writeText: () => Promise.reject(new Error('denied')) } },
         }),
       );
       button('Copy').click();

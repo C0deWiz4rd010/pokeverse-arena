@@ -16,6 +16,9 @@ afterEach(() => {
   vi.restoreAllMocks();
   // Before the storage cleanup: a test may have replaced `localStorage` itself.
   vi.unstubAllGlobals();
+  // Tests define these on the real navigator, where jsdom has neither.
+  Reflect.deleteProperty(navigator, 'clipboard');
+  Reflect.deleteProperty(navigator, 'share');
   localStorage.clear();
   sessionStorage.clear();
 });

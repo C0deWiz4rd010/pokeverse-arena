@@ -195,10 +195,7 @@ describe('the share page', () => {
       'Zard (Charizard)',
     );
     const writeText = vi.fn(() => Promise.resolve());
-    vi.stubGlobal(
-      'navigator',
-      Object.assign(Object.create(navigator), { clipboard: { writeText } }),
-    );
+    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
     button('Copy link')!.click();
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledWith(link));
   });
