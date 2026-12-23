@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.6',
+    date: '2026-12-23',
+    en: ['Back up, bring back or reset your save on the Settings page.'],
+    de: ['Sichere deinen Spielstand jetzt auf der Seite „Einstellungen“.'],
+  },
+  {
+    version: '3.6.5',
+    date: '2026-12-23',
+    en: ['New Battle Diary: see how many battles you have fought and won.'],
+    de: ['Neu: Das Kampf-Tagebuch zeigt dir, wie oft du kämpfst und gewinnst.'],
+  },
+  {
     version: '3.6.4',
     date: '2026-12-23',
     en: [
