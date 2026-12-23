@@ -108,6 +108,17 @@ describe('HighlightRecorder', () => {
     expect(r.best(1)).toBeNull();
   });
 
+  it('shows the best move of whichever player won a duel', () => {
+    const r = new HighlightRecorder([fighter(1), fighter(2)], [1, 1]);
+    r.record(
+      [turn(1), move(0), hit(1, 80, 20), move(1), hit(0, 100, 0), faint(0)],
+      () => undefined,
+    );
+    expect(r.best(1, 1)).toMatchObject({ side: 1, attacker: { id: 2 }, target: { id: 1 } });
+    expect(r.best(1, 0)).toBeNull();
+    expect(r.best(0, 0)).toMatchObject({ side: 0 });
+  });
+
   it('takes the newcomer from a switch', () => {
     const r = new HighlightRecorder([fighter(1), fighter(2)], [3, 3]);
     r.record(

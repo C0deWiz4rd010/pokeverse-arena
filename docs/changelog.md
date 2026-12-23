@@ -4,6 +4,21 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.5.0 — 2026-12-23
+
+🧠 **Knowledge and sharing** (phase C2 of the [plan v3.2](plan-v3.2.md)).
+
+### Added
+
+- **Damage calculator:** how hard a move hits and how many uses it takes, worked out by the battle engine itself, with
+  weather, terrain, abilities, items, stat stages and Tera.
+- **Type training:** short rounds in the Type Lab that come back to the matchups you got wrong.
+- **Forms Lab:** a Pokémon next to its Mega, regional and other forms.
+- **Squad Doctor:** says in plain words what a team lacks and suggests Pokémon that fix it, with before and after.
+- **Share a team:** as a link, a QR code, a picture with a crest, or Showdown text. Nothing is sent to a server, and a
+  shared team never replaces yours without asking.
+- **Duel:** two players on one device, with a screen between the turns that hides the other one's choice.
+
 ## v3.4.1 — 2026-12-23
 
 ### Fixed

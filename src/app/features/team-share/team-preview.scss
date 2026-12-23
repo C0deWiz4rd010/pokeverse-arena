@@ -1,0 +1,139 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: grid;
+  gap: 1rem;
+  /* Notes and names come from outside and may be one long word. */
+  overflow-wrap: anywhere;
+}
+p,
+ul,
+h2 {
+  margin: 0;
+  padding: 0;
+}
+ul {
+  list-style: none;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.head strong {
+  display: block;
+  font-size: 1.1rem;
+}
+.head pv-spinner {
+  font-size: 0.85rem;
+}
+.grade {
+  color: var(--text-dim);
+}
+.members {
+  display: grid;
+  gap: 0.6rem;
+}
+@include up(md) {
+  .members {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@include up(xl) {
+  :host(.wide) .members {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.members > li {
+  display: flex;
+  gap: 0.7rem;
+  padding: 0.7rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+}
+.members img {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+.info {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.4rem;
+  font-weight: 700;
+}
+.name span {
+  font-weight: 400;
+  color: var(--text-dim);
+}
+.name .level {
+  font-size: 0.85rem;
+}
+.types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.traits,
+.moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.9rem;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+.moves li {
+  color: var(--text);
+}
+.notes {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.8rem;
+  border: 1px solid rgba(255, 209, 102, 0.35);
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
+}
+.notes h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.95rem;
+  color: #ffe2a3;
+}
+.notes ul {
+  display: grid;
+  gap: 0.25rem;
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+.hint {
+  font-size: 0.88rem;
+  color: var(--text-dim);
+}
+.notes + .hint {
+  margin-top: 0.6rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.actions .btn {
+  flex: 1 1 100%;
+  min-height: var(--tap);
+}
+@include up(sm) {
+  .actions .btn {
+    flex: 0 1 auto;
+  }
+}

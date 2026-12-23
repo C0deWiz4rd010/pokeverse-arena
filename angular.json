@@ -83,6 +83,7 @@
               "src/app/features/home/hero-scene.ts",
               "src/app/features/pokedex/showcase/**",
               "src/app/features/profile/trainer-card.ts",
+              "src/app/features/team-share/share-card.ts",
               "src/app/core/ui/icon/icons.data.ts",
               "src/app/core/i18n/de.*.ts",
               "src/app/core/dto/**",

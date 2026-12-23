@@ -16,9 +16,12 @@ For the milestones see [../roadmap.md](../roadmap.md), for the folder structure 
 | Home & 3D hero (Three.js, daily cards) | [home.md](home.md) | `/` |
 | Pokédex (list, search, filters, compare, quick view, Who's That?) | [pokedex.md](pokedex.md) | `/pokedex` |
 | Pokémon detail (stats, radar, evolution, moves) | [pokemon-detail.md](pokemon-detail.md) | `/pokemon/:id` |
-| Type Lab (chart, calculator, coverage) | [type-lab.md](type-lab.md) | `/type-lab` |
-| Team Builder (build, tune, analyze, export/import) | [team-builder.md](team-builder.md) | `/team-builder` |
+| Type Lab (chart, calculator, coverage, training) | [type-lab.md](type-lab.md) | `/type-lab` |
+| Damage Calculator | [damage-calc.md](damage-calc.md) | `/damage-calc` |
+| Forms Lab (Megas and regional forms against the default form) | [forms.md](forms.md) | `/forms` |
+| Team Builder (build, tune, analyze, Squad Doctor, share, import) | [team-builder.md](team-builder.md) | `/team-builder`, `/team`, `/team/:code` |
 | Battle (engine, arena UI, daily challenge) | [battle.md](battle.md) | `/battle` |
+| Duel (two players, one device) | [duel.md](duel.md) | `/duel` |
 | Arena (gym ladder, Elite Four, Champion gauntlet) | [arena.md](arena.md) | `/arena` |
 | Tournaments (ten modes, three formats, rival, pick'em) | [tournaments.md](tournaments.md) | `/tournaments` |
 | Ascension Spire (seeded roguelike climb, resumable) | [spire.md](spire.md) | `/spire` |

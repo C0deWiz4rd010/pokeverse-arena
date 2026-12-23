@@ -1,12 +1,25 @@
+import { Location } from '@angular/common';
 import { StateComponent } from '../../core/ui/state/state';
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
+  input,
   signal,
+  viewChild,
 } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { FORM_INDEX_LOADER, type FormEntry } from '../../core/api/form-index';
+import { TEAM_DATA_LOADER } from '../../core/api/team-data';
+import { SquadDoctorComponent, type DoctorHighlight } from '../squad-doctor/squad-doctor';
+import { TeamImportBoxComponent } from '../team-share/team-import-box';
+import { MemberExtrasComponent } from './member-extras';
+import { TeamUndo } from './team-undo';
 import {
   TeamBuilderService,
   MAX_TEAM,
@@ -66,6 +79,10 @@ const GENERATIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
   selector: 'pv-team-builder',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
+    MemberExtrasComponent,
+    SquadDoctorComponent,
+    TeamImportBoxComponent,
     TranslatePipe,
     SpeciesNamePipe,
     MoveNamePipe,
@@ -83,6 +100,11 @@ export class TeamBuilderComponent {
   private readonly pokedex = inject(PokedexService);
   private readonly confirm = inject(ConfirmService);
   private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly location = inject(Location);
+  private readonly teamUndo = inject(TeamUndo);
+  private readonly loadFormIndex = inject(FORM_INDEX_LOADER);
   protected readonly i18n = inject(I18nService);
   protected readonly speciesNames = inject(SpeciesNamesService);
   /** Reduced motion, Data Saver and 2G keep the still art (no GIF download). */
@@ -115,8 +137,20 @@ export class TeamBuilderComponent {
   protected readonly natureSummary = natureSummary;
 
   protected readonly query = signal('');
-  protected readonly importText = signal('');
+  /** Alternate forms for the name field; empty until it is used for the first time. */
+  protected readonly forms = signal<readonly FormEntry[]>([]);
   protected readonly showImport = signal(false);
+  protected readonly importFile = signal<File | null>(null);
+
+  /** `?doctor=1` opens the Squad Doctor at once. */
+  readonly doctor = input<string>();
+  private readonly doctorAsked = signal(false);
+  protected readonly doctorOpen = computed(() => this.doctorAsked() || this.doctor() === '1');
+  protected readonly highlight = signal<DoctorHighlight | null>(null);
+  private readonly injector = inject(Injector);
+  private jumped = false;
+  private readonly doctorBox = viewChild<ElementRef<HTMLElement>>('doctorBox');
+  private readonly pasteButton = viewChild<ElementRef<HTMLElement>>('pasteButton');
   protected readonly copied = signal<'json' | 'showdown' | null>(null);
   protected readonly animatedSprite = animatedSprite;
 
@@ -165,6 +199,8 @@ export class TeamBuilderComponent {
 
   constructor() {
     void this.pokedex.ensureLoaded();
+    // The Showdown text must be ready at the click: a clipboard does not wait for a download.
+    void inject(TEAM_DATA_LOADER)().catch(() => undefined);
     // Ease the rating score toward its target whenever the roster changes.
     effect(() => {
       const target = this.store.rating().score;
@@ -325,37 +361,53 @@ export class TeamBuilderComponent {
     });
     if (!yes) return;
     await this.store.clear();
-    this.offerUndo('Team cleared');
+    this.teamUndo.offer('Team cleared');
   }
 
   protected removeMember(member: TeamMember): void {
     this.store.remove(member.uid);
-    this.offerUndo(this.i18n.t('{0} left the team', [this.displayName(member)]));
+    this.teamUndo.offer(this.i18n.t('{0} left the team', [this.displayName(member)]));
   }
 
   protected undo(): void {
-    if (this.store.undo() || !this.store.canUndo()) return;
-    this.toast.show(
-      {
-        title: 'Your team is full',
-        text: 'Remove a member first, then undo again.',
-        icon: 'triangle-alert',
-        kind: 'info',
+    this.teamUndo.run();
+  }
+
+  /** The button goes away, so the focus moves to what takes its place. */
+  protected openDoctor(): void {
+    this.doctorBox()?.nativeElement.focus();
+    this.doctorAsked.set(true);
+    // Already here, so no jump; but Back from a suggestion's page must find the doctor open. Not a
+    // navigation, which would fade the page. The state keeps the scroll position restorable.
+    this.jumped = true;
+    const url = this.router.createUrlTree([], {
+      relativeTo: this.route,
+      queryParams: { doctor: 1 },
+      queryParamsHandling: 'merge',
+    });
+    this.location.replaceState(this.router.serializeUrl(url), '', this.location.getState());
+  }
+
+  protected onHighlight(highlight: DoctorHighlight | null): void {
+    this.highlight.set(highlight);
+    if (this.jumped || this.doctor() !== '1') return;
+    // Its first word means it is on the page; only a link from elsewhere scrolls to it.
+    this.jumped = true;
+    afterNextRender(
+      () => {
+        const box = this.doctorBox()?.nativeElement;
+        box?.focus({ preventScroll: true });
+        box?.scrollIntoView?.({ block: 'start' });
       },
-      8000,
+      { injector: this.injector },
     );
   }
 
-  /** A toast with an "Undo" button after a destructive action. */
-  private offerUndo(title: string): void {
-    this.toast.show(
-      {
-        title,
-        icon: 'rotate-ccw',
-        kind: 'info',
-        action: { label: 'Undo', run: () => this.undo() },
-      },
-      8000,
+  protected loadForms(): void {
+    if (this.forms().length) return;
+    this.loadFormIndex().then(
+      (species) => this.forms.set(species.flatMap((s) => s.forms)),
+      () => undefined, // Only suggestions; the next focus tries again.
     );
   }
 
@@ -363,7 +415,10 @@ export class TeamBuilderComponent {
     event.preventDefault();
     const value = this.query();
     if (!value.trim()) return;
-    void this.store.add(value).then(() => {
+    // "Mega Charizard X" as offered below the field is not the name the data uses.
+    const typed = value.trim().toLowerCase();
+    const form = this.forms().find((f) => [f.de, f.en].some((n) => n.toLowerCase() === typed));
+    void this.store.add(form?.slug ?? value).then(() => {
       if (!this.store.error()) this.query.set('');
     });
   }
@@ -407,7 +462,14 @@ export class TeamBuilderComponent {
   }
 
   protected async copyShowdown(): Promise<void> {
-    if (await copyText(this.store.exportShowdown())) this.flashCopied('showdown');
+    const text = await this.store.exportShowdown().catch(() => null);
+    if (text === null) {
+      this.toast.show({
+        title: 'Could not load it. Check your connection.',
+        icon: 'triangle-alert',
+        kind: 'error',
+      });
+    } else if (await copyText(text)) this.flashCopied('showdown');
     else
       this.toast.show({
         title: 'Could not copy',
@@ -422,32 +484,27 @@ export class TeamBuilderComponent {
     setTimeout(() => this.copied.set(null), 1500);
   }
 
+  /** The file opens in the paste panel: preview and errors are the same there. */
   protected onImportFile(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     // Reset, so choosing the same file again imports it again.
     input.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () =>
-      void this.importAndOfferUndo(typeof reader.result === 'string' ? reader.result : '');
-    reader.readAsText(file);
+    this.importFile.set(file);
+    this.showImport.set(true);
   }
 
-  protected runImport(): void {
-    void this.importAndOfferUndo(this.importText()).then(() => {
-      if (!this.store.error()) {
-        this.importText.set('');
-        this.showImport.set(false);
-      }
-    });
+  protected toggleImport(): void {
+    this.importFile.set(null);
+    this.showImport.update((open) => !open);
   }
 
-  /** Import JSON or Showdown text; a replaced roster can be undone from the toast. */
-  private async importAndOfferUndo(text: string): Promise<void> {
-    const hadTeam = this.store.team().length + this.store.pending().length > 0;
-    await this.store.importText(text);
-    if (!this.store.error() && hadTeam && this.store.canUndo()) this.offerUndo('Team replaced');
+  /** The panel goes away with the button that had the focus. */
+  protected closeImport(): void {
+    this.showImport.set(false);
+    this.importFile.set(null);
+    this.pasteButton()?.nativeElement.focus();
   }
 
   protected setQuery(event: Event): void {
@@ -470,9 +527,5 @@ export class TeamBuilderComponent {
 
   protected fillRandom(): void {
     void this.store.fillRandom();
-  }
-
-  protected setImportText(event: Event): void {
-    this.importText.set((event.target as HTMLTextAreaElement).value);
   }
 }

@@ -14,12 +14,16 @@
       [attr.placeholder]="'Add a Pokémon by name or #…' | t"
       [value]="query()"
       (input)="setQuery($event)"
+      (focus)="loadForms()"
       [disabled]="store.full()"
       [attr.aria-label]="'Pokémon name or number' | t"
     />
     <datalist id="dex-names">
       @for (n of names(); track n) {
         <option [value]="i18n.isGerman() ? (n | pvSpecies) : n"></option>
+      }
+      @for (form of forms(); track form.slug) {
+        <option [value]="i18n.isGerman() ? form.de : form.en"></option>
       }
     </datalist>
     <button class="btn" type="submit" [disabled]="store.full() || store.adding()">
@@ -103,15 +107,19 @@
       <pv-icon name="upload" /> {{ 'Import file' | t }}
     </button>
     <button
+      #pasteButton
       class="btn ghost"
       type="button"
       [attr.aria-expanded]="showImport()"
       aria-controls="team-import"
-      (click)="showImport.set(!showImport())"
+      (click)="toggleImport()"
     >
       <pv-icon name="pencil" /> {{ 'Paste team' | t }}
     </button>
     @if (store.team().length) {
+      <a class="btn ghost" routerLink="/team">
+        <pv-icon name="arrow-right" /> {{ 'Share team' | t }}
+      </a>
       <button class="btn ghost" type="button" (click)="exportTeam()">
         <pv-icon name="download" /> {{ 'Export JSON' | t }}
       </button>
@@ -143,27 +151,12 @@
   </div>
 
   @if (showImport()) {
-    <div class="import glass" id="team-import">
-      <label class="sr-only" for="team-import-text">{{ 'Team to import' | t }}</label>
-      <textarea
-        id="team-import-text"
-        rows="6"
-        [attr.placeholder]="'Paste exported team JSON or a Pokémon Showdown team here…' | t"
-        [value]="importText()"
-        (input)="setImportText($event)"
-      ></textarea>
-      <button class="btn" type="button" (click)="runImport()" [disabled]="store.adding()">
-        {{ 'Load team' | t }}
-      </button>
-    </div>
-  }
-
-  @if (store.importNotes().length) {
-    <ul class="import-notes" role="status">
-      @for (note of store.importNotes(); track note) {
-        <li><pv-icon name="info" /> {{ note | t }}</li>
-      }
-    </ul>
+    <pv-team-import-box
+      class="import glass"
+      id="team-import"
+      [file]="importFile()"
+      (imported)="closeImport()"
+    />
   }
 
   @if (store.pending().length) {
@@ -229,6 +222,7 @@
       ) {
         <article
           class="member glass"
+          [class.marked]="highlight()?.uids?.includes(member.uid)"
           [style.--t1]="typeColorVar(member.types[0]!)"
           [style.--t2]="typeColorVar(member.types.length > 1 ? member.types[1]! : member.types[0]!)"
           (pointerenter)="hoveredUid.set(member.uid)"
@@ -331,17 +325,29 @@
               </select>
             </label>
 
-            <label class="field">
-              <span>{{ 'Ability' | t }}</span>
-              <select [value]="member.ability" (change)="onAbility(member, $event)">
-                @for (a of member.abilities; track a) {
-                  <option [value]="a" [selected]="a === member.ability">
-                    {{ titleCase(a) | t }}
-                  </option>
-                }
-              </select>
-            </label>
+            @if (member.abilities.length) {
+              <label class="field">
+                <span>{{ 'Ability' | t }}</span>
+                <select [value]="member.ability" (change)="onAbility(member, $event)">
+                  @for (a of member.abilities; track a) {
+                    <option [value]="a" [selected]="a === member.ability">
+                      {{ titleCase(a) | t }}
+                    </option>
+                  }
+                </select>
+              </label>
+            } @else {
+              <p class="field">
+                <span>{{ 'Ability' | t }}</span>
+                {{ 'No ability known yet' | t }}
+              </p>
+            }
           </div>
+          <pv-member-extras
+            [member]="member"
+            [slot]="i"
+            [weakTo]="highlight()?.uids?.includes(member.uid) ? highlight()!.type : null"
+          />
 
           <div class="m-stats">
             @for (row of statsFor(member); track row.key) {
@@ -604,6 +610,22 @@
         }
       </div>
     </section>
+
+    <div #doctorBox class="doctor-box" tabindex="-1">
+      @if (doctorOpen()) {
+        @defer {
+          <pv-squad-doctor (highlight)="onHighlight($event)" />
+        } @placeholder {
+          <pv-spinner />
+        } @error {
+          <p class="err" role="alert">{{ 'Could not load it. Check your connection.' | t }}</p>
+        }
+      } @else {
+        <button class="btn" type="button" (click)="openDoctor()">
+          <pv-icon name="sparkles" /> {{ 'Ask the Squad Doctor' | t }}
+        </button>
+      }
+    </div>
   }
 
   @if (store.adding() && store.team().length === 0) {

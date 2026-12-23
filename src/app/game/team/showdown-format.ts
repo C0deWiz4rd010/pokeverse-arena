@@ -1,5 +1,5 @@
 /**
- * Pokémon Showdown team text ("paste" format) — pure parser and formatter, no network.
+ * Pokémon Showdown team text ("paste" format) — pure reader and writer, no network.
  *
  *   Sparky (Pikachu) (M) @ Light Ball
  *   Ability: Static
@@ -10,46 +10,268 @@
  *   - Thunderbolt
  *   - Volt Switch
  *
- * Names are turned into PokéAPI slugs ("Thunder Punch" → "thunder-punch", "Mr. Mime" →
- * "mr-mime"). EVs, IVs, items and Tera types are read but not used by the app; the parser
- * reports them as warnings so the trainer knows what was dropped.
+ * Names are matched against the bundled data files, so only known ids and slugs come out. Whatever
+ * is not taken over is named in a note. The text is untrusted: callers cap its length first.
  */
-import { normalizePokemonQuery } from '../../core/utils/search';
+import type { ImportNote, NoteKind } from './team-import';
+import { NATURE_ORDER } from './team-code';
+import { MAX_MOVES, MAX_TEAM, cleanNickname, type TeamData, type TeamSet } from './team-set';
 
-/** One parsed set; every name is a PokéAPI slug, the nature is title case ("Jolly"). */
-export interface ShowdownSet {
+const MAX_LINE = 200;
+const MAX_VALUE = 40;
+
+/** Showdown's own id form: lower case, only letters and digits ("Farfetch’d" → "farfetchd"). */
+export function toId(name: string): string {
+  return name
+    .replace(/♀/g, 'f')
+    .replace(/♂/g, 'm')
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/** Showdown name → PokéAPI slug, both ways; every other name matches by its id form. */
+const NAMES: readonly (readonly [showdown: string, slug: string])[] = [
+  ['Tauros-Paldea-Combat', 'tauros-paldea-combat-breed'],
+  ['Tauros-Paldea-Blaze', 'tauros-paldea-blaze-breed'],
+  ['Tauros-Paldea-Aqua', 'tauros-paldea-aqua-breed'],
+  ['Ogerpon-Wellspring', 'ogerpon-wellspring-mask'],
+  ['Ogerpon-Hearthflame', 'ogerpon-hearthflame-mask'],
+  ['Ogerpon-Cornerstone', 'ogerpon-cornerstone-mask'],
+  ['Necrozma-Dusk-Mane', 'necrozma-dusk'],
+  ['Necrozma-Dawn-Wings', 'necrozma-dawn'],
+  ['Darmanitan-Galar', 'darmanitan-galar-standard'],
+  ['Meowstic-F', 'meowstic-female'],
+  ['Meowstic-F-Mega', 'meowstic-female-mega'],
+  ['Meowstic-M-Mega', 'meowstic-male-mega'],
+  ['Indeedee-F', 'indeedee-female'],
+  ['Basculegion-F', 'basculegion-female'],
+  ['Oinkologne-F', 'oinkologne-female'],
+  ['Squawkabilly-Blue', 'squawkabilly-blue-plumage'],
+  ['Squawkabilly-Yellow', 'squawkabilly-yellow-plumage'],
+  ['Squawkabilly-White', 'squawkabilly-white-plumage'],
+  ['Tatsugiri-Mega', 'tatsugiri-curly-mega'],
+  ['Pikachu-Original', 'pikachu-original-cap'],
+  ['Pikachu-Hoenn', 'pikachu-hoenn-cap'],
+  ['Pikachu-Sinnoh', 'pikachu-sinnoh-cap'],
+  ['Pikachu-Unova', 'pikachu-unova-cap'],
+  ['Pikachu-Kalos', 'pikachu-kalos-cap'],
+  ['Pikachu-Alola', 'pikachu-alola-cap'],
+  ['Pikachu-Partner', 'pikachu-partner-cap'],
+  ['Pikachu-World', 'pikachu-world-cap'],
+  ['Greninja-Bond', 'greninja-battle-bond'],
+  ['Rockruff-Dusk', 'rockruff-own-tempo'],
+  ['Raticate-Alola-Totem', 'raticate-totem-alola'],
+  ['Marowak-Alola-Totem', 'marowak-totem'],
+  ['Mimikyu-Totem', 'mimikyu-totem-disguised'],
+  ['Mimikyu-Busted-Totem', 'mimikyu-totem-busted'],
+  ['Toxtricity-Gmax', 'toxtricity-amped-gmax'],
+  ['Urshifu-Gmax', 'urshifu-single-strike-gmax'],
+  // Two species whose default form differs: PokéAPI's is the one with the longer Showdown name.
+  ['Minior', 'minior-red'],
+  ['Minior-Meteor', 'minior-red-meteor'],
+  ['Maushold', 'maushold-family-of-three'],
+  ['Maushold-Four', 'maushold-family-of-four'],
+];
+const SHOWDOWN_BY_SLUG: ReadonlyMap<string, string> = new Map(NAMES.map(([a, b]) => [b, a]));
+
+/** What {@link readShowdown} and {@link writeShowdown} look names up in. */
+export interface ShowdownNames {
+  readonly species: ReadonlyMap<string, number>;
+  readonly moves: ReadonlyMap<string, string>;
+  readonly abilities: ReadonlyMap<string, string>;
+}
+
+export function showdownNames(data: TeamData): ShowdownNames {
+  const bySlug = new Map<string, number>(data.forms.map((f) => [f.slug, f.id]));
+  data.pokemon.forEach((slug, i) => bySlug.set(slug, i + 1));
+  const species = new Map<string, number>();
+  for (const [slug, id] of bySlug) species.set(toId(slug), id);
+  data.species.forEach((slug, i) => species.set(toId(slug), i + 1));
+  for (const [name, slug] of NAMES) {
+    const id = bySlug.get(slug);
+    if (id) species.set(toId(name), id);
+  }
+  const moves = new Map(data.moves.map(([, slug]) => [toId(slug), slug]));
+  if (moves.has('vicegrip')) moves.set('visegrip', 'vice-grip');
+  return {
+    species,
+    moves,
+    abilities: new Map(data.abilities.map(([, slug]) => [toId(slug), slug])),
+  };
+}
+
+/** An unknown form ("Vivillon-Polar") falls back to the species in front of the last hyphens. */
+function findSpecies(name: string, names: ShowdownNames): { id: number; exact: boolean } | null {
+  const parts = name.split('-');
+  for (let n = parts.length; n > 0; n--) {
+    const id = names.species.get(toId(parts.slice(0, n).join('-')));
+    if (id) return { id, exact: n === parts.length };
+  }
+  return null;
+}
+
+interface Header {
   readonly species: string;
   readonly nickname: string;
-  readonly item: string;
-  readonly ability: string;
-  readonly level: number | null;
-  readonly nature: string;
-  readonly moves: readonly string[];
+  readonly item: boolean;
+  readonly gender: boolean;
 }
 
-export interface ShowdownParseResult {
-  readonly sets: readonly ShowdownSet[];
-  /** English, translatable notes about ignored lines (one per kind). */
-  readonly warnings: readonly string[];
+/** `Nickname (Species) (M) @ Item`, `Species (F)`, `Species @ Item`. */
+function readHeader(line: string): Header {
+  const at = line.lastIndexOf(' @ ');
+  // A ")" after the "@" means that it belongs to a nickname: "Me @ home (Pikachu)".
+  const item = at >= 0 && !line.includes(')', at);
+  let left = (item ? line.slice(0, at) : line).trim();
+  const gender = /\([MF]\)$/.test(left);
+  if (gender) left = left.slice(0, -3).trim();
+  const open = left.endsWith(')') ? left.lastIndexOf('(') : -1;
+  const inside = open > 0 ? left.slice(open + 1, -1).trim() : '';
+  return inside
+    ? { species: inside, nickname: left.slice(0, open).trim(), item, gender }
+    : { species: left, nickname: '', item, gender };
 }
 
-/** What the formatter needs per member (slugs, like the Team Builder stores them). */
-export interface ShowdownExportMember {
-  readonly species: string;
-  readonly nickname: string;
-  readonly ability: string;
-  readonly level: number;
-  readonly natureName: string;
-  readonly moves: readonly string[];
+const EXTRAS: ReadonlySet<string> = new Set([
+  'happiness',
+  'pokeball',
+  'gigantamax',
+  'dynamax level',
+  'hidden power',
+]);
+
+/** Read a team; at most six members. A text without any known Pokémon gives an empty team. */
+export function readShowdown(
+  text: string,
+  names: ShowdownNames,
+): { team: TeamSet[]; notes: ImportNote[] } {
+  const team: TeamSet[] = [];
+  const notes: ImportNote[] = [];
+  const blocks = text
+    .replace(/\r\n?/g, '\n')
+    .split(/\n[^\S\n]*\n/)
+    .map((block) =>
+      block
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line && !/^===.*===$/.test(line)),
+    )
+    .filter((lines) => lines.length > 0);
+
+  for (const lines of blocks) {
+    const header = readHeader(lines[0]!.slice(0, MAX_LINE));
+    if (team.length >= MAX_TEAM) {
+      notes.push({
+        kind: 'too-many-members',
+        member: -1,
+        value: header.species.slice(0, MAX_VALUE),
+      });
+      continue;
+    }
+    const found = findSpecies(header.species, names);
+    if (!found) {
+      notes.push({
+        kind: 'unknown-species',
+        member: -1,
+        value: header.species.slice(0, MAX_VALUE),
+      });
+      continue;
+    }
+    const member = team.length;
+    const note = (kind: NoteKind, value: string): void => {
+      notes.push({ kind, member, value: value.slice(0, MAX_VALUE) });
+    };
+    const set: TeamSet = {
+      id: found.id,
+      nickname: cleanNickname(header.nickname),
+      ability: '',
+      moves: [],
+      // Showdown leaves out "Level: 100".
+      level: 100,
+      natureName: '',
+    };
+    team.push(set);
+    if (!found.exact) note('form-replaced', header.species);
+    if (header.item) note('not-used', 'item');
+    if (header.gender) note('not-used', 'gender');
+    for (const line of lines.slice(1)) {
+      if (line.length > MAX_LINE) note('too-long', line);
+      else readLine(line, set, names, note);
+    }
+  }
+  return { team, notes };
 }
 
-const MAX_SETS = 6;
-const MAX_MOVES = 4;
-const MAX_NICKNAME = 20;
+function readLine(
+  line: string,
+  set: TeamSet,
+  names: ShowdownNames,
+  note: (kind: NoteKind, value: string) => void,
+): void {
+  if (/^[-~]/.test(line)) {
+    readMove(line.slice(1).trim(), set, names, note);
+    return;
+  }
+  const nature = /^([a-z]+)\s+nature\b/i.exec(line)?.[1];
+  if (nature) {
+    const known = NATURE_ORDER.find((n) => n.toLowerCase() === nature.toLowerCase());
+    if (known) set.natureName = known;
+    else note('unknown-nature', nature);
+    return;
+  }
+  const colon = line.indexOf(':');
+  const key = line.slice(0, Math.max(0, colon)).trim().toLowerCase();
+  const value = line.slice(colon + 1).trim();
+  switch (key) {
+    case 'ability':
+    case 'trait': {
+      const ability = names.abilities.get(toId(value));
+      if (ability) set.ability = ability;
+      else if (value && toId(value) !== 'noability') note('unknown-ability', value);
+      return;
+    }
+    case 'level': {
+      const level = /^\d{1,3}$/.test(value) ? Number(value) : 0;
+      if (level >= 1 && level <= 100) set.level = level;
+      else note('bad-value', line);
+      return;
+    }
+    case 'evs':
+    case 'ivs':
+      note('not-used', 'evs');
+      return;
+    case 'tera type':
+      note('not-used', 'tera');
+      return;
+    case 'shiny':
+      if (/^yes$/i.test(value)) note('not-used', 'shiny');
+      return;
+    default:
+      note(EXTRAS.has(key) ? 'cosmetic' : 'unknown-line', line);
+  }
+}
 
-/** Whether pasted text looks like the app's JSON export rather than Showdown text. */
-export function looksLikeJson(text: string): boolean {
-  return /^\s*[{[]/.test(text);
+function readMove(
+  line: string,
+  set: TeamSet,
+  names: ShowdownNames,
+  note: (kind: NoteKind, value: string) => void,
+): void {
+  let name = line;
+  if (/^hidden power\b/i.test(line) && toId(line) !== 'hiddenpower') {
+    note('cosmetic', line);
+    name = 'Hidden Power';
+  } else if (line.includes('/')) {
+    note('move-choice', line);
+    name = line.slice(0, line.indexOf('/')).trim();
+  }
+  if (!name) return;
+  const move = names.moves.get(toId(name));
+  if (!move) note('unknown-move', name);
+  else if (set.moves.includes(move)) return;
+  else if (set.moves.length >= MAX_MOVES) note('too-many-moves', name);
+  else set.moves.push(move);
 }
 
 /** "thunder-punch" → "Thunder Punch" (abilities, moves); species keep their hyphens. */
@@ -61,103 +283,27 @@ function displayName(slug: string, joiner = ' '): string {
     .join(joiner);
 }
 
-function titleWord(word: string): string {
-  const w = word.trim().toLowerCase();
-  return w ? w.charAt(0).toUpperCase() + w.slice(1) : '';
+function speciesName(id: number, data: TeamData): string | null {
+  const base = data.pokemon[id - 1];
+  const slug = base ?? data.forms.find((f) => f.id === id)?.slug;
+  if (!slug) return null;
+  // The default form carries the species name ("Landorus", not "Landorus-Incarnate").
+  return SHOWDOWN_BY_SLUG.get(slug) ?? displayName((base && data.species[id - 1]) || slug, '-');
 }
 
-/** Parse the first line: `Nickname (Species) (M) @ Item`, `Species (F)`, `Species @ Item`. */
-function parseHeader(line: string): { species: string; nickname: string; item: string } {
-  const at = line.lastIndexOf(' @ ');
-  const left = (at >= 0 ? line.slice(0, at) : line).trim();
-  const item = at >= 0 ? line.slice(at + 3).trim() : '';
-  const noGender = left.replace(/\s*\((?:M|F)\)\s*$/i, '').trim();
-  const named = /^(.*\S)\s*\(([^()]+)\)$/.exec(noGender);
-  if (named) {
-    return { nickname: named[1]!.trim(), species: named[2]!.trim(), item };
-  }
-  return { nickname: '', species: noGender, item };
-}
-
-/** Parse a Showdown team paste. Blocks are separated by blank lines; at most six sets. */
-export function parseShowdown(text: string): ShowdownParseResult {
-  const warnings = new Set<string>();
-  const sets: ShowdownSet[] = [];
-  const blocks = text
-    .replace(/\r\n?/g, '\n')
-    .split(/\n\s*\n/)
-    .map((b) =>
-      b
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith('===')),
-    )
-    .filter((lines) => lines.length);
-
-  for (const lines of blocks) {
-    if (sets.length >= MAX_SETS) {
-      warnings.add('Only the first six Pokémon were read.');
-      break;
-    }
-    const header = parseHeader(lines[0]!);
-    const species = normalizePokemonQuery(header.species);
-    if (!species) continue;
-    let ability = '';
-    let level: number | null = null;
-    let nature = '';
-    const moves: string[] = [];
-    for (const line of lines.slice(1)) {
-      const lower = line.toLowerCase();
-      if (line.startsWith('-') || line.startsWith('~')) {
-        const raw = line
-          .slice(1)
-          .replace(/\[.*?\]/g, '')
-          .trim();
-        const slug = normalizePokemonQuery(raw.split('/')[0] ?? '');
-        if (slug && !moves.includes(slug)) {
-          if (moves.length < MAX_MOVES) moves.push(slug);
-          else warnings.add('Only four moves per Pokémon were kept.');
-        }
-      } else if (lower.startsWith('ability:')) {
-        ability = normalizePokemonQuery(line.slice(8));
-      } else if (lower.startsWith('level:')) {
-        const n = Number(line.slice(6).trim());
-        if (Number.isInteger(n) && n >= 1 && n <= 100) level = n;
-      } else if (/^\w+\s+nature$/i.test(line)) {
-        nature = titleWord(line.split(/\s+/)[0] ?? '');
-      } else if (lower.startsWith('evs:') || lower.startsWith('ivs:')) {
-        warnings.add('EVs and IVs are not used and were skipped.');
-      } else if (lower.startsWith('tera type:')) {
-        warnings.add('Tera types are not used and were skipped.');
-      }
-      // Shiny, Happiness, Gigantamax … are cosmetic and ignored silently.
-    }
-    if (header.item) warnings.add('Held items are not used and were skipped.');
-    sets.push({
-      species,
-      nickname: header.nickname.slice(0, MAX_NICKNAME),
-      item: normalizePokemonQuery(header.item),
-      ability,
-      level,
-      nature,
-      moves,
-    });
-  }
-  return { sets, warnings: [...warnings] };
-}
-
-/** Format members as Showdown text (one block per member, blank line between). */
-export function formatShowdown(members: readonly ShowdownExportMember[]): string {
-  return members
-    .map((m) => {
-      const species = displayName(m.species, '-');
-      const nickname = m.nickname.trim();
+/** Write members as Showdown text (one block per member, blank line between). */
+export function writeShowdown(team: readonly TeamSet[], data: TeamData): string {
+  return team
+    .flatMap((m) => {
+      const species = speciesName(m.id, data);
+      if (!species) return [];
+      const nickname = cleanNickname(m.nickname);
       const lines = [nickname && nickname !== species ? `${nickname} (${species})` : species];
       if (m.ability) lines.push(`Ability: ${displayName(m.ability)}`);
       if (m.level !== 100) lines.push(`Level: ${m.level}`);
       if (m.natureName) lines.push(`${m.natureName} Nature`);
       for (const move of m.moves.slice(0, MAX_MOVES)) lines.push(`- ${displayName(move)}`);
-      return lines.join('\n');
+      return [lines.join('\n')];
     })
     .join('\n\n');
 }

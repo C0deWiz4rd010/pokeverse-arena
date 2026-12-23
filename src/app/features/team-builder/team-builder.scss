@@ -15,7 +15,7 @@
   margin-bottom: 1rem;
 }
 .add input[type='text'] {
-  flex: 1;
+  flex: 1 1 12rem;
   min-width: 0;
   padding: 0.6rem 0.9rem;
   border-radius: var(--radius-sm);
@@ -622,40 +622,7 @@
 .import {
   padding: 0.8rem;
   border-radius: var(--radius);
-  display: grid;
-  gap: 0.6rem;
-}
-.import textarea {
-  width: 100%;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--glass-border);
-  background: rgba(0, 0, 0, 0.3);
-  color: var(--text);
-  font:
-    0.82rem ui-monospace,
-    monospace;
-  padding: 0.6rem;
-  resize: vertical;
-}
-.import .btn {
-  justify-self: start;
-}
-.import {
   margin-bottom: 1rem;
-}
-.import-notes {
-  list-style: none;
-  margin: 0 0 1rem;
-  padding: 0;
-  display: grid;
-  gap: 0.25rem;
-  font-size: 0.8rem;
-  color: var(--text-dim);
-}
-.import-notes li {
-  display: flex;
-  gap: 0.4rem;
-  align-items: center;
 }
 
 /* ---- Arena squad + order ---- */
@@ -821,6 +788,14 @@
   }
 }
 
+/* The Squad Doctor names this member's weakness; the card says it in words too. */
+.member.marked {
+  outline: 3px solid #ffd166;
+}
+.doctor-box {
+  scroll-margin-top: 5rem;
+}
+
 /* sprite stage with animated hover swap */
 .m-art {
   position: relative;
@@ -841,7 +816,8 @@
   transition: opacity 0.2s ease;
 }
 @include hover-capable {
-  .member:hover .m-art .still {
+  /* Without a moving picture the still one stays. */
+  .member:hover .m-art:has(.anim) .still {
     opacity: 0;
   }
 }

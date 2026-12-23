@@ -4,6 +4,12 @@
  *   2. Battle: "Surprise me" → keep picking the first usable move until the result panel appears
  *   3. Team Builder: add a Pokémon by id → export the team JSON → import it back into a clean store
  *   4. Command palette: Ctrl+K opens it, typing filters, Escape closes it and the page is interactive again
+ *   5. Squad Doctor: opens by link, "Try it" adds its suggestion to the team
+ *   6. Share team: the link opens as a preview in a fresh profile and gives the same team there
+ *   7. Damage Calculator: a link with both Pokémon and a move shows the damage
+ *   8. Forms Lab: Charizard's second form can be compared
+ *   9. Type training: a whole round, whatever the answers
+ *  10. Duel: two random teams, both choose behind the curtain, until somebody wins
  * Fails on any console/page error. Needs network access to PokéAPI (like the adventure flow).
  */
 import { chromium } from 'playwright';
@@ -19,11 +25,25 @@ const ctx = await browser.newContext({
   locale: 'en-US',
   acceptDownloads: true,
 });
-const page = await ctx.newPage();
-page.on('console', (m) => {
-  if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-});
-page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+async function openPage(context) {
+  const opened = await context.newPage();
+  opened.on('console', (m) => {
+    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
+  });
+  opened.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  return opened;
+}
+const page = await openPage(ctx);
+
+/** Runs one flow; a step that times out fails that flow, not the script. */
+async function flow(name, steps) {
+  try {
+    log(`${name} ok${(await steps()) ?? ''}`);
+  } catch (e) {
+    fail(`${name}: ${e.message.split('\n').slice(0, 3).join(' ')}`);
+  }
+}
+const button = (name) => page.getByRole('button', { name });
 
 async function fresh(route) {
   await page.goto(`${BASE}/#${route}`, { waitUntil: 'domcontentloaded' });
@@ -121,6 +141,85 @@ if (await dialog.count()) {
   if (stillInert) fail('palette: page stayed inert after closing');
   else log('command palette ok');
 }
+
+/* ---- 5 · Squad Doctor (the Pikachu of flow 3 is still in the team) -------------------- */
+await flow('squad doctor', async () => {
+  await page.goto(`${BASE}/#/team-builder?doctor=1`, { waitUntil: 'domcontentloaded' });
+  await page.locator('.member').first().waitFor({ timeout: 20000 });
+  const before = await page.locator('.member').count();
+  await button(/^Try it/)
+    .first()
+    .click({ timeout: 20000 });
+  await page.locator('pv-squad-doctor .joined').waitFor({ timeout: 20000 });
+  if ((await page.locator('.member').count()) !== before + 1) throw new Error('nobody joined');
+});
+
+/* ---- 6 · Share the team, open the link somewhere else ----------------------------------- */
+await flow('team link', async () => {
+  await page.goto(`${BASE}/#/team`, { waitUntil: 'domcontentloaded' });
+  const link = await page.locator('#team-link').inputValue({ timeout: 20000 });
+  await page.locator('svg.qr').waitFor();
+  await page.locator('img.picture').waitFor({ timeout: 20000 });
+
+  const friend = await browser.newContext({ locale: 'en-US' });
+  const other = await openPage(friend);
+  await other.goto(link, { waitUntil: 'domcontentloaded' });
+  await other.getByRole('button', { name: 'Add to my team' }).click({ timeout: 20000 });
+  await other.waitForURL(/team-builder/, { timeout: 20000 });
+  await other.goto(`${BASE}/#/team`, { waitUntil: 'domcontentloaded' });
+  const received = await other.locator('#team-link').inputValue({ timeout: 20000 });
+  await friend.close();
+  if (received !== link) throw new Error('the received team differs');
+});
+
+/* ---- 7 · Damage Calculator --------------------------------------------------------------- */
+await flow('damage calculator', async () => {
+  await page.goto(`${BASE}/#/damage-calc?a=6&d=9&m=air-slash`, { waitUntil: 'domcontentloaded' });
+  const damage = await page.locator('.result .damage').innerText({ timeout: 20000 });
+  if (!/[1-9]\d*–\d+ damage/.test(damage)) throw new Error(`saw "${damage}"`);
+  return `: ${damage}`;
+});
+
+/* ---- 8 · Forms Lab -------------------------------------------------------------------------- */
+await flow('forms lab', async () => {
+  await page.goto(`${BASE}/#/forms?s=charizard`, { waitUntil: 'domcontentloaded' });
+  await page.getByText('Mega Charizard Y', { exact: true }).first().click({ timeout: 20000 });
+  await page.locator('table', { hasText: '634' }).waitFor({ timeout: 20000 });
+});
+
+/* ---- 9 · Type training ----------------------------------------------------------------------- */
+await flow('type training', async () => {
+  await page.goto(`${BASE}/#/type-lab?tab=train`, { waitUntil: 'domcontentloaded' });
+  await button('Start round').click({ timeout: 20000 });
+  for (let i = 0; i < 10; i++) {
+    await page.locator('.choice').first().click({ timeout: 5000 });
+    await page.locator('.next').click({ timeout: 5000 });
+  }
+  return `: ${await page.locator('.score').innerText({ timeout: 5000 })}`;
+});
+
+/* ---- 10 · Duel -------------------------------------------------------------------------------- */
+await flow('duel', async () => {
+  await page.goto(`${BASE}/#/duel`, { waitUntil: 'domcontentloaded' });
+  await page.locator('.start:not([aria-disabled])').click({ timeout: 20000 });
+  await page.locator('pv-duel-match').waitFor({ timeout: 30000 });
+  const winner = page.locator('#pv-duel-winner');
+  const press = (target) => target.click({ timeout: 1000 }).catch(() => {});
+  const mark = page.locator('pv-duel-pick button[aria-pressed="false"]:not([disabled])').first();
+  const deadline = Date.now() + 180000;
+  // Whatever the duel offers next: curtain, choice, "Show the turn", "Next turn" or skipping.
+  while (!(await winner.count()) && Date.now() < deadline) {
+    if (await page.locator('pv-duel-pick').count()) {
+      await press(mark);
+      await press(page.locator('.lock:not([aria-disabled])'));
+    } else {
+      const next = page.locator('pv-duel-curtain .open, .panel button, .skip-chip').first();
+      if (await next.count()) await press(next);
+    }
+    await page.waitForTimeout(150);
+  }
+  return `: ${await winner.innerText({ timeout: 1000 })}`;
+});
 
 await browser.close();
 console.log('\n===== FLOWS E2E =====');

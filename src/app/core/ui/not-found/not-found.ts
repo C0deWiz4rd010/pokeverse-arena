@@ -16,7 +16,7 @@ import { TranslatePipe } from '../../i18n/translate.pipe';
     <section class="container nf">
       <pv-page-header
         icon="map"
-        title="Page not found"
+        [title]="'Page not found'"
         [subtitle]="
           'This page does not exist (anymore). Check the address or jump back in below.' | t
         "

@@ -3,6 +3,7 @@ import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { CacheService } from '../../core/cache/cache.service';
 import { officialArtwork, POKEAPI_BASE } from '../../core/api/pokeapi-endpoints';
 import type { PokemonDto, TypeDto, GenerationDto } from '../../core/dto/pokeapi.dto';
+import { isPokemonId } from '../../core/utils/dex';
 import { isPokemonType, type PokemonType } from '../../core/utils/type-chart';
 import { quickStats, type StatKey } from '../../core/utils/stat-calculator';
 import { BattlerFactory } from '../../core/battle/battler-factory';
@@ -13,12 +14,11 @@ import {
   teamCoverage,
   type RatedMember,
 } from '../../game/team/team-rating';
-import {
-  formatShowdown,
-  looksLikeJson,
-  parseShowdown,
-  type ShowdownSet,
-} from '../../game/team/showdown-format';
+import { writeShowdown } from '../../game/team/showdown-format';
+import type { ImportNote, NoteKind } from '../../game/team/team-import';
+import type { TeamSet } from '../../game/team/team-set';
+import { TEAM_DATA_LOADER } from '../../core/api/team-data';
+import { titleCase } from '../../core/ui/format';
 import { natureByName } from '../../core/utils/natures';
 import { sameSet } from '../../game/rpg/export';
 import {
@@ -35,7 +35,7 @@ import {
 
 export { MAX_MOVES, MAX_NICKNAME, MAX_TEAM, type StoredMember };
 import { SaveService } from '../../core/storage/save.service';
-import { asNullable, isRecord } from '../../core/storage/guards';
+import { asNullable } from '../../core/storage/guards';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { normalizePokemonQuery, parseDexNumber } from '../../core/utils/search';
 import { SpeciesNamesService } from '../../core/api/species-names';
@@ -75,6 +75,15 @@ export interface MoveSummary {
   readonly pp: number | null;
 }
 
+/** Imported sets after a look at the Pokémon themselves. */
+export interface CheckedSets {
+  /** In the given order and number, with everything the Pokémon can have. */
+  readonly sets: TeamSet[];
+  readonly notes: ImportNote[];
+  /** How many could not be loaded; those are unchanged. */
+  readonly unchecked: number;
+}
+
 /** A copy of the roster to undo a destructive action. */
 interface RosterSnapshot {
   readonly team: readonly TeamMember[];
@@ -96,10 +105,9 @@ export class TeamBuilderService {
   private readonly battlers = inject(BattlerFactory);
   private readonly names = inject(SpeciesNamesService);
   private readonly i18n = inject(I18nService);
+  private readonly loadTeamData = inject(TEAM_DATA_LOADER);
 
   readonly team = signal<TeamMember[]>([]);
-  /** Notes about the last import (ignored EVs, items …); English, translated in the view. */
-  readonly importNotes = signal<readonly string[]>([]);
   /** Type, category and power of moves seen so far (chosen moves + what the picker shows). */
   readonly moveInfo = signal<ReadonlyMap<string, MoveSummary>>(new Map());
   private readonly moveInfoRequested = new Set<string>();
@@ -137,17 +145,7 @@ export class TeamBuilderService {
    * The roster as the rating sees it: typing, the types of the chosen damaging moves (STAB
    * while they are unknown or none is chosen) and the ability.
    */
-  readonly ratedTeam = computed<RatedMember[]>(() => {
-    const info = this.moveInfo();
-    return this.team().map((m) => {
-      const attackTypes = new Set<PokemonType>();
-      for (const mv of m.moves) {
-        const s = info.get(mv);
-        if (s && s.damageClass !== 'status' && (s.power ?? 0) > 0) attackTypes.add(s.type);
-      }
-      return { name: m.name, types: m.types, attackTypes: [...attackTypes], ability: m.ability };
-    });
-  });
+  readonly ratedTeam = computed<RatedMember[]>(() => this.team().map((m) => this.rated(m)));
 
   /** Defensive matchup summary across the whole roster (immunity abilities count). */
   readonly analysis = computed(() => analyzeRatedTeam(this.ratedTeam()));
@@ -188,6 +186,19 @@ export class TeamBuilderService {
     });
   }
 
+  /** A member as the rating sees it; asks for {@link moveInfo}, so call it in a reactive context. */
+  rated(
+    m: Pick<TeamMember, 'name' | 'moves' | 'ability'> & Pick<RatedMember, 'types'>,
+  ): RatedMember {
+    const info = this.moveInfo();
+    const attackTypes = new Set<PokemonType>();
+    for (const mv of m.moves) {
+      const s = info.get(mv);
+      if (s && s.damageClass !== 'status' && (s.power ?? 0) > 0) attackTypes.add(s.type);
+    }
+    return { name: m.name, types: m.types, attackTypes: [...attackTypes], ability: m.ability };
+  }
+
   /** Add by name or dex number; resolves false when nothing joined the team. */
   async add(nameOrId: string): Promise<boolean> {
     // "#25" / "025" → the dex number; never send a '#' into the API path (it becomes a fragment).
@@ -202,10 +213,9 @@ export class TeamBuilderService {
       if (this.full()) return false;
       // A German name ("Glurak") only resolves once the name list has arrived.
       if (this.i18n.isGerman()) await this.names.load();
-      const dto = await this.api.pokemon(this.names.slugFor(nameOrId) ?? key);
-      const moves = await this.defaultMoves(dto);
+      const joining = await this.newMember(this.names.slugFor(nameOrId) ?? key);
       if (this.full()) return false;
-      this.team.update((t) => [...t, this.toMember(dto, moves)]);
+      this.team.update((t) => [...t, joining]);
       return true;
     } catch {
       this.error.set(`Could not find "${nameOrId}". Try an exact name or dex number.`);
@@ -251,6 +261,100 @@ export class TeamBuilderService {
     });
     this.copying = result.catch(() => undefined);
     return result;
+  }
+
+  /** Replace the whole roster; {@link undo} brings the old one back. */
+  async replaceStored(list: readonly StoredMember[]): Promise<void> {
+    await this.ready;
+    if (!list.length) return;
+    this.adding.set(true);
+    this.error.set(null);
+    try {
+      const { loaded, failed } = await this.hydrateAll(list.slice(0, MAX_TEAM));
+      this.destructive(() => {
+        this.team.set(loaded);
+        this.pending.set(failed);
+      });
+    } finally {
+      this.adding.set(false);
+    }
+  }
+
+  /**
+   * Compare imported sets with what their Pokémon can learn and have, and name every difference:
+   * the roster would otherwise drop those parts silently. Adds nothing to the team.
+   */
+  async checkSets(sets: readonly TeamSet[]): Promise<CheckedSets> {
+    const notes: ImportNote[] = [];
+    let unchecked = 0;
+    const checked = await Promise.all(
+      sets.map(async (set, member): Promise<{ set: TeamSet; notes: ImportNote[] }> => {
+        const own: ImportNote[] = [];
+        const note = (kind: NoteKind, slug = ''): void => {
+          own.push({ kind, member, value: titleCase(slug) });
+        };
+        let dto: PokemonDto;
+        try {
+          dto = await this.api.pokemon(set.id);
+        } catch {
+          unchecked++;
+          return { set, notes: own };
+        }
+        const { movePool, abilities } = this.toMember(dto);
+        const next = { ...set, moves: set.moves.filter((mv) => movePool.includes(mv)) };
+        if (!movePool.length) note('no-move-data');
+        else {
+          for (const mv of set.moves) if (!movePool.includes(mv)) note('cannot-learn', mv);
+          if (!next.moves.length) {
+            note('no-moves');
+            next.moves = (await this.defaultMoves(dto)).filter((mv) => movePool.includes(mv));
+          }
+        }
+        if (set.ability && !abilities.includes(set.ability)) {
+          note('cannot-have', set.ability);
+          next.ability = '';
+        }
+        return { set: next, notes: own };
+      }),
+    );
+    for (const c of checked) notes.push(...c.notes);
+    return { sets: checked.map((c) => c.set), notes, unchecked };
+  }
+
+  /**
+   * Replace the member `replaceUid` (or append with null) by `slug` with its default set, keeping
+   * the level; {@link undo} reverts it. False when nothing changed.
+   */
+  async swap(replaceUid: string | null, slug: string): Promise<boolean> {
+    await this.ready;
+    const possible = (): boolean =>
+      replaceUid === null ? !this.full() : this.team().some((m) => m.uid === replaceUid);
+    if (!possible()) return false;
+    this.adding.set(true);
+    try {
+      const joining = await this.newMember(slug);
+      // The roster may have changed while loading, also from another tab.
+      if (!possible()) return false;
+      this.destructive(() =>
+        this.team.update((t) =>
+          replaceUid === null
+            ? [...t, joining]
+            : t.map((m) => (m.uid === replaceUid ? { ...joining, level: m.level } : m)),
+        ),
+      );
+      return true;
+    } catch {
+      return false;
+    } finally {
+      this.adding.set(false);
+    }
+  }
+
+  /** A Pokémon with its standard set; rejects one the save could not hold (newer than the app). */
+  private async newMember(slugOrId: string): Promise<TeamMember> {
+    const dto = await this.api.pokemon(slugOrId);
+    if (!isPokemonId(dto.id)) throw new Error(`unknown Pokémon #${dto.id}`);
+    return this.toMember(dto, await this.defaultMoves(dto));
   }
 
   private freeSlots(): number {
@@ -510,104 +614,9 @@ export class TeamBuilderService {
     return JSON.stringify({ version: 1, team: this.stored() }, null, 2);
   }
 
-  /** The loaded members as Pokémon Showdown team text. */
-  exportShowdown(): string {
-    return formatShowdown(
-      this.team().map((m) => ({
-        species: m.name,
-        nickname: m.nickname,
-        ability: m.ability,
-        level: m.level,
-        natureName: m.natureName,
-        moves: m.moves,
-      })),
-    );
-  }
-
-  /** Import pasted text: the app's JSON export or a Pokémon Showdown team. */
-  importText(text: string): Promise<void> {
-    return looksLikeJson(text) ? this.importJson(text) : this.importShowdown(text);
-  }
-
-  /** Replace the roster with the app's JSON export; {@link undo} brings the old one back. */
-  async importJson(json: string): Promise<void> {
-    await this.ready;
-    this.importNotes.set([]);
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(json);
-    } catch {
-      this.error.set('That does not look like valid team JSON.');
-      return;
-    }
-    const stored = (isRecord(parsed) && asStoredRoster(parsed['team'])) || [];
-    if (!stored.length) {
-      this.error.set('No team members found in that file.');
-      return;
-    }
-    this.adding.set(true);
-    this.error.set(null);
-    try {
-      const { loaded, failed } = await this.hydrateAll(stored);
-      this.destructive(() => {
-        this.team.set(loaded);
-        this.pending.set(failed);
-      });
-    } finally {
-      this.adding.set(false);
-    }
-  }
-
-  /** Replace the roster with a Pokémon Showdown team; {@link undo} brings the old one back. */
-  async importShowdown(text: string): Promise<void> {
-    await this.ready;
-    this.importNotes.set([]);
-    const { sets, warnings } = parseShowdown(text);
-    if (!sets.length) {
-      this.error.set('No team members found in that text.');
-      return;
-    }
-    this.adding.set(true);
-    this.error.set(null);
-    try {
-      const built = await Promise.all(sets.map((s) => this.fromShowdown(s)));
-      const loaded = built.filter((m): m is TeamMember => m !== null);
-      const missing = sets.filter((_, i) => !built[i]).map((s) => s.species);
-      if (!loaded.length) {
-        this.error.set(`Could not find "${missing.join(', ')}". Try an exact name or dex number.`);
-        return;
-      }
-      this.destructive(() => {
-        this.team.set(loaded);
-        this.pending.set([]);
-      });
-      this.importNotes.set(
-        missing.length
-          ? [...warnings, 'Some Pokémon could not be found and were skipped.']
-          : warnings,
-      );
-    } finally {
-      this.adding.set(false);
-    }
-  }
-
-  private async fromShowdown(set: ShowdownSet): Promise<TeamMember | null> {
-    try {
-      const dto = await this.api.pokemon(set.species);
-      const member = this.toMember(dto, []);
-      const moves = set.moves.filter((mv) => member.movePool.includes(mv)).slice(0, MAX_MOVES);
-      return {
-        ...member,
-        nickname: set.nickname.slice(0, MAX_NICKNAME),
-        // Showdown leaves out "Level: 100".
-        level: clampLevel(set.level ?? 100),
-        natureName: isNature(set.nature) ? set.nature : member.natureName,
-        ability: member.abilities.includes(set.ability) ? set.ability : member.ability,
-        moves: moves.length ? moves : await this.defaultMoves(dto),
-      };
-    } catch {
-      return null;
-    }
+  /** The roster as Pokémon Showdown team text; rejects when the name lists cannot be loaded. */
+  async exportShowdown(): Promise<string> {
+    return writeShowdown(this.stored(), await this.loadTeamData());
   }
 
   /* ------------------------------------------------------------- internals */

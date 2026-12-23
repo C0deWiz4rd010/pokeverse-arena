@@ -21,7 +21,14 @@ const ALL = [
   '#/',
   '#/pokedex',
   '#/type-lab',
+  '#/type-lab?tab=train',
   '#/team-builder',
+  '#/forms',
+  '#/damage-calc',
+  '#/team',
+  // a shared link with three Pokémon (the format is frozen, see team-code.spec.ts)
+  '#/team/AWAyyUBKCqgkpTcGFya3kg4pqhgiyDLWGKKiFkroCAIH4AAA3kY',
+  '#/duel',
   '#/battle',
   '#/arena',
   '#/tournaments',
@@ -43,7 +50,8 @@ const slug = (r) =>
     : r
         .replace('#/', '')
         .replace(/[^a-z0-9-]+/gi, '_')
-        .replace(/^_+|_+$/g, '');
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 40);
 
 await mkdir(OUT, { recursive: true });
 

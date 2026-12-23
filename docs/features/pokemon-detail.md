@@ -6,7 +6,7 @@ A rich profile page for a single Pokémon, at `#/pokemon/:id`.
 
 - **Hero card** with the dex number, official or animated sprite, name, genus and flavour text (German when the UI language is German), type badges, and height / weight (with imperial values) / animated BST count-up. The card is tinted by the Pokémon's types.
 - **Sprite controls**: shiny toggle (key `s`, plays the cry and a sparkle burst), animated/still toggle, front/back toggle (shown only when an animated sprite exists). Animated sprites start off under `prefers-reduced-motion`. If a sprite fails to load it falls back to official artwork.
-- **Cry** button, **favourite** heart (the same favourites set as the Pokédex), **Add to team** (disabled once the team is full or the Pokémon was just added), and links to the Battle page and the Fusion Lab (with this Pokémon as head donor).
+- **Cry** button, **favourite** heart (the same favourites set as the Pokédex), **Add to team** (disabled once the team is full or the Pokémon was just added), and links to the Battle page, the Fusion Lab (with this Pokémon as head donor), the Damage Calculator and, when the species has other forms, the [Forms Lab](forms.md).
 - **Navigation**: back, previous/next buttons, arrow keys and horizontal swipe. Ids wrap around between 1 and 1025.
 - **Type matchups**: defences grouped into 4x, 2x, 1/2x, 1/4x and immune.
 - **Base stats**: six labelled meter bars plus the hexagonal stat radar; both grow in after load.

@@ -1,0 +1,94 @@
+<div class="train glass">
+  @if (result(); as done) {
+    <h2 class="score" tabindex="-1">
+      {{ '{0} of {1} right' | t: [done.score, round()!.questions.length] }}
+    </h2>
+    <p>{{ 'Learned: {0} of {1}' | t: [done.learned, total] }}</p>
+    <p class="note">{{ 'Learned means: right {0} times in a row.' | t: [learnedAfter] }}</p>
+    @if (done.missed.length) {
+      <h3>{{ 'To look at again' | t }}</h3>
+      <ul class="missed">
+        @for (q of done.missed; track q.key) {
+          <li>
+            <pv-type-badge [type]="q.attacker" />
+            <span aria-hidden="true">→</span>
+            @for (d of q.defender; track d) {
+              <pv-type-badge [type]="d" />
+            }
+            <strong>{{ shown[q.answer] }}</strong>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>{{ 'No mistakes. Well done!' | t }}</p>
+    }
+    <div class="actions">
+      @if (done.missed.length) {
+        <button class="btn btn-primary" type="button" (click)="start(done.missed)">
+          {{ 'Practise mistakes' | t }}
+        </button>
+      }
+      <button class="btn" type="button" (click)="start()">{{ 'New round' | t }}</button>
+      <button class="btn ghost" type="button" (click)="openChart.emit()">
+        {{ 'Open the chart' | t }}
+      </button>
+    </div>
+  } @else if (question(); as q) {
+    <p class="count">{{ 'Question {0} of {1}' | t: [at() + 1, round()!.questions.length] }}</p>
+    <progress
+      [value]="round()!.index"
+      [max]="round()!.questions.length"
+      aria-hidden="true"
+    ></progress>
+    <div class="matchup" aria-hidden="true">
+      <pv-type-badge [type]="q.attacker" />
+      <span>→</span>
+      @for (d of q.defender; track d) {
+        <pv-type-badge [type]="d" />
+      }
+    </div>
+    <h2 class="asked" tabindex="-1">{{ asked() }}</h2>
+    <div class="choices">
+      @for (c of choices(); track c) {
+        <button
+          type="button"
+          class="btn choice"
+          [class.right]="given() !== null && c === q.answer"
+          [class.wrong]="given() === c && c !== q.answer"
+          [attr.aria-disabled]="given() !== null"
+          (click)="choose(c)"
+        >
+          <strong>{{ shown[c] }}</strong>
+          <span>{{ label(c) | t }}</span>
+          @if (given() !== null && c === q.answer) {
+            <span class="mark"><pv-icon name="check" /> {{ 'Right answer' | t }}</span>
+          } @else if (given() === c) {
+            <span class="mark"><pv-icon name="x" /> {{ 'Your answer' | t }}</span>
+          }
+        </button>
+      }
+    </div>
+  } @else {
+    <h2>{{ 'Type training' | t }}</h2>
+    <p>{{ 'Ten questions. What you miss comes back.' | t }}</p>
+    <p>{{ 'Learned: {0} of {1}' | t: [learned(), total] }}</p>
+    <p class="note">{{ 'Learned means: right {0} times in a row.' | t: [learnedAfter] }}</p>
+    <div class="actions">
+      <button class="btn btn-primary start" type="button" (click)="start()">
+        {{ 'Start round' | t }}
+      </button>
+    </div>
+  }
+
+  <p class="feedback" aria-live="polite">{{ feedback() }}</p>
+  @if (question()) {
+    <div class="actions">
+      @if (given() !== null) {
+        <button class="btn btn-primary next" type="button" (click)="next()">
+          {{ 'Next' | t }}
+        </button>
+      }
+      <button class="btn ghost" type="button" (click)="stop()">{{ 'Stop' | t }}</button>
+    </div>
+  }
+</div>

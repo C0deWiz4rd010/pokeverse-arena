@@ -32,20 +32,26 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
     keywords: 'showcase 3d dex immersive stage radar carousel',
   },
   '/team-builder': {
-    keywords: 'team moves nature build',
+    keywords: 'team moves nature build doctor weakness fix',
     home: {
       title: 'Team Builder',
       text: 'Build six, tune natures & moves, and read coverage, speed tiers and ratings.',
       accent: 'var(--type-fighting)',
     },
   },
+  '/team': {
+    keywords: 'share link qr import export picture crest',
+  },
   '/type-lab': {
-    keywords: 'effectiveness weakness chart',
+    keywords: 'effectiveness weakness chart quiz training learn',
     home: {
       title: 'Type Lab',
       text: 'A pinnable chart, calculator and a full team-coverage analyzer.',
       accent: 'var(--type-psychic)',
     },
+  },
+  '/damage-calc': {
+    keywords: 'damage calc ko hits',
   },
   '/battle': {
     keywords: 'fight duel versus',
@@ -53,6 +59,14 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
       title: 'Battle Engine',
       text: 'Deterministic turns with status, weather, abilities, items — and a PixiJS arena.',
       accent: 'var(--type-fire)',
+    },
+  },
+  '/duel': {
+    keywords: 'two players versus friend local multiplayer hotseat',
+    home: {
+      title: 'Duel',
+      text: 'Two players, one device',
+      accent: 'var(--type-dark)',
     },
   },
   '/arena': {
@@ -94,6 +108,9 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
       text: 'Roam regions, fill a per-region dex through animated catch expeditions.',
       accent: 'var(--type-grass)',
     },
+  },
+  '/forms': {
+    keywords: 'mega alola galar hisui paldea form variant compare',
   },
   '/fusion': {
     keywords: 'fuse fusion splice dna hybrid chimera lab',

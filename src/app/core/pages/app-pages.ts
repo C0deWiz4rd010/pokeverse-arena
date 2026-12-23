@@ -71,6 +71,14 @@ export const APP_PAGES: readonly AppPage[] = [
     group: 'lab',
   },
   {
+    path: '/team',
+    navLabel: 'Share team',
+    title: 'Share team',
+    icon: 'upload',
+    hint: 'Link, QR code & text',
+    group: 'lab',
+  },
+  {
     path: '/type-lab',
     navLabel: 'Type Lab',
     title: 'Type Lab',
@@ -79,11 +87,27 @@ export const APP_PAGES: readonly AppPage[] = [
     group: 'lab',
   },
   {
+    path: '/damage-calc',
+    navLabel: 'Damage',
+    title: 'Damage Calculator',
+    icon: 'calculator',
+    hint: 'How hard does a move hit?',
+    group: 'lab',
+  },
+  {
     path: '/battle',
     navLabel: 'Battle',
     title: 'Battle',
     icon: 'swords',
     hint: 'Seeded 1v1 battles',
+    group: 'battle',
+  },
+  {
+    path: '/duel',
+    navLabel: 'Duel',
+    title: 'Duel',
+    icon: 'swords',
+    hint: 'Two players, one device',
     group: 'battle',
   },
   {
@@ -124,6 +148,14 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'World Explorer',
     icon: 'map',
     hint: 'Regions & expeditions',
+    group: 'pokedex',
+  },
+  {
+    path: '/forms',
+    navLabel: 'Forms',
+    title: 'Forms Lab',
+    icon: 'dna',
+    hint: 'Compare Megas & regional forms',
     group: 'pokedex',
   },
   {

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { describe, expect, it, vi } from 'vitest';
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
 import { rateTeam } from '../../game/team/team-rating';
@@ -6,6 +7,7 @@ import { TeamBuilderService } from '../team-builder/team-builder.service';
 import { TypeLabComponent } from './type-lab';
 
 function setup() {
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const fixture = TestBed.createComponent(TypeLabComponent);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
@@ -38,7 +40,7 @@ describe('TypeLabComponent', () => {
     it('renders the tabs with the chart selected', () => {
       const { qa } = setup();
       const tabs = qa('nav.tabs button');
-      expect(tabs).toHaveLength(4);
+      expect(tabs).toHaveLength(5);
       expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
       expect(tabs[1]!.getAttribute('aria-selected')).toBe('false');
     });
@@ -46,7 +48,7 @@ describe('TypeLabComponent', () => {
     it('follows the WAI-ARIA tabs pattern', () => {
       const { qa, q, fixture } = setup();
       const tabs = qa('nav.tabs button');
-      expect(tabs.map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
+      expect(tabs.map((t) => t.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1']);
       expect(tabs[0]!.getAttribute('aria-controls')).toBe('tl-panel');
       expect(q('#tl-panel')?.getAttribute('role')).toBe('tabpanel');
       expect(q('#tl-panel')?.getAttribute('aria-labelledby')).toBe('tl-tab-matrix');
@@ -54,7 +56,7 @@ describe('TypeLabComponent', () => {
         new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
       );
       fixture.detectChanges();
-      expect(q('#tl-panel')?.getAttribute('aria-labelledby')).toBe('tl-tab-team');
+      expect(q('#tl-panel')?.getAttribute('aria-labelledby')).toBe('tl-tab-train');
       q('nav.tabs')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
       fixture.detectChanges();
       expect(qa('nav.tabs button')[0]!.getAttribute('aria-selected')).toBe('true');

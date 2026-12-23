@@ -1,9 +1,13 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
+import { TEAM_DATA_LOADER } from '../../core/api/team-data';
+import { shippedTeamData } from '../../core/api/team-data.testing';
 import { CacheService } from '../../core/cache/cache.service';
 import type { MoveDto, PokemonDto } from '../../core/dto/pokeapi.dto';
 import { ToastService } from '../../core/ui/toast/toast.service';
+import { readTeamText } from '../../game/team/team-import';
+import type { TeamSet } from '../../game/team/team-set';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { MAX_TEAM, TeamBuilderService } from './team-builder.service';
 
@@ -175,6 +179,7 @@ function setup(stored?: unknown): Ctx {
       { provide: PokeApiClient, useValue: api },
       { provide: CacheService, useValue: cache },
       { provide: PokedexService, useValue: dex },
+      { provide: TEAM_DATA_LOADER, useValue: () => Promise.resolve(shippedTeamData()) },
     ],
   });
   return {
@@ -185,6 +190,16 @@ function setup(stored?: unknown): Ctx {
     toast: TestBed.inject(ToastService),
   };
 }
+
+const set = (id: number, over: Partial<TeamSet> = {}): TeamSet => ({
+  id,
+  nickname: '',
+  ability: '',
+  moves: [],
+  level: 50,
+  natureName: 'Hardy',
+  ...over,
+});
 
 /** Let the async restore and the persistence effect run. */
 async function settle(): Promise<void> {
@@ -397,7 +412,7 @@ describe('TeamBuilderService', () => {
 
       TestBed.resetTestingModule();
       const other = setup();
-      await other.svc.importJson(json);
+      await other.svc.replaceStored(JSON.parse(json).team);
       expect(other.svc.team()).toHaveLength(1);
       expect(other.svc.team()[0]).toMatchObject({
         name: 'bulbasaur',
@@ -410,49 +425,28 @@ describe('TeamBuilderService', () => {
       expect(other.svc.adding()).toBe(false);
     });
 
-    it('rejects invalid JSON and empty teams', async () => {
-      const { svc } = setup();
-      await svc.importJson('{nope');
-      expect(svc.error()).toContain('valid team JSON');
-      await svc.importJson('{"team": []}');
-      expect(svc.error()).toContain('No team members');
-      await svc.importJson('{"team": 3}');
-      expect(svc.error()).toContain('No team members');
-      expect(svc.team()).toHaveLength(0);
-    });
-
-    it('sanitises imported data and drops members that fail to load', async () => {
-      const { svc } = setup();
-      const team = [
-        {
-          id: 1,
-          nickname: 'A',
-          ability: 'unknown',
-          moves: ['tackle', 'not-a-move', 'growl'],
-          level: 999,
-          natureName: '',
-        },
-        { id: 99999, nickname: 'ghost', ability: '', moves: [], level: 5, natureName: 'Bold' },
-        { id: 25, ability: 'overgrow', level: 'x' },
-      ];
-      await svc.importJson(JSON.stringify({ team }));
-      expect(svc.team().map((m) => m.name)).toEqual(['bulbasaur', 'pikachu']);
-      const [a, p] = svc.team();
-      expect(a).toMatchObject({
-        level: 100,
-        ability: 'overgrow', // unknown ability -> default
-        natureName: 'Hardy', // empty -> default
-        moves: ['tackle', 'growl'],
-      });
-      expect(p).toMatchObject({ nickname: '', level: 50, moves: [] });
-    });
-
-    it('imports at most six members', async () => {
+    it('takes at most six members', async () => {
       const { svc, api } = setup();
-      const team = Array.from({ length: 9 }, () => ({ id: 25, level: 5 }));
-      await svc.importJson(JSON.stringify({ team }));
+      await svc.replaceStored(Array.from({ length: 9 }, () => set(25)));
       expect(svc.team()).toHaveLength(6);
       expect(api.pokemon).toHaveBeenCalledTimes(6);
+    });
+
+    it('exports Showdown text that reads back as the same team, waiting members included', async () => {
+      const { svc, api } = setup();
+      await svc.add('bulbasaur');
+      svc.patch(svc.team()[0]!.uid, { nickname: 'Bulby', level: 42, natureName: 'Bold' });
+      api.pokemon.mockRejectedValue(new Error('offline'));
+      await svc.addStored([set(25, { nickname: 'Pika' })]);
+      const text = await svc.exportShowdown();
+      expect(text).toContain('Bulby (Bulbasaur)');
+      expect(text).toContain('Level: 42');
+      expect(text).toContain('Bold Nature');
+      const back = readTeamText(text, shippedTeamData());
+      expect(back.ok && back.team).toMatchObject([
+        { id: 1, nickname: 'Bulby', moves: svc.team()[0]!.moves },
+        { id: 25, nickname: 'Pika' },
+      ]);
     });
   });
 
@@ -652,10 +646,10 @@ describe('TeamBuilderService', () => {
       expect(svc.undo()).toBe(false);
     });
 
-    it('undoes an import that replaced the roster', async () => {
+    it('undoes replacing the roster', async () => {
       const { svc } = setup();
       await svc.add('mew');
-      await svc.importJson(JSON.stringify({ team: [{ id: 25 }] }));
+      await svc.replaceStored([set(25)]);
       expect(svc.team().map((m) => m.name)).toEqual(['pikachu']);
       svc.undo();
       expect(svc.team().map((m) => m.name)).toEqual(['mew']);
@@ -673,93 +667,95 @@ describe('TeamBuilderService', () => {
     });
   });
 
-  describe('Showdown text', () => {
-    it('imports a Showdown paste with nickname, level, nature, ability and moves', async () => {
+  describe('checking an imported team', () => {
+    it('names what a Pokémon cannot learn or have, and fills in missing moves', async () => {
       const { svc } = setup();
-      await svc.importText(
-        [
-          'Bulby (Bulbasaur) @ Miracle Seed',
-          'Ability: Chlorophyll',
-          'Level: 30',
-          'Modest Nature',
-          'EVs: 252 SpA',
-          '- Solar Beam',
-          '- Swords Dance',
-          '- Made Up Move',
-          '',
-          'Pikachu',
-          '- Thunderbolt',
-        ].join('\n'),
-      );
-      expect(svc.error()).toBeNull();
-      expect(svc.team()[0]).toMatchObject({
-        name: 'bulbasaur',
-        nickname: 'Bulby',
-        level: 30,
-        natureName: 'Modest',
-        ability: 'chlorophyll',
-        moves: ['solar-beam', 'swords-dance'],
-      });
-      expect(svc.team()[1]).toMatchObject({ name: 'pikachu', level: 100 });
-      expect(svc.importNotes()).toContain('EVs and IVs are not used and were skipped.');
+      const { sets, notes, unchecked } = await svc.checkSets([
+        set(1, { ability: 'blaze', moves: ['tackle', 'surf'] }),
+        set(1, { ability: 'chlorophyll' }),
+        set(25, { moves: ['thunderbolt'] }),
+      ]);
+      expect(unchecked).toBe(0);
+      expect(sets[0]).toMatchObject({ ability: '', moves: ['tackle'] });
+      expect(sets[1]!.ability).toBe('chlorophyll');
+      expect(sets[1]!.moves).toHaveLength(4);
+      // The roster keeps no move it cannot check, so the preview shows none either.
+      expect(sets[2]!.moves).toEqual([]);
+      expect(notes).toEqual([
+        { kind: 'cannot-learn', member: 0, value: 'Surf' },
+        { kind: 'cannot-have', member: 0, value: 'Blaze' },
+        { kind: 'no-moves', member: 1, value: '' },
+        { kind: 'no-move-data', member: 2, value: '' },
+      ]);
+      expect(svc.team()).toEqual([]);
     });
 
-    it('reports species it cannot find and keeps the rest', async () => {
-      const { svc } = setup();
-      await svc.importShowdown('Missingno\n- Tackle\n\nMew');
-      expect(svc.team().map((m) => m.name)).toEqual(['mew']);
-      expect(svc.importNotes()).toContain('Some Pokémon could not be found and were skipped.');
-      await svc.importShowdown('Missingno');
-      expect(svc.error()).toContain('missingno');
-      expect(svc.team().map((m) => m.name)).toEqual(['mew']);
-      await svc.importShowdown('   ');
-      expect(svc.error()).toContain('No team members');
+    it('leaves sets alone that cannot be loaded and counts them', async () => {
+      const { svc, api } = setup();
+      api.pokemon.mockRejectedValue(new Error('offline'));
+      const given = [set(1, { moves: ['surf'] })];
+      expect(await svc.checkSets(given)).toEqual({ sets: given, notes: [], unchecked: 1 });
     });
 
-    it('exports Showdown text that imports back', async () => {
-      const { svc } = setup();
-      await svc.add('bulbasaur');
-      svc.patch(svc.team()[0]!.uid, { nickname: 'Bulby', level: 42, natureName: 'Bold' });
-      const text = svc.exportShowdown();
-      expect(text).toContain('Bulby (Bulbasaur)');
-      expect(text).toContain('Level: 42');
-      expect(text).toContain('Bold Nature');
-      TestBed.resetTestingModule();
-      const other = setup();
-      await other.svc.importText(text);
-      expect(other.svc.team()[0]).toMatchObject({
-        name: 'bulbasaur',
-        nickname: 'Bulby',
-        level: 42,
-        natureName: 'Bold',
-        moves: svc.team()[0]!.moves,
-      });
+    it('keeps taken-over members that cannot be loaded as pending', async () => {
+      const { svc, api } = setup();
+      api.pokemon.mockRejectedValue(new Error('offline'));
+      await svc.replaceStored([set(25)]);
+      expect(svc.team()).toEqual([]);
+      expect(svc.pending().map((p) => p.id)).toEqual([25]);
     });
   });
 
-  describe('import validation', () => {
-    it('rejects foreign ids and clamps long nicknames', async () => {
+  it('reads invisible and too long nicknames of a save as plain short ones', async () => {
+    localStorage.setItem(
+      ROSTER_KEY,
+      JSON.stringify({
+        v: 1,
+        data: [
+          { id: 25, nickname: '\u202eevil\u200b\n' },
+          { id: 133, nickname: 'x'.repeat(80) },
+        ],
+      }),
+    );
+    const { svc } = setup();
+    await svc.ready;
+    expect(svc.team().map((m) => m.nickname)).toEqual(['evil', 'x'.repeat(20)]);
+  });
+
+  describe('swap', () => {
+    it('replaces one member in its place, keeps its level and can be undone', async () => {
       const { svc } = setup();
-      await svc.importJson(
-        JSON.stringify({
-          team: [
-            { id: -3 },
-            { id: 1.5 },
-            { id: 25, nickname: 'x'.repeat(80), natureName: 'NotANature' },
-          ],
-        }),
-      );
-      expect(svc.team()).toHaveLength(1);
-      expect(svc.team()[0]!.nickname).toHaveLength(20);
-      expect(svc.team()[0]!.natureName).toBe('Hardy');
+      await svc.add('pikachu');
+      await svc.add('eevee');
+      await svc.add('mew');
+      const old = svc.team()[1]!;
+      svc.patch(old.uid, { level: 33, nickname: 'Fluff' });
+      expect(await svc.swap(old.uid, 'bulbasaur')).toBe(true);
+      expect(svc.team().map((m) => m.name)).toEqual(['pikachu', 'bulbasaur', 'mew']);
+      expect(svc.team()[1]).toMatchObject({ level: 33, nickname: '' });
+      expect(svc.team()[1]!.moves).toHaveLength(4);
+      expect(svc.undo()).toBe(true);
+      expect(svc.team().map((m) => m.nickname || m.name)).toEqual(['pikachu', 'Fluff', 'mew']);
     });
 
-    it('keeps imported members that cannot be loaded as pending', async () => {
-      const { svc, api } = setup();
-      api.pokemon.mockRejectedValue(new Error('offline'));
-      await svc.importJson(JSON.stringify({ team: [{ id: 25 }] }));
-      expect(svc.team()).toEqual([]);
-      expect(svc.pending().map((p) => p.id)).toEqual([25]);
+    it('appends without a member to replace, and undo takes the newcomer out again', async () => {
+      const { svc } = setup();
+      await svc.add('pikachu');
+      expect(await svc.swap(null, 'mew')).toBe(true);
+      expect(svc.team().map((m) => m.name)).toEqual(['pikachu', 'mew']);
+      expect(svc.undo()).toBe(true);
+      expect(svc.team().map((m) => m.name)).toEqual(['pikachu']);
+    });
+
+    it('changes nothing when it cannot load, the team is full or the member is gone', async () => {
+      const { svc } = setup();
+      await svc.replaceStored(Array.from({ length: 6 }, () => set(25)));
+      const before = svc.team();
+      expect(await svc.swap(null, 'mew')).toBe(false);
+      expect(await svc.swap('gone', 'mew')).toBe(false);
+      expect(await svc.swap(before[0]!.uid, 'missingno')).toBe(false);
+      expect(svc.team()).toBe(before);
+      expect(svc.adding()).toBe(false);
     });
   });
 

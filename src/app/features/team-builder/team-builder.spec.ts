@@ -1,6 +1,12 @@
+import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FORM_INDEX_LOADER, type FormSpecies } from '../../core/api/form-index';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
+import { TEAM_DATA_LOADER } from '../../core/api/team-data';
+import { shippedTeamData } from '../../core/api/team-data.testing';
+import { TRAIT_INDEX_LOADER } from '../../core/api/trait-index';
 import { CacheService } from '../../core/cache/cache.service';
 import type { PokemonDto } from '../../core/dto/pokeapi.dto';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
@@ -24,7 +30,12 @@ const MONS: Mon[] = [
   { id: 25, name: 'pikachu', types: ['electric'], speed: 90 },
   { id: 143, name: 'snorlax', types: ['normal'], speed: 30 },
   { id: 9, name: 'blastoise', types: ['water'], speed: 78 },
+  { id: 10034, name: 'charizard-mega-x', types: ['fire', 'dragon'], speed: 100 },
 ];
+
+const FORMS = [
+  { forms: [{ id: 10034, slug: 'charizard-mega-x', en: 'Mega Charizard X', de: 'Mega-Glurak X' }] },
+] as unknown as FormSpecies[];
 
 function dto(m: Mon): PokemonDto {
   const stats = {
@@ -81,6 +92,10 @@ function setup() {
       { provide: PokeApiClient, useValue: api },
       { provide: PokedexService, useValue: dex },
       { provide: CacheService, useValue: cache },
+      { provide: TEAM_DATA_LOADER, useValue: () => Promise.resolve(shippedTeamData()) },
+      { provide: FORM_INDEX_LOADER, useValue: () => Promise.resolve(FORMS) },
+      { provide: TRAIT_INDEX_LOADER, useValue: () => Promise.resolve([]) },
+      provideRouter([]),
     ],
   });
   const fixture = TestBed.createComponent(TeamBuilderComponent);
@@ -148,9 +163,61 @@ describe('TeamBuilderComponent', () => {
     button('Paste team').click();
     fixture.detectChanges();
     type(q('.import textarea') as HTMLTextAreaElement, 'Pikachu\nLevel: 20\n- Tackle');
-    button('Load team').click();
+    button('Show preview').click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(button('Add to my team')?.getAttribute('aria-disabled')).toBeNull();
+    });
+    expect(store.team()).toHaveLength(0);
+    button('Add to my team').click();
     await vi.waitFor(() => expect(store.team()).toHaveLength(1));
     expect(store.team()[0]).toMatchObject({ name: 'pikachu', level: 20, moves: ['tackle'] });
+  });
+
+  it('offers form names on first use of the field and adds the form', async () => {
+    const { q, qa, add, flush, api } = setup();
+    expect(qa('#dex-names option')).toHaveLength(MONS.length);
+    q('form.add input')!.dispatchEvent(new Event('focus'));
+    await flush();
+    expect(qa('#dex-names option').at(-1)?.getAttribute('value')).toBe('Mega Charizard X');
+    await add('mega charizard x');
+    expect(api.pokemon).toHaveBeenCalledWith('charizard-mega-x');
+    const card = q('.member')!.textContent!;
+    expect(card).toContain('No Mega Stone');
+    // "ability-one" is nothing the battle engine knows.
+    expect(card).toContain('This ability has no effect');
+  });
+
+  it('links each member to the damage calculator', async () => {
+    const { qa, add } = setup();
+    await add('pikachu');
+    await add('snorlax');
+    expect(qa('pv-member-extras a').map((a) => a.getAttribute('href'))).toEqual([
+      '/damage-calc?slot=0',
+      '/damage-calc?slot=1',
+    ]);
+  });
+
+  it('says so when no ability is known', async () => {
+    const { q, qa, api, add } = setup();
+    api.pokemon.mockResolvedValueOnce({ ...dto(MONS[1]!), abilities: [] });
+    await add('pikachu');
+    expect(qa('.m-config select')).toHaveLength(1);
+    expect(q('.m-config')!.textContent).toContain('No ability known yet');
+  });
+
+  it('opens the Squad Doctor on request and keeps the focus there', async () => {
+    const { q, add, button, fixture, el } = setup();
+    document.body.append(el);
+    await add('pikachu');
+    expect(q('pv-squad-doctor')).toBeNull();
+    button('Ask the Squad Doctor').click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(q('.doctor-box'));
+    expect(button('Ask the Squad Doctor')).toBeUndefined();
+    // Back from a suggestion's page opens this address: the doctor must be there again.
+    expect(TestBed.inject(Location).path()).toBe('?doctor=1');
+    el.remove();
   });
 
   it('shows the Arena squad marker, reorders and offers an undo after removing', async () => {
@@ -417,13 +484,12 @@ describe('TeamBuilderComponent', () => {
       vi.unstubAllGlobals();
     });
 
-    it('imports pasted JSON and closes the panel on success', async () => {
+    it('replaces the team only after preview and confirmation, then closes the panel', async () => {
       const { add, button, q, qa, fixture, type, store } = setup();
       await add('pikachu');
       expect(q('.import')).toBeNull();
       button('Paste team').click();
       fixture.detectChanges();
-      expect(q('.import')).not.toBeNull();
       type(
         q('.import textarea') as HTMLTextAreaElement,
         JSON.stringify({
@@ -433,48 +499,69 @@ describe('TeamBuilderComponent', () => {
           ],
         }),
       );
-      button('Load team').click();
-      await vi.waitFor(() => expect(store.team()).toHaveLength(2));
-      await fixture.whenStable();
-      fixture.detectChanges();
+      button('Show preview').click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(button('Replace my team')?.getAttribute('aria-disabled')).toBeNull();
+      });
+      button('Replace my team').click();
+      expect(store.team().map((m) => m.name)).toEqual(['pikachu']);
+      TestBed.inject(ConfirmService).answer(true);
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(q('.import')).toBeNull();
+      });
       expect(qa('.member')).toHaveLength(2);
       expect((q('input.nick') as HTMLInputElement).value).toBe('Zard');
-      expect(q('.import')).toBeNull();
+      TestBed.inject(ToastService).toasts().at(-1)!.action!.run();
+      expect(store.team().map((m) => m.name)).toEqual(['pikachu']);
     });
 
-    it('keeps the panel open and shows an error for invalid JSON', async () => {
+    it('keeps the panel open and shows an error for a text without a team', async () => {
       const { add, button, q, fixture, type } = setup();
       await add('pikachu');
       button('Paste team').click();
       fixture.detectChanges();
       type(q('.import textarea') as HTMLTextAreaElement, '{ not json');
-      button('Load team').click();
+      button('Show preview').click();
       await vi.waitFor(() => {
         fixture.detectChanges();
-        expect(q('.err')).not.toBeNull();
+        expect(q('.import [role=alert]')).not.toBeNull();
       });
-      expect(q('.err')?.textContent).toContain('valid team JSON');
-      expect(q('.import')).not.toBeNull();
       expect((q('.import textarea') as HTMLTextAreaElement).value).toBe('{ not json');
     });
 
-    it('imports a chosen file', async () => {
-      const { add, q, store, fixture } = setup();
+    it('opens a chosen file in the panel and refuses a huge one unread', async () => {
+      const { add, q, store, fixture, button } = setup();
       await add('pikachu');
       const input = q('input[type=file]') as HTMLInputElement;
-      const file = new File([JSON.stringify({ team: [{ id: 9, level: 20 }] })], 'team.json', {
-        type: 'application/json',
-      });
-      Object.defineProperty(input, 'files', { value: [file], configurable: true });
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      await vi.waitFor(() => expect(store.team().map((m) => m.name)).toEqual(['blastoise']));
+      const choose = (files: File[]) => {
+        Object.defineProperty(input, 'files', { value: files, configurable: true });
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        fixture.detectChanges();
+      };
+      choose([]);
+      expect(q('.import')).toBeNull();
+
+      const huge = new File(['x'.repeat(200_001)], 'huge.json');
+      const read = vi.spyOn(huge, 'text');
+      choose([huge]);
+      await fixture.whenStable();
       fixture.detectChanges();
+      expect(q('.import [role=alert]')?.textContent).toContain('too big');
+      expect(read).not.toHaveBeenCalled();
       // reset, so the same file can be chosen again
       expect(input.value).toBe('');
-      // no file chosen: ignored
-      Object.defineProperty(input, 'files', { value: [], configurable: true });
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      expect(store.team()).toHaveLength(1);
+
+      choose([new File([JSON.stringify({ team: [{ id: 9, level: 20 }] })], 'team.json')]);
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(button('Add to my team')?.getAttribute('aria-disabled')).toBeNull();
+      });
+      button('Add to my team').click();
+      await vi.waitFor(() =>
+        expect(store.team().map((m) => m.name)).toEqual(['pikachu', 'blastoise']),
+      );
     });
 
     it('asks before clearing the whole team and can undo it', async () => {

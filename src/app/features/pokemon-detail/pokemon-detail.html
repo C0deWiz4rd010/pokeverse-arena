@@ -186,6 +186,14 @@
             [attr.title]="'Splice this Pokémon in the Fusion Lab' | t"
             ><pv-icon name="flask-conical" /> {{ 'Fuse' | t }}</a
           >
+          <a class="btn ghost" routerLink="/damage-calc" [queryParams]="{ a: s.pokemon.id }"
+            ><pv-icon name="calculator" /> {{ 'Damage Calculator' | t }}</a
+          >
+          @if (formsSlug(); as slug) {
+            <a class="btn ghost" routerLink="/forms" [queryParams]="{ s: slug }"
+              ><pv-icon name="dna" /> {{ 'Compare forms' | t }}</a
+            >
+          }
         </div>
       </div>
 

@@ -4,7 +4,8 @@
  *   2. every route x 7 viewports: no console/page errors, no horizontal overflow  (ui-shots)
  *   3. new game -> starter -> wild battle -> menu save                              (e2e-adventure)
  *   4. offline start through the service worker                                    (e2e-offline)
- *   5. Pokédex → detail, a full battle, team export, command palette               (e2e-flows)
+ *   5. Pokédex → detail, battle, team export and link, Squad Doctor, Damage
+ *      Calculator, Forms Lab, type training, duel, command palette                (e2e-flows)
  *
  *   npm run build && npm run accept        # set PW_CHANNEL=chrome to use installed Chrome
  *

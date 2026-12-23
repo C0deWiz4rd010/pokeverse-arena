@@ -1,0 +1,157 @@
+:host {
+  display: block;
+}
+.doctor {
+  padding: 1rem;
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+h3 {
+  margin: 1rem 0 0.4rem;
+  font-size: 1rem;
+}
+h4 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+.note {
+  margin: 0.4rem 0;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.findings {
+  display: grid;
+  gap: 0.35rem;
+}
+.findings button {
+  min-height: 44px;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+/* The ring and the dot tell the chosen one apart without colour. */
+.findings button::before {
+  content: '○ ';
+}
+.findings button[aria-checked='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.findings button[aria-checked='true']::before {
+  content: '● ';
+}
+.findings small {
+  display: block;
+  color: var(--text-dim);
+}
+
+summary,
+label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+summary {
+  margin-top: 0.5rem;
+  font-weight: 700;
+}
+summary::before {
+  content: '▸';
+}
+details[open] > summary::before {
+  content: '▾';
+}
+input {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: none;
+}
+
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: 0.6rem;
+}
+.cards > li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+}
+.head {
+  display: flex;
+  gap: 0.6rem;
+}
+.head > div {
+  min-width: 0;
+}
+.head pv-type-badge {
+  margin-inline-end: 0.25rem;
+}
+.head img {
+  object-fit: contain;
+}
+.lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.85rem;
+  color: #6ee7b7;
+}
+.lines .bad {
+  color: #fca5a5;
+}
+dl {
+  margin: 0;
+  font-size: 0.85rem;
+}
+dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+dt {
+  color: var(--text-dim);
+}
+dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+.btn {
+  min-height: 44px;
+}
+.joined {
+  margin-top: 0.6rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+.joined p {
+  margin: 0 0 0.4rem;
+}

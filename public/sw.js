@@ -29,7 +29,12 @@ const MUSIC_ID = 'dev';
 const PRECACHE = [];
 const PRECACHE_LAZY = [];
 // Unhashed data files the app needs offline even before it first asked for them under a worker.
-const PRECACHE_DATA = ['data/dex-index.json', 'data/traits.json'];
+const PRECACHE_DATA = [
+  'data/dex-index.json',
+  'data/traits.json',
+  'data/forms.json',
+  'data/team-data.json',
+];
 
 const SHELL_CACHE = `pv-shell-${BUILD_ID}`;
 const ASSET_CACHE = `pv-assets-${BUILD_ID}`; // hashed chunks: tied to one build

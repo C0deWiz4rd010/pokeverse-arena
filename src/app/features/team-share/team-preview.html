@@ -1,0 +1,104 @@
+<div class="head">
+  <pv-team-crest [members]="members()" />
+  <div>
+    <strong>{{ '{0} Pokémon' | t: [members().length] }}</strong>
+    @if (checked()) {
+      <span class="grade">{{ 'Team Power Rating' | t }}: {{ grade() }}</span>
+    } @else {
+      <pv-spinner [label]="'Checking the moves…'" />
+    }
+  </div>
+</div>
+
+<ul class="members">
+  @for (m of members(); track $index) {
+    <li>
+      <img
+        decoding="async"
+        [src]="artwork(m.id)"
+        [alt]="m.name | pvSpecies"
+        width="72"
+        height="72"
+        loading="lazy"
+      />
+      <div class="info">
+        <p class="name">
+          <bdi>{{ m.nickname || (m.name | pvSpecies) }}</bdi>
+          @if (m.nickname) {
+            <span>({{ m.name | pvSpecies }})</span>
+          }
+          <span class="level">{{ 'Lv {0}' | t: [m.level] }}</span>
+        </p>
+        <p class="types">
+          @for (type of m.types; track type) {
+            <pv-type-badge [type]="type" size="sm" />
+          }
+        </p>
+        @if (m.ability || m.natureName) {
+          <p class="traits">
+            @if (m.ability) {
+              <span>{{ titleCase(m.ability) | t }}</span>
+            }
+            @if (m.natureName) {
+              <span>{{ 'Nature' | t }}: {{ m.natureName | t }}</span>
+            }
+          </p>
+        }
+        @if (m.moves.length) {
+          <ul class="moves" [attr.aria-label]="'Moves' | t">
+            @for (move of m.moves; track move) {
+              <li>{{ move | pvMove }}</li>
+            }
+          </ul>
+        }
+      </div>
+    </li>
+  }
+</ul>
+
+<div role="status">
+  @if (notes().length) {
+    <section class="notes">
+      <h2><pv-icon name="info" /> {{ 'Not taken over ({0})' | t: [notes().length] }}</h2>
+      <ul>
+        @for (note of notes(); track $index) {
+          <li>{{ note }}</li>
+        }
+      </ul>
+    </section>
+  }
+  @if (checked()?.unchecked) {
+    <p class="hint">
+      <pv-icon name="triangle-alert" />
+      {{ 'Not every Pokémon could be checked. The rest is loaded as soon as you are online.' | t }}
+    </p>
+  }
+</div>
+
+<div class="actions">
+  <button
+    class="btn btn-primary"
+    type="button"
+    [attr.aria-disabled]="checked() && canAdd() && !busy() ? null : 'true'"
+    [attr.aria-describedby]="addHint() ? 'team-add-hint' : null"
+    (click)="add()"
+  >
+    {{ 'Add to my team' | t }}
+  </button>
+  @if (hasTeam()) {
+    <button
+      class="btn ghost"
+      type="button"
+      [attr.aria-disabled]="checked() && !busy() ? null : 'true'"
+      (click)="replace()"
+    >
+      {{ 'Replace my team' | t }}
+    </button>
+  }
+  <button class="btn ghost" type="button" (click)="closed.emit(false)">
+    {{ 'Cancel' | t }}
+  </button>
+  @if (addHint()) {
+    <p class="hint" id="team-add-hint">{{ addHint() }}</p>
+  }
+</div>

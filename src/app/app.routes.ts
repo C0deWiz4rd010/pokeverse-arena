@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import type { DuelComponent } from './features/duel/duel';
 
 export const routes: Routes = [
   {
@@ -30,6 +31,35 @@ export const routes: Routes = [
     path: 'type-lab',
     title: 'Type Lab · PokéVerse Arena',
     loadComponent: () => import('./features/type-lab/type-lab').then((m) => m.TypeLabComponent),
+  },
+  {
+    path: 'damage-calc',
+    title: 'Damage Calculator · PokéVerse Arena',
+    loadComponent: () =>
+      import('./features/damage-calc/damage-calc').then((m) => m.DamageCalcComponent),
+  },
+  {
+    path: 'forms',
+    title: 'Forms Lab · PokéVerse Arena',
+    loadComponent: () => import('./features/forms/forms').then((m) => m.FormsLabComponent),
+  },
+  {
+    path: 'team',
+    title: 'Share team · PokéVerse Arena',
+    loadComponent: () =>
+      import('./features/team-share/team-share').then((m) => m.TeamShareComponent),
+  },
+  {
+    path: 'team/:code',
+    title: 'Shared team · PokéVerse Arena',
+    loadComponent: () =>
+      import('./features/team-share/team-preview-page').then((m) => m.TeamPreviewPageComponent),
+  },
+  {
+    path: 'duel',
+    title: 'Duel · PokéVerse Arena',
+    loadComponent: () => import('./features/duel/duel').then((m) => m.DuelComponent),
+    canDeactivate: [(duel: DuelComponent) => duel.canLeave()],
   },
   {
     path: 'team-builder',

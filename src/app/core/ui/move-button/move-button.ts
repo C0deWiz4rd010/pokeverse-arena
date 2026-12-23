@@ -48,6 +48,8 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
       type="button"
       [style.--c]="color()"
       [disabled]="disabled()"
+      [class.pressed]="pressed()"
+      [attr.aria-pressed]="pressed()"
       [attr.aria-label]="ariaLabel()"
       [attr.aria-describedby]="tipId"
       (click)="pick()"
@@ -56,6 +58,9 @@ const CAT_META: Record<DamageClass, { icon: IconName; label: string }> = {
 
       <span class="mv-head">
         <span class="mv-name">{{ label() }}</span>
+        @if (pressed()) {
+          <span class="mv-check" aria-hidden="true"><pv-icon name="check" /></span>
+        }
         @if (hotkey() !== null) {
           <kbd class="mv-key" aria-hidden="true">{{ hotkey() }}</kbd>
         }
@@ -174,6 +179,9 @@ export class MoveButtonComponent {
   readonly hotkey = input<number | null>(null);
   /** PP the move has left in this battle (null: not tracked, only the maximum is shown). */
   readonly ppLeft = input<number | null>(null);
+
+  /** The move is only marked here and confirmed elsewhere (null: a press uses it at once). */
+  readonly pressed = input<boolean | null>(null);
 
   readonly picked = output<void>();
 

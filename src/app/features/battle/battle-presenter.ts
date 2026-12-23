@@ -53,6 +53,8 @@ export interface LogLine {
   readonly tone?: LogTone;
   /** Values for `{0}`, `{1}` … in `text` (e.g. the turn number of a separator). */
   readonly params?: readonly (string | number)[];
+  /** Whose Pokémon the line is about (see {@link BattlePresenterBase.who}); typed by a player. */
+  readonly who?: string;
 }
 type DamageEvent = Extract<BattleEvent, { kind: 'damage' }>;
 /** A floating damage/heal number drifting over a fighter. */
@@ -383,6 +385,10 @@ export abstract class BattlePresenterBase {
    * the `switch` event, for hosts that can look up how the newcomer walked in.
    */
   protected abstract syncSide(side: SideIndex, entry?: BattleEvent): void;
+  /** The owner's name for the log, for screens where "your" and "the foe's" mean nothing. */
+  protected who(_side: SideIndex): string | undefined {
+    return undefined;
+  }
   /** After a switch-in has been presented (cries, ace quips…). */
   protected onSwitched(_side: SideIndex): void {}
   /** After a faint line has been shown (cries…). */
@@ -421,11 +427,16 @@ export abstract class BattlePresenterBase {
         this.syncSide(ev.side, ev);
         if (this.lively()) this.pulseEnter(ev.side);
         this.onSwitched(ev.side);
-        this.append(ev.text, 'switch');
+        this.append(ev.text, 'switch', undefined, this.who(ev.side));
         await this.wait(t.switch);
         break;
       case 'move':
-        this.append(`${titleCase(ev.attacker)} used ${titleCase(ev.move)}!`);
+        this.append(
+          `${titleCase(ev.attacker)} used ${titleCase(ev.move)}!`,
+          undefined,
+          undefined,
+          this.who(ev.side),
+        );
         this.hitFrom = ev.side;
         this.pendingType = this.moveType(ev.side, ev.move);
         if (this.lively()) this.fx()?.cast(ev.side, this.pendingType);
@@ -433,7 +444,12 @@ export abstract class BattlePresenterBase {
         await this.wait(t.move);
         break;
       case 'miss':
-        this.append(`${titleCase(ev.attacker)}'s attack missed!`);
+        this.append(
+          `${titleCase(ev.attacker)}'s attack missed!`,
+          undefined,
+          undefined,
+          this.who(ev.side),
+        );
         this.hitFrom = null;
         this.pendingType = null;
         await this.wait(t.miss);
@@ -493,7 +509,7 @@ export abstract class BattlePresenterBase {
         break;
       case 'faint':
         this.hitFrom = null;
-        this.append(`${titleCase(ev.name)} fainted!`, 'faint');
+        this.append(`${titleCase(ev.name)} fainted!`, 'faint', undefined, this.who(ev.side));
         this.sound('faint');
         this.buzz('heavy');
         this.onFainted(ev.side);
@@ -582,9 +598,15 @@ export abstract class BattlePresenterBase {
 
   /* --------------------------------------------------------------- atoms */
 
-  protected append(raw: string, tone?: LogTone, params?: readonly (string | number)[]): void {
+  protected append(
+    raw: string,
+    tone?: LogTone,
+    params?: readonly (string | number)[],
+    who?: string,
+  ): void {
     const text = this.withDisplayNames(raw);
-    this.log.update((l) => [...l, params ? { text, tone, params } : { text, tone }]);
+    const line: LogLine = params ? { text, tone, params } : { text, tone };
+    this.log.update((l) => [...l, who === undefined ? line : { ...line, who }]);
   }
 
   /**

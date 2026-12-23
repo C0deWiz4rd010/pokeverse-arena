@@ -4,7 +4,7 @@ A fully offline type-matchup workbench powered by the static type chart (18 type
 
 ## What it does
 
-Four tools behind a tab bar (`Chart`, `Calculator`, `Defender`, `Team`):
+Five tools behind a tab bar (`Chart`, `Calculator`, `Defender`, `Team`, `Training`):
 
 1. **Chart**
    - On large screens (`lg` and up) an interactive 18x18 matrix: rows attack, columns defend. Cells are colour-coded (super-effective, resisted, immune) and carry a text multiplier; headers are sticky.
@@ -13,6 +13,9 @@ Four tools behind a tab bar (`Chart`, `Calculator`, `Defender`, `Team`):
 2. **Calculator**: pick an attacking type and up to two defending types. It shows the combined multiplier with a verdict, the per-defender breakdown, and a coverage list of everything the attacker hits at 2x, 1/2x and 0x.
 3. **Defender**: build a 1-2 type defender and see every attacking type bucketed into 4x, 2x, 1/2x, 1/4x and 0x.
 4. **Team**: assemble up to six typings (starts with a fire / water / grass trio) and get a defensive heatmap (weak and resist tally per attacking type, unanswered weaknesses flagged), an offensive coverage split (super-effective STAB versus gaps) and a graded coverage score out of 100.
+5. **Training** (`/type-lab?tab=train`): rounds of ten questions ("A Ghost move hits a Fire Pokémon. How much damage?"). A missed matchup comes back once a few questions later and more often in the next rounds; two-type defenders join after 30 answers. The result lists the misses and can be repeated with only those; such a round asks each of them once. A matchup counts as learned after three right answers in a row.
+
+The calculator tab also links to the [Damage Calculator](damage-calc.md), which works with real Pokémon and moves.
 
 Type pickers replace the oldest selection when a third type is chosen, so a tap always does something.
 
@@ -22,6 +25,8 @@ Type pickers replace the oldest selection when a third type is chosen, so a tap 
 | ---- | -------------- |
 | `src/app/features/type-lab/type-lab.ts` | Component; all state in signals (tab, hover/pinned type, calculator, defender, team). |
 | `src/app/features/type-lab/type-lab.html`, `type-lab.scss` | Tabs, matrix and explorer, calculator, defender buckets, team analyzer. |
+| `src/app/features/type-lab/type-train.ts` | The Training tab. |
+| `src/app/game/learn/type-quiz.ts` | Pure quiz: seeded rounds, five boxes per matchup, checks of the stored progress (`pv:type-lab:mastery`). |
 | `src/app/core/utils/type-chart.ts` | Chart data and helpers: `singleEffectiveness`, `effectiveness`, `effectivenessLabel`, `defensiveProfile`, `offensiveProfile`, `offensiveCoverage`, `analyzeTeamTypes`. |
 | `src/app/core/ui/type-badge/type-badge.ts` | Type badge used throughout. |
 
@@ -49,4 +54,5 @@ Type pickers replace the oldest selection when a third type is chosen, so a tap 
 ## Tests
 
 - `src/app/features/type-lab/type-lab.spec.ts`: chart tab (explorer, 18x18 matrix, readout and pinning, cell classes), calculator, defender buckets, and the team tab (default trio, builder limits, removal, heatmap flags).
+- `type-train.spec.ts` and `src/app/game/learn/type-quiz.spec.ts`: a round from start to result, repeats, weighting, stored progress.
 - `src/app/core/utils/type-chart.spec.ts` covers the chart helpers and team analysis.

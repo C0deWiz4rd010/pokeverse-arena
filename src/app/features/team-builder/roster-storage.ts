@@ -8,39 +8,26 @@ import {
   isRecord,
   type Guard,
 } from '../../core/storage/guards';
-import { isNationalDexId } from '../../core/utils/dex';
+import { isPokemonId } from '../../core/utils/dex';
 import { NATURES } from '../../core/utils/natures';
+import { MAX_MOVES, MAX_TEAM, cleanNickname, type TeamSet } from '../../game/team/team-set';
 
 /*
  * The stored form of the team roster and its one-time migration from IndexedDB. Kept apart
  * from the team builder so backup, restore and reset can use it without loading the builder.
  */
 
-export const MAX_TEAM = 6;
-export const MAX_MOVES = 4;
-export const MAX_NICKNAME = 20;
+export { MAX_MOVES, MAX_NICKNAME, MAX_TEAM } from '../../game/team/team-set';
 /** Versioned save key (`pv:team-builder:roster`, so it is part of every backup). */
 export const ROSTER_KEY = 'team-builder:roster';
 /** Where versions before 3.1 kept the roster (IndexedDB `savegame` store); migrated once. */
 const LEGACY_IDB_KEY = 'team-builder:roster';
 
-/** Minimal serialisable shape for export / persistence. */
-export interface StoredMember {
-  id: number;
-  nickname: string;
-  ability: string;
-  moves: string[];
-  level: number;
-  natureName: string;
-}
+/** Minimal serialisable shape for persistence, links and files. */
+export type StoredMember = TeamSet;
 
 const NATURE_NAMES: ReadonlySet<string> = new Set(NATURES.map((n) => n.name));
 export const isNature = (name: string): boolean => NATURE_NAMES.has(name);
-
-/** Dex numbers plus the alternate-form range PokéAPI uses (10001+). */
-function isPokemonId(id: number): boolean {
-  return isNationalDexId(id) || (Number.isInteger(id) && id >= 10001 && id <= 10400);
-}
 
 export function clampLevel(level: number): number {
   if (!Number.isFinite(level)) return 50;
@@ -48,8 +35,8 @@ export function clampLevel(level: number): number {
 }
 
 /**
- * Shape guard for one stored member, used for the save *and* for imported files: the id must be
- * a real Pokémon id; every other field falls back to a safe default when it is missing or odd.
+ * Shape guard for one stored member (also in backups made by hand): the id must be a real Pokémon
+ * id; every other field falls back to a safe default when it is missing or odd.
  */
 const asStoredMember: Guard<StoredMember> = (v) => {
   if (!isRecord(v)) return undefined;
@@ -59,7 +46,7 @@ const asStoredMember: Guard<StoredMember> = (v) => {
   const level = asFiniteNumber(v['level']);
   return {
     id,
-    nickname: (asString(200)(v['nickname']) ?? '').slice(0, MAX_NICKNAME),
+    nickname: cleanNickname(asString(200)(v['nickname']) ?? ''),
     ability: asString(60)(v['ability']) ?? '',
     moves: (asArrayOf(asString(60), MAX_MOVES * 4)(v['moves']) ?? []).slice(0, MAX_MOVES),
     level: level === undefined ? 50 : clampLevel(level),

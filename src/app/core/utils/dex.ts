@@ -19,6 +19,14 @@ export function isNationalDexId(id: number): boolean {
   return Number.isInteger(id) && id >= 1 && id <= NATIONAL_DEX_MAX;
 }
 
+/** Highest id of an alternate form (PokéAPI counts them from 10001) the app keeps room for. */
+const FORM_ID_MAX = 10400;
+
+/** Whether `id` is a Pokémon a save, a link or a data file may name: a species or a form. */
+export function isPokemonId(id: number): boolean {
+  return isNationalDexId(id) || (Number.isInteger(id) && id > 10000 && id <= FORM_ID_MAX);
+}
+
 /** A random National Pokédex number; pass a seeded `random` for reproducible picks. */
 export function randomDexId(random: () => number = Math.random): number {
   return 1 + Math.min(NATIONAL_DEX_MAX - 1, Math.floor(random() * NATIONAL_DEX_MAX));

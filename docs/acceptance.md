@@ -8,7 +8,7 @@
 | Routes × 7 viewports: no console or page errors, no horizontal overflow | `npm run shots` | `npm run accept` |
 | Adventure happy path (new game → starter → wild battle → save) | `npm run e2e` | `npm run accept` |
 | Offline start through the service worker | `npm run e2e:offline` | `npm run accept` |
-| App flows: Pokédex search → detail, a battle to its result, team export, command palette | `npm run e2e:flows` | `npm run accept` |
+| App flows: Pokédex search → detail, a battle to its result, team export, command palette, Squad Doctor, team link into a fresh profile, Damage Calculator, Forms Lab, a training round, a duel to its winner | `npm run e2e:flows` | `npm run accept` |
 | axe, English and German: no serious or critical finding | `node tools/with-dist.mjs tools/e2e-axe.mjs` | CI `a11y-i18n` job |
 | No untranslated English in the German UI | `node tools/with-dist.mjs tools/i18n-scan.mjs` | CI `a11y-i18n` job |
 | Lighthouse (mobile): accessibility and best practices ≥ 95, SEO ≥ 90 (errors); performance: home ≥ 75, Team Builder ≥ 65, Pokédex ≥ 55 (errors) | `npx @lhci/cli@0.14.0 autorun` | CI `lighthouse` job |

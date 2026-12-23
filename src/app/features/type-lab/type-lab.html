@@ -231,6 +231,11 @@
 
       @case ('calculator') {
         <div class="panel calc">
+          <p class="real">
+            <a class="btn ghost" routerLink="/damage-calc">
+              <pv-icon name="calculator" /> {{ 'Calculate real damage' | t }}
+            </a>
+          </p>
           <div class="calc-pick">
             <h2>{{ 'Attacking move type' | t }}</h2>
             <div class="grid-types" pvRadioGroup [attr.aria-label]="'Attacking move type' | t">
@@ -317,6 +322,14 @@
               <p class="muted">{{ 'Deals neutral damage to every type.' | t }}</p>
             }
           </div>
+        </div>
+      }
+
+      @case ('train') {
+        <div class="panel">
+          @defer (on immediate) {
+            <pv-type-train (openChart)="setTab('matrix')" />
+          }
         </div>
       }
 

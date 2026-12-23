@@ -1,0 +1,131 @@
+<section class="glass card" [attr.aria-labelledby]="'pv-duel-player-' + side()">
+  <h2 [id]="'pv-duel-player-' + side()">{{ 'Player {0}' | t: [side() + 1] }}</h2>
+
+  <label class="name">
+    {{ 'Name' | t }}
+    <input
+      type="text"
+      autocomplete="off"
+      spellcheck="false"
+      [maxLength]="maxName"
+      [placeholder]="'Player {0}' | t: [side() + 1]"
+      [value]="player().name"
+      (input)="changed.emit({ name: $any($event.target).value })"
+    />
+  </label>
+
+  <div class="seg" pvRadioGroup [attr.aria-label]="'Team of player {0}' | t: [side() + 1]">
+    @for (s of sources; track s.id) {
+      <button
+        type="button"
+        role="radio"
+        [class.on]="player().source === s.id"
+        [attr.aria-checked]="player().source === s.id"
+        [attr.tabindex]="player().source === s.id ? 0 : -1"
+        (click)="changed.emit({ source: s.id, picks: null })"
+      >
+        {{ s.label | t }}
+      </button>
+    }
+  </div>
+
+  @if (player().source === 'friend') {
+    <div class="paste">
+      <label [for]="'pv-duel-text-' + side()">{{ 'Team link or team text' | t }}</label>
+      <textarea
+        [id]="'pv-duel-text-' + side()"
+        rows="3"
+        spellcheck="false"
+        autocomplete="off"
+        [maxLength]="maxText"
+        [attr.aria-describedby]="'pv-duel-hint-' + side()"
+        [value]="text()"
+        (input)="text.set($any($event.target).value)"
+      ></textarea>
+      <p class="dim" [id]="'pv-duel-hint-' + side()">
+        {{ 'The text shows all moves: do this while the other player looks away.' | t }}
+      </p>
+      <button
+        class="btn"
+        type="button"
+        [attr.aria-disabled]="reading() || !text().trim() ? 'true' : null"
+        (click)="load()"
+      >
+        {{ (reading() ? 'Loading…' : 'Load team') | t }}
+      </button>
+      <div role="status">
+        @if (error(); as message) {
+          <p class="error">{{ message | t }}</p>
+        }
+        @if (loaded()) {
+          <p>{{ 'The team is loaded.' | t }}</p>
+        }
+        @for (n of notes(); track $index) {
+          <p class="dim">{{ n.key | t: n.params }}</p>
+        }
+        @if (leftOut()) {
+          <p class="dim">{{ 'Some details of the text were left out.' | t }}</p>
+        }
+      </div>
+    </div>
+  } @else if (player().source === 'mine') {
+    <p class="dim">
+      {{
+        (roster().length
+          ? 'Your team comes from the Team Builder.'
+          : 'You have no team yet, so the whole team is random.'
+        ) | t
+      }}
+      <a routerLink="/team-builder">{{ 'Open the Team Builder' | t }}</a>
+    </p>
+  }
+
+  @if (roster().length > 1) {
+    <details>
+      <summary>{{ 'Choose who fights' | t }}</summary>
+      <p class="dim">{{ 'Choose up to {0}. The first one starts.' | t: [size()] }}</p>
+      <div class="roster">
+        @for (m of choosing(); track m.index) {
+          <button
+            type="button"
+            class="btn"
+            [class.on]="m.place"
+            [attr.aria-pressed]="m.place > 0"
+            [attr.aria-disabled]="!m.place && picks().length >= size() ? 'true' : null"
+            [attr.aria-label]="m.place ? ('{0}, place {1}' | t: [m.name, m.place]) : m.name"
+            (click)="toggle(m.index)"
+          >
+            <img decoding="async" loading="lazy" [src]="spriteUrl(m.id)" alt="" />
+            <span>{{ m.name }}</span>
+            <b>{{ m.place || '' }}</b>
+          </button>
+        }
+      </div>
+    </details>
+  }
+
+  @if (lineup().length) {
+    <ol class="lineup" [attr.aria-label]="'Team of player {0}' | t: [side() + 1]">
+      @for (m of lineup(); track $index) {
+        <li>
+          <img decoding="async" [src]="spriteUrl(m.set.id)" alt="" />
+          <strong>{{ nameOf(m.set) }}</strong>
+          @if (m.set.nickname && m.look.slug) {
+            <small>{{ m.look.slug | pvSpecies }}</small>
+          }
+          <span class="types">
+            @for (type of m.look.types; track $index) {
+              <pv-type-badge [type]="type" />
+            }
+          </span>
+          @if (m.drawn && player().source !== 'random') {
+            <small>{{ 'Random' | t }}</small>
+          }
+        </li>
+      }
+    </ol>
+    <p class="dim">
+      {{ 'Type mix: grade {0}' | t: [grade()] }}
+    </p>
+  }
+</section>

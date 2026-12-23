@@ -1,0 +1,129 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+  padding: 1rem 0 3rem;
+}
+p,
+ul,
+h2 {
+  margin: 0;
+  padding: 0;
+}
+ul {
+  list-style: none;
+}
+.back {
+  margin-bottom: 0.8rem;
+}
+.btn {
+  min-height: var(--tap);
+}
+.columns,
+.column {
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+  /* A long link must not widen the page. */
+  min-width: 0;
+}
+@include up(lg) {
+  .columns.two {
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .pictures {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+.card {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 1rem;
+  border-radius: var(--radius);
+}
+.card h2 {
+  font-size: 1.05rem;
+}
+.card > .btn {
+  justify-self: start;
+}
+.team {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.team ul {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.3rem 0.8rem;
+  min-width: 0;
+}
+.team li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.team li img {
+  flex: none;
+  object-fit: contain;
+}
+.team small {
+  display: block;
+  color: var(--text-dim);
+}
+input,
+textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 0.6rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text);
+  font:
+    0.82rem ui-monospace,
+    monospace;
+  text-overflow: ellipsis;
+}
+/* Stronger than the shared rule for text fields. */
+#team-link {
+  min-height: var(--tap);
+}
+textarea {
+  resize: vertical;
+}
+.note {
+  font-size: 0.88rem;
+  color: var(--text-dim);
+}
+.missing {
+  padding-left: 1.1rem;
+  list-style: disc;
+  color: #ffe2a3;
+  overflow-wrap: anywhere;
+}
+.qr {
+  display: block;
+  width: min(100%, 20rem);
+  border-radius: var(--radius-sm);
+}
+.picture {
+  display: block;
+  width: min(100%, 24rem);
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.import {
+  align-self: start;
+}

@@ -45,6 +45,8 @@ Paths are relative to `src/app/`.
 | `contest:pantry`, `contest:ranks`, `contest:ribbons` | Berries, ranks, ribbons (the old `contest:rank` is still read) | `features/contest/contest.service.ts` |
 | `fusion:dex` | Fusion Dex | `features/fusion/fusion.service.ts` |
 | `team-builder:roster` | Team Builder team | `features/team-builder/roster-storage.ts` |
+| `type-lab:mastery` | Type training: how well each matchup is known, rounds, best round | `features/type-lab/type-train.ts`, `game/learn/type-quiz.ts` |
+| `duel:match` | Duel setup and series: names, team source, pasted team, who fights, rules, wins, who chooses first. A running fight is not saved | `features/duel/duel-save.ts` |
 | `showdown-best`, `whos-that:best` | Best streaks | `features/showdown`, `features/pokedex/whos-that.ts` |
 | `pokedex:favorites`, `pokedex:sort`, `pokedex:view`, `pokedex:shiny` | Favourites and view settings | `features/pokedex/pokedex.service.ts` |
 | `recent:pokemon` | Recently viewed | `core/recent/recent-pokemon.service.ts` |

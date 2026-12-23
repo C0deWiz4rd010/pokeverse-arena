@@ -1,0 +1,160 @@
+<section class="container">
+  <pv-page-header
+    icon="upload"
+    [title]="'Share team' | t"
+    [subtitle]="'Pass your team on as a link, a QR code, a picture or text.' | t"
+  />
+  <p class="back">
+    <a class="btn ghost" routerLink="/team-builder">
+      <span aria-hidden="true">‹</span> {{ 'Team Builder' | t }}
+    </a>
+  </p>
+
+  @if (failed()) {
+    <pv-state
+      kind="error"
+      [title]="'Could not load it. Check your connection.' | t"
+      actionLabel="Try again"
+      (action)="load()"
+    />
+  } @else if (!ready()) {
+    <pv-state kind="loading" />
+  } @else {
+    <div class="columns" [class.two]="members().length">
+      @if (members().length) {
+        <div class="column">
+          <section class="glass card">
+            <div class="team">
+              <pv-team-crest [members]="members()" />
+              <ul>
+                @for (m of members(); track $index) {
+                  <li>
+                    <img
+                      decoding="async"
+                      [src]="spriteUrl(m.id)"
+                      alt=""
+                      width="48"
+                      height="48"
+                      loading="lazy"
+                    />
+                    <span
+                      ><bdi>{{ m.nickname || (m.name | pvSpecies) }}</bdi>
+                      <small>{{ 'Lv {0}' | t: [m.level] }}</small></span
+                    >
+                  </li>
+                }
+              </ul>
+            </div>
+          </section>
+
+          <section class="glass card">
+            <h2>
+              <label for="team-link">{{ 'Team link' | t }}</label>
+            </h2>
+            <input
+              id="team-link"
+              type="text"
+              readonly
+              aria-describedby="team-link-note"
+              [value]="link()"
+              (focus)="selectAll($event)"
+            />
+            <p class="note" id="team-link-note">
+              {{ 'Nicknames are part of the link and the picture.' | t }}
+            </p>
+            @if (missing().length) {
+              <ul class="missing">
+                @for (line of missing(); track $index) {
+                  <li>{{ line }}</li>
+                }
+              </ul>
+            }
+            <button class="btn btn-primary" type="button" (click)="copy('link')">
+              <pv-icon [name]="copied() === 'link' ? 'check' : 'copy'" />
+              {{ copied() === 'link' ? ('Copied' | t) : ('Copy link' | t) }}
+            </button>
+          </section>
+
+          <section class="glass card">
+            <h2>
+              <label for="team-text">{{ 'Showdown text' | t }}</label>
+            </h2>
+            <textarea
+              id="team-text"
+              rows="7"
+              readonly
+              [value]="showdown()"
+              (focus)="selectAll($event)"
+            ></textarea>
+            <button class="btn" type="button" (click)="copy('text')">
+              <pv-icon [name]="copied() === 'text' ? 'check' : 'copy'" />
+              {{ copied() === 'text' ? ('Copied' | t) : ('Copy text' | t) }}
+            </button>
+          </section>
+        </div>
+
+        <div class="column pictures">
+          <section class="glass card">
+            <h2>{{ 'QR code' | t }}</h2>
+            @if (qrView(); as qr) {
+              <svg
+                class="qr"
+                role="img"
+                shape-rendering="crispEdges"
+                [attr.aria-label]="'QR code with the link to this team' | t"
+                [attr.viewBox]="qr.box"
+              >
+                <path fill="#fff" d="M0 0H200V200H0Z" />
+                <path [attr.d]="qr.path" />
+              </svg>
+              <p class="note">{{ 'Scan it with the camera of another phone.' | t }}</p>
+            } @else {
+              <p>{{ 'This link is too long for a QR code. Copy the link instead.' | t }}</p>
+            }
+          </section>
+
+          <section class="glass card">
+            <h2>{{ 'Picture' | t }}</h2>
+            @if (picture(); as p) {
+              <img
+                class="picture"
+                width="1080"
+                height="1350"
+                [src]="p.url"
+                [alt]="'Picture of your team with its QR code' | t"
+              />
+              <div class="buttons">
+                @if (canSharePicture) {
+                  <button class="btn btn-primary" type="button" (click)="sharePicture()">
+                    <pv-icon name="upload" /> {{ 'Share picture' | t }}
+                  </button>
+                }
+                <button class="btn" type="button" (click)="savePicture()">
+                  <pv-icon name="download" /> {{ 'Save picture' | t }}
+                </button>
+              </div>
+            } @else if (pictureFailed()) {
+              <p>{{ 'This browser cannot draw the picture.' | t }}</p>
+            } @else {
+              <pv-state kind="loading" [title]="'Drawing the picture…' | t" [card]="false" />
+            }
+          </section>
+        </div>
+      } @else {
+        <pv-state
+          kind="empty"
+          icon="circle"
+          [title]="'Your team is empty' | t"
+          text="Build a team first, or paste one from a friend below."
+          actionLabel="Team Builder"
+          (action)="openBuilder()"
+        />
+      }
+
+      <section class="glass card import">
+        <pv-team-import-box (imported)="openBuilder()" />
+      </section>
+    </div>
+    <p class="sr-only" role="status">{{ copied() ? ('Copied' | t) : '' }}</p>
+  }
+</section>

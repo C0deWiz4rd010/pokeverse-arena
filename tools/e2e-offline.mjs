@@ -89,6 +89,10 @@ for (const [route, heading] of [
   ['#/profile', 'Trainer Profile'],
   ['#/type-lab', 'Type Lab'],
   ['#/fusion', 'Fusion Lab'],
+  ['#/forms', 'Forms Lab'],
+  ['#/damage-calc', 'Damage Calculator'],
+  ['#/team', 'Share team'],
+  ['#/duel', 'Duel'],
 ]) {
   await page.goto(`${BASE}/${route}`, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
   await expectRoute(route, heading);

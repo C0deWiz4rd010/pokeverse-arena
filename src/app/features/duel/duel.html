@@ -1,0 +1,123 @@
+<section class="container duel">
+  @for (m of matches(); track m.seed) {
+    <pv-duel-match
+      [setup]="m"
+      [wins]="wins()"
+      (settled)="onSettled($event)"
+      (ended)="backToSetup()"
+      (rematch)="rematch()"
+      (changeTeams)="backToSetup()"
+      (resetSeries)="resetSeries()"
+    />
+  } @empty {
+    <pv-page-header
+      icon="swords"
+      [title]="'Duel' | t"
+      [subtitle]="'Two players, one device: choose in secret, then watch the turn together.' | t"
+    />
+
+    @if (showSeries()) {
+      <div class="series">
+        <p>
+          <bdi>{{ names()[0] }}</bdi
+          >&ngsp;<strong>{{ wins()[0] }} : {{ wins()[1] }}</strong
+          >&ngsp;<bdi>{{ names()[1] }}</bdi>
+        </p>
+        <button
+          class="btn ghost"
+          type="button"
+          [attr.aria-disabled]="wins()[0] + wins()[1] ? null : 'true'"
+          (click)="resetSeries()"
+        >
+          {{ 'Back to 0 : 0' | t }}
+        </button>
+      </div>
+    }
+
+    <div class="players">
+      @for (s of sides(); track s.side) {
+        <pv-duel-player
+          [side]="s.side"
+          [player]="players()[s.side]"
+          [roster]="s.roster"
+          [picks]="s.picks"
+          [lineup]="s.lineup"
+          [size]="rules().size"
+          (changed)="change(s.side, $event)"
+        />
+      }
+    </div>
+
+    <section class="glass rules" aria-labelledby="pv-duel-rules">
+      <h2 id="pv-duel-rules">{{ 'Rules' | t }}</h2>
+      <div class="rule">
+        <span id="pv-duel-size">{{ 'Team size' | t }}</span>
+        <div class="seg" pvRadioGroup aria-labelledby="pv-duel-size">
+          @for (n of sizes; track n) {
+            <button
+              type="button"
+              role="radio"
+              [class.on]="rules().size === n"
+              [attr.aria-checked]="rules().size === n"
+              [attr.tabindex]="rules().size === n ? 0 : -1"
+              (click)="setRules({ size: n })"
+            >
+              {{ n }}
+            </button>
+          }
+        </div>
+      </div>
+      <label class="rule">
+        <input
+          type="checkbox"
+          [checked]="rules().tera"
+          (change)="setRules({ tera: $any($event.target).checked })"
+        />
+        {{ 'Terastallizing allowed' | t }}
+      </label>
+      <p class="dim">{{ 'Everyone fights at level {0}.' | t: [50] }}</p>
+    </section>
+
+    <div class="go">
+      <div role="status">
+        @for (name of filledUp(); track $index) {
+          <p>{{ '{0} gets random partners for the free places.' | t: [name] }}</p>
+        }
+        @if (failed().length) {
+          <p class="error">
+            {{ 'Could not load: {0}. Check your connection and try again.' | t: [failedNames()] }}
+          </p>
+        }
+        @if (missing(); as why) {
+          <p>{{ why.text | t: [why.name] }}</p>
+        }
+      </div>
+      <div class="buttons">
+        @if (listed() === false) {
+          <button class="btn" type="button" (click)="retryLists()">{{ 'Try again' | t }}</button>
+        }
+        @if (failed().length) {
+          <button class="btn" type="button" (click)="replaceFailed()">
+            {{ 'Take random ones instead' | t }}
+          </button>
+        }
+        @if (anyRandom()) {
+          <button class="btn" type="button" (click)="rollAgain()">
+            {{ 'Roll the random Pokémon again' | t }}
+          </button>
+        }
+        <button
+          class="btn btn-primary start"
+          type="button"
+          [attr.aria-disabled]="missing() || starting() ? 'true' : null"
+          (click)="start()"
+        >
+          {{ (starting() ? 'Loading…' : 'Start duel') | t }}
+        </button>
+      </div>
+      <p class="dim">
+        {{ 'With a screen reader, use headphones so your choice stays secret.' | t }}
+      </p>
+    </div>
+  }
+</section>

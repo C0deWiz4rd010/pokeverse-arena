@@ -136,6 +136,30 @@ describe('BattlePresenterBase', () => {
     expect(c.log()[1]!.text).toBe('Alpha used Tackle!');
   });
 
+  it('names the owner in the log only where a host tells whose Pokémon it is', async () => {
+    const events: BattleEvent[] = [
+      move(0),
+      { kind: 'miss', side: 0, attacker: 'alpha', move: 'tackle' },
+      { kind: 'switch', side: 1, name: 'beta', text: 'beta was sent out!' },
+      { kind: 'faint', side: 1, name: 'beta' },
+    ];
+    const c = mount();
+    let done = c.playEvents(events);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(c.log().some((l) => 'who' in l)).toBe(false);
+    (c as unknown as { who: (side: SideIndex) => string }).who = (side) => ['Anna', 'Ben'][side]!;
+    done = c.playEvents(events);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(
+      c
+        .log()
+        .slice(4)
+        .map((l) => l.who),
+    ).toEqual(['Anna', 'Anna', 'Ben', 'Ben']);
+  });
+
   it('gives indirect damage its own puff and sound instead of the last move impact', async () => {
     const c = mount();
     const done = c.playEvents([

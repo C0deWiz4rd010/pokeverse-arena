@@ -24,6 +24,8 @@ export interface SpeciesNameList {
   readonly moves: Readonly<Record<string, string>>;
   /** German ability names by PokéAPI slug. */
   readonly abilities: Readonly<Record<string, string>>;
+  /** German names of alternate forms by PokéAPI slug. */
+  readonly forms?: Readonly<Record<string, string>>;
 }
 
 const isStrings = (x: unknown): x is string[] =>
@@ -38,7 +40,9 @@ export async function fetchGermanSpeciesNames(): Promise<SpeciesNameList> {
   if (!isStrings(data?.de) || !isStrings(data.slugs) || !data.moves || !data.abilities) {
     throw new Error('species names: unexpected format');
   }
-  return { de: data.de, slugs: data.slugs, moves: data.moves, abilities: data.abilities };
+  const { de, slugs, moves, abilities, forms } = data;
+  // Optional: a list cached from before the forms were named has none.
+  return { de, slugs, moves, abilities, ...(forms && { forms }) };
 }
 
 /** Loads the German species-name list (swap it in specs). */
@@ -75,11 +79,19 @@ export class SpeciesNamesService {
       const name = list.de[i];
       if (slug && name) map.set(slug, name);
     });
+    for (const [slug, name] of Object.entries(list?.forms ?? {})) map.set(slug, name);
     return map;
   });
 
   /** Normalised German search keys per dex id (index `id - 1`). */
   private readonly keys = computed(() => (this.list()?.de ?? []).map((n) => localNameKeys(n)));
+
+  /** Normalised German search keys of the alternate forms. */
+  private readonly formKeys = computed(() =>
+    Object.entries(this.list()?.forms ?? {}).map(
+      ([slug, name]) => [slug, localNameKeys(name)] as const,
+    ),
+  );
 
   constructor() {
     effect(() => {
@@ -111,7 +123,7 @@ export class SpeciesNamesService {
 
   /**
    * The name to show for a PokéAPI slug: "charizard" → "Glurak" in the German UI, else
-   * title-cased ("mr-mime" → "Mr Mime"). Alternate forms keep their English form name.
+   * title-cased ("mr-mime" → "Mr Mime"). Alternate forms without a German name stay English.
    */
   name(slug: string): string {
     return (this.i18n.isGerman() && this.bySlug().get(slug)) || titleCase(slug);
@@ -130,8 +142,10 @@ export class SpeciesNamesService {
   /** The slug of an exactly typed German name ("Glurak" → "charizard"), else `null`. */
   slugFor(query: string): string | null {
     const [plain] = localNameKeys(query);
-    const at = plain ? this.keys().findIndex((k) => k.includes(plain)) : -1;
-    return at < 0 ? null : (this.list()?.slugs[at] ?? null);
+    if (!plain) return null;
+    const at = this.keys().findIndex((k) => k.includes(plain));
+    if (at >= 0) return this.list()?.slugs[at] ?? null;
+    return this.formKeys().find(([, k]) => k.includes(plain))?.[0] ?? null;
   }
 }
 
