@@ -12,19 +12,8 @@ import { APP_VERSION } from '../../core/version';
 import { dailyFusionPair } from '../../game/fusion/fusion';
 import { dailySeed } from '../../core/utils/rng';
 import { renderTrainerCard } from './trainer-card';
-import {
-  MAX_BACKUP_BYTES,
-  applyRestore,
-  buildBackup,
-  parseBackup,
-  resetProgress,
-} from '../../core/storage/backup';
-import { SaveService } from '../../core/storage/save.service';
-import { dropLegacyRoster, loadStoredRoster } from '../team-builder/roster-storage';
-import { ConfirmService } from '../../core/ui/confirm/confirm.service';
-import { CacheService } from '../../core/cache/cache.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { downloadBlob, shareOrCopy } from '../../core/ui/share';
+import { shareOrCopy } from '../../core/ui/share';
 import { NATIONAL_DEX_MAX } from '../../core/utils/dex';
 import { TOTAL_FLOORS } from '../../game/spire';
 import { CONTEST_CATEGORIES } from '../../game/contest/contest';
@@ -43,10 +32,6 @@ export class ProfileComponent {
   protected readonly svc = inject(ProfileService);
   protected readonly theme = inject(ThemeService);
   protected readonly i18n = inject(I18nService);
-  private readonly confirm = inject(ConfirmService);
-  private readonly cache = inject(CacheService);
-  private readonly save = inject(SaveService);
-  protected readonly refreshing = signal(false);
 
   protected readonly editing = signal(false);
   protected readonly nameDraft = signal('');
@@ -232,140 +217,5 @@ export class ProfileComponent {
     } finally {
       this.rendering.set(false);
     }
-  }
-
-  /* ------------------------------------------------------ backup / restore */
-
-  /** Download every save of this app as one JSON file (the start-error screen in main.ts mirrors this). */
-  protected async exportSave(): Promise<void> {
-    await this.migrateRoster();
-    try {
-      const backup = buildBackup(localStorage, APP_VERSION);
-      const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
-      downloadBlob(blob, `pokeverse-save-${new Date().toISOString().slice(0, 10)}.json`);
-      this.toasts.show({
-        title: 'Save exported',
-        text: `${Object.keys(backup.entries).length} entries in your downloads.`,
-        icon: 'download',
-        kind: 'info',
-      });
-    } catch {
-      this.toasts.show({
-        title: 'Export failed',
-        text: 'Browser storage is not readable.',
-        icon: 'triangle-alert',
-        kind: 'info',
-      });
-    }
-  }
-
-  /** Restore a previously exported file: replaces this device's progress, then reloads. */
-  protected async importSave(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    if (file.size > MAX_BACKUP_BYTES) {
-      this.importFailed('The backup is too large.');
-      return;
-    }
-    const parsed = parseBackup(await file.text());
-    if (!parsed.ok) {
-      this.importFailed(parsed.error);
-      return;
-    }
-    const count = Object.keys(parsed.entries).length;
-    const yes = await this.confirm.ask({
-      title: 'Restore this backup?',
-      text: 'It holds {0} saved entries and replaces all progress on this device. Export your current save first if you want to keep it.',
-      params: [count],
-      confirm: 'Restore',
-      danger: true,
-    });
-    if (!yes) return;
-    await this.migrateRoster();
-    // Nothing may write the old state back between here and the reload.
-    this.save.seal();
-    const result = applyRestore(localStorage, parsed.entries);
-    if (!result.ok) {
-      this.save.unseal();
-      this.importFailed(
-        result.rolledBack
-          ? 'Browser storage is full — your previous save was kept unchanged.'
-          : 'Browser storage is full or blocked.',
-      );
-      return;
-    }
-    await this.forgetLegacyRoster();
-    location.reload();
-  }
-
-  /** Wipe all progress on this device (settings like language and sound stay). */
-  protected async resetAll(): Promise<void> {
-    const yes = await this.confirm.ask({
-      title: 'Reset all progress?',
-      text: 'Badges, runs, records, your team and every collection on this device are deleted. Settings stay. This cannot be undone — export a backup first if you might want it back.',
-      confirm: 'Reset everything',
-      danger: true,
-    });
-    if (!yes) return;
-    await this.migrateRoster();
-    this.save.seal();
-    try {
-      resetProgress(localStorage);
-    } catch {
-      this.save.unseal();
-      this.importFailed('Browser storage is not readable.');
-      return;
-    }
-    await this.forgetLegacyRoster();
-    location.reload();
-  }
-
-  /** Drop the cached PokéAPI responses so the next visits fetch fresh data (saves untouched). */
-  protected async refreshData(): Promise<void> {
-    // Offline the cached data is all there is: clearing it would leave an empty Pokédex.
-    if (navigator.onLine === false) {
-      this.toasts.show({
-        title: 'You are offline',
-        text: 'Pokémon data can only be refreshed with an internet connection.',
-        icon: 'triangle-alert',
-        kind: 'info',
-      });
-      return;
-    }
-    this.refreshing.set(true);
-    try {
-      await this.cache.clearApiCache();
-      this.toasts.show({
-        title: 'Pokémon data refreshed',
-        text: 'Fresh data loads as you browse.',
-        icon: 'refresh-cw',
-        kind: 'info',
-      });
-    } finally {
-      this.refreshing.set(false);
-    }
-  }
-
-  /** Move a roster still in IndexedDB into the save, so the backup functions see it. */
-  private async migrateRoster(): Promise<void> {
-    try {
-      await loadStoredRoster(this.save, this.cache);
-    } catch {
-      /* IndexedDB unavailable: carry on without it */
-    }
-  }
-
-  private async forgetLegacyRoster(): Promise<void> {
-    try {
-      await dropLegacyRoster(this.cache);
-    } catch {
-      /* best effort */
-    }
-  }
-
-  private importFailed(text: string): void {
-    this.toasts.show({ title: 'Import failed', text, icon: 'triangle-alert', kind: 'info' });
   }
 }

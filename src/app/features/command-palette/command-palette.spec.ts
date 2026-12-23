@@ -137,7 +137,7 @@ describe('CommandPaletteComponent', () => {
   it('filters pages by label and by keyword', async () => {
     await open();
     await type('fight');
-    expect(labels()).toEqual(['Battle', 'Fight the Daily Challenge']);
+    expect(labels()).toEqual(['Battle', 'Battle Diary', 'Fight the Daily Challenge']);
 
     await type('arena');
     expect(labels()).toEqual(['Arena']);
@@ -334,15 +334,35 @@ describe('CommandPaletteComponent', () => {
     vi.useRealTimers();
     await open();
     const english = ['language', 'music', 'colour', 'color', 'theme'];
-    for (const query of [...english, 'Speed', 'Coach', 'cry', 'cries']) {
+    for (const query of [...english, 'Speed', 'Coach', 'cry', 'cries', 'backup']) {
       await type(query);
       expect(labels(), query).toContain('Settings');
     }
     await useGerman();
     const german = ['Sprache', 'Musik', 'Ton', 'Lautst', 'Farbe', 'Vibration', 'Tasten'];
-    for (const query of [...german, 'Tempo', 'Geschwindigkeit', 'Coach', 'Rufe']) {
+    for (const query of [...german, 'Tempo', 'Geschwindigkeit', 'Coach', 'Rufe', 'Backup']) {
       await type(query);
       expect(labels(), query).toContain('Einstellungen');
+    }
+    localStorage.clear();
+  });
+  it('leads to the settings page, not the profile, for everything about the save', async () => {
+    vi.useRealTimers();
+    await open();
+    await type('save');
+    expect(labels()[0]).toBe('Settings');
+    for (const query of ['save', 'export', 'import', 'reset']) {
+      await type(query);
+      expect(labels(), query).toContain('Settings');
+      expect(labels(), query).not.toContain('Trainer Profile');
+    }
+    await useGerman();
+    await type('Spielstand');
+    expect(labels()[0]).toBe('Einstellungen');
+    for (const query of ['Spielstand', 'Sicherung', 'exportieren', 'zurücksetzen']) {
+      await type(query);
+      expect(labels(), query).toContain('Einstellungen');
+      expect(labels(), query).not.toContain('Trainerprofil');
     }
     localStorage.clear();
   });

@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.6 — 2026-12-23
+
+**Your data in the settings**
+
+- Exporting, importing and resetting your save now live on the Settings page, in the section "Your data".
+- "Reset all progress" stands apart from the other buttons, so nobody taps it by accident.
+- Typing "save" or "backup" in the search now takes you to the Settings page.
+
 ## v3.6.5 — 2026-12-23
 
 **A diary of your battles**

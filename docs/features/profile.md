@@ -1,6 +1,6 @@
 # Trainer Profile (progression backbone)
 
-The connective layer that unifies progress from every system into one identity, plus the save backup.
+The connective layer that unifies progress from every system into one identity.
 
 ## What it does
 
@@ -9,23 +9,22 @@ The connective layer that unifies progress from every system into one identity, 
 - **Achievement ring and wall**: 29 achievements evaluated by pure predicates over the aggregate state, unlocked ones listed first with a check, locked ones with a lock; the ring shows the completion percentage.
 - **Mastery bars**: gym badges, Spire depth, Ascension tier, cup win rate, World dex (of 1025) and Contest ribbons (of 5).
 - **Records**: a grid of 21 figures (gym badges, Arena Champion, tournament wins and runs, Spire depth/clears/Ascension, coins, Adventure badges and catches, World dex, shiny catches, ribbons, daily streak and best, Odyssey wave and starters, rivalry W-L, crystal-ball hits, fusions registered, Nuzlocke badges, chimeras slain).
-- **Settings card**: a link to the settings page, which holds language, colours, sound, music, vibration and shortcut keys, see [settings.md](settings.md).
+- **Settings card**: a link to the settings page, which holds language, colours, sound and the other preferences as well as backup, import, data refresh and reset, see [settings.md](settings.md).
 - **Share Trainer Card**: renders a 1200x630 PNG with the accent border, name, title, rank, completion bar, six record chips, up to three favourite Pokémon artworks (a drawn orb when there are none) and a "LAB SPECIAL" seal with the day's seeded donor sprites. It is shared through the Web Share API when files are supported, otherwise downloaded as `trainer-card.png` with a confirming toast.
-- **Your data**: export every save to `pokeverse-save-<date>.json`, or import one (after a confirmation, entries overwrite matching local saves and the page reloads).
 - **Achievement toasts**: unlocks anywhere in the app trigger a global toast.
 
 ## Files
 
 | Path | Responsibility |
 | ---- | -------------- |
-| `src/app/features/profile/profile.ts`, `profile.html`, `profile.scss` | Page: identity card, rank, link to the settings, mastery, records, achievements, trainer card, backup/restore. |
+| `src/app/features/profile/profile.ts`, `profile.html`, `profile.scss` | Page: identity card, rank, link to the settings, mastery, records, achievements, trainer card. |
 | `src/app/features/profile/profile.service.ts` | `ProfileService`: aggregates every system into `ProfileState`, derives achievements, rank and completion, persists identity. |
 | `src/app/core/models/profile.ts` | `ProfileState`, `ACHIEVEMENTS`, `evaluateAchievements`, `RANK_TIERS`, `progressScore`, `rankFor`, `rankProgress`. |
 | `src/app/features/profile/achievement-watcher.service.ts` | Unlock detection (navigation, poll, tab focus), seen-set persistence, toast dispatch. |
 | `src/app/features/profile/achievement-diff.ts` | Pure `diffUnlocked`. |
 | `src/app/features/profile/trainer-card.ts` | `renderTrainerCard`: pure DOM/canvas PNG renderer, no Angular. |
 | `src/app/core/storage/save.service.ts`, `envelope-store.ts`, `migrations.ts` | The persistence seam: versioned `{ v, data }` envelopes under `pv:` keys, migration ladder, one-time import of old raw keys (`LEGACY_SOURCES`), corrupt-blob backup. |
-| `src/app/core/storage/backup.ts`, `safe-storage.ts` | `buildBackup` / `parseBackup` / `isOwnedKey` and guarded raw `localStorage` access. |
+| `src/app/core/storage/safe-storage.ts` | Guarded raw `localStorage` access. |
 | `src/app/core/ui/toast/` | `ToastService` and the `pv-toasts` stack (with a polite live region) rendered by the shell. |
 | `src/app/game/spire`, `game/tournament`, `game/odyssey`, `game/daily`, `game/arena` | Per-system loaders and data the profile reads (`loadMeta`, `loadHistory`, `loadRival`, `loadOdysseyMeta`, `currentStreak`, `LEADER_LADDER`). |
 
@@ -36,7 +35,6 @@ The connective layer that unifies progress from every system into one identity, 
 - Achievements are pure `(state) => boolean` predicates, so they are always in sync with live progress. The rank score is badges, plus 2 per tournament win, 3 per Spire clear, 5 for Champion, 2 per Adventure badge, ribbons, crystal-ball hits and one point per 10 Odyssey waves; tiers start at 0, 3, 8, 16 and 25.
 - `refresh()` re-reads state; the page calls it on entry and so does the Home page.
 - `AchievementWatcherService.start()` (called by the shell) re-aggregates on every `NavigationEnd`, on a 30 s poll that runs only while the tab is visible, and when the tab becomes visible again. It diffs unlocked ids against the persisted `achievements:seen` set: the first run baselines silently, and because the seen set mirrors the current unlocked set, a progress reset re-arms the toasts. Its subscription, interval and `visibilitychange` listener are cleaned up through `DestroyRef`.
-- Backup includes keys with the prefixes `pv:`, `arena:`, `cry:`, `odyssey:`, `spire:` and `tournaments:` (not `:corrupt` copies). The IndexedDB API cache and team roster are not part of it, and neither are raw keys such as `sfx:muted`. `parseBackup` validates the file (app id, format, JSON values, size caps); import writes entries with `safeSet` and reloads only if all writes succeeded.
 
 ## Key decisions
 
@@ -49,11 +47,11 @@ The connective layer that unifies progress from every system into one identity, 
 
 - The rank bar and the completion ring carry text alternatives.
 - Unlock toasts are announced through the toast stack's polite live region.
-- Layout is a single column that widens on larger screens; the file import is a labelled control, with confirmation before overwriting local saves.
+- Layout is a single column that widens on larger screens.
 
 ## Tests
 
-- `src/app/features/profile/profile.spec.ts`: identity, rank, records, mastery and achievements, edit and persist identity, the link to the settings, trainer card (share, download, failure), backup export/import.
+- `src/app/features/profile/profile.spec.ts`: identity, rank, records, mastery and achievements, edit and persist identity, the link to the settings, trainer card (share, download, failure).
 - `src/app/features/profile/profile.service.spec.ts`: aggregation from the stores.
 - `src/app/features/profile/achievement-watcher.service.spec.ts` and `achievement-watcher.spec.ts` (the pure `diffUnlocked`).
 - `src/app/core/models/profile.spec.ts`: achievements and rank thresholds.

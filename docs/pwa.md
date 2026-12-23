@@ -30,7 +30,7 @@ of the installed app (see v1.12.0 in the changelog), so rotation follows the sys
 - **Other same-origin files** (tilesets, icons): stale-while-revalidate in a stable cache.
 - **Sprite and avatar CDNs:** cache-first, size-capped (oldest entries evicted, trimmed every 25 writes).
 - **PokéAPI JSON** is *not* cached by the service worker: the app's IndexedDB cache owns it (7-day TTL, *Refresh Pokémon data* on the
-  Profile page).
+  Settings page).
 
 Only `response.ok` answers are cached; old caches are purged on activate. A lazy page that fails to load while offline says so (instead of
 claiming a new deploy); a real stale-chunk error after a deploy reloads once. `npm run e2e:offline` proves the app starts without a network.

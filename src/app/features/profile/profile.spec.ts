@@ -3,10 +3,8 @@ import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CacheService } from '../../core/cache/cache.service';
 import { SaveService } from '../../core/storage/save.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
-import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { ProfileComponent } from './profile';
 import { ProfileService } from './profile.service';
@@ -31,11 +29,6 @@ function fakeContext(): CanvasRenderingContext2D {
 describe('ProfileComponent', () => {
   let fixture: ComponentFixture<ProfileComponent>;
   let toast: { show: ReturnType<typeof vi.fn> };
-  let cache: {
-    loadState: ReturnType<typeof vi.fn>;
-    deleteState: ReturnType<typeof vi.fn>;
-    clearApiCache: ReturnType<typeof vi.fn>;
-  };
   let anchorClick: ReturnType<typeof vi.spyOn>;
 
   const root = () => fixture.nativeElement as HTMLElement;
@@ -59,16 +52,10 @@ describe('ProfileComponent', () => {
     localStorage.clear();
     TestBed.resetTestingModule();
     toast = { show: vi.fn() };
-    cache = {
-      loadState: vi.fn(() => Promise.resolve(undefined)),
-      deleteState: vi.fn(() => Promise.resolve()),
-      clearApiCache: vi.fn(() => Promise.resolve()),
-    };
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: ToastService, useValue: toast },
-        { provide: CacheService, useValue: cache },
         { provide: PokedexService, useValue: { favorites: signal(new Set([25, 6, 1, 4])) } },
       ],
     });
@@ -133,17 +120,6 @@ describe('ProfileComponent', () => {
     expect(registrar.textContent).toContain('3 / 50');
   });
 
-  it('opens the save import from a real, focusable button', async () => {
-    await mount();
-    const btn = byText('Import save')!;
-    expect(btn.tagName).toBe('BUTTON');
-    const input = root().querySelector<HTMLInputElement>('input[type="file"]')!;
-    expect(input.hasAttribute('hidden')).toBe(false);
-    const click = vi.spyOn(input, 'click').mockImplementation(() => undefined);
-    btn.click();
-    expect(click).toHaveBeenCalled();
-  });
-
   it('shows the max rank message once the top tier is reached', async () => {
     const save = TestBed.inject(SaveService);
     save.write('spire:meta', {
@@ -180,12 +156,13 @@ describe('ProfileComponent', () => {
     });
   });
 
-  it('links to the settings page instead of holding the switches', async () => {
+  it('links to the settings page instead of holding the switches and the backup', async () => {
     await mount();
     const link = root().querySelector<HTMLAnchorElement>('a.settings-card')!;
     expect(link.getAttribute('href')).toBe('/settings');
-    expect(link.textContent).toContain('Settings');
-    expect(root().querySelector('[role="switch"], .theme-chip')).toBeNull();
+    expect(link.textContent).toContain('Settings and backup');
+    expect(root().querySelector('[role="switch"], .theme-chip, input[type="file"]')).toBeNull();
+    expect(text()).not.toContain('Reset all progress');
   });
 
   it('exposes rank progress as a named progressbar and keeps the headings in order', async () => {
@@ -195,7 +172,8 @@ describe('ProfileComponent', () => {
     expect(bar.getAttribute('aria-label')).toMatch(/^Rank progress \d+%$/);
     expect(bar.getAttribute('aria-valuenow')).toMatch(/^\d+$/);
     expect(root().querySelector('h3, h4')).toBeNull();
-    expect(root().querySelectorAll('h2.h').length).toBeGreaterThan(3);
+    const headings = [...root().querySelectorAll('h2')].map((h) => h.textContent);
+    expect(headings).toEqual(['Mastery', 'Records', 'Achievements']);
   });
 
   describe('trainer card', () => {
@@ -270,237 +248,6 @@ describe('ProfileComponent', () => {
       expect(toast.show).not.toHaveBeenCalled();
       Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true });
       Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
-    });
-  });
-
-  describe('backup', () => {
-    it('exports every owned save as a JSON download', async () => {
-      localStorage.setItem('pv:arena:badges', '{"v":1,"data":["a"]}');
-      localStorage.setItem('unrelated', 'x');
-      let blob: Blob | undefined;
-      (URL.createObjectURL as ReturnType<typeof vi.fn>).mockImplementation((b: Blob) => {
-        blob = b;
-        return 'blob:fake';
-      });
-      await mount();
-      root().querySelector<HTMLButtonElement>('.data-actions .btn')!.click();
-
-      await vi.waitFor(() => expect(anchorClick).toHaveBeenCalled());
-      const json = JSON.parse(await blob!.text()) as {
-        app: string;
-        entries: Record<string, string>;
-      };
-      expect(json.app).toBe('pokeverse-arena');
-      expect(Object.keys(json.entries)).toContain('pv:arena:badges');
-      expect(Object.keys(json.entries)).not.toContain('unrelated');
-      expect(toast.show.mock.calls[0]![0].title).toBe('Save exported');
-    });
-
-    it('reports an export failure', async () => {
-      (URL.createObjectURL as ReturnType<typeof vi.fn>).mockImplementation(() => {
-        throw new Error('nope');
-      });
-      await mount();
-      root().querySelector<HTMLButtonElement>('.data-actions .btn')!.click();
-      await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
-      expect(toast.show.mock.calls[0]![0].title).toBe('Export failed');
-    });
-
-    const importFile = async (content: string): Promise<void> => {
-      const input = root().querySelector<HTMLInputElement>('input[type="file"]')!;
-      Object.defineProperty(input, 'files', {
-        value: [new File([content], 'save.json', { type: 'application/json' })],
-        configurable: true,
-      });
-      input.dispatchEvent(new Event('change'));
-      for (let i = 0; i < 50; i++) await Promise.resolve();
-    };
-
-    it('ignores an empty file selection', async () => {
-      await mount();
-      const input = root().querySelector<HTMLInputElement>('input[type="file"]')!;
-      input.dispatchEvent(new Event('change'));
-      for (let i = 0; i < 10; i++) await Promise.resolve();
-      expect(toast.show).not.toHaveBeenCalled();
-    });
-
-    it('rejects a file that is not a backup', async () => {
-      await mount();
-      await importFile('not json');
-      await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
-      expect(toast.show.mock.calls[0]![0]).toMatchObject({
-        title: 'Import failed',
-        text: 'This file is not valid JSON.',
-      });
-    });
-
-    const backupFile = (entries: Record<string, string>) =>
-      JSON.stringify({ app: 'pokeverse-arena', format: 2, entries });
-    const answer = (yes: boolean) =>
-      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(yes);
-
-    it('does nothing when the restore is not confirmed', async () => {
-      await mount();
-      const ask = answer(false);
-      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
-      await vi.waitFor(() => expect(ask).toHaveBeenCalled());
-      expect(ask.mock.calls[0]![0]).toMatchObject({ params: [1], danger: true });
-      expect(localStorage.getItem('pv:arena:coins')).toBeNull();
-    });
-
-    it('replaces the local progress with the confirmed backup', async () => {
-      localStorage.setItem('pv:spire:meta', '{"v":1,"data":{}}');
-      await mount();
-      answer(true);
-      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
-      await vi.waitFor(() =>
-        expect(localStorage.getItem('pv:arena:coins')).toBe('{"v":1,"data":5}'),
-      );
-      expect(localStorage.getItem('pv:spire:meta')).toBeNull();
-    });
-
-    it('reports a restore that could not be written', async () => {
-      await mount();
-      answer(true);
-      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-        throw new Error('quota');
-      });
-      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
-      await vi.waitFor(() =>
-        expect(toast.show).toHaveBeenCalledWith(
-          expect.objectContaining({ title: 'Import failed' }),
-        ),
-      );
-    });
-
-    it('rejects an oversized file before reading it', async () => {
-      await mount();
-      const input = root().querySelector<HTMLInputElement>('input[type="file"]')!;
-      const big = new File(['x'], 'save.json');
-      Object.defineProperty(big, 'size', { value: 20_000_000 });
-      Object.defineProperty(input, 'files', { value: [big], configurable: true });
-      input.dispatchEvent(new Event('change'));
-      await vi.waitFor(() =>
-        expect(toast.show).toHaveBeenCalledWith(
-          expect.objectContaining({ text: 'The backup is too large.' }),
-        ),
-      );
-    });
-
-    it('resets all progress only after confirmation and keeps settings', async () => {
-      localStorage.setItem('pv:arena:coins', '{"v":1,"data":5}');
-      // A preference that survives the reset (not the locale: that would leak German into
-      // later spec files, which share one environment).
-      localStorage.setItem('sfx:volume', '0.3');
-      await mount();
-      const ask = answer(false);
-      const reset = Array.from(root().querySelectorAll<HTMLButtonElement>('button')).find((b) =>
-        b.textContent!.includes('Reset all progress'),
-      )!;
-      reset.click();
-      await vi.waitFor(() => expect(ask).toHaveBeenCalled());
-      expect(localStorage.getItem('pv:arena:coins')).not.toBeNull();
-      ask.mockResolvedValue(true);
-      reset.click();
-      await vi.waitFor(() => expect(localStorage.getItem('pv:arena:coins')).toBeNull());
-      expect(localStorage.getItem('sfx:volume')).toBe('0.3');
-      localStorage.removeItem('sfx:volume');
-    });
-
-    const volt = {
-      id: 25,
-      nickname: 'Volt',
-      ability: 'static',
-      moves: [],
-      level: 12,
-      natureName: 'Timid',
-    };
-    const resetButton = () =>
-      [...root().querySelectorAll<HTMLButtonElement>('button')].find((b) =>
-        b.textContent!.includes('Reset all progress'),
-      )!;
-
-    it('keeps the cached Pokémon data when offline', async () => {
-      await mount();
-      const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-      byText('Refresh Pokémon data')!.click();
-      await flush();
-      expect(cache.clearApiCache).not.toHaveBeenCalled();
-      expect(toast.show).toHaveBeenCalledWith(
-        expect.objectContaining({ title: 'You are offline' }),
-      );
-      online.mockReturnValue(true);
-      byText('Refresh Pokémon data')!.click();
-      await flush();
-      expect(cache.clearApiCache).toHaveBeenCalledTimes(1);
-      online.mockRestore();
-    });
-
-    it('keeps a live service from writing old state back after a reset', async () => {
-      localStorage.setItem('pv:arena:coins', '{"v":1,"data":5}');
-      await mount();
-      answer(true);
-      resetButton().click();
-      await vi.waitFor(() => expect(localStorage.getItem('pv:arena:coins')).toBeNull());
-      // e.g. the RPG flushing on `pagehide` while the page reloads
-      expect(TestBed.inject(SaveService).write('arena:coins', 5)).toBe(false);
-      expect(localStorage.getItem('pv:arena:coins')).toBeNull();
-    });
-
-    it('keeps a live service from overwriting a restored backup', async () => {
-      await mount();
-      answer(true);
-      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
-      await vi.waitFor(() => expect(localStorage.getItem('pv:arena:coins')).not.toBeNull());
-      TestBed.inject(SaveService).write('arena:coins', 999);
-      expect(localStorage.getItem('pv:arena:coins')).toBe('{"v":1,"data":5}');
-    });
-
-    it('lets saving continue when the restore failed', async () => {
-      await mount();
-      answer(true);
-      const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-        throw new Error('quota');
-      });
-      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
-      await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
-      spy.mockRestore();
-      expect(TestBed.inject(SaveService).write('arena:coins', 7)).toBe(true);
-    });
-
-    it('exports a roster that still lives in the old IndexedDB slot', async () => {
-      cache.loadState.mockResolvedValue([volt]);
-      let blob: Blob | undefined;
-      (URL.createObjectURL as ReturnType<typeof vi.fn>).mockImplementation((b: Blob) => {
-        blob = b;
-        return 'blob:fake';
-      });
-      await mount();
-      root().querySelector<HTMLButtonElement>('.data-actions .btn')!.click();
-      await vi.waitFor(() => expect(blob).toBeDefined());
-      const json = JSON.parse(await blob!.text()) as { entries: Record<string, string> };
-      expect(json.entries['pv:team-builder:roster']).toContain('Volt');
-      expect(cache.deleteState).toHaveBeenCalledWith('team-builder:roster');
-    });
-
-    it('still exports when the old slot cannot be read', async () => {
-      cache.loadState.mockRejectedValue(new Error('idb'));
-      await mount();
-      root().querySelector<HTMLButtonElement>('.data-actions .btn')!.click();
-      await vi.waitFor(() => expect(anchorClick).toHaveBeenCalled());
-    });
-
-    it('does not let the old roster come back after a reset or a restore', async () => {
-      localStorage.setItem('pv:team-builder:roster', JSON.stringify({ v: 1, data: [volt] }));
-      await mount();
-      answer(true);
-      resetButton().click();
-      await vi.waitFor(() => expect(cache.deleteState).toHaveBeenCalledWith('team-builder:roster'));
-      expect(localStorage.getItem('pv:team-builder:roster')).toBeNull();
-
-      cache.deleteState.mockClear();
-      await importFile(backupFile({ 'pv:arena:coins': '{"v":1,"data":5}' }));
-      await vi.waitFor(() => expect(cache.deleteState).toHaveBeenCalledWith('team-builder:roster'));
     });
   });
 });

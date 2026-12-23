@@ -219,6 +219,17 @@ describe('SettingsComponent', () => {
     expect(localStorage.getItem('pv:battle:coach')).toBe('on');
   });
 
+  it('holds backup and reset', async () => {
+    await mount();
+    for (const label of [
+      'Export save',
+      'Import save',
+      'Refresh Pokémon data',
+      'Reset all progress',
+    ])
+      expect(byText(label), label).toBeDefined();
+  });
+
   it('says that movement follows the device', async () => {
     await mount();
     expect(text()).toContain('reduce motion');

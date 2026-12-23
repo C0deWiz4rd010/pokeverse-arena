@@ -85,7 +85,7 @@ export class SaveService implements KeyValueStore {
     this.toast.show(
       {
         title: 'Progress could not be saved',
-        text: 'Browser storage is full or blocked. Export your save from the Profile page.',
+        text: 'Browser storage is full or blocked. Export your save from the Settings page.',
         icon: 'download',
         kind: 'info',
       },

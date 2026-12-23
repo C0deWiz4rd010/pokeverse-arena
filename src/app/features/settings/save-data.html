@@ -1,0 +1,40 @@
+<h2 class="h">{{ 'Your data' | t }}</h2>
+<p class="note">
+  {{
+    'Saves live only in this browser. Export a backup before clearing site data or switching devices.'
+      | t
+  }}
+</p>
+<div class="actions">
+  <button type="button" class="btn export-btn" (click)="data.exportSave()">
+    <pv-icon name="download" /> {{ 'Export save' | t }}
+  </button>
+  <!-- A real button (keyboard and switch access); the file input itself stays out of the tab order. -->
+  <input
+    #saveFile
+    class="sr-only"
+    type="file"
+    tabindex="-1"
+    aria-hidden="true"
+    accept="application/json,.json"
+    (change)="importFile($event)"
+  />
+  <button type="button" class="btn import-btn" (click)="saveFile.click()">
+    <pv-icon name="upload" /> {{ 'Import save' | t }}
+  </button>
+  <!-- aria-disabled, not disabled: the button keeps the keyboard focus while the cache empties. -->
+  <button
+    type="button"
+    class="btn refresh-btn"
+    [attr.aria-disabled]="data.refreshing()"
+    (click)="data.refreshData()"
+  >
+    <pv-icon name="refresh-cw" /> {{ 'Refresh Pokémon data' | t }}
+  </button>
+</div>
+<div class="careful">
+  <p class="careful-label"><pv-icon name="triangle-alert" /> {{ 'Careful!' | t }}</p>
+  <button type="button" class="btn danger reset-btn" (click)="data.resetAll()">
+    <pv-icon name="trash-2" /> {{ 'Reset all progress' | t }}
+  </button>
+</div>
