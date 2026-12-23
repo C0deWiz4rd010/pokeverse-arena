@@ -13,6 +13,8 @@ import {
 import { BattleFxComponent } from '../../battle/pixi/battle-fx';
 import { COACH_RUNNER } from '../../battle/coach/coach-card';
 import { TournamentMatchComponent } from './tournament-match';
+import { appStore } from '../../../core/storage/envelope-store';
+import { readJournal } from '../../../game/progress/store';
 
 /**
  * Longer than any turn takes to play. Not `runAllTimersAsync`: spec files share one window, and an
@@ -285,6 +287,67 @@ describe('TournamentMatchComponent', () => {
     c.continue();
     // The foe's final HP is reported too (real KO counts in league standings).
     expect(outcomes).toEqual([{ playerWon: false, playerFinalHp: [0], foeFinalHp: [400] }]);
+  });
+
+  describe('battle diary', () => {
+    const diary = () => readJournal(appStore);
+
+    it('counts a win once, for the mode of the host, before the last turn has played', async () => {
+      const c = mount(
+        setupFor(
+          [bruiser('Alpha', { id: 6 }), bruiser('Beta', { id: 9 })],
+          [frail('Gamma', { id: 25 })],
+        ),
+      );
+      fixture.componentRef.setInput('diaryMode', 'spire');
+      press('1');
+      expect(c.done()).toBe(false);
+      expect(diary().modes).toEqual({ spire: { n: 1, w: 1 } });
+      await settle();
+      c.continue();
+      expect(diary().modes).toEqual({ spire: { n: 1, w: 1 } });
+      // Beta stayed on the bench.
+      expect(diary().recent).toMatchObject([
+        { m: 'spire', won: true, turns: 1, used: [6], foes: [25] },
+      ]);
+    });
+
+    it('lists everyone who was on the field, and nobody else', async () => {
+      const c = mount(
+        setupFor(
+          [
+            frail('Fragile', { id: 1 }),
+            { ...slayer('Slayer'), id: 2 },
+            frail('Benched', { id: 3 }),
+          ],
+          [
+            mon('Gamma', { id: 25, stats: { attack: 400, speed: 100, hp: 20, defense: 1 } }),
+            frail('Delta', { id: 26 }),
+          ],
+        ),
+      );
+      press('1'); // Fragile falls first
+      await settle();
+      expect(c.awaitingSwitch()).toBe(true);
+      expect(diary().recent).toEqual([]);
+      await Promise.all([c.onTraySelect(0, 1), settle()]);
+      await fightToTheEnd(c);
+      expect(c.playerWon()).toBe(true);
+      expect(diary().recent).toHaveLength(1);
+      expect(diary().recent[0]).toMatchObject({ m: 'tournament', used: [1, 2], foes: [25, 26] });
+    });
+
+    it('counts a loss, but not a fight that was left', async () => {
+      mount(setupFor([bruiser('Alpha')], [wall('Wallop')]));
+      press('1');
+      await settle();
+      fixture.destroy();
+      expect(diary().modes).toEqual({});
+
+      const c = mount(setupFor([frail('Fragile')], [slayer('Slayer')]));
+      await fightToTheEnd(c);
+      expect(diary().modes).toEqual({ tournament: { n: 1, w: 0 } });
+    });
   });
 
   it('settles the result exactly once, as soon as the battle ends', async () => {

@@ -211,7 +211,7 @@ export const APP_PAGES: readonly AppPage[] = [
     navLabel: 'Profile',
     title: 'Trainer Profile',
     icon: 'crown',
-    hint: 'Stats, saves & identity',
+    hint: 'Stats, records & identity',
     group: 'profile',
   },
   {
@@ -220,6 +220,14 @@ export const APP_PAGES: readonly AppPage[] = [
     title: 'Settings',
     icon: 'cog',
     hint: 'Language, sound and more',
+    group: 'profile',
+  },
+  {
+    path: '/diary',
+    navLabel: 'Battle Diary',
+    title: 'Battle Diary',
+    icon: 'clipboard-list',
+    hint: 'Battles and wins per mode',
     group: 'profile',
   },
 ];

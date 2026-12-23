@@ -161,7 +161,7 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
     },
   },
   '/profile': {
-    keywords: 'trainer save stats',
+    keywords: 'trainer stats records',
     home: {
       title: 'Trainer Profile',
       text: 'Your rank, records and achievements across every mode, in one place.',
@@ -170,7 +170,10 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
   },
   '/settings': {
     keywords:
-      'settings options sound music volume language colour color theme vibration shortcuts battle speed coach cry cries',
+      'settings options sound music volume language colour color theme vibration shortcuts battle speed coach cry cries backup export import save reset',
+  },
+  '/diary': {
+    keywords: 'diary history statistics stats battles fights wins won win rate',
   },
 };
 

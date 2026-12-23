@@ -95,7 +95,7 @@
   <a class="settings-card" routerLink="/settings">
     <span class="settings-icon" aria-hidden="true"><pv-icon name="cog" /></span>
     <span>
-      <strong>{{ 'Settings' | t }}</strong>
+      <strong>{{ 'Settings and backup' | t }}</strong>
       <span class="settings-sub">{{ 'Change language, sound, colours and more.' | t }}</span>
     </span>
   </a>
@@ -126,6 +126,14 @@
       </div>
     }
   </div>
+
+  <a class="settings-card" routerLink="/diary">
+    <span class="settings-icon" aria-hidden="true"><pv-icon name="clipboard-list" /></span>
+    <span>
+      <strong>{{ 'Battle Diary' | t }}</strong>
+      <span class="settings-sub">{{ 'Battles and wins per mode' | t }}</span>
+    </span>
+  </a>
 
   <div class="ach-head">
     <h2 class="h">{{ 'Achievements' | t }}</h2>
@@ -165,36 +173,4 @@
       </div>
     }
   </div>
-
-  <h2 class="h">{{ 'Your data' | t }}</h2>
-  <div class="data-actions">
-    <button type="button" class="btn card-btn" (click)="exportSave()">
-      <pv-icon name="download" /> {{ 'Export save' | t }}
-    </button>
-    <!-- A real button (keyboard and switch access); the file input itself stays out of the tab order. -->
-    <input
-      #saveFile
-      class="sr-only"
-      type="file"
-      tabindex="-1"
-      aria-hidden="true"
-      accept="application/json,.json"
-      (change)="importSave($event)"
-    />
-    <button type="button" class="btn card-btn import-btn" (click)="saveFile.click()">
-      <pv-icon name="upload" /> {{ 'Import save' | t }}
-    </button>
-  </div>
-  <p class="data-note">
-    {{
-      'Saves live only in this browser. Export a backup before clearing site data or switching devices.'
-        | t
-    }}
-  </p>
-  <button type="button" class="btn card-btn" (click)="refreshData()" [disabled]="refreshing()">
-    <pv-icon name="refresh-cw" /> {{ 'Refresh Pokémon data' | t }}
-  </button>
-  <button type="button" class="btn card-btn danger-btn" (click)="resetAll()">
-    <pv-icon name="trash-2" /> {{ 'Reset all progress' | t }}
-  </button>
 </section>

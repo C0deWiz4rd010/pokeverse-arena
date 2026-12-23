@@ -124,6 +124,7 @@
         <pv-tournament-match
           [setup]="setup"
           modeLabel="Arena"
+          diaryMode="arena"
           (settled)="onGymSettled($event)"
           (finished)="onGymFinished($event)"
         />
@@ -197,6 +198,7 @@
         <pv-tournament-match
           [setup]="setup"
           modeLabel="Champion Gauntlet"
+          diaryMode="gauntlet"
           (settled)="onGauntletSettled($event)"
           (finished)="onGauntletFinished($event)"
         />

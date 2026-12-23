@@ -244,6 +244,7 @@ describe('SpireComponent', () => {
     await vi.waitFor(() => expect(svc.phase()).toBe('battle'));
     await flush();
     expect(root().querySelector('.stub-foe')!.textContent).toBe('Rival Rex');
+    expect(root().querySelector('pv-tournament-match')!.getAttribute('diaryMode')).toBe('spire');
     expect(text()).toContain('Floor 1 / ' + TOTAL_FLOORS);
 
     root().querySelector<HTMLButtonElement>('.stub-win')!.click();

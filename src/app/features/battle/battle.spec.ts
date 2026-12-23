@@ -12,6 +12,8 @@ import type { Battler, BattleMove } from '../../game/engine';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { BattleComponent } from './battle';
 import { BattleFxComponent } from './pixi/battle-fx';
+import { appStore } from '../../core/storage/envelope-store';
+import { readJournal } from '../../game/progress/store';
 
 /**
  * Longer than any turn takes to play. Not `runAllTimersAsync`: spec files share one window, and an
@@ -430,6 +432,79 @@ describe('BattleComponent', () => {
     c.cycleSpeed();
     expect(c.speed()).toBe(2);
     expect(localStorage.getItem('pv:battle:speed')).toContain('2');
+  });
+
+  describe('battle diary', () => {
+    const modes = () => readJournal(appStore).modes;
+
+    it('counts a quick battle the moment it is decided, and its rematch as a new one', async () => {
+      roster = (id) => (id === 11 ? bruiser(id) : frail(id));
+      const c = mount();
+      await c.start();
+      press('1');
+      expect(c.phase()).toBe('fighting'); // the last turn is still playing
+      expect(modes()).toEqual({ quick: { n: 1, w: 1 } });
+      await settle();
+      expect(readJournal(appStore).recent).toMatchObject([
+        { m: 'quick', won: true, turns: 1, used: [11], foes: [22] },
+      ]);
+      c.rematch();
+      await fightToTheEnd(c);
+      expect(modes()).toEqual({ quick: { n: 2, w: 2 } });
+    });
+
+    it('counts the daily battle once a day, however often it is replayed', async () => {
+      const m = dailyMatchup(dailyKey());
+      roster = (id) => (id === m.playerId ? frail(id) : slayer(id));
+      const c = mount();
+      await c.startDaily();
+      await fightToTheEnd(c);
+      expect(modes()).toEqual({ daily: { n: 1, w: 0 } });
+      c.rematch();
+      await fightToTheEnd(c);
+      // The setup page offers a replay of today's battle, too.
+      c.newBattle();
+      await c.startDaily();
+      await fightToTheEnd(c);
+      expect(c.phase()).toBe('done');
+      expect(modes()).toEqual({ daily: { n: 1, w: 0 } });
+    });
+
+    it('counts a daily battle that was left and then fought to the end', async () => {
+      const m = dailyMatchup(dailyKey());
+      roster = (id) => (id === m.playerId ? bruiser(id) : frail(id));
+      await mount().startDaily();
+      fixture.destroy();
+      const c = mount();
+      await c.startDaily();
+      // For the streak the attempt that was left is a loss; the diary has seen nothing yet.
+      expect(localStorage.getItem('pv:daily:record')).toContain('"plays":1');
+      expect(modes()).toEqual({});
+      await fightToTheEnd(c);
+      expect(modes()).toEqual({ daily: { n: 1, w: 1 } });
+      c.newBattle();
+      await c.startDaily();
+      await fightToTheEnd(c);
+      expect(modes()).toEqual({ daily: { n: 1, w: 1 } });
+    });
+
+    it('books a daily battle that ends after midnight on its own day', async () => {
+      vi.setSystemTime(new Date('2026-12-23T23:59:00Z'));
+      const c = mount();
+      roster = (id) =>
+        id === dailyMatchup('2026-12-23').playerId || id === dailyMatchup('2026-12-24').playerId
+          ? bruiser(id)
+          : frail(id);
+      await c.startDaily();
+      vi.setSystemTime(new Date('2026-12-24T00:01:00Z'));
+      await fightToTheEnd(c);
+      expect(readJournal(appStore).days.map((d) => d.d)).toEqual(['2026-12-23']);
+      // So the battle of the new day still counts.
+      c.newBattle();
+      await c.startDaily();
+      await fightToTheEnd(c);
+      expect(modes()).toMatchObject({ daily: { n: 2 } });
+    });
   });
 
   describe('daily challenge', () => {

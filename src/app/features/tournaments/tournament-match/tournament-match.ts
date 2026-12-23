@@ -57,6 +57,8 @@ import {
 } from '../../../game/battle/highlight';
 import { BattleJournal } from '../../../game/coach/record';
 import type { BattleRecord } from '../../../game/coach/types';
+import { recordProgress } from '../../../core/progress/record';
+import { battleReport, type BattleMode } from '../../../game/progress/events';
 import { CoachCardComponent } from '../../battle/coach/coach-card';
 import { HighlightCardComponent } from '../../battle/highlight/highlight-card';
 import { toFighterState } from '../../battle/highlight/fighter-state';
@@ -131,6 +133,8 @@ export class TournamentMatchComponent extends BattlePresenterBase {
   readonly setup = input.required<PlayerMatchSetup>();
   /** Where the fight happens (English source text), for the highlight card. */
   readonly modeLabel = input('Tournament');
+  /** The mode the battle diary counts this fight for. */
+  readonly diaryMode = input<BattleMode>('tournament');
   /** The way out after a loss; only a host with a bracket names one. */
   readonly backLabel = input('Continue');
   /**
@@ -166,6 +170,8 @@ export class TournamentMatchComponent extends BattlePresenterBase {
   protected readonly record = signal<BattleRecord | null>(null);
   private recorder: HighlightRecorder | null = null;
   private journal: BattleJournal | null = null;
+  /** Who has been on the field, per side (for the battle diary). */
+  private fielded: readonly [Set<Battler>, Set<Battler>] = [new Set(), new Set()];
 
   protected readonly boss = signal<BossView>(NO_BOSS);
   protected readonly omens = computed(() => this.setup().rules?.omens ?? []);
@@ -447,7 +453,17 @@ export class TournamentMatchComponent extends BattlePresenterBase {
   private settle(): void {
     if (this.settledSent || !this.tb?.state.finished) return;
     this.settledSent = true;
-    this.settled.emit(this.outcome());
+    const outcome = this.outcome();
+    this.settled.emit(outcome);
+    recordProgress(
+      battleReport({
+        mode: this.diaryMode(),
+        won: outcome.playerWon,
+        turns: this.tb.state.turn,
+        used: this.fielded[0],
+        foes: this.fielded[1],
+      }),
+    );
   }
 
   private ready(): boolean {
@@ -482,6 +498,7 @@ export class TournamentMatchComponent extends BattlePresenterBase {
       teraLocked: s.teraLocked,
       noSwitch: s.noSwitch,
     });
+    this.fielded = [new Set([this.tb.active(0).battler]), new Set([this.tb.active(1).battler])];
     this.recorder = new HighlightRecorder(
       [toFighterState(this.tb.active(0)), toFighterState(this.tb.active(1))],
       [this.tb.survivors(0), this.tb.survivors(1)],
@@ -573,8 +590,12 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     this.busy.set(false);
   }
 
-  /** Hand every event list of the engine to the coach's journal and the highlight recorder. */
+  /** Hand every event list of the engine to the coach's journal, the highlights and the diary. */
   private note(events: readonly BattleEvent[]): void {
+    for (const ev of events) {
+      const entered = ev.kind === 'switch' && this.tb?.switchSnapshot(ev);
+      if (entered) this.fielded[ev.side].add(entered.battler);
+    }
     this.journal?.events(events);
     this.recorder?.record(events, (ev): FighterState | undefined => {
       const snapshot = this.tb?.switchSnapshot(ev);

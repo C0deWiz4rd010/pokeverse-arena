@@ -15,6 +15,8 @@ import {
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { DailyService } from './daily.service';
 import { buildShareText, turnEmoji } from '../../game/daily/daily';
+import { isRecorded, recordProgress } from '../../core/progress/record';
+import { battleReport } from '../../game/progress/events';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { Battle, abilityName, itemName, type Battler, type SideIndex } from '../../game/engine';
 import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
@@ -354,6 +356,7 @@ export class BattleComponent extends BattlePresenterBase {
     if (!this.battle || this.busy() || this.phase() !== 'fighting') return;
     this.busy.set(true);
     const events = this.battle.takeTurn(index);
+    if (this.battle.state.finished) this.writeDiary(this.battle);
     // One against one: nobody ever enters mid-fight.
     this.recorder?.record(events, () => undefined);
     if (this.mode() === 'daily') this.dailyMarks.push(turnEmoji(events));
@@ -368,6 +371,26 @@ export class BattleComponent extends BattlePresenterBase {
       if (this.mode() === 'daily' && this.dailyRun?.counts)
         this.daily.report(this.battle.state.winner === 0);
     }
+  }
+
+  /**
+   * Count the decided battle, before its last turn has played: leaving now keeps it. The daily
+   * battle replays the same luck, so only the first one of its day that is fought to the end
+   * counts. The diary itself is asked: the daily record also books an attempt that was left.
+   */
+  private writeDiary(battle: Battle): void {
+    const daily = this.mode() === 'daily' ? this.dailyRun : null;
+    if (daily && (!daily.counts || isRecorded('daily', daily.key))) return;
+    recordProgress(
+      battleReport({
+        mode: daily ? 'daily' : 'quick',
+        won: battle.state.winner === 0,
+        turns: battle.state.turn,
+        used: [battle.player.battler],
+        foes: [battle.opponent.battler],
+      }),
+      daily?.key,
+    );
   }
 
   /** Copy (or natively share) the Wordle-style result of a daily run. */

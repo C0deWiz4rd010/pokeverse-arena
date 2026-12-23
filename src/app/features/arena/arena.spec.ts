@@ -141,6 +141,7 @@ describe('ArenaComponent', () => {
     expect(svc().status()).toBe('battle');
     expect(el().querySelector('.leader-line')!.textContent).toContain(first.dialogue.intro);
     expect(el().querySelector('.stub-match')!.textContent).toBe(first.name);
+    expect(el().querySelector('pv-tournament-match')!.getAttribute('diaryMode')).toBe('arena');
 
     matchStub().finished.emit({ playerWon: true, playerFinalHp: [10, 10, 10] });
     fixture.detectChanges();
@@ -236,6 +237,7 @@ describe('ArenaComponent', () => {
       await flush();
       expect(svc().status()).toBe('gauntlet');
       expect(el().querySelector('.leader-line.gauntlet')!.textContent).toContain('Elite 1');
+      expect(el().querySelector('pv-tournament-match')!.getAttribute('diaryMode')).toBe('gauntlet');
 
       matchStub().finished.emit({ playerWon: true, playerFinalHp: [5, 5, 5] });
       await flush();

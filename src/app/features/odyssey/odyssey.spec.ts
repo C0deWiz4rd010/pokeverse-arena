@@ -221,6 +221,7 @@ describe('OdysseyComponent', () => {
     await vi.waitFor(() => expect(svc.phase()).toBe('battle'));
     await flush();
     expect(root().querySelector('.stub-foe')!.textContent).toBe('Wild Encounter');
+    expect(root().querySelector('pv-tournament-match')!.getAttribute('diaryMode')).toBe('odyssey');
 
     root().querySelector<HTMLButtonElement>('.stub-win')!.click();
     await vi.waitFor(() => expect(svc.phase()).toBe('catch'));

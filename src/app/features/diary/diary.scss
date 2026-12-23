@@ -1,0 +1,117 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+  width: min(760px, 100%);
+  margin-inline: auto;
+  padding-bottom: var(--space-7);
+}
+
+.since {
+  margin: 0 0 var(--space-4);
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+
+  @include up(sm) {
+    gap: var(--space-3);
+  }
+  div {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    padding: var(--space-3) var(--space-1);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    background: var(--glass);
+    text-align: center;
+  }
+  dt {
+    font-size: var(--fs-xs);
+    color: var(--text-dim);
+  }
+  dd {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+h2 {
+  @include section-title;
+}
+
+.modes {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+}
+.icon {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  color: var(--accent-3);
+}
+// On a narrow phone the wins move below a long name.
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+.name {
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.won {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  }
+}
+
+.note {
+  margin: var(--space-4) 0 0;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}

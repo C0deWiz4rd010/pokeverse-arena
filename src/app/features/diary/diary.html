@@ -1,0 +1,51 @@
+<section class="diary">
+  <pv-page-header
+    icon="clipboard-list"
+    [title]="'Battle Diary' | t"
+    [subtitle]="'Your battles in numbers' | t"
+  />
+
+  @if (total().n) {
+    @if (journal().since; as since) {
+      <p class="since">{{ 'Counting since {0}' | t: [since | pvDate] }}</p>
+    }
+    <dl class="totals">
+      <div>
+        <dt>{{ 'Battles' | t }}</dt>
+        <dd>{{ total().n | pvNumber }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'Won' | t }}</dt>
+        <dd>{{ total().w | pvNumber }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'Win rate' | t }}</dt>
+        <dd>{{ winRate() | pvPercent }}</dd>
+      </div>
+    </dl>
+
+    <h2>{{ 'By mode' | t }}</h2>
+    <ul class="modes">
+      @for (m of modes(); track m.id) {
+        <li>
+          <span class="icon" aria-hidden="true"><pv-icon [name]="m.icon" /></span>
+          <span class="line">
+            <span class="name">{{ m.label | t }}</span>
+            <span class="won">{{ '{0} of {1} won' | t: [m.w | pvNumber, m.n | pvNumber] }}</span>
+          </span>
+          <span class="bar" aria-hidden="true"><span [style.width.%]="m.rate * 100"></span></span>
+        </li>
+      }
+    </ul>
+  } @else {
+    <pv-state
+      kind="empty"
+      icon="clipboard-list"
+      [title]="'Your diary is still empty.'"
+      text="From now on it counts your battles."
+      actionLabel="Start a battle"
+      (action)="startBattle()"
+    />
+  }
+  <p class="note">{{ 'Battles in the Adventure and duels are not counted.' | t }}</p>
+</section>

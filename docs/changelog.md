@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.5 — 2026-12-23
+
+**A diary of your battles**
+
+- New page "Battle Diary" in the Profile menu: see how many battles you have fought and won, in all and in each mode.
+- It counts quick battles, the Daily Challenge, Arena, Champion Gauntlet, tournaments, Spire and Odyssey.
+- Counting starts with this version, and the page tells you since which day it counts.
+
 ## v3.6.4 — 2026-12-23
 
 **What is new, on the start page**

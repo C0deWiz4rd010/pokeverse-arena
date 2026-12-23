@@ -30,8 +30,9 @@ For the milestones see [../roadmap.md](../roadmap.md), for the folder structure 
 | Fusion Lab (deterministic splicing, Fusion Dex, share links) | [fusion-lab.md](fusion-lab.md) | `/fusion` |
 | Contest Hall (Poffins, multi-round appeals, ranks) | [contest.md](contest.md) | `/contest` |
 | Stat Showdown (higher-or-lower duel) | [showdown.md](showdown.md) | `/showdown` |
-| Trainer Profile (progress, achievements, backup) | [profile.md](profile.md) | `/profile` |
-| Settings (language, colours, sound, music, cries, vibration, shortcut keys, battle speed, coach) | [settings.md](settings.md) | `/settings` |
+| Trainer Profile (progress, achievements) | [profile.md](profile.md) | `/profile` |
+| Settings (language, colours, sound, music, cries, vibration, shortcut keys, battle speed, coach, backup and reset) | [settings.md](settings.md) | `/settings` |
+| Battle Diary (battles and wins per mode) | [diary.md](diary.md) | `/diary` |
 | ⌘K Command Palette (search, actions, recents) | [command-palette.md](command-palette.md) | global |
 
 The Adventure (RPG) is documented separately: [rpg.md](rpg.md) and the finished `rpg-*.md` plans in [../archive/](../archive/).
