@@ -5,13 +5,15 @@ One page for everything the player can change about how the app looks, sounds an
 ## What it does
 
 - **Language**: English or Deutsch.
-- **Colours**: the accent palette (Aurora, Ember, Verdant, Sakura, Solar).
+- **Colours**: the accent palette (Aurora, Ember, Verdant, Sakura, Solar and the ones bought in the [coin shop](shop.md)).
 - **Sound**: sound effects on/off with volume, Adventure music on/off with its own volume, and Pokémon cries on/off.
 - **Vibration and keys**: haptic feedback (shown only on devices that support vibration) and single-key shortcuts. A line
   below says that movement follows the device's "reduce motion" setting; the app has no switch of its own for it.
 - **Battle**: battle speed (1×, 2× or 3×) and the battle coach on/off.
 - **Your data**: export every save to `pokeverse-save-<date>.json`, import such a file (after a confirmation it replaces the
   progress on this device), refresh the cached Pokémon data, and, set apart under "Careful!", reset all progress.
+- **Save capsules**: named copies of the whole save that stay in this browser, at most five. Each one can be brought back or
+  deleted. Before a capsule is brought back the game keeps a safety copy by itself; the newest three of those stay.
 - **What's new**: every release note, folded away at the end of the page. "Read all" on the Home card opens it
   (`#/settings#whats-new`).
 
@@ -20,23 +22,27 @@ the command palette, which also finds it by what can be done here ("music", "spe
 
 ## Files
 
-| Path | Responsibility |
-| ---- | -------------- |
-| `src/app/features/settings/settings.ts`, `settings.html`, `settings.scss` | Page: pickers, switches and volume sliders. Keeps only the battle speed and the coach choice as signals of its own. |
-| `src/app/features/settings/save-data.ts`, `save-data.html`, `save-data.scss` | The "Your data" card at the end of the page. |
-| `src/app/features/settings/save-data.service.ts` | `SaveDataService`: export, import, data refresh and reset. |
-| `src/app/features/whats-new/whats-new-list.ts` | The "What's new" section at the end of the page. |
-| `src/app/features/whats-new/notes.ts` | The release notes in English and German, written by hand for each release. |
-| `src/app/core/storage/backup.ts` | `buildBackup`, `parseBackup`, `applyRestore`, `resetProgress`: which keys count, validation, rollback. |
-| `src/app/core/update/page-reload.ts` | `PAGE_RELOAD`: reloads the page, replaceable in specs. |
-| `src/app/core/i18n/i18n.service.ts` | Language and its lazy dictionary. |
-| `src/app/core/theme/theme.service.ts` | Accent palettes (`theme:accent`), overrides the `--accent*` tokens on `<html>`; `choices()` lists the palettes the picker offers. |
-| `src/app/core/audio/sfx.service.ts`, `music.service.ts` | Sound effects and music: on/off and volume. |
-| `src/app/core/audio/cry.service.ts` | Pokémon cries on/off (`cry:muted`), shared with the mute button in the Pokédex. |
-| `src/app/core/battle/battle-speed.ts` | Reads and writes the battle speed (`pv:battle:speed`); a bad value counts as 1×. |
-| `src/app/core/battle/coach-preference.ts` | Reads and writes the coach choice (`pv:battle:coach`); on until switched off. |
-| `src/app/core/haptics/haptics.service.ts` | Vibration on/off. |
-| `src/app/core/ui/keyboard.ts` | `ShortcutsService`: single-key shortcuts on/off (WCAG 2.1.4). |
+| Path                                                                         | Responsibility                                                                                                                    |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/features/settings/settings.ts`, `settings.html`, `settings.scss`    | Page: pickers, switches and volume sliders. Keeps only the battle speed and the coach choice as signals of its own.               |
+| `src/app/features/settings/save-data.ts`, `save-data.html`, `save-data.scss` | The "Your data" card at the end of the page.                                                                                      |
+| `src/app/features/settings/save-data.service.ts`                             | `SaveDataService`: export, import, data refresh and reset.                                                                        |
+| `src/app/features/settings/capsules.ts`, `capsules.html`, `capsules.scss`    | The "Save capsules" card after "Your data".                                                                                       |
+| `src/app/features/settings/capsules.service.ts`                              | `CapsulesService`: keep, bring back and delete, with questions and messages.                                                      |
+| `src/app/features/settings/capsule.store.ts`                                 | `CapsuleStore`: the IndexedDB database `pokeverse-capsules`; no call throws.                                                      |
+| `src/app/game/save/capsules.ts`                                              | Names, limits and order of capsules, and which safety copy makes room for a new one.                                              |
+| `src/app/features/whats-new/whats-new-list.ts`                               | The "What's new" section at the end of the page.                                                                                  |
+| `src/app/features/whats-new/notes.ts`                                        | The release notes in English and German, written by hand for each release.                                                        |
+| `src/app/core/storage/backup.ts`                                             | `buildBackup`, `parseBackup`, `applyRestore`, `resetProgress`: which keys count, validation, rollback.                            |
+| `src/app/core/update/page-reload.ts`                                         | `PAGE_RELOAD`: reloads the page, replaceable in specs.                                                                            |
+| `src/app/core/i18n/i18n.service.ts`                                          | Language and its lazy dictionary.                                                                                                 |
+| `src/app/core/theme/theme.service.ts`                                        | Accent palettes (`theme:accent`), overrides the `--accent*` tokens on `<html>`; `choices()` lists the palettes the picker offers. |
+| `src/app/core/audio/sfx.service.ts`, `music.service.ts`                      | Sound effects and music: on/off and volume.                                                                                       |
+| `src/app/core/audio/cry.service.ts`                                          | Pokémon cries on/off (`cry:muted`), shared with the mute button in the Pokédex.                                                   |
+| `src/app/core/battle/battle-speed.ts`                                        | Reads and writes the battle speed (`pv:battle:speed`); a bad value counts as 1×.                                                  |
+| `src/app/core/battle/coach-preference.ts`                                    | Reads and writes the coach choice (`pv:battle:coach`); on until switched off.                                                     |
+| `src/app/core/haptics/haptics.service.ts`                                    | Vibration on/off.                                                                                                                 |
+| `src/app/core/ui/keyboard.ts`                                                | `ShortcutsService`: single-key shortcuts on/off (WCAG 2.1.4).                                                                     |
 
 ## How it works
 
@@ -50,9 +56,20 @@ the command palette, which also finds it by what can be done here ("music", "spe
   vibration is off because the device asks for reduced motion.
 - "Reset all progress" keeps these preferences (`PREFERENCE_KEYS` in `core/storage/backup.ts`). A new preference needs an
   entry there.
-- Import and reset first move a team still kept in IndexedDB into the save, then seal the `SaveService` until the page has
-  reloaded. So no open mode (the Adventure saves on `pagehide`) can write its old state back. If a restore fails, the
+- Import, reset and bringing back a capsule start with `SaveDataService.beginReplace`: the other open tabs write their last
+  state and stop writing (`SaveService.holdOthers`), a team still kept in IndexedDB moves into the save, then the
+  `SaveService` is sealed until the page has reloaded. So no open mode (the Adventure saves on `pagehide`) can write its old state back. If a restore fails, the
   previous save is put back and saving goes on.
+- Bringing back a capsule: its content passes `parseBackup` like an imported file. If parts of it are damaged or come from a
+  newer version, the question says that they will be missing; if nothing is usable, the capsule is refused. After the
+  question `beginReplace` runs, the safety copy is stored, and only then `applyRestore`. Without a complete safety copy
+  nothing changes. The settings in a capsule are left out, so today's stay.
+- Limits are checked in the same IndexedDB transaction that writes, so two tabs cannot exceed them together. The player's own
+  capsules never go by themselves, and a reset keeps all capsules.
+- Once the save is replaced the other tabs reload (`SaveService.announceReplaced`); if it was not, they go on saving
+  (`releaseOthers`), and by themselves after 15 seconds in case the tab that asked was closed. A tab that hears of it too
+  late only stops writing, so its last steps are missing from the safety copy.
+- State that is not written at every change registers with `SaveService.onCopy`, so exports and capsules hold it.
 - Export takes every key the app owns, so what a new feature stores through `SaveService` is included without a change here;
   [../storage.md](../storage.md) lists what is left out.
 - Offline the Pokémon data is not refreshed: the cache is all there is.
@@ -75,6 +92,10 @@ the command palette, which also finds it by what can be done here ("music", "spe
   hints, and no haptics switch without vibration.
 - `src/app/features/settings/save-data.spec.ts`: export, import and reset with their confirmations and errors, no old
   Adventure save or team after a restore or a reset, data refresh on- and offline.
+- `src/app/features/settings/capsules.spec.ts`: keep, delete and bring back; the safety copy comes first, full storage, roll
+  back, damaged capsules, no IndexedDB, and an open Adventure that must not write itself back.
+- `src/app/features/settings/capsule.store.spec.ts`, `src/app/game/save/capsules.spec.ts`: all-or-nothing writes, two tabs at
+  once, limits, names and damaged rows.
 - `src/app/features/whats-new/whats-new-list.spec.ts`, `notes.spec.ts`: the list in both languages, opened by the link;
   order, versions and length of the notes.
 - `src/app/core/battle/battle-speed.spec.ts`: stored speeds and bad values.

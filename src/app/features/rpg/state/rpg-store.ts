@@ -69,7 +69,12 @@ export class RpgStore {
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', this.flush);
-    inject(DestroyRef).onDestroy(() => {
+    const destroyRef = inject(DestroyRef);
+    this.storage.onCopy(() => {
+      this.flush();
+      return !this.unsaved();
+    }, destroyRef);
+    destroyRef.onDestroy(() => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', this.flush);
     });
@@ -164,11 +169,15 @@ export class RpgStore {
     this.toastTimer = setTimeout(() => this.toast.set(null), ms);
   }
 
-  /** Save when the page is hidden/closed — per-step persistence alone can lose the last moves. */
+  /** Save when the page is hidden/closed or the save is copied — per-step persistence alone can lose the last moves. */
   private readonly flush = (): void => {
     // An untouched state must not overwrite what another tab or a restore wrote meanwhile.
-    if (this.phase() !== 'title' && JSON.stringify(this.game()) !== this.persisted) this.persist();
+    if (this.unsaved()) this.persist();
   };
+
+  private unsaved(): boolean {
+    return this.phase() !== 'title' && JSON.stringify(this.game()) !== this.persisted;
+  }
 
   /** Slot 1 stays on the legacy key so existing adventures keep working. */
   private keyFor(slot: number): string {

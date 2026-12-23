@@ -18,6 +18,7 @@ import { ShortcutsService } from '../../core/ui/keyboard';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { RadioGroupDirective } from '../../core/ui/radio-group/radio-group';
 import { WhatsNewListComponent } from '../whats-new/whats-new-list';
+import { CapsulesComponent } from './capsules';
 import { SaveDataComponent } from './save-data';
 
 /** Everything the player can change: language, colours, sound, vibration, keys, battles and the save. */
@@ -30,6 +31,7 @@ import { SaveDataComponent } from './save-data';
     IconComponent,
     RadioGroupDirective,
     SaveDataComponent,
+    CapsulesComponent,
     WhatsNewListComponent,
   ],
   templateUrl: './settings.html',

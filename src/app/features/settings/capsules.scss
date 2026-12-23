@@ -1,0 +1,104 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+  margin-top: 1.2rem;
+  padding: 1rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass);
+}
+
+.h {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.note {
+  margin: 0.5rem 0 0;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+.none {
+  margin: 0.8rem 0 0;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.keep {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+
+  label {
+    font-weight: 700;
+    font-size: 0.9rem;
+  }
+  input {
+    min-width: 0;
+    // Not min-height: the shared rule for inputs in theme.scss would win.
+    height: 44px;
+    padding: 0.5rem 0.8rem;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+  }
+}
+.count {
+  width: fit-content;
+  margin: 1.1rem 0 0.5rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+ul {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.8rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.info {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+
+  strong {
+    overflow-wrap: anywhere;
+  }
+}
+.auto,
+.sub {
+  font-size: 0.82rem;
+}
+.sub {
+  color: var(--text-dim);
+}
+.btn {
+  min-height: 44px;
+}
+
+@include up(md) {
+  .keep {
+    grid-template-columns: auto minmax(0, 18rem) auto;
+    justify-content: start;
+    align-items: center;
+    gap: 0.8rem;
+  }
+  li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+  }
+}

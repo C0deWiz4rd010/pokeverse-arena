@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CacheService } from '../../core/cache/cache.service';
-import { SaveService } from '../../core/storage/save.service';
+import { OTHER_TABS_WAIT, SaveService } from '../../core/storage/save.service';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { PAGE_RELOAD } from '../../core/update/page-reload';
@@ -10,6 +10,7 @@ import { RpgStore } from '../rpg/state/rpg-store';
 import { SaveDataComponent } from './save-data';
 
 const COINS = 'pv:arena:coins';
+const OWNED = 'pv:shop:owned';
 const ROSTER = 'pv:team-builder:roster';
 const RPG = 'pv:rpg:save';
 const FIVE = '{"v":1,"data":5}';
@@ -74,6 +75,7 @@ describe('SaveDataComponent', () => {
         { provide: ToastService, useValue: toast },
         { provide: CacheService, useValue: cache },
         { provide: PAGE_RELOAD, useValue: reload },
+        { provide: OTHER_TABS_WAIT, useValue: 0 },
       ],
     });
     anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
@@ -251,11 +253,32 @@ describe('SaveDataComponent', () => {
       quota.mockRestore();
       expect(TestBed.inject(SaveService).write('arena:coins', 7)).toBe(true);
     });
+
+    it.each(['import', 'reset'] as const)(
+      'lets the other tabs write their last state before an %s',
+      async (what) => {
+        localStorage.setItem(COINS, FIVE);
+        mount();
+        answer(true);
+        const save = TestBed.inject(SaveService);
+        const order: string[] = [];
+        vi.spyOn(save, 'holdOthers').mockImplementation(() => {
+          order.push(`hold with ${localStorage.getItem(COINS)}`);
+          return Promise.resolve();
+        });
+        vi.spyOn(save, 'announceReplaced').mockImplementation(() => void order.push('replaced'));
+        if (what === 'import') importText(backupFile({ [COINS]: '{"v":1,"data":9}' }));
+        else button('reset').click();
+        await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+        expect(order).toEqual([`hold with ${FIVE}`, 'replaced']);
+      },
+    );
   });
 
   describe('reset', () => {
     it('deletes all progress only after confirmation and keeps settings', async () => {
       localStorage.setItem(COINS, FIVE);
+      localStorage.setItem(OWNED, '{"v":1,"data":{"accent:lagoon":150}}');
       localStorage.setItem('pv:progress:journal', '{"v":1,"data":{}}');
       // Not the locale: that would leak German into later spec files, which share one environment.
       localStorage.setItem('sfx:volume', '0.3');
@@ -264,6 +287,7 @@ describe('SaveDataComponent', () => {
       button('reset').click();
       await vi.waitFor(() => expect(ask).toHaveBeenCalled());
       await fixture.whenStable();
+      expect(ask.mock.lastCall![0].text).toContain('your coins and the colours you bought');
       expect(localStorage.getItem(COINS)).toBe(FIVE);
       expect(reload).not.toHaveBeenCalled();
 
@@ -271,6 +295,7 @@ describe('SaveDataComponent', () => {
       button('reset').click();
       await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
       expect(localStorage.getItem(COINS)).toBeNull();
+      expect(localStorage.getItem(OWNED)).toBeNull();
       expect(localStorage.getItem('pv:progress:journal')).toBeNull();
       expect(localStorage.getItem('sfx:volume')).toBe('0.3');
     });

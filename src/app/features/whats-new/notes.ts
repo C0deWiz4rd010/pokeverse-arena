@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.8',
+    date: '2026-12-24',
+    en: [
+      'New save capsules: keep up to five copies of your game in this browser.',
+      'Bring a copy back whenever you like. You find them on the Settings page.',
+    ],
+    de: [
+      'Neu: Spielstand-Kapseln! Hebe bis zu fünf Kopien deines Spiels im Browser auf.',
+      'Hol dir eine Kopie zurück, wann du willst – auf der Seite „Einstellungen“.',
+    ],
+  },
+  {
     version: '3.6.7',
     date: '2026-12-24',
     en: [

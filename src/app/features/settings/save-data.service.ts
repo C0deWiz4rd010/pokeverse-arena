@@ -6,6 +6,7 @@ import {
   buildBackup,
   parseBackup,
   resetProgress,
+  type RestoreResult,
 } from '../../core/storage/backup';
 import { SaveService } from '../../core/storage/save.service';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
@@ -13,7 +14,7 @@ import { downloadBlob } from '../../core/ui/share';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { PAGE_RELOAD } from '../../core/update/page-reload';
 import { APP_VERSION } from '../../core/version';
-import { dropLegacyRoster, loadStoredRoster } from '../team-builder/roster-storage';
+import { ROSTER_KEY, dropLegacyRoster, loadStoredRoster } from '../team-builder/roster-storage';
 
 /** Export, import and reset of everything the player owns, and the refresh of the data cache. */
 @Injectable({ providedIn: 'root' })
@@ -28,7 +29,7 @@ export class SaveDataService {
 
   /** Download every save of this app as one JSON file (the start-error screen in main.ts mirrors this). */
   async exportSave(): Promise<void> {
-    await this.migrateRoster();
+    await this.prepareCopy();
     try {
       const backup = buildBackup(localStorage, APP_VERSION);
       const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
@@ -69,43 +70,68 @@ export class SaveDataService {
       danger: true,
     });
     if (!yes) return;
-    await this.migrateRoster();
-    // Nothing may write the old state back between here and the reload.
-    this.save.seal();
-    const result = applyRestore(localStorage, parsed.entries);
-    if (!result.ok) {
-      this.save.unseal();
+    await this.beginReplace();
+    const result = await this.replaceSave(parsed.entries);
+    if (!result.ok)
       this.importFailed(
         result.rolledBack
           ? 'Browser storage is full — your previous save was kept unchanged.'
           : 'Browser storage is full or blocked.',
       );
-      return;
+  }
+
+  /**
+   * From here to the reload no tab writes anything, so nothing old can land on top of the new save.
+   * Before that every tab writes its last steps; false when some of them could not be stored. End it
+   * with {@link replaceSave} or {@link cancelReplace}.
+   */
+  async beginReplace(): Promise<boolean> {
+    await this.save.holdOthers();
+    const complete = await this.prepareCopy();
+    this.save.seal();
+    return complete;
+  }
+
+  /** The save stays as it is: every tab goes on saving. */
+  cancelReplace(): void {
+    this.save.unseal();
+    this.save.releaseOthers();
+  }
+
+  /**
+   * After {@link beginReplace}: put `entries` in place of the progress and reload; if that fails the
+   * app goes on as before.
+   */
+  async replaceSave(entries: Readonly<Record<string, string>>): Promise<RestoreResult> {
+    let result: RestoreResult;
+    try {
+      result = applyRestore(localStorage, entries);
+    } catch {
+      result = { ok: false, rolledBack: false }; // not even readable
     }
-    await this.forgetLegacyRoster();
-    this.reload();
+    if (result.ok) await this.restart();
+    else this.cancelReplace();
+    return result;
   }
 
   /** Wipe all progress on this device (settings like language and sound stay). */
   async resetAll(): Promise<void> {
     const yes = await this.confirm.ask({
       title: 'Reset all progress?',
-      text: 'Badges, runs, records, your team and every collection on this device are deleted. Settings stay. This cannot be undone — export a backup first if you might want it back.',
+      text: 'Badges, runs, records, your team, every collection, your coins and the colours you bought are deleted on this device. Settings like language and sound stay. This cannot be undone — export a backup first if you might want it back.',
       confirm: 'Reset everything',
       danger: true,
     });
     if (!yes) return;
-    await this.migrateRoster();
-    this.save.seal();
+    await this.beginReplace();
     try {
       resetProgress(localStorage);
     } catch {
-      this.save.unseal();
+      this.cancelReplace();
       this.importFailed('Browser storage is not readable.');
       return;
     }
-    await this.forgetLegacyRoster();
-    this.reload();
+    await this.restart();
   }
 
   /** Drop the cached PokéAPI responses so the next visits fetch fresh data (saves untouched). */
@@ -135,21 +161,29 @@ export class SaveDataService {
     }
   }
 
-  /** Move a roster still in IndexedDB into the save, so the backup functions see it. */
-  private async migrateRoster(): Promise<void> {
+  /**
+   * Bring everything into `localStorage` that a copy of the save must hold: the last steps of an
+   * open Adventure, and a roster still in IndexedDB. False when there was no room for some of it.
+   */
+  async prepareCopy(): Promise<boolean> {
+    const written = this.save.writeUnsaved();
     try {
-      await loadStoredRoster(this.save, this.cache);
+      const roster = await loadStoredRoster(this.save, this.cache);
+      return written && (!roster || this.save.read<unknown>(ROSTER_KEY, null) !== null);
     } catch {
-      /* IndexedDB unavailable: carry on without it */
+      return written; // IndexedDB unavailable: carry on without it
     }
   }
 
-  private async forgetLegacyRoster(): Promise<void> {
+  /** The save was replaced: every tab starts again from what is stored now. */
+  private async restart(): Promise<void> {
+    this.save.announceReplaced();
     try {
       await dropLegacyRoster(this.cache);
     } catch {
       /* best effort */
     }
+    this.reload();
   }
 
   private importFailed(text: string): void {

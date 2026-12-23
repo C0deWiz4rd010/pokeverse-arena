@@ -1,0 +1,86 @@
+<h2 class="h">{{ 'Save capsules' | t }}</h2>
+<p class="note">
+  {{ 'A capsule keeps your game as it is now. You can bring it back later.' | t }}
+</p>
+
+@if (svc.list() === null) {
+  <p class="none">
+    <pv-icon name="triangle-alert" />
+    {{ 'This browser can\'t keep capsules. Use "Export save" instead.' | t }}
+  </p>
+} @else {
+  <form class="keep" (submit)="keep($event, name)">
+    <label for="pv-capsule-name">{{ 'Name (optional)' | t }}</label>
+    <input
+      #name
+      id="pv-capsule-name"
+      type="text"
+      autocomplete="off"
+      enterkeyhint="done"
+      [attr.maxlength]="maxName"
+    />
+    <!-- aria-disabled, not disabled: the button keeps the keyboard focus when the last place fills. -->
+    <button
+      type="submit"
+      class="btn keep-btn"
+      [attr.aria-disabled]="full() || svc.busy()"
+      [attr.aria-describedby]="full() ? 'pv-capsules-full' : null"
+    >
+      <pv-icon name="copy" /> {{ 'Keep a copy now' | t }}
+    </button>
+  </form>
+  @if (full()) {
+    <p class="none" id="pv-capsules-full">
+      {{ 'All places are full. Delete an old capsule first.' | t }}
+    </p>
+  }
+
+  @if (svc.list(); as list) {
+    <p class="count" #count tabindex="-1">{{ '{0} of {1} capsules' | t: [own(), maxOwn] }}</p>
+    <ul>
+      @for (c of list; track c.id) {
+        <li>
+          <!-- Copies without a name share a title: the buttons are described by the time and kind too. -->
+          <div class="info" [id]="'pv-capsule-' + c.id">
+            <strong>{{ svc.title(c) }}</strong>
+            @if (c.kind === 'auto') {
+              <span class="auto">
+                <pv-icon name="shield-check" /> {{ 'Safety copy' | t }}
+                @if (c.reason === 'restore') {
+                  · {{ 'Before bringing back a capsule' | t }}
+                }
+              </span>
+            }
+            <span class="sub">{{ svc.when(c) }} · {{ size(c) | pvNumber: kilobytes }}</span>
+          </div>
+          <button
+            type="button"
+            class="btn back-btn"
+            [attr.aria-describedby]="'pv-capsule-' + c.id"
+            [attr.aria-disabled]="svc.busy()"
+            (click)="svc.bringBack(c)"
+          >
+            <pv-icon name="rotate-ccw" /> {{ 'Bring back' | t }}
+          </button>
+          <button
+            type="button"
+            class="btn delete-btn"
+            [attr.aria-describedby]="'pv-capsule-' + c.id"
+            [attr.aria-disabled]="svc.busy()"
+            (click)="remove(c)"
+          >
+            <pv-icon name="trash-2" /> {{ 'Delete copy' | t }}
+          </button>
+        </li>
+      }
+    </ul>
+    @if (list.length > own()) {
+      <p class="note">
+        {{ 'The game makes safety copies by itself and keeps the newest {0}.' | t: [maxAuto] }}
+      </p>
+    }
+    <p class="note">
+      {{ 'Capsules stay in this browser only. If you clear its data, they are gone too.' | t }}
+    </p>
+  }
+}

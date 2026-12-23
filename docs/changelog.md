@@ -4,6 +4,18 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.8 — 2026-12-24
+
+**Save capsules**
+
+- New save capsules in the Settings: keep up to five named copies of your game in this browser and bring one back
+  whenever you like.
+- Before a capsule is brought back, the game keeps a safety copy of your current game by itself. Your settings stay as
+  they are.
+- If parts of a capsule are damaged, the game tells you before anything changes.
+- With an import, a reset or a capsule, other open tabs of the game stop saving first and then reload, so they can't
+  write the old game back.
+
 ## v3.6.7 — 2026-12-24
 
 **Your last battles, Adventure included**
