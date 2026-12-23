@@ -330,6 +330,20 @@ describe('CommandPaletteComponent', () => {
       expect(navigate).toHaveBeenCalledWith(['/pokedex'], { queryParams: { fav: '1' } });
     });
   });
+  it('finds the settings page by what can be changed there, in both languages', async () => {
+    vi.useRealTimers();
+    await open();
+    for (const query of ['language', 'music', 'colour', 'color', 'theme']) {
+      await type(query);
+      expect(labels(), query).toContain('Settings');
+    }
+    await useGerman();
+    for (const query of ['Sprache', 'Musik', 'Ton', 'Lautst', 'Farbe', 'Vibration', 'Tasten']) {
+      await type(query);
+      expect(labels(), query).toContain('Einstellungen');
+    }
+    localStorage.clear();
+  });
   it('finds Pokémon by German and English name in the German UI', async () => {
     vi.useRealTimers();
     await useGerman();

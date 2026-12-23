@@ -168,6 +168,9 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
       accent: 'var(--accent-2)',
     },
   },
+  '/settings': {
+    keywords: 'settings options sound music volume language colour color theme vibration shortcuts',
+  },
 };
 
 /** Pages that have a Home feature card, in registry order. */

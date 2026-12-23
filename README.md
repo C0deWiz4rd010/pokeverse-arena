@@ -19,7 +19,7 @@ Built with **Angular 22** · **Signals** · **PixiJS** · **Three.js** · **Inde
   any page, run quick actions, revisit recent Pokémon or fuzzy-find any Pokémon
   by name/number — fully keyboard-driven.
 - **Accent themes** — five curated color palettes (Aurora, Ember, Verdant,
-  Sakura, Solar), switchable on the Trainer Profile and persisted.
+  Sakura, Solar), switchable in the settings and persisted.
 - **Achievement toasts** — unlocking any milestone pops a celebratory
   notification, no matter which mode earned it.
 - **Daily Challenge** — one seeded battle per day, identical for every trainer;
@@ -57,7 +57,7 @@ Built with **Angular 22** · **Signals** · **PixiJS** · **Three.js** · **Inde
   gamepad support.
 - **Deutsch / English** — the whole UI in both languages, switchable any time (`DE | EN`), including NPC dialogue,
   battle log, items, quests and German Pokédex entries.
-- **Sound & haptics** — synthesised sound effects (volume/mute in the profile) and vibration on hits, catches and level-ups.
+- **Sound & haptics** — synthesised sound effects (volume/mute in the settings) and vibration on hits, catches and level-ups.
 - **Installable, offline-first PWA** — the app shell is precached on the first visit, PokéAPI data and sprites are cached,
   and the app starts without a network.
 - **Responsive & accessible** — fluid layouts from 320 px phones (portrait and landscape) to ultrawide, safe areas,

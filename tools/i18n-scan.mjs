@@ -46,6 +46,7 @@ const ALL = [
   '#/contest',
   '#/showdown',
   '#/profile',
+  '#/settings',
   '#/adventure',
   '#/play',
   '#/daybook',

@@ -263,7 +263,7 @@ export class PokedexComponent {
   /**
    * Page shortcuts: `/` search, `s` shiny, `f` favourite and arrows inside the grid. None fires
    * with a modifier, while typing, behind a dialog or when single-key shortcuts are switched
-   * off in the Profile; arrows only move between cards when a card has the focus.
+   * off in Settings; arrows only move between cards when a card has the focus.
    */
   protected onKey(event: KeyboardEvent): void {
     if (!this.shortcuts.accepts(event, { allowRepeat: event.key.startsWith('Arrow') })) return;

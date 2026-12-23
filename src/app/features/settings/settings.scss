@@ -1,0 +1,202 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+  width: min(960px, 100%);
+  margin-inline: auto;
+  padding-bottom: 3rem;
+}
+
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+@include up(md) {
+  .cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'language sound'
+      'colours sound'
+      'feel sound';
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+    column-gap: 1.6rem;
+  }
+  .language {
+    grid-area: language;
+  }
+  .colours {
+    grid-area: colours;
+  }
+  .sound {
+    grid-area: sound;
+  }
+  .feel {
+    grid-area: feel;
+  }
+}
+
+.h {
+  margin: 1.2rem 0 0.8rem;
+  font-size: 1rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.feel .setting-row + .setting-row {
+  margin-top: 0.6rem;
+}
+.music-row {
+  margin-top: 0.2rem;
+}
+
+/* ------------------------------------------------------------- appearance */
+.themes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--surface);
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    filter 0.15s ease;
+
+  @include hover-capable {
+    &:hover {
+      color: var(--text);
+      border-color: var(--t1);
+      filter: brightness(1.12);
+    }
+  }
+  &.on {
+    color: var(--text);
+    border-color: var(--t1);
+    background: color-mix(in srgb, var(--t1) 12%, var(--surface));
+    box-shadow: 0 0 12px color-mix(in srgb, var(--t1) 30%, transparent);
+  }
+}
+.theme-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--t1), var(--t2));
+  box-shadow: 0 0 6px color-mix(in srgb, var(--t1) 60%, transparent);
+}
+
+/* ---------------------------------------------------------------- settings */
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.8rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--glass-border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+
+  @include hover-capable {
+    &:hover {
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-border));
+    }
+  }
+}
+.setting-info {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.setting-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  color: var(--accent-3);
+}
+.setting-info strong {
+  display: block;
+  font-size: 0.95rem;
+}
+.setting-sub {
+  display: block;
+  color: var(--text-dim);
+  font-size: 0.78rem;
+}
+.switch {
+  flex: none;
+  width: 2.8rem;
+  height: 1.6rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--glass-border);
+  transition: background 0.18s ease;
+  position: relative;
+}
+.knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--text);
+  transition: transform 0.18s ease;
+}
+.setting-row.on .switch {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-color: transparent;
+}
+.setting-row.on .knob {
+  transform: translateX(1.2rem);
+  background: #0b0a1f;
+}
+
+.vol-row {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0.4rem 0 0.9rem;
+  padding: 0 1rem;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  input {
+    flex: 1;
+    min-height: 44px;
+    accent-color: var(--accent);
+  }
+  &.off {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .knob {
+    transition: none;
+  }
+}

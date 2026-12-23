@@ -47,6 +47,7 @@ const PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   'pv:theme:accent',
   'pv:haptics-enabled',
   'pv:install-dismissed',
+  'pv:settings:single-key-shortcuts',
   'pv:pokedex:sort',
   'pv:pokedex:view',
   'pv:pokedex:shiny',

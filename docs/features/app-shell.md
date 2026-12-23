@@ -8,7 +8,7 @@ The application frame: global providers, routing, theme and navigation that wrap
 - Configures routing with **hash location** (GitHub Pages deep links), **component input binding**, in-memory scroll
   restoration with anchor scrolling, **view transitions** (the initial navigation is skipped) and idle **preloading**.
 - Renders the persistent chrome: aurora background, skip link, top bar (brand, language toggle, search pill, burger, main
-  nav), the routed `<main>`, footer with the version, a back-to-top button, the toast stack, the bottom nav and the install
+  nav), the routed `<main>`, footer with a link to the settings and the version, a back-to-top button, the toast stack, the bottom nav and the install
   prompt.
 - Hosts the **command palette** trigger (search pill and a global `Ctrl+K` / `Cmd+K` listener); the palette itself is
   deferred until idle. See [command-palette.md](command-palette.md).
@@ -45,8 +45,8 @@ The application frame: global providers, routing, theme and navigation that wrap
   `withViewTransitions({ skipInitialTransition: true })`, `withNavigationErrorHandler(chunkAwareNavigationErrorHandler)` and
   `withPreloading(IdlePreloadStrategy)`. Only `pokedex`, `pokemon/:id` and `battle` are flagged for preload; the strategy
   waits 2.5 s and skips Data Saver and 2g connections.
-- **Routes.** Seventeen titled routes (home, Pokédex, showcase, detail, Type Lab, Team Builder, Battle, Arena, Tournaments,
-  Spire, World, Odyssey, Fusion, Contest, Showdown, Profile, Adventure) plus the wildcard. Titles go through
+- **Routes.** One titled route per page (home, Pokédex, showcase, detail, Type Lab, Team Builder, Battle, Arena, Tournaments,
+  Spire, World, Odyssey, Fusion, Contest, Showdown, Profile, Settings, Adventure and more) plus the wildcard. Titles go through
   `TranslatedTitleStrategy`, which re-translates on a language switch. Heavy dependencies (Three.js, PixiJS) load only with
   the routes that use them.
 - **Navigation.** Header, burger panel and bottom sheet are all built from the page registry, in five groups (Pokédex,
@@ -80,7 +80,7 @@ A cyber / glassmorphism look: dark gradient background, neon accents, frosted `.
 variables (`--type-*`) so any component can tint by type with `typeColorVar(type)`. The three accent tokens (`--accent`,
 `--accent-2`, `--accent-3`) are user-switchable: `ThemeService` offers Aurora (default, no overrides), Ember, Verdant,
 Sakura and Solar, persists the choice under `theme:accent` and applies it as inline overrides, so every component retints.
-The picker lives on the Trainer Profile page.
+The picker lives on the settings page, see [settings.md](settings.md).
 
 ## Accessibility & mobile
 

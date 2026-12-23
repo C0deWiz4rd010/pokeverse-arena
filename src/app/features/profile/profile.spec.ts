@@ -1,17 +1,12 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SfxService } from '../../core/audio/sfx.service';
-import { MusicService } from '../../core/audio/music.service';
-import { HapticsService } from '../../core/haptics/haptics.service';
 import { CacheService } from '../../core/cache/cache.service';
-import { I18nService } from '../../core/i18n/i18n.service';
 import { SaveService } from '../../core/storage/save.service';
-import { ThemeService } from '../../core/theme/theme.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
-import { ShortcutsService } from '../../core/ui/keyboard';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { ProfileComponent } from './profile';
 import { ProfileService } from './profile.service';
@@ -36,25 +31,6 @@ function fakeContext(): CanvasRenderingContext2D {
 describe('ProfileComponent', () => {
   let fixture: ComponentFixture<ProfileComponent>;
   let toast: { show: ReturnType<typeof vi.fn> };
-  let sfx: {
-    muted: ReturnType<typeof signal<boolean>>;
-    volume: ReturnType<typeof signal<number>>;
-    setMuted: ReturnType<typeof vi.fn>;
-    setVolume: ReturnType<typeof vi.fn>;
-  };
-  let music: {
-    enabled: ReturnType<typeof signal<boolean>>;
-    offByDataSaver: ReturnType<typeof signal<boolean>>;
-    volume: ReturnType<typeof signal<number>>;
-    setEnabled: ReturnType<typeof vi.fn>;
-    setVolume: ReturnType<typeof vi.fn>;
-  };
-  let haptics: {
-    supported: boolean;
-    enabled: ReturnType<typeof signal<boolean>>;
-    offByReducedMotion: ReturnType<typeof signal<boolean>>;
-    toggle: ReturnType<typeof vi.fn>;
-  };
   let cache: {
     loadState: ReturnType<typeof vi.fn>;
     deleteState: ReturnType<typeof vi.fn>;
@@ -83,25 +59,6 @@ describe('ProfileComponent', () => {
     localStorage.clear();
     TestBed.resetTestingModule();
     toast = { show: vi.fn() };
-    sfx = {
-      muted: signal(false),
-      volume: signal(0.6),
-      setMuted: vi.fn((on: boolean) => sfx.muted.set(on)),
-      setVolume: vi.fn(),
-    };
-    music = {
-      enabled: signal(true),
-      offByDataSaver: signal(false),
-      volume: signal(0.5),
-      setEnabled: vi.fn((on: boolean) => music.enabled.set(on)),
-      setVolume: vi.fn(),
-    };
-    haptics = {
-      supported: true,
-      enabled: signal(true),
-      offByReducedMotion: signal(false),
-      toggle: vi.fn(),
-    };
     cache = {
       loadState: vi.fn(() => Promise.resolve(undefined)),
       deleteState: vi.fn(() => Promise.resolve()),
@@ -109,11 +66,9 @@ describe('ProfileComponent', () => {
     };
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         { provide: ToastService, useValue: toast },
         { provide: CacheService, useValue: cache },
-        { provide: SfxService, useValue: sfx },
-        { provide: MusicService, useValue: music },
-        { provide: HapticsService, useValue: haptics },
         { provide: PokedexService, useValue: { favorites: signal(new Set([25, 6, 1, 4])) } },
       ],
     });
@@ -178,49 +133,6 @@ describe('ProfileComponent', () => {
     expect(registrar.textContent).toContain('3 / 50');
   });
 
-  it('has its own music switch and volume, quiet while sound is muted', async () => {
-    await mount();
-    const row = () => root().querySelector<HTMLButtonElement>('.music-row')!;
-    const slider = () => root().querySelector<HTMLInputElement>('.music-vol input')!;
-    expect(row().getAttribute('aria-checked')).toBe('true');
-    expect(slider().value).toBe('50');
-    expect(slider().getAttribute('aria-label')).toBe('Music volume');
-    slider().value = '30';
-    slider().dispatchEvent(new Event('input'));
-    expect(music.setVolume).toHaveBeenCalledWith(0.3);
-    row().click();
-    await flush();
-    expect(music.setEnabled).toHaveBeenCalledWith(false);
-    expect(row().getAttribute('aria-checked')).toBe('false');
-    expect(slider().disabled).toBe(true);
-
-    music.enabled.set(true);
-    sfx.muted.set(true);
-    await flush();
-    expect(slider().disabled).toBe(true);
-    expect(row().getAttribute('aria-describedby')).toBe('music-muted-hint');
-    expect(row().textContent).toContain('Silent while sound effects are off');
-  });
-
-  it('explains music that is off to save data', async () => {
-    music.enabled.set(false);
-    music.offByDataSaver.set(true);
-    await mount();
-    const row = root().querySelector<HTMLButtonElement>('.music-row')!;
-    expect(row.getAttribute('aria-describedby')).toBe('music-data-hint');
-    expect(row.textContent).toContain('save data');
-  });
-
-  it('switches the single-key shortcuts off and on', async () => {
-    await mount();
-    const row = byText('Single-key shortcuts')!;
-    expect(row.getAttribute('aria-checked')).toBe('true');
-    row.click();
-    await flush();
-    expect(row.getAttribute('aria-checked')).toBe('false');
-    expect(TestBed.inject(ShortcutsService).enabled()).toBe(false);
-  });
-
   it('opens the save import from a real, focusable button', async () => {
     await mount();
     const btn = byText('Import save')!;
@@ -268,60 +180,12 @@ describe('ProfileComponent', () => {
     });
   });
 
-  it('switches the accent theme and the language', async () => {
+  it('links to the settings page instead of holding the switches', async () => {
     await mount();
-    const chips = [
-      ...root().querySelectorAll<HTMLButtonElement>('.themes')[0]!.querySelectorAll('button'),
-    ];
-    expect(chips[0]!.getAttribute('aria-pressed')).toBe('true');
-    chips[1]!.click();
-    await flush();
-    expect(TestBed.inject(ThemeService).themeId()).toBe(TestBed.inject(ThemeService).themes[1]!.id);
-    expect(chips[1]!.classList.contains('on')).toBe(true);
-
-    const langs = [...root().querySelectorAll<HTMLButtonElement>('.lang-chip')];
-    expect(langs.length).toBeGreaterThan(1);
-    const other = langs.find((l) => l.getAttribute('aria-pressed') === 'false')!;
-    other.click();
-    // German is a lazy chunk: the locale only changes once the dictionary has loaded.
-    await vi.waitFor(
-      () => expect(TestBed.inject(I18nService).locale()).toBe(other.getAttribute('lang')),
-      { timeout: 10_000 },
-    );
-    await TestBed.inject(I18nService).set('en');
-  });
-
-  it('toggles sound and volume, and haptics when supported', async () => {
-    await mount();
-    const sound = root().querySelector<HTMLButtonElement>('.setting-row')!;
-    expect(sound.getAttribute('aria-checked')).toBe('true');
-    sound.click();
-    expect(sfx.setMuted).toHaveBeenCalledWith(true);
-    await flush();
-    expect(root().querySelector('.vol-row')!.classList.contains('off')).toBe(true);
-    expect(root().querySelector<HTMLInputElement>('.vol-row input')!.disabled).toBe(true);
-
-    sfx.muted.set(false);
-    await flush();
-    const slider = root().querySelector<HTMLInputElement>('.vol-row input')!;
-    slider.value = '35';
-    slider.dispatchEvent(new Event('input'));
-    expect(sfx.setVolume).toHaveBeenCalledWith(0.35);
-
-    byText('Haptic feedback')!.click();
-    expect(haptics.toggle).toHaveBeenCalled();
-  });
-
-  it('says next to the switch why reduced motion left vibration off', async () => {
-    await mount();
-    const row = () => byText('Haptic feedback')!;
-    expect(row().hasAttribute('aria-describedby')).toBe(false);
-
-    haptics.enabled.set(false);
-    haptics.offByReducedMotion.set(true);
-    await flush();
-    const hint = root().querySelector(`#${row().getAttribute('aria-describedby')}`)!;
-    expect(hint.textContent).toContain('reduced motion');
+    const link = root().querySelector<HTMLAnchorElement>('a.settings-card')!;
+    expect(link.getAttribute('href')).toBe('/settings');
+    expect(link.textContent).toContain('Settings');
+    expect(root().querySelector('[role="switch"], .theme-chip')).toBeNull();
   });
 
   it('exposes rank progress as a named progressbar and keeps the headings in order', async () => {
@@ -332,12 +196,6 @@ describe('ProfileComponent', () => {
     expect(bar.getAttribute('aria-valuenow')).toMatch(/^\d+$/);
     expect(root().querySelector('h3, h4')).toBeNull();
     expect(root().querySelectorAll('h2.h').length).toBeGreaterThan(3);
-  });
-
-  it('hides the haptics switch on devices without vibration', async () => {
-    haptics.supported = false;
-    await mount();
-    expect(text()).not.toContain('Haptic feedback');
   });
 
   describe('trainer card', () => {

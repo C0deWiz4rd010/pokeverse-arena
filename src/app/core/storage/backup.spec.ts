@@ -126,9 +126,15 @@ describe('backup', () => {
       'arena:badges': '[]',
       'pv:locale': 'de',
       'sfx:volume': '0.5',
+      'pv:settings:single-key-shortcuts': '{"v":1,"data":false}',
       foreign: 'x',
     });
     resetProgress(s);
-    expect(s.dump()).toEqual({ 'pv:locale': 'de', 'sfx:volume': '0.5', foreign: 'x' });
+    expect(s.dump()).toEqual({
+      'pv:locale': 'de',
+      'sfx:volume': '0.5',
+      'pv:settings:single-key-shortcuts': '{"v":1,"data":false}',
+      foreign: 'x',
+    });
   });
 });

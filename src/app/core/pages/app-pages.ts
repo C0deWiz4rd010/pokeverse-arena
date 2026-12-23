@@ -214,6 +214,14 @@ export const APP_PAGES: readonly AppPage[] = [
     hint: 'Stats, saves & identity',
     group: 'profile',
   },
+  {
+    path: '/settings',
+    navLabel: 'Settings',
+    title: 'Settings',
+    icon: 'cog',
+    hint: 'Language, sound and more',
+    group: 'profile',
+  },
 ];
 
 /** A navigation group with its pages. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { routes } from './app.routes';
+import { DE } from './core/i18n/de.bundle';
 
 describe('route table', () => {
   const pages = routes.filter((r) => r.loadComponent);
@@ -27,6 +28,7 @@ describe('route table', () => {
       'contest',
       'showdown',
       'profile',
+      'settings',
       'adventure',
       'play',
       'daybook',
@@ -42,6 +44,12 @@ describe('route table', () => {
       expect(t).toContain('PokéVerse Arena');
     }
     expect(new Set(titles).size).toBe(titles.length);
+  });
+
+  // The i18n check does not see route titles, and the tab and screen readers use them.
+  it('names the settings page in German too', () => {
+    const settings = pages.find((r) => r.path === 'settings')!;
+    expect(DE[settings.title as string]).toBe('Einstellungen · PokéVerse Arena');
   });
 
   it('matches the home page only on the exact empty path', () => {

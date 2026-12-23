@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { SaveService } from '../storage/save.service';
 import { asOneOf } from '../storage/guards';
 
@@ -38,6 +38,8 @@ export class ThemeService {
   );
   readonly themeId = this._themeId.asReadonly();
   readonly themes = ACCENT_THEMES;
+  /** The palettes a picker offers; computed so that ownership can narrow it later. */
+  readonly choices = computed<readonly AccentTheme[]>(() => ACCENT_THEMES);
 
   constructor() {
     this.applyToDom(this.current());

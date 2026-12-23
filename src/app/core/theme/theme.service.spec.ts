@@ -21,6 +21,7 @@ describe('ThemeService', () => {
     expect(t.current().id).toBe('aurora');
     expect(prop('--accent')).toBe('');
     expect(t.themes).toBe(ACCENT_THEMES);
+    expect(t.choices()).toEqual(ACCENT_THEMES);
   });
 
   it('applies and persists another palette to the root tokens', () => {

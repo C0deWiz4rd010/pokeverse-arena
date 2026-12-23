@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.0 — 2026-12-23
+
+**All settings in one place**
+
+- New Settings page: language, colours, sound, music, vibration and shortcut keys are now in one place.
+- You find it in the Profile menu, on your profile and at the bottom of every page.
+- "Reset all progress" no longer forgets whether you switched single-key shortcuts off.
+
 ## v3.5.5 — 2026-12-23
 
 **Calm cards and more German**

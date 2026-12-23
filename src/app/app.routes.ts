@@ -120,6 +120,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/profile/profile').then((m) => m.ProfileComponent),
   },
   {
+    path: 'settings',
+    title: 'Settings · PokéVerse Arena',
+    loadComponent: () => import('./features/settings/settings').then((m) => m.SettingsComponent),
+  },
+  {
     path: 'adventure',
     title: 'Adventure · PokéVerse Arena',
     loadComponent: () => import('./features/rpg/rpg').then((m) => m.RpgComponent),

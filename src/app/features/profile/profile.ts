@@ -1,14 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ProfileService } from './profile.service';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { IconComponent } from '../../core/ui/icon/icon';
-import { I18nService, LOCALES } from '../../core/i18n/i18n.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { trNum } from '../../core/i18n/i18n-params';
 import { ThemeService } from '../../core/theme/theme.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
-import { HapticsService } from '../../core/haptics/haptics.service';
-import { SfxService } from '../../core/audio/sfx.service';
-import { MusicService } from '../../core/audio/music.service';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { APP_VERSION } from '../../core/version';
 import { dailyFusionPair } from '../../game/fusion/fusion';
@@ -27,7 +25,6 @@ import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { CacheService } from '../../core/cache/cache.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { downloadBlob, shareOrCopy } from '../../core/ui/share';
-import { ShortcutsService } from '../../core/ui/keyboard';
 import { NATIONAL_DEX_MAX } from '../../core/utils/dex';
 import { TOTAL_FLOORS } from '../../game/spire';
 import { CONTEST_CATEGORIES } from '../../game/contest/contest';
@@ -38,7 +35,7 @@ const MAX_ASCENSION = 10;
 @Component({
   selector: 'pv-profile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PageHeaderComponent, IconComponent],
+  imports: [RouterLink, TranslatePipe, PageHeaderComponent, IconComponent],
   templateUrl: './profile.html',
   styleUrl: './profile.scss',
 })
@@ -46,15 +43,9 @@ export class ProfileComponent {
   protected readonly svc = inject(ProfileService);
   protected readonly theme = inject(ThemeService);
   protected readonly i18n = inject(I18nService);
-  protected readonly locales = LOCALES;
-  protected readonly haptics = inject(HapticsService);
-  protected readonly sfx = inject(SfxService);
-  protected readonly music = inject(MusicService);
   private readonly confirm = inject(ConfirmService);
   private readonly cache = inject(CacheService);
   private readonly save = inject(SaveService);
-  /** Single-key page shortcuts (Pokédex `s`, detail ←/→ …) can be switched off (WCAG 2.1.4). */
-  protected readonly shortcuts = inject(ShortcutsService);
   protected readonly refreshing = signal(false);
 
   protected readonly editing = signal(false);
