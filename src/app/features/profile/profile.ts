@@ -3,6 +3,7 @@ import { ProfileService } from './profile.service';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { I18nService, LOCALES } from '../../core/i18n/i18n.service';
+import { trNum } from '../../core/i18n/i18n-params';
 import { ThemeService } from '../../core/theme/theme.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { HapticsService } from '../../core/haptics/haptics.service';
@@ -73,7 +74,11 @@ export class ProfileComponent {
       { icon: 'mountain' as const, label: 'Best spire depth', value: `${s.bestDepth}` },
       { icon: 'mountain-snow' as const, label: 'Spire clears', value: `${s.spireClears}` },
       { icon: 'star' as const, label: 'Ascension tier', value: `${s.ascension}` },
-      { icon: 'gem' as const, label: 'Coins banked', value: `${s.coins} ₽` },
+      {
+        icon: 'gem' as const,
+        label: 'Coins banked',
+        value: this.i18n.t('{0} coins', [trNum(s.coins)]),
+      },
       { icon: 'clipboard-list' as const, label: 'Tournament runs', value: `${s.tournamentRuns}` },
       { icon: 'map' as const, label: 'Adventure badges', value: `${s.adventureBadges}` },
       { icon: 'map-pin' as const, label: 'Adventure catches', value: `${s.adventureCaught}` },

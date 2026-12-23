@@ -7,7 +7,7 @@
 
 /** Sharpens the power→probability curve so favourites read as favourites. */
 const SHARPNESS = 1.5;
-/** Base bonus (₽) a correct call pays before the multiplier. */
+/** Base bonus (coins) a correct call pays before the multiplier. */
 export const PICKEM_BASE = 20;
 export const PICKEM_MIN_MULT = 2;
 export const PICKEM_MAX_MULT = 25;
@@ -26,7 +26,7 @@ export function pickemMultiplier(pickPower: number, fieldPowers: readonly number
   return Math.max(PICKEM_MIN_MULT, Math.min(PICKEM_MAX_MULT, Math.round(0.85 / p)));
 }
 
-/** Bonus prize (₽) paid when the called champion actually lifts the trophy. */
+/** Bonus prize (coins) paid when the called champion actually lifts the trophy. */
 export function pickemPayout(pickPower: number, fieldPowers: readonly number[]): number {
   return PICKEM_BASE * pickemMultiplier(pickPower, fieldPowers);
 }

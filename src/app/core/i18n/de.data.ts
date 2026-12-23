@@ -611,7 +611,6 @@ export const DE_DATA: Readonly<Record<string, string>> = {
   '{0} ribbon earned': '{0}-Schleife verdient',
   '{0} · ace': '{0} · Ass',
   '{0} — not yet won': '{0} – noch nicht gewonnen',
-  '{0} — pays +{1} ₽ on the title': '{0} – zahlt +{1} ₽ auf den Titel',
   '{0}% achievements': '{0} % Erfolge',
   '{0}% of achievements unlocked': '{0} % der Erfolge freigeschaltet',
   '{0}, {1} {2} move, power {3}': '{0}, {2}-Attacke ({1}), Stärke {3}',

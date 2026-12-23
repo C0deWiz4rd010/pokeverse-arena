@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 
 const i18nDir = fileURLToPath(new URL('../src/app/core/i18n/', import.meta.url));
 
-/** Every dictionary source file: de.ui.ts, de.data*.ts, de.c2-*.ts and de.patterns.ts. */
+/** Every dictionary source file: de.ui.ts, de.data*.ts, de.c2-*.ts, de.c3-*.ts and de.patterns.ts. */
 export const DICT_FILES = readdirSync(i18nDir)
-  .filter((n) => /^de\.(ui|data(\..+)?|c2-[a-z]+|patterns)\.ts$/.test(n))
+  .filter((n) => /^de\.(ui|data(\..+)?|c[23]-[a-z]+|patterns)\.ts$/.test(n))
   .sort();
 
 const src = DICT_FILES.map((n) => readFileSync(i18nDir + n, 'utf8')).join('\n');

@@ -156,7 +156,9 @@
             }
           </div>
           <p class="reward-line">“{{ r.leader.dialogue.defeat | t }}”</p>
-          <p class="reward-coins"><pv-icon name="gem" /> +{{ r.coins | pvNumber }} ₽</p>
+          <p class="reward-coins">
+            <pv-icon name="gem" /> {{ '+{0} coins' | t: [r.coins | pvNumber] }}
+          </p>
           @if (r.payout === 'rematch') {
             <p class="muted">{{ 'Rematch reward: reduced, paid once per gym each day.' | t }}</p>
           } @else if (r.payout === 'none') {
@@ -250,21 +252,22 @@
         @if (svc.isChampion()) {
           <strong><pv-icon name="crown" /> {{ 'Arena Champion' | t }}</strong>
           <span class="muted">{{
-            '{0}/{1} badges · {2}★ · {3} ₽'
+            '{0}/{1} badges · {2}★ · {3} coins'
               | t: [svc.earnedCount(), svc.total(), svc.totalStars(), svc.wallet().total | pvNumber]
           }}</span>
         } @else {
           <strong>{{ '{0} / {1} badges' | t: [svc.earnedCount(), svc.total()] }}</strong>
           <span class="muted">{{
-            '{0}★ collected · {1} ₽ · Boosts: {2}'
+            '{0}★ collected · {1} coins · Boosts: {2}'
               | t: [svc.totalStars(), svc.wallet().total | pvNumber, svc.boostSummary()]
           }}</span>
         }
         <span
           class="muted wallet-line"
           [attr.title]="'One wallet for every mode — spending comes soon.' | t"
-          >{{
-            'Wallet: {0} ₽ (Arena {1} · Spire {2} · Tournaments {3} · Modes {4})'
+          ><pv-icon name="gem" />
+          {{
+            'Wallet: {0} coins (Arena {1} · Spire {2} · Tournaments {3} · Modes {4})'
               | t
                 : [
                     svc.wallet().total | pvNumber,

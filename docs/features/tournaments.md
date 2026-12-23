@@ -20,7 +20,7 @@ Ten themed modes on three formats (single elimination, round robin, Swiss): you 
 - **League standings.** Round-robin and Swiss show a table ranked by 3 points per win, then KO differential, then KOs dealt, then name.
 - **Pre-match intel.** Win-chance estimate (5–95 %) with a verdict, type-matchup scout chips and a suggested lead.
 - **Persistent rival.** One generated nemesis per profile takes over the strongest CPU entry of every run, keeps a head-to-head record, taunts you before the match and gains +1 level per past meeting (max +6).
-- **Crystal-ball pick'em.** Before your first match, call the champion from an avatar strip. A correct call adds 20 ₽ × a ×2–×25 multiplier (from the pick's implied win probability) to the prize; you may back yourself.
+- **Crystal-ball pick'em.** Before your first match, call the champion from an avatar strip. A correct call adds 20 coins × a ×2–×25 multiplier (from the pick's implied win probability) to the prize; you may back yourself.
 - **Prizes, history and career.** Each finished run is logged (mode, format, placement, champion, prize, pick bonus); the lobby shows a career strip and the last 30 runs. The finale has confetti and a champion crown.
 
 ## Files

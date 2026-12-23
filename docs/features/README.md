@@ -37,6 +37,7 @@ The Adventure (RPG) is documented separately: [rpg.md](rpg.md) and the finished 
 
 ## Cross-cutting docs
 
+- [Coins and economy](../economy.md) — where coins come from, what takes them, and the daily limits.
 - [PWA, accessibility & mobile](../pwa.md) — installable PWA, service worker, a11y.
 - [Mobile-first guidelines](../mobile-first.md) — breakpoints, rules, checklist.
 - [Internationalisation](../i18n.md) — the English/German layer and how to add text.

@@ -6,10 +6,13 @@ import { DE_C2_CALC } from './de.c2-calc';
 import { DE_C2_FORMS } from './de.c2-forms';
 import { DE_C2_SHARE } from './de.c2-share';
 import { DE_C2_DUEL } from './de.c2-duel';
+import { DE_C3_COINS } from './de.c3-coins';
+import { DE_C3_COMFORT } from './de.c3-comfort';
+import { DE_C3_PROGRESS } from './de.c3-progress';
 
 /**
  * German translations, keyed by the English source text. The dictionary is split by domain
- * (`de.ui`, `de.data`, `de.data.game`, `de.data.rpg`, `de.c2-*`); `npm run i18n:check` fails when a key
+ * (`de.ui`, `de.data`, `de.data.game`, `de.data.rpg`, `de.c2-*`, `de.c3-*`); `npm run i18n:check` fails when a key
  * appears in more than one file, so merging cannot silently override an entry.
  */
 export const DE: Readonly<Record<string, string>> = {
@@ -21,4 +24,7 @@ export const DE: Readonly<Record<string, string>> = {
   ...DE_C2_FORMS,
   ...DE_C2_SHARE,
   ...DE_C2_DUEL,
+  ...DE_C3_COINS,
+  ...DE_C3_COMFORT,
+  ...DE_C3_PROGRESS,
 };

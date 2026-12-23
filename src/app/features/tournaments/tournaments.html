@@ -78,7 +78,8 @@
                 ><span class="cs-k">{{ 'Best finish' | t }}</span>
               </div>
               <div class="career-stat gold">
-                <span class="cs-v">{{ c.earnings | pvNumber }} ₽</span
+                <span class="cs-v"
+                  ><pv-icon name="gem" /> {{ '{0} coins' | t: [c.earnings | pvNumber] }}</span
                 ><span class="cs-k">{{ 'Career prize' | t }}</span>
               </div>
               @if (rivalry(); as rv) {
@@ -95,7 +96,9 @@
               <li [class.won]="h.playerWon">
                 <span class="h-place">#{{ h.placement }}</span>
                 <span class="h-mode">{{ h.modeName | t }} · {{ h.formatName | t }}</span>
-                <span class="h-prize">+{{ h.prize | pvNumber }} ₽</span>
+                <span class="h-prize"
+                  ><pv-icon name="gem" /> {{ '+{0} coins' | t: [h.prize | pvNumber] }}</span
+                >
               </li>
             }
           </ul>
@@ -215,7 +218,9 @@
               >
               <span class="fs-item"
                 ><span class="fs-k">{{ 'Prize' | t }}</span
-                ><span class="fs-v">+{{ run.prize | pvNumber }} ₽</span></span
+                ><span class="fs-v"
+                  ><pv-icon name="gem" /> {{ '+{0} coins' | t: [run.prize | pvNumber] }}</span
+                ></span
               >
               <span class="fs-item"
                 ><span class="fs-k">{{ 'Field' | t }}</span
@@ -224,11 +229,16 @@
               @if (svc.pickResult(); as pr) {
                 <span class="fs-item" [class.pk-hit]="pr.hit" [class.pk-miss]="!pr.hit">
                   <span class="fs-k">{{ 'Crystal ball' | t }}</span>
-                  <span class="fs-v">{{
-                    pr.hit
-                      ? '+' + (pr.payout | pvNumber) + ' ₽'
-                      : ('Missed — {0}' | t: [pr.name === 'You' ? ('You' | t) : pr.name])
-                  }}</span>
+                  <span class="fs-v">
+                    @if (pr.hit) {
+                      <pv-icon name="gem" />
+                    }
+                    {{
+                      pr.hit
+                        ? ('+{0} coins' | t: [pr.payout | pvNumber])
+                        : ('Missed — {0}' | t: [pr.name === 'You' ? ('You' | t) : pr.name])
+                    }}</span
+                  >
                 </span>
               }
             </div>
@@ -319,7 +329,7 @@
                 type="button"
                 (click)="svc.makePick(o.id)"
                 [title]="
-                  '{0} — pays +{1} ₽ on the title'
+                  '{0} — pays +{1} coins on the title'
                     | t: [o.name === 'You' ? ('You' | t) : o.name, o.payout | pvNumber]
                 "
               >
@@ -343,7 +353,7 @@
             <span class="pk-call"
               >{{ p.name === 'You' ? ('You' | t) : p.name }}
               <span class="pk-mult">×{{ p.mult }}</span>
-              {{ '— pays +{0} ₽ on the title' | t: [p.payout | pvNumber] }}</span
+              {{ '— pays +{0} coins on the title' | t: [p.payout | pvNumber] }}</span
             >
             @if (!svc.pickLocked()) {
               <button class="ghost" type="button" (click)="svc.clearPick()">

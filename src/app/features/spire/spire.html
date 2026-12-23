@@ -60,7 +60,7 @@
             </div>
             <div class="meta-stat">
               <strong>{{ svc.meta().bankedCoins | pvNumber }}</strong
-              ><span>{{ 'Banked ₽' | t }}</span>
+              ><span>{{ 'Coins banked' | t }}</span>
             </div>
             @if (svc.meta().chimeraWins > 0) {
               <div class="meta-stat chimera">
@@ -163,7 +163,10 @@
           ><pv-icon name="mountain" />
           {{ 'Floor {0} / {1}' | t: [svc.floor(), svc.totalFloors] }}</span
         >
-        <span class="hud-coins"><pv-icon name="gem" /> {{ svc.coins() | pvNumber }} ₽</span>
+        <span class="hud-coins"
+          ><pv-icon name="gem" /> {{ svc.coins() | pvNumber }}
+          <span class="coin-word">{{ 'coins' | t }}</span></span
+        >
         @if (svc.isDaily()) {
           <span class="hud-daily">{{ 'Daily' | t }}</span>
         }
@@ -324,7 +327,10 @@
               >
                 <span class="s-icon"><pv-icon [name]="e.icon" /></span>
                 <span class="s-label">{{ e.label | t }}</span>
-                <span class="s-cost">{{ e.cost | pvNumber }} ₽</span>
+                <span class="s-cost"
+                  ><pv-icon name="gem" /> {{ e.cost | pvNumber }}
+                  <span class="coin-word">{{ 'coins' | t }}</span></span
+                >
               </button>
             }
           </div>

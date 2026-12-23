@@ -73,6 +73,7 @@
 }
 .intro-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
   justify-content: center;
 }
@@ -144,6 +145,17 @@
 }
 .hud-coins {
   color: var(--accent-2);
+}
+// On the narrowest phones the gem says it; screen readers still get the word.
+.coin-word {
+  @include below(xs) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 .hud-line {
   font-weight: 700;

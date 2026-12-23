@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { dailyKey } from '../../game/daily/daily';
 import { ArenaProgressStore } from './arena-progress.store';
 
 describe('ArenaProgressStore', () => {
@@ -53,6 +54,52 @@ describe('ArenaProgressStore', () => {
     expect(store.isChampion()).toBe(false);
     expect(store.stars()).toEqual({});
     expect(store.coins()).toBe(20);
+  });
+
+  describe('rematch pay and the device clock', () => {
+    const late = dailyKey(new Date('2026-05-01T23:59:59Z'));
+    const early = dailyKey(new Date('2026-05-02T00:00:01Z'));
+    const cleared = () => {
+      const store = create();
+      expect(store.claimGymPayout('fire', late)).toBe('first');
+      store.awardBadge('fire');
+      return store;
+    };
+
+    it('opens a new day at midnight UTC', () => {
+      const store = cleared();
+      expect(store.claimGymPayout('fire', late)).toBe('rematch');
+      expect(store.claimGymPayout('fire', late)).toBe('none');
+      expect(store.claimGymPayout('fire', early)).toBe('rematch');
+    });
+
+    it('pays once per date when the clock is switched to and fro', () => {
+      const store = cleared();
+      store.claimGymPayout('fire', late);
+      store.claimGymPayout('fire', early);
+      for (const day of [late, early, late, '2026-04-30', early]) {
+        expect(store.claimGymPayout('fire', day)).toBe('none');
+      }
+    });
+
+    it('pays again after a wrong later date, and a first win always', () => {
+      const store = cleared();
+      store.claimGymPayout('fire', '2026-05-11');
+      expect(store.claimGymPayout('fire', early)).toBe('rematch');
+      expect(store.claimGymPayout('water', '2026-04-30')).toBe('first');
+    });
+
+    it('reads what an older version saved', () => {
+      localStorage.setItem('arena:badges', '["fire","water","grass"]');
+      localStorage.setItem(
+        'pv:arena:gym-paid',
+        JSON.stringify({ v: 1, data: { fire: early, water: '' } }),
+      );
+      const store = create();
+      expect(store.claimGymPayout('fire', late)).toBe('none');
+      expect(store.claimGymPayout('water', late)).toBe('rematch');
+      expect(store.claimGymPayout('grass', late)).toBe('rematch');
+    });
   });
 
   it('survives corrupt stored data', () => {

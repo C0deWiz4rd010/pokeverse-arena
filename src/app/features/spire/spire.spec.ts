@@ -241,7 +241,7 @@ describe('SpireComponent', () => {
     const rewards = all('.reward');
     expect(rewards.length).toBeGreaterThan(0);
     expect(svc.coins()).toBeGreaterThan(0);
-    expect(text()).toContain(`${svc.coins()} ₽`);
+    expect(text()).toContain(`${svc.coins()} coins`);
 
     rewards[0]!.click();
     await vi.waitFor(() => expect(svc.floor()).toBe(2));

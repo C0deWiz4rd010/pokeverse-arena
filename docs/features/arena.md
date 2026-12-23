@@ -8,9 +8,9 @@ The Arena is a single-player progression hub: beat eighteen gym leaders (one per
 - **VS splash.** Before every fight: leader portrait, title and intro line, both team previews, the gym's battlefield, your badge boosts, an estimated **win-chance bar** with a verdict, **type-matchup chips** and a suggested **lead**. Pressing *Battle!* starts the match.
 - **Designed leaders.** Each leader fields a signature team (specific species with thematic abilities and held items), fights at a level and AI tier that ramp with the ladder position, and has dialogue (including a taunt when the ace comes out). Elemental gyms open in a persistent weather or terrain.
 - **Badge boosts.** Every earned badge permanently adds +4 % to one mapped stat for your team in Arena fights.
-- **Stars and coins.** A win scores 3 stars for a flawless clear, 2 for one faint, 1 otherwise; the best rating per gym is kept. Coins pay out by ladder position, first clear, stars and rematch.
+- **Stars and coins.** A win scores 3 stars for a flawless clear, 2 for one faint, 1 otherwise; the best rating per gym is kept. Coins pay out by ladder position and stars, with a bonus for the first win and half for later wins.
 - **Reward screen.** Animated badge award (first clear), star pop, coin payout and a callout when the Champion Gauntlet has just unlocked.
-- **Rematches.** A cleared leader can be fought again at higher level, with the ace sent out twice and elite AI, for more coins.
+- **Rematches.** A cleared leader can be fought again at higher level, with the ace sent out twice and elite AI. It pays half the coins, once per gym and day.
 - **Champion Gauntlet.** Unlocks with 8 badges: four Elite trainers and the Champion back to back at level 75 with elite AI; your HP carries between fights. Each win pays coins, the full run crowns you Champion.
 - **Reset.** The hub can reset badges, champion flag and stars (coins are kept).
 
@@ -36,10 +36,10 @@ The Arena is a single-player progression hub: beat eighteen gym leaders (one per
 - **Teams.** Leader and Elite teams are built per species through `BattlerFactory` and then overridden with the designed ability and held item; species that fail to load are skipped. The player's team is the first three Team Builder members at the fight's level, or a random trio when the roster is empty. Gauntlet trainers are fixed (levels 70, 71, 72, 73 and 76 for the Champion), while the player's team is built at level 75.
 - **Fields.** Fire → sun, Water → rain, Rock and Ground → sand, Ice → snow, Electric / Grass / Psychic / Fairy → their terrains; other types have none.
 - **Badge boosts.** `BADGE_STAT` maps each type to a stat; `badgeStatMultipliers` adds `BADGE_BOOST_PER` = 0.04 per badge, applied as rounded stat multipliers in `ArenaTeams.applyBadgeBoosts`.
-- **Coins.** Gym win: `order × 10`, +40 on first clear, +8 per star, +30 on a rematch. Gauntlet: 60 per cleared stage and 300 for the title.
+- **Coins.** First payout of a gym: `order × 10 + stars × 8 + 40` (+30 if that win is a rematch). Every later win pays half of `order × 10 + stars × 8`, once per gym and UTC day; a clock set back by up to 2 days still counts as the day already paid. Resetting the badges does not bring the first payout back. All sources and limits: [economy.md](../economy.md). Gauntlet: 60 per cleared stage and 300 for the title.
 - **Gauntlet.** `ArenaGauntlet` owns the run (`start`, `advance`, `loadMatch`, `end`); the facade only tracks the screen. `advance` carries `playerFinalHp` into the next match; a loss ends the run, finishing the Champion awards coins and calls `crown()`.
 - **VS-splash intel.** Computed in `arena.ts` from the already-built teams using `game/tournament` (`winOdds`, `scoutMatchup`, `bestLead`) — no extra requests. Verdicts: Favoured (≥ 66 %), Slight edge (≥ 55), Even match, Underdog (> 34), Long shot.
-- **Persistence.** `ArenaProgressStore` writes through `SaveService` (`EnvelopeStore`, `pv:` keys): `arena:badges`, `arena:champion`, `arena:coins`, `arena:stars`; legacy raw keys are imported once.
+- **Persistence.** `ArenaProgressStore` writes through `SaveService` (`EnvelopeStore`, `pv:` keys): `arena:badges`, `arena:champion`, `arena:coins`, `arena:stars`, `arena:gym-paid` (last paid day per gym); legacy raw keys are imported once.
 
 ## Key decisions
 

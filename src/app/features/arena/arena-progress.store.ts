@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SaveService } from '../../core/storage/save.service';
+import { isSameLedgerDay } from '../../game/modes/rewards';
 import { isPokemonType, type PokemonType } from '../../core/utils/type-chart';
 
 const BADGE_KEY = 'arena:badges';
@@ -88,7 +89,11 @@ export class ArenaProgressStore {
     );
     const last = paid[type];
     const payout: GymPayout =
-      last === undefined && !this.hasBadge(type) ? 'first' : last === day ? 'none' : 'rematch';
+      last === undefined && !this.hasBadge(type)
+        ? 'first'
+        : isSameLedgerDay(last || null, day)
+          ? 'none'
+          : 'rematch';
     if (payout !== 'none') {
       this.gymPaid = { ...paid, [type]: payout === 'first' ? '' : day };
       this.persist(GYM_PAID_KEY, this.gymPaid);

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DAILY_COIN_CAP, EMPTY_LEDGER, asLedger, award, milestone } from './rewards';
+import {
+  DAILY_COIN_CAP,
+  EMPTY_LEDGER,
+  asLedger,
+  award,
+  isSameLedgerDay,
+  milestone,
+} from './rewards';
 
 const DAY = '2026-12-23';
 const NEXT = '2026-12-24';
@@ -51,5 +58,16 @@ describe('mode rewards', () => {
       milestones: { a: 10 },
     });
     expect(asLedger(7)).toBeUndefined();
+  });
+});
+
+describe('isSameLedgerDay', () => {
+  it('covers the latest day and up to two days before it', () => {
+    expect(isSameLedgerDay('2027-03-01', '2027-03-01')).toBe(true);
+    expect(isSameLedgerDay('2027-03-01', '2027-02-28')).toBe(true);
+    expect(isSameLedgerDay('2027-03-01', '2027-02-27')).toBe(true);
+    expect(isSameLedgerDay('2027-03-01', '2027-02-26')).toBe(false);
+    expect(isSameLedgerDay('2027-03-01', '2027-03-02')).toBe(false);
+    expect(isSameLedgerDay(null, '2027-03-01')).toBe(false);
   });
 });

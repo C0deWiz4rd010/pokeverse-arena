@@ -46,15 +46,17 @@ export const asLedger: Guard<CoinLedger> = (v) => {
 /** How far the clock may be set back and still share the latest day's cap. */
 const SETBACK_MS = 2 * 86_400_000;
 
+/** True when `day` belongs to the ledger day `latest` (same day, or the clock was set back up to 2 days). */
+export function isSameLedgerDay(latest: string | null, day: string): boolean {
+  // Further back, the latest day came from a wrong clock, which must not block the payouts
+  // until real time has caught up with it.
+  return latest !== null && day <= latest && Date.parse(latest) - Date.parse(day) <= SETBACK_MS;
+}
+
 /** Pay up to `amount` coins on `day`, as far as the day's cap allows. */
 export function award(ledger: CoinLedger, amount: number, day: string): Payout {
-  // A day just before the latest one (clock set back) shares its cap instead of opening a new
-  // one. Further back the latest day came from a wrong clock, which must not block the payouts
-  // until real time has caught up with it.
-  const sameDay =
-    ledger.day !== null &&
-    day <= ledger.day &&
-    Date.parse(ledger.day) - Date.parse(day) <= SETBACK_MS;
+  // A day just before the latest one (clock set back) shares its cap instead of opening a new one.
+  const sameDay = isSameLedgerDay(ledger.day, day);
   const spent = sameDay ? ledger.today : 0;
   const wanted = Number.isFinite(amount) ? Math.floor(amount) : 0;
   const granted = Math.max(0, Math.min(wanted, DAILY_COIN_CAP - spent));

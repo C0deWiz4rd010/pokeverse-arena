@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.5.3 — 2026-12-23
+
+**Coins are called coins, and gyms ignore clock tricks**
+
+- Coins are now called coins everywhere in the Arena, the Spire, the Cups and your profile. The Adventure keeps its
+  own money.
+- Setting the clock back no longer pays a gym's rematch reward a second time.
+- The Spire start page now fits on small phones when you have a saved run.
+
 ## v3.5.2 — 2026-12-23
 
 **Move names that do not break, and small polish**
