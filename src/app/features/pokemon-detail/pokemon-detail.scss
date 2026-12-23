@@ -62,7 +62,7 @@
 @include hover-capable {
   .nav-btn:hover {
     border-color: var(--accent);
-    transform: translateY(-1px);
+    filter: brightness(1.12);
   }
 }
 

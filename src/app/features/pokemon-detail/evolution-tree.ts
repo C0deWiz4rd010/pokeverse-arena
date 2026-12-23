@@ -99,7 +99,8 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
         text-decoration: none;
       }
       .node:hover {
-        transform: translateY(-3px);
+        filter: brightness(1.12);
+        border-color: var(--accent);
         background: rgba(255, 255, 255, 0.06);
       }
       .node img {

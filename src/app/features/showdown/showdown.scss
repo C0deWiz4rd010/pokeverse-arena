@@ -111,7 +111,7 @@
 }
 @include hover-capable {
   .card:not(:disabled):hover {
-    transform: translateY(-3px);
+    filter: brightness(1.12);
     border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-border));
     box-shadow: 0 0 20px color-mix(in srgb, var(--accent) 25%, transparent);
   }

@@ -97,7 +97,8 @@
 }
 @include hover-capable {
   .t-btn:hover {
-    transform: translateY(-1px);
+    filter: brightness(1.12);
+    border-color: var(--accent);
     color: var(--text);
   }
 }

@@ -156,7 +156,7 @@
     var(--glass);
   overflow: hidden;
   transition:
-    transform 0.15s ease,
+    filter 0.15s ease,
     box-shadow 0.15s ease,
     border-color 0.15s ease;
 
@@ -170,7 +170,7 @@
 
   @include hover-capable {
     &:hover {
-      transform: translateY(-3px);
+      filter: brightness(1.12);
       border-color: color-mix(in srgb, var(--type) 55%, var(--glass-border));
       box-shadow: 0 10px 26px color-mix(in srgb, var(--type) 22%, transparent);
     }
@@ -282,7 +282,8 @@
 }
 @include hover-capable {
   .scout-mon:hover {
-    transform: translateY(-2px) scale(1.08);
+    transform: scale(1.08);
+    filter: brightness(1.12);
     border-color: color-mix(in srgb, var(--type) 70%, transparent);
     z-index: 2;
   }
@@ -362,7 +363,8 @@
 
   @include hover-capable {
     &:hover:not(:disabled) {
-      transform: translateY(-1px);
+      filter: brightness(1.12);
+      border-color: var(--type, var(--accent));
       box-shadow: 0 6px 16px color-mix(in srgb, var(--type, var(--accent)) 30%, transparent);
     }
   }

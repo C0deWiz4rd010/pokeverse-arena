@@ -114,6 +114,14 @@ describe('boss phase and strike', () => {
     expect(turn(tb).some((e) => e.kind === 'phase')).toBe(false);
   });
 
+  it('never announces a move that works out its own power', () => {
+    const gyro = attack('Gyro', 150, { powerFn: 'gyro-ball' });
+    const tb = fight('snare', hero(), ace({ moves: [gyro, jab] }));
+    wound(tb);
+    turn(tb);
+    expect(tb.state.boss?.strike?.moveIndex).toBe(1);
+  });
+
   it('strikes with half again the power, whatever the caller asks for, then recharges', () => {
     const tb = fight('snare', hero(), ace());
     wound(tb);

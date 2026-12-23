@@ -97,6 +97,8 @@ function canStrike(move: BattleMove): boolean {
     !move.selfKo &&
     !move.pivot &&
     !move.ohko &&
+    // Weight-, Speed- and HP-based moves set their own power, so the strike factor would be lost.
+    !move.powerFn &&
     move.fixedDamage === undefined &&
     move.fractionDamage === undefined
   );

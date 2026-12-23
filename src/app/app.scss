@@ -305,7 +305,7 @@
     &:hover {
       border-color: color-mix(in srgb, var(--accent) 60%, var(--glass-border));
       box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 35%, transparent);
-      transform: translateY(-2px);
+      filter: brightness(1.12);
     }
   }
   .to-top-arrow {
@@ -347,6 +347,14 @@
 .footer a {
   color: var(--accent);
 }
+.footer .settings-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-inline: 0.5rem;
+}
 .footer .version {
   display: inline-flex;
   align-items: center;
@@ -360,12 +368,13 @@
   background: color-mix(in srgb, var(--accent-2) 14%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent-2) 40%, transparent);
   transition:
-    transform 0.15s ease,
+    filter 0.15s ease,
     box-shadow 0.2s ease;
 }
 @include hover-capable {
   .footer .version:hover {
-    transform: translateY(-1px);
+    filter: brightness(1.12);
+    border-color: var(--accent-2);
     box-shadow: var(--glow) color-mix(in srgb, var(--accent-2) 50%, transparent);
   }
 }

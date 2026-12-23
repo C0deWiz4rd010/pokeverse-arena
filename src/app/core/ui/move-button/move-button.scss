@@ -61,7 +61,7 @@
 
 @include hover-capable {
   .mv:hover:not(:disabled) {
-    transform: translateY(-3px);
+    filter: brightness(1.12);
     border-color: color-mix(in srgb, var(--c) 85%, transparent);
     box-shadow:
       0 12px 26px -14px color-mix(in srgb, var(--c) 80%, transparent),
@@ -74,7 +74,7 @@
   }
 }
 .mv:active:not(:disabled) {
-  transform: translateY(-1px);
+  transform: scale(0.98);
 }
 .mv:focus-visible {
   outline: 2px solid var(--c);

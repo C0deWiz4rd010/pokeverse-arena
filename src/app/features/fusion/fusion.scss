@@ -22,13 +22,13 @@
     linear-gradient(120deg, color-mix(in srgb, var(--accent-3) 10%, transparent), transparent 55%),
     var(--glass);
   transition:
-    transform 0.15s ease,
+    filter 0.15s ease,
     border-color 0.15s ease,
     box-shadow 0.2s ease;
 
   @include hover-capable {
     &:hover {
-      transform: translateY(-2px);
+      filter: brightness(1.12);
       border-color: color-mix(in srgb, var(--accent-3) 70%, transparent);
       box-shadow: 0 10px 26px color-mix(in srgb, var(--accent-3) 18%, transparent);
     }
@@ -38,7 +38,7 @@
     cursor: default;
     @include hover-capable {
       &:hover {
-        transform: none;
+        filter: none;
         box-shadow: var(--shadow);
       }
     }
@@ -538,13 +538,13 @@
   text-align: center;
   cursor: pointer;
   transition:
-    transform 0.15s ease,
+    filter 0.15s ease,
     border-color 0.15s ease,
     box-shadow 0.2s ease;
 
   @include hover-capable {
     &:hover {
-      transform: translateY(-3px);
+      filter: brightness(1.12);
       border-color: color-mix(in srgb, var(--accent) 55%, var(--glass-border));
       box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
     }

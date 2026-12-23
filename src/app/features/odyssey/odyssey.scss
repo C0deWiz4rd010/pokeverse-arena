@@ -108,7 +108,7 @@
   }
   @include hover-capable {
     &:hover:not(:disabled) {
-      transform: translateY(-3px);
+      filter: brightness(1.12);
       border-color: var(--accent);
       color: var(--text);
     }
@@ -320,7 +320,7 @@
 
   @include hover-capable {
     &:hover:not(:disabled) {
-      transform: translateY(-2px);
+      filter: brightness(1.12);
       border-color: var(--accent);
     }
   }
@@ -426,7 +426,7 @@
   }
   @include hover-capable {
     &:hover:not(:disabled) {
-      transform: translateY(-3px);
+      filter: brightness(1.12);
       border-color: var(--accent);
     }
   }

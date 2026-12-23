@@ -163,7 +163,8 @@
 
   @include hover-capable {
     &:hover {
-      transform: translateY(-3px);
+      filter: brightness(1.12);
+      border-color: var(--accent);
       box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
     }
   }
@@ -342,7 +343,7 @@
 }
 @include hover-capable {
   .feature:hover {
-    transform: translateY(-4px);
+    filter: brightness(1.12);
     border-color: var(--accent);
   }
 }
@@ -422,7 +423,7 @@
 }
 @include hover-capable {
   .next-step:hover {
-    transform: translateY(-2px);
+    filter: brightness(1.12);
     border-color: color-mix(in srgb, var(--accent-2) 60%, transparent);
     box-shadow: 0 10px 26px -14px color-mix(in srgb, var(--accent-2) 70%, transparent);
   }
@@ -540,7 +541,7 @@
 }
 @include hover-capable {
   .feature:hover {
-    transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-5px);
+    transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.025);
     border-color: color-mix(in srgb, var(--accent) 65%, transparent);
     box-shadow: 0 16px 36px color-mix(in srgb, var(--accent) 24%, transparent);
   }
@@ -611,11 +612,6 @@
   }
   @include hover-capable {
     .feature:hover {
-      transform: translateY(-4px);
-    }
-  }
-  @include hover-capable {
-    .next-step:hover {
       transform: none;
     }
   }

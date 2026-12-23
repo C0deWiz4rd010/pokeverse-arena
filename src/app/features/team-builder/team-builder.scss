@@ -782,7 +782,7 @@
 }
 @include hover-capable {
   .member:hover {
-    transform: translateY(-3px);
+    filter: brightness(1.12);
     border-color: color-mix(in srgb, var(--t1) 55%, transparent);
     box-shadow: 0 14px 32px color-mix(in srgb, var(--t1) 22%, transparent);
   }

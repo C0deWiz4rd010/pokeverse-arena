@@ -77,7 +77,7 @@ li {
 
   @include hover-capable {
     &:hover {
-      transform: translateY(-3px);
+      filter: brightness(1.12);
       border-color: color-mix(in srgb, var(--tone) 70%, transparent);
       box-shadow: 0 14px 30px color-mix(in srgb, var(--tone) 20%, rgba(0, 0, 0, 0.45));
     }

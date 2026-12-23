@@ -78,7 +78,7 @@
 
   @include hover-capable {
     &:hover {
-      transform: translateY(-3px);
+      filter: brightness(1.12);
       border-color: var(--accent);
       background: color-mix(in srgb, var(--accent) 10%, var(--bg));
     }
@@ -456,7 +456,7 @@
       border-color 0.15s ease;
     @include hover-capable {
       &:hover {
-        transform: translateY(-2px);
+        filter: brightness(1.12);
         border-color: var(--accent-2);
       }
     }
@@ -501,11 +501,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  @include hover-capable {
-    .pickem .pk-opt:hover {
-      transform: none;
-    }
-  }
 }
 
 .finale {
@@ -810,7 +805,6 @@
   .bmatch.live {
     animation: none;
   }
-  .mode-card:hover,
   .pick.on {
     transform: none;
   }
@@ -848,11 +842,12 @@
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease,
-    transform 0.12s ease;
+    filter 0.12s ease;
 }
 @include hover-capable {
   .format-card:hover {
-    transform: translateY(-2px);
+    filter: brightness(1.12);
+    border-color: var(--accent);
   }
 }
 .format-card.on {
@@ -1005,7 +1000,8 @@
 @include hover-capable {
   .mode-card:hover,
   .format-card:hover {
-    transform: translateY(-3px);
+    filter: brightness(1.12);
+    border-color: var(--accent);
   }
 }
 

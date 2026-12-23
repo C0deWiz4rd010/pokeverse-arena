@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.5.5 — 2026-12-23
+
+**Calm cards and more German**
+
+- Cards and buttons no longer jump away from the mouse pointer: they light up instead of lifting.
+- A boss no longer announces a heavy attack that would not actually hit any harder.
+- More German texts: what gym leaders say, some leader titles, gym field names, Spire map places and opponents,
+  Odyssey regions and guardians, and Champion Gauntlet stages.
+
 ## v3.5.4 — 2026-12-23
 
 **The best climb of the day counts**

@@ -136,6 +136,9 @@ export const DE_PATTERNS: readonly (readonly [string, string])[] = [
   ['{}\'s {} rose sharply!', '{2} von {1} ist stark gestiegen!'],
   ['{}\'s {} rose!', '{2} von {1} ist gestiegen!'],
   ['{}-type moves are boosted 1.5×!', 'Attacken vom Typ {} sind um 1,5× verstärkt!'],
+  ['{}, the {}: "{}"', '{}, {}: „{}“'],
+  // A leader's ace taunt; the quoted line has its own entry.
+  ['{}: "{}"', '{}: „{}“'],
   ['{}: "Come back when you have truly trained."', '{}: „Komm wieder, wenn du wirklich trainiert hast.“'],
   ['{}: "Impressive. The badge is yours — you earned it."', '{}: „Beeindruckend. Der Orden gehört dir – du hast ihn verdient.“'],
   ['{}: Back again? I\'ve been training for a rematch!', '{}: Schon wieder da? Ich habe für eine Revanche trainiert!'],
