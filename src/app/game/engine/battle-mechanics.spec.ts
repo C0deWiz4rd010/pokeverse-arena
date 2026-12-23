@@ -539,3 +539,39 @@ describe('party battles', () => {
     expect(tb.active(0).currentHp).toBe(400);
   });
 });
+
+describe('Speed as in the current games', () => {
+  const wait = status('Wait', { boosts: {} });
+  const withSpeed = (speed: number, moves: BattleMove[]): Battler =>
+    mon({ stats: { ...mon().stats, speed }, moves });
+
+  it('ties when the rounded Speeds are equal, and a coin decides', () => {
+    const first = [0, 0];
+    for (let seed = 0; seed < 200; seed++) {
+      const { battle, turn } = duel(withSpeed(101, [wait]), withSpeed(50, [wait]), 0, 0, seed);
+      battle.state.sides[0].status = 'paralysis'; // 50.5, rounded down to 50
+      const order = turn().flatMap((e) => (e.kind === 'move' ? [e.side] : []));
+      if (order.length === 2) first[order[0]!]!++;
+    }
+    expect(first[0]).toBeGreaterThan(0);
+    expect(first[1]).toBeGreaterThan(0);
+  });
+
+  it.each([0, 1] as const)('counts the Tailwind of side %i for its Electro Ball', (user) => {
+    const ball = hit({ power: 60, powerFn: 'electro-ball' });
+    // 101 against 100 moves first with and without Tailwind, so both fights roll the same dice.
+    // Seed 2 rolls no critical hit.
+    const fighters = [withSpeed(100, [wait]), withSpeed(100, [wait])] as [Battler, Battler];
+    fighters[user] = withSpeed(101, [ball]);
+    const dealt = (tailwind: number): number => {
+      const { battle, turn } = duel(...fighters, 0, 0, 2);
+      battle.state.field.tailwind[user] = tailwind;
+      return damageTo(turn(), user === 0 ? 1 : 0);
+    };
+    // Power 60 rolls 34 to 42, power 80 rolls 46 to 55.
+    expect(dealt(0)).toBeGreaterThanOrEqual(34);
+    expect(dealt(0)).toBeLessThanOrEqual(42);
+    expect(dealt(3)).toBeGreaterThanOrEqual(46);
+    expect(dealt(3)).toBeLessThanOrEqual(55);
+  });
+});

@@ -4,6 +4,16 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.5.1 — 2026-12-23
+
+**Damage rules as in the current games**
+
+- Guts now only makes physical moves stronger. Gyro Ball and Electro Ball now count paralysis, Choice Scarf, Tailwind
+  and weather.
+- After Terastallizing, weak moves no longer hit harder than they should, and Adaptability only boosts the new type.
+- When two Pokémon are equally fast after rounding, chance now decides who goes first.
+- The Damage Calculator and the battle coach use the same new numbers.
+
 ## v3.5.0 — 2026-12-23
 
 🧠 **Knowledge and sharing** (phase C2 of the [plan v3.2](plan-v3.2.md)).

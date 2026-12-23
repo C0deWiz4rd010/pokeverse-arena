@@ -9,12 +9,13 @@
  * {@link moveDamageRange} expose all 16 outcomes for damage calculators.
  */
 import { effectiveness, type PokemonType } from '../../core/utils/type-chart';
-import type { Battler, BattleMove, BattleSide, Field } from './battle-types';
+import type { Battler, BattleMove, BattleSide, Field, SideIndex } from './battle-types';
 import { effectivenessRuled, weatherBoost, type BattleRules } from './rules';
 import { stageMultiplier } from './stat-stages';
 import { abilityById } from './abilities';
 import { hasOmen } from './omens';
 import { itemById } from './items';
+import { paralysisSpeedFactor } from './status';
 import { weatherDamageFactor, weatherDefenseFactor } from './weather';
 import { isGrounded, terrainDamageFactor } from './terrain';
 import { screenDamageFactor, type Screens } from './field-effects';
@@ -28,7 +29,7 @@ export const MIN_ROLL = 0.85;
 export const MAX_ROLL = 1;
 /** The 16 equally likely damage rolls: 0.85, 0.86 … 1.00. */
 export const DAMAGE_ROLLS: readonly number[] = Array.from({ length: 16 }, (_, i) => (85 + i) / 100);
-/** Tera Blast-style floor: Tera-type moves below this base power hit with it (Gen 9). */
+/** Gen 9: moves of the Tera type that end up weaker than this hit with exactly this power. */
 export const TERA_POWER_FLOOR = 60;
 
 export interface DamageInput {
@@ -105,7 +106,7 @@ export function sideTypes(side: BattleSide): readonly PokemonType[] {
 /**
  * STAB for a live side. Terastallizing keeps the original-type STAB, adds STAB for the Tera type
  * and doubles it where the Tera type matches an original type. Adaptability turns 1.5 into 2 and
- * a doubled Tera STAB into 2.25 (Gen 9).
+ * a doubled Tera STAB into 2.25, but after Terastallizing only for the Tera type (Gen 9).
  */
 export function stabForSide(side: BattleSide, move: BattleMove): number {
   if (move.typeless) return 1;
@@ -117,7 +118,7 @@ export function stabForSide(side: BattleSide, move: BattleMove): number {
     return adaptability ? 2 : STAB_MULTIPLIER;
   }
   if (!original) return 1;
-  return adaptability ? 2 : STAB_MULTIPLIER;
+  return adaptability && !tera ? 2 : STAB_MULTIPLIER;
 }
 
 /** Type multiplier of a move against a defender's typing (rule-aware; typeless moves hit 1×). */
@@ -132,6 +133,22 @@ export function moveEffectiveness(
     : effectiveness(move.type, defenderTypes);
 }
 
+/**
+ * Speed after stages, Choice Scarf, weather abilities, Tailwind and paralysis, rounded step by
+ * step as in the games. Without `index` Tailwind is not counted. Trick Room never belongs here:
+ * it changes the order, not the Speed.
+ */
+export function sideSpeed(side: BattleSide, field?: Field, index?: SideIndex): number {
+  const staged = Math.floor(side.battler.stats.speed * stageMultiplier('speed', side.stages.speed));
+  let factor = 1;
+  const item = itemById(side.battler.item);
+  if (item?.statMultiplier?.stat === 'speed') factor *= item.statMultiplier.factor;
+  const weather = abilityById(side.battler.ability)?.weatherSpeed;
+  if (weather && weather === field?.weather) factor *= 2;
+  if (index !== undefined && field && field.tailwind[index] > 0) factor *= 2;
+  return Math.floor(pokeRound(staged * factor) * paralysisSpeedFactor(side.status));
+}
+
 /** Average number of strikes of a multi-hit move (2–5 hits: 3.1 in Gen 5+). */
 export function expectedHits(move: BattleMove): number {
   if (!move.multiHit) return 1;
@@ -141,13 +158,20 @@ export function expectedHits(move: BattleMove): number {
 }
 
 /** Base power of a move against a target, resolving weight-, Speed- and HP-based moves. */
-export function basePowerOf(move: BattleMove, attacker: BattleSide, defender: BattleSide): number {
+export function basePowerOf(
+  move: BattleMove,
+  attacker: BattleSide,
+  defender: BattleSide,
+  field?: Field,
+  attackerIndex?: SideIndex,
+): number {
   const fn = move.powerFn;
   if (!fn) return move.power;
   const userWeight = attacker.battler.weight;
   const targetWeight = defender.battler.weight;
-  const speed = (s: BattleSide) =>
-    Math.max(1, s.battler.stats.speed * stageMultiplier('speed', s.stages.speed));
+  const foeIndex = attackerIndex === undefined ? undefined : attackerIndex === 0 ? 1 : 0;
+  const userSpeed = () => Math.max(1, sideSpeed(attacker, field, attackerIndex));
+  const targetSpeed = () => Math.max(1, sideSpeed(defender, field, foeIndex));
   switch (fn) {
     case 'target-weight': {
       if (targetWeight === undefined) return move.power;
@@ -170,9 +194,9 @@ export function basePowerOf(move: BattleMove, attacker: BattleSide, defender: Ba
       return 40;
     }
     case 'gyro-ball':
-      return Math.min(150, Math.floor((25 * speed(defender)) / speed(attacker)) + 1);
+      return Math.min(150, Math.floor((25 * targetSpeed()) / userSpeed()) + 1);
     case 'electro-ball': {
-      const ratio = speed(attacker) / speed(defender);
+      const ratio = userSpeed() / targetSpeed();
       if (ratio >= 4) return 150;
       if (ratio >= 3) return 120;
       if (ratio >= 2) return 80;
@@ -234,6 +258,8 @@ export interface MoveDamageContext {
   readonly flashFire?: boolean;
   /** Screens up on the defender's side. */
   readonly defenderScreens?: Screens;
+  /** The attacker's side: needed to count Tailwind for Gyro Ball and Electro Ball. */
+  readonly attackerIndex?: SideIndex;
 }
 
 /**
@@ -262,20 +288,39 @@ export function computeMoveDamage(ctx: MoveDamageContext): DamageResult {
   const defItem = itemById(def.item);
 
   // ---- Power modifiers ----
-  let power = basePowerOf(move, attacker, defender);
-  // Gen 9: weak Tera-type moves are raised to 60 (not priority or multi-hit moves).
-  if (
-    typed &&
-    attacker.terastallized === move.type &&
-    power < TERA_POWER_FLOOR &&
-    (move.priority ?? 0) <= 0 &&
-    !move.multiHit
-  ) {
-    power = TERA_POWER_FLOOR;
-  }
+  let power = basePowerOf(move, attacker, defender, field, ctx.attackerIndex);
   if (atkAbility?.sheerForce && sheerForceApplies(move)) power *= 1.3;
   if (move.knockOff && def.item && !defender.itemUsed) power *= 1.5;
   if (atkAbility?.technician && power <= 60) power *= 1.5;
+  // Power boosts in the games too; the engine applies them at the end of the chain.
+  let powerMod = 1;
+  if (typed) {
+    powerMod *= terrainDamageFactor(
+      field.terrain,
+      move.type,
+      battlerGrounded(attacker),
+      battlerGrounded(defender),
+    );
+    if (atkItem?.typeBoost && atkItem.typeBoost.type === move.type)
+      powerMod *= atkItem.typeBoost.factor;
+  }
+  if (atkItem?.classBoost && atkItem.classBoost.special === special)
+    powerMod *= atkItem.classBoost.factor;
+  if (atkAbility?.toughClaws && move.flags?.contact) powerMod *= 1.3;
+  // Gen 9: a Tera-type move still at 60 or less after every power boost hits with exactly 60.
+  // Not for priority, multi-hit or variable-power moves (Low Kick, Gyro Ball, Eruption …).
+  if (
+    typed &&
+    attacker.terastallized === move.type &&
+    power * powerMod <= TERA_POWER_FLOOR &&
+    (move.priority ?? 0) <= 0 &&
+    !move.multiHit &&
+    !move.powerFn
+  ) {
+    power = TERA_POWER_FLOOR;
+    powerMod = 1;
+  }
+  // Blaze and the like raise the attacking stat in the games, so they come after the floor.
   if (
     atkAbility?.pinch &&
     move.type === atkAbility.pinch.type &&
@@ -293,8 +338,10 @@ export function computeMoveDamage(ctx: MoveDamageContext): DamageResult {
   let A = atk.stats[atkKey] * stageMultiplier(atkKey, atkStage);
   if (!special && atkAbility?.attackMultiplier) A *= atkAbility.attackMultiplier; // Huge Power: Attack only
   if (atkItem?.statMultiplier?.stat === atkKey) A *= atkItem.statMultiplier.factor;
-  if (attacker.status !== 'none' && atkAbility?.guts) A *= 1.5;
-  else if (!special && attacker.status === 'burn') A *= 0.5; // burn halves physical
+  if (!special && attacker.status !== 'none') {
+    if (atkAbility?.guts) A *= 1.5;
+    else if (attacker.status === 'burn') A *= 0.5; // burn halves physical
+  }
   A = Math.max(1, Math.floor(A));
 
   // ---- Defensive stat ----
@@ -311,25 +358,15 @@ export function computeMoveDamage(ctx: MoveDamageContext): DamageResult {
 
   // ---- Final multiplier chain (weather is applied earlier, before the crit) ----
   const weather = typed ? weatherDamageFactor(field.weather, move.type) : 1;
-  let mod = 1;
+  let mod = powerMod;
   if (typed) {
     mod *= weatherBoost(move.type, rules); // tournament "Weather Wars" boost
-    mod *= terrainDamageFactor(
-      field.terrain,
-      move.type,
-      battlerGrounded(attacker),
-      battlerGrounded(defender),
-    );
     if (ctx.flashFire && move.type === 'fire') mod *= 1.5;
-    if (atkItem?.typeBoost && atkItem.typeBoost.type === move.type) mod *= atkItem.typeBoost.factor;
     if (defAbility?.thickFat && (move.type === 'fire' || move.type === 'ice')) mod *= 0.5;
   }
   if (atkItem?.damageMultiplier) mod *= atkItem.damageMultiplier;
   if (atkItem?.expertBelt && typeEff > 1) mod *= atkItem.expertBelt;
-  if (atkItem?.classBoost && atkItem.classBoost.special === special)
-    mod *= atkItem.classBoost.factor;
   if (defAbility?.multiscale && defender.currentHp >= defender.maxHp) mod *= 0.5;
-  if (atkAbility?.toughClaws && move.flags?.contact) mod *= 1.3;
   if (ctx.defenderScreens) mod *= screenDamageFactor(ctx.defenderScreens, special, crit);
   if (typeEff <= 1 && hasOmen(rules, 'weak-spots')) mod *= 0.5;
 

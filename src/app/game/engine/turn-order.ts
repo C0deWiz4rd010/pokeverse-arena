@@ -1,23 +1,13 @@
 /** Who acts first: effective speed, priority brackets and the seeded tie break. */
 import { abilityById } from './abilities';
-import { itemById } from './items';
+import { sideSpeed } from './damage';
 import { isStatusMove } from './move-checks';
-import { stageMultiplier } from './stat-stages';
-import { paralysisSpeedFactor } from './status';
 import type { CoreHost } from './core-host';
 import type { BattleMove, SideIndex } from './battle-types';
 
 /** Speed after paralysis, Choice Scarf, Tailwind, weather-speed abilities and stages. */
 export function effectiveSpeed(host: CoreHost, side: SideIndex): number {
-  const s = host.active(side);
-  let spe = s.battler.stats.speed * stageMultiplier('speed', s.stages.speed);
-  spe *= paralysisSpeedFactor(s.status);
-  const item = itemById(s.battler.item);
-  if (item?.statMultiplier?.stat === 'speed') spe *= item.statMultiplier.factor;
-  const ability = abilityById(s.battler.ability);
-  if (ability?.weatherSpeed && ability.weatherSpeed === host.field.weather) spe *= 2;
-  if (host.field.tailwind[side] > 0) spe *= 2;
-  return spe;
+  return sideSpeed(host.active(side), host.field, side);
 }
 
 /** Faster side first — or the slower one under Trick Room; a speed tie is a seeded coin flip. */

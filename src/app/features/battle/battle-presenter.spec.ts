@@ -15,6 +15,12 @@ import type { BattleFxComponent } from './pixi/battle-fx';
 import type { Impact } from '../../game/battle/impact';
 import type { VoiceSpec } from '../../game/battle/impact-voice';
 
+/**
+ * Longer than any turn takes to play. Not `runAllTimersAsync`: spec files share one window, and an
+ * endless animation left over from another file would keep it from ever finishing.
+ */
+const PLAYED_MS = 60_000;
+
 const fxStub = () => ({
   cast: vi.fn<(side: SideIndex, type: string) => void>(),
   impact: vi.fn<(side: SideIndex, type: string, crit?: boolean, power?: number) => void>(),
@@ -122,7 +128,7 @@ describe('BattlePresenterBase', () => {
     const host = mount();
     host.playerActive.set({ name: 'mr-mime' } as Battler);
     const done = host.playEvents([{ kind: 'status', text: "mr-mime's Flash Fire activated!" }]);
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
     expect(host.log().at(-1)!.text).toBe("Mr Mime's Flash Fire activated!");
   });
@@ -130,7 +136,7 @@ describe('BattlePresenterBase', () => {
   it('adds a "Turn N" divider for the engine turn events', async () => {
     const c = mount();
     const done = c.playEvents([{ kind: 'turn', turn: 3 }, move(0), dmg(1, 80)]);
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
     expect(c.log()[0]).toEqual({ text: 'Turn {0}', tone: 'turn', params: [3] });
     expect(c.log()[1]!.text).toBe('Alpha used Tackle!');
@@ -145,12 +151,12 @@ describe('BattlePresenterBase', () => {
     ];
     const c = mount();
     let done = c.playEvents(events);
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
     expect(c.log().some((l) => 'who' in l)).toBe(false);
     (c as unknown as { who: (side: SideIndex) => string }).who = (side) => ['Anna', 'Ben'][side]!;
     done = c.playEvents(events);
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
     expect(
       c
@@ -174,7 +180,7 @@ describe('BattlePresenterBase', () => {
       { kind: 'switch', side: 1, name: 'gamma', text: 'Gamma was sent out!' },
       dmg(1, 70), // entry hazards: no move resolving
     ]);
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
     expect(c.fxSpy.impact).toHaveBeenCalledTimes(2);
     expect(c.fxSpy.impact.mock.calls.map(([side]) => side)).toEqual([1, 0]);
@@ -197,7 +203,7 @@ describe('BattlePresenterBase', () => {
       dmg(0, 70),
       note('Alpha shook off the taunt!'),
     ]);
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
     expect(c.fxSpy.impact).toHaveBeenCalledTimes(2);
     expect(c.fxSpy.chip).not.toHaveBeenCalled();
@@ -208,7 +214,7 @@ describe('BattlePresenterBase', () => {
     const done = c.playEvents([move(0), dmg(0, 90), note('Alpha is hit with recoil!')]);
     await vi.advanceTimersByTimeAsync(520); // past the move beat, into the recoil beat
     expect(c.floats().map((f) => f.cls)).toEqual(['indirect']);
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
   });
 
@@ -245,7 +251,7 @@ describe('BattlePresenterBase', () => {
     expect(c.punch()?.side).toBe(1);
     expect(c.floats().map((f) => f.cls)).toEqual(['normal tier-solid']);
     expect(c.fxSpy.impact).toHaveBeenCalledWith(1, 'normal', false, c.punch()!.impact.power);
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
     expect(c.punch()).toBeNull();
   });
@@ -256,7 +262,7 @@ describe('BattlePresenterBase', () => {
     const done = c.playEvents([move(0), dmg(1, 80)]);
     await vi.advanceTimersByTimeAsync(520);
     expect(c.fHp()).toBe(80);
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
   });
 
@@ -278,7 +284,7 @@ describe('BattlePresenterBase', () => {
       move(0),
       { ...(dmg(1, 100) as Extract<BattleEvent, { kind: 'damage' }>), effectiveness: 2 },
     ]);
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
     expect(thump.mock.calls[0]![0].impact.effect).toBe('immune');
     expect(c.fxSpy.impact).not.toHaveBeenCalled();
@@ -295,7 +301,7 @@ describe('BattlePresenterBase', () => {
     await vi.advanceTimersByTimeAsync(520);
     expect(c.shakeSide()).toBeNull();
     expect(c.flashSide()).toBeNull();
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
     expect(c.log().at(-1)!.text).toBe("It doesn't affect the foe…");
   });
@@ -306,7 +312,7 @@ describe('BattlePresenterBase', () => {
       { kind: 'phase', side: 1, script: 'fury', text: 'Beta flies into a fury!' },
       { kind: 'intent', side: 1, move: 'hyper-beam', type: 'normal', text: 'Beta gathers power!' },
     ]);
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
     expect(c.log().map((l) => l.text)).toEqual(['Beta flies into a fury!', 'Beta gathers power!']);
   });
@@ -323,7 +329,7 @@ describe('BattlePresenterBase', () => {
     expect(sounds()).toEqual(['whoosh']);
     fixture.destroy();
     play.mockClear();
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     await done;
     expect(play).not.toHaveBeenCalled();
     expect(fire).not.toHaveBeenCalled();

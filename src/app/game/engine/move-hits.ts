@@ -96,6 +96,7 @@ export function resolveHits(
         rules: host.rules,
         flashFire: attackerSide.volatiles.flashFire,
         defenderScreens: host.field.screens[defenderIndex],
+        attackerIndex: side,
       });
       dealt = result.damage;
       effectiveness = result.effectiveness;

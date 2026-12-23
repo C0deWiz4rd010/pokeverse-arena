@@ -26,12 +26,12 @@ import {
   computeMoveDamage,
   expectedHits,
   moveEffectiveness,
+  sideSpeed,
   sideTypes,
   stabFor,
 } from './damage';
 import { screenAllowed } from './field-effects';
 import { HAZARD_INFO } from './hazards';
-import { itemById } from './items';
 import { hasOmen } from './omens';
 import {
   absorbFor,
@@ -44,8 +44,8 @@ import {
   statusMoveImmune,
 } from './move-checks';
 import type { BattleRules } from './rules';
-import { MAX_STAGE, MIN_STAGE, stageMultiplier, type BoostableStat } from './stat-stages';
-import { paralysisSpeedFactor, type StatusCondition } from './status';
+import { MAX_STAGE, MIN_STAGE, type BoostableStat } from './stat-stages';
+import type { StatusCondition } from './status';
 import { terrainBlocksPriority } from './terrain';
 
 export type AiTier = 'random' | 'basic' | 'strong' | 'elite';
@@ -181,6 +181,7 @@ export function estimateDamage(move: BattleMove, ctx: AiContext): number {
     rules: ctx.rules,
     flashFire: attacker.volatiles.flashFire,
     defenderScreens: foeIndex === undefined ? undefined : ctx.field.screens[foeIndex],
+    attackerIndex: ctx.attackerIndex,
   }).damage;
   return Math.floor(one * expectedHits(move));
 }
@@ -386,22 +387,10 @@ function foeThreat(ctx: AiContext): Threat {
       priority = m.priority ?? 0;
     }
   }
-  const mine = approxSpeed(ctx.attacker, ctx.field, ctx.attackerIndex);
-  const theirs = approxSpeed(ctx.defender, ctx.field, back.attackerIndex);
+  const mine = sideSpeed(ctx.attacker, ctx.field, ctx.attackerIndex);
+  const theirs = sideSpeed(ctx.defender, ctx.field, back.attackerIndex);
   const outspeeds = ctx.field.trickRoom > 0 ? theirs <= mine : theirs >= mine;
   return { damage, priority, outspeeds };
-}
-
-/** Speed as the engine orders it: stages, paralysis, Choice Scarf, weather abilities, Tailwind. */
-function approxSpeed(side: BattleSide, field: Field, index: SideIndex | undefined): number {
-  let spe = side.battler.stats.speed * stageMultiplier('speed', side.stages.speed);
-  spe *= paralysisSpeedFactor(side.status);
-  const item = itemById(side.battler.item);
-  if (item?.statMultiplier?.stat === 'speed') spe *= item.statMultiplier.factor;
-  const ability = abilityById(side.battler.ability);
-  if (ability?.weatherSpeed && ability.weatherSpeed === field.weather) spe *= 2;
-  if (index !== undefined && field.tailwind[index] > 0) spe *= 2;
-  return spe;
 }
 
 /** Whether our move lands before the foe's best attack. */

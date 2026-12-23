@@ -350,3 +350,21 @@ describe('chooseAiMove — elite lookahead', () => {
     expect(chooseAiMove(c, 'elite')).toBe(1);
   });
 });
+
+describe('estimateDamage — power from Speed', () => {
+  // Attack 120 against Defense 80 at the 0.9 roll with STAB.
+  const gyro: BattleMove = { ...tackle, name: 'Gyro Ball', power: 60, powerFn: 'gyro-ball' };
+
+  it('sees the paralysis of the user', () => {
+    const c = ctx(battler(), battler());
+    expect(estimateDamage(gyro, c)).toBe(25); // power 26: 19, 17, x1.5
+    c.attacker.status = 'paralysis';
+    expect(estimateDamage(gyro, c)).toBe(46); // power 51: 35, 31, x1.5
+  });
+
+  it("sees Tailwind on the foe's side", () => {
+    const c: AiContext = { ...ctx(battler(), battler()), attackerIndex: 1 };
+    c.field.tailwind[0] = 3;
+    expect(estimateDamage(gyro, c)).toBe(46);
+  });
+});

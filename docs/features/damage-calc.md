@@ -31,26 +31,35 @@ IV choice.
 
 ## Where the engine differs from the games
 
-From reading the code; the games' side is from game knowledge and was not checked against a
-reference.
+These rules were checked on 2026-12-23 against Pokémon Showdown and the Smogon damage calculator
+(Gen 9), and the engine follows them since v3.5.1:
 
-Probably bugs (to be fixed separately, because golden-master hashes change):
+- Guts boosts Attack only, never Sp. Atk.
+- Gyro Ball and Electro Ball use the Speed after stat stages, Choice Scarf, weather abilities,
+  Tailwind and paralysis. Trick Room does not count.
+- Speed is rounded down at every step, so two rounded Speeds can tie.
+- After Terastallizing, a move of the Tera type that is still at 60 power or less after all power
+  boosts (Technician, Sheer Force, Tough Claws, type items, Muscle Band, Wise Glasses, terrain) hits
+  with exactly 60. Variable-power, priority and multi-hit moves are never lifted.
+- After Terastallizing, Adaptability boosts only the Tera type; the old types stay at ×1.5.
 
-1. Guts boosts special moves too (games: Attack only).
-2. Gyro Ball and Electro Ball ignore paralysis, Choice Scarf, Tailwind and weather speed.
-3. The Tera 60-power floor also lifts variable-power moves.
+The page has no switch for Tailwind and no status for the target, so it cannot show those two cases.
 
-Simplifications:
+Simplifications that remain. This list comes from reading the code; the games' side is from game
+knowledge unless the point says otherwise.
 
-4. Burn halves the Attack stat before the formula (games: a late damage modifier).
-5. All final modifiers are multiplied as decimals and rounded once, so Life Orb, type items and
+1. Burn halves the Attack stat before the formula (games: a late damage modifier).
+2. All final modifiers are multiplied as decimals and rounded once, so Life Orb, type items and
    Expert Belt can be off by 1.
-6. Terrain boost, Thick Fat and Tough Claws act on final damage.
-7. Grassy Terrain does not weaken Earthquake, Bulldoze or Magnitude.
-8. Solar Beam is not weakened in rain, sand or snow.
-9. No special formulas for Psyshock, Body Press, Foul Play, Facade, Hex, Acrobatics, Freeze-Dry,
+3. Terrain boost, type items, Muscle Band, Wise Glasses and Tough Claws count as power for the Tera
+   floor but are multiplied onto the final damage, like Thick Fat.
+4. Power boosts are rounded as decimals, so Sheer Force can be off by 1 power (checked).
+5. Mold Breaker does not ground a Levitate target for terrain (checked).
+6. Grassy Terrain does not weaken Earthquake, Bulldoze or Magnitude.
+7. Solar Beam is not weakened in rain, sand or snow.
+8. No special formulas for Psyshock, Body Press, Foul Play, Facade, Hex, Acrobatics, Freeze-Dry,
    Weather Ball, Terrain Pulse, Tera Blast, Brick Break, Sacred Sword and others.
-10. Only the abilities and items in `game/engine` exist (no Filter, Solid Rock, Skill Link, resist
-    berries and so on).
-11. One ability per Pokémon by default; all IVs 31, no EVs.
-12. No Stellar Tera type.
+9. Only the abilities and items in `game/engine` exist (no Filter, Solid Rock, Skill Link, resist
+   berries and so on).
+10. One ability per Pokémon by default; all IVs 31, no EVs.
+11. No Stellar Tera type.

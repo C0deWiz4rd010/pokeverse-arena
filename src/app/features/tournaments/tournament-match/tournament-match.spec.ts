@@ -14,6 +14,12 @@ import { BattleFxComponent } from '../../battle/pixi/battle-fx';
 import { COACH_RUNNER } from '../../battle/coach/coach-card';
 import { TournamentMatchComponent } from './tournament-match';
 
+/**
+ * Longer than any turn takes to play. Not `runAllTimersAsync`: spec files share one window, and an
+ * endless animation left over from another file would keep it from ever finishing.
+ */
+const PLAYED_MS = 60_000;
+
 /** PixiJS cannot run in jsdom — a no-op layer with the same selector replaces it. */
 @Component({ selector: 'pv-battle-fx', template: '' })
 class StubFx {
@@ -169,7 +175,7 @@ describe('TournamentMatchComponent', () => {
   const press = (key: string, init: KeyboardEventInit = {}) =>
     document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
   const settle = async () => {
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     fixture.detectChanges();
   };
   const logText = (c: Internals) => c.log().map((l) => l.text);
@@ -515,7 +521,7 @@ describe('TournamentMatchComponent', () => {
     expect(c.busy()).toBe(true);
     fixture.destroy();
     play.mockClear();
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     expect(play).not.toHaveBeenCalled();
   });
 

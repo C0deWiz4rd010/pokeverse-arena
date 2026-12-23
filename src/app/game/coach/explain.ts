@@ -41,6 +41,7 @@ function rolls(
     rules: setup.rules,
     flashFire: attacker.volatiles.flashFire,
     defenderScreens: tb.state.field.screens[defendingSide],
+    attackerIndex: defendingSide === 0 ? 1 : 0,
   });
   // Absorbing abilities and the Air Balloon act outside the damage formula.
   return absorbFor(attacker, defender, move) ? range.map(() => 0) : range;

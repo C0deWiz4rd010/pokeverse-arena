@@ -154,23 +154,47 @@ describe('readTeamText', () => {
     expect(res.ok && res.notes.at(-1)).toEqual({ kind: 'more', member: -1, value: '460' });
   });
 
-  it('survives 3,000 hostile texts and lets nothing foreign through', () => {
-    const rng = new SeededRng('hostile texts');
-    const pick = <T>(list: readonly T[]): T => list[rng.int(0, list.length - 1)]!;
-    const seeds = [code, `https://x.y/#/team/${code}`, writeShowdown(team, data)];
-    seeds.push(JSON.stringify({ team }), 'Sparky (Pikachu) (M) @ Leek\nLevel: 50\n- Surf\n\nMew');
-    const bits = ['\u0000', '\u202e', '\n\n', '(', ')', ' @ ', '- ', ':', '"', '{', ']', '\\u0000'];
-    bits.push('../', '<img src=x onerror=alert(1)>', '__proto__', '1e999', '🔥', '#/team/', '%2e');
-    for (let i = 0; i < 3000; i++) {
-      let text = pick(seeds);
-      for (let n = rng.int(1, 8); n > 0; n--) {
-        const at = rng.int(0, text.length);
-        const cut = rng.next() < 0.3 ? rng.int(0, 12) : 0;
-        text = text.slice(0, at) + (rng.next() < 0.8 ? pick(bits) : '') + text.slice(at + cut);
+  it.each([1, 2, 3])(
+    'survives 1,000 hostile texts and lets nothing foreign through, part %i',
+    (part) => {
+      const rng = new SeededRng(`hostile texts ${part}`);
+      const pick = <T>(list: readonly T[]): T => list[rng.int(0, list.length - 1)]!;
+      const seeds = [code, `https://x.y/#/team/${code}`, writeShowdown(team, data)];
+      seeds.push(JSON.stringify({ team }), 'Sparky (Pikachu) (M) @ Leek\nLevel: 50\n- Surf\n\nMew');
+      const bits = [
+        '\u0000',
+        '\u202e',
+        '\n\n',
+        '(',
+        ')',
+        ' @ ',
+        '- ',
+        ':',
+        '"',
+        '{',
+        ']',
+        '\\u0000',
+      ];
+      bits.push(
+        '../',
+        '<img src=x onerror=alert(1)>',
+        '__proto__',
+        '1e999',
+        '🔥',
+        '#/team/',
+        '%2e',
+      );
+      for (let i = 0; i < 1000; i++) {
+        let text = pick(seeds);
+        for (let n = rng.int(1, 8); n > 0; n--) {
+          const at = rng.int(0, text.length);
+          const cut = rng.next() < 0.3 ? rng.int(0, 12) : 0;
+          text = text.slice(0, at) + (rng.next() < 0.8 ? pick(bits) : '') + text.slice(at + cut);
+        }
+        expectSafe(read(text), text);
       }
-      expectSafe(read(text), text);
-    }
-  });
+    },
+  );
 });
 
 describe('noteSentence', () => {

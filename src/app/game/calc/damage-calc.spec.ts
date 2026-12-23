@@ -103,6 +103,9 @@ function hitsOf(b: Battle) {
   const events = b.takeTurn(0, 0);
   const at = events.findIndex((e) => e.kind === 'move' && e.side === 0);
   if (at < 0) return null;
+  // A foe with an Assault Vest may not splash and struggles instead. When it goes first, the HP
+  // on both sides are no longer those of the setup.
+  if (events.slice(0, at).some((e) => e.kind === 'damage')) return null;
   const after = events.slice(at + 1);
   return { after, hit: after.find((e) => e.kind === 'damage' && e.side === 1) };
 }
@@ -145,7 +148,14 @@ function randomMove(): BattleMove {
     multiHit: r.chance(0.08) ? [2, 5] : undefined,
     knockOff: r.chance(0.05) || undefined,
     powerFn: r.chance(0.1)
-      ? r.pick(['target-weight', 'weight-ratio', 'gyro-ball', 'low-hp', 'high-hp'] as const)
+      ? r.pick([
+          'target-weight',
+          'weight-ratio',
+          'gyro-ball',
+          'electro-ball',
+          'low-hp',
+          'high-hp',
+        ] as const)
       : undefined,
   });
 }
@@ -174,41 +184,52 @@ function disagreement(i: CalcInput, seed: number, skipEntry: boolean): string | 
 }
 
 describe('damage calculator against the battle engine', () => {
-  it('has the real damage among its 16 values for random setups', () => {
-    const fails: string[] = [];
-    let cases = 0;
-    while (cases < 300) {
-      const used = randomMove();
-      const side = (): SideSetup => ({
-        hpPercent: r.chance(0.4) ? r.int(1, 99) : 100,
-        stages: r.chance(0.4)
-          ? { attack: r.int(-6, 6), defense: r.int(-6, 6), 'special-attack': r.int(-6, 6) }
-          : {},
-        status: r.chance(0.2) ? r.pick(['burn', 'paralysis', 'poison'] as const) : 'none',
-        tera: r.chance(0.2),
-      });
-      const i = input({
-        attacker: randomBattler([used], QUIET),
-        defender: randomBattler([splash], QUIET),
-        move: used,
-        a: side(),
-        d: { ...side(), status: 'none' },
-        weather: r.pick(['none', 'sun', 'rain', 'sand', 'snow'] satisfies Weather[]),
-        terrain: r.pick(['none', 'electric', 'grassy', 'psychic', 'misty'] satisfies Terrain[]),
-        screens: r.chance(0.2) ? [r.pick(['reflect', 'light-screen', 'aurora-veil'] as const)] : [],
-      });
-      const result = disagreement(i, r.int(0, 1e9), true);
-      if (result === 'no-move') continue;
-      cases++;
-      if (result) fails.push(`case ${cases}: ${result} ${JSON.stringify(i)}`);
-    }
-    expect(fails.slice(0, 3)).toEqual([]);
-  });
+  // In parts, so that a busy machine stays below the time limit of a single test.
+  it.each([1, 2, 3, 4])(
+    'has the real damage among its 16 values for random setups, part %i',
+    () => {
+      const fails: string[] = [];
+      let cases = 0;
+      while (cases < 75) {
+        const used = randomMove();
+        const side = (): SideSetup => ({
+          hpPercent: r.chance(0.4) ? r.int(1, 99) : 100,
+          stages: r.chance(0.4)
+            ? {
+                attack: r.int(-6, 6),
+                defense: r.int(-6, 6),
+                'special-attack': r.int(-6, 6),
+                speed: r.int(-6, 6),
+              }
+            : {},
+          status: r.chance(0.2) ? r.pick(['burn', 'paralysis', 'poison'] as const) : 'none',
+          tera: r.chance(0.2),
+        });
+        const i = input({
+          attacker: randomBattler([used], QUIET),
+          defender: randomBattler([splash], QUIET),
+          move: used,
+          a: side(),
+          d: { ...side(), status: 'none' },
+          weather: r.pick(['none', 'sun', 'rain', 'sand', 'snow'] satisfies Weather[]),
+          terrain: r.pick(['none', 'electric', 'grassy', 'psychic', 'misty'] satisfies Terrain[]),
+          screens: r.chance(0.2)
+            ? [r.pick(['reflect', 'light-screen', 'aurora-veil'] as const)]
+            : [],
+        });
+        const result = disagreement(i, r.int(0, 1e9), true);
+        if (result === 'no-move') continue;
+        cases++;
+        if (result) fails.push(`case ${cases}: ${result} ${JSON.stringify(i)}`);
+      }
+      expect(fails.slice(0, 3)).toEqual([]);
+    },
+  );
 
-  it('agrees when entry abilities set the field and the stages', () => {
+  it.each([1, 2, 3])('agrees when entry abilities set the field and the stages, part %i', () => {
     const fails: string[] = [];
     let cases = 0;
-    while (cases < 200) {
+    while (cases < 67) {
       const used = randomMove();
       const i = input({
         attacker: randomBattler([used], ENTRY),
@@ -216,7 +237,7 @@ describe('damage calculator against the battle engine', () => {
         move: used,
       });
       // equal Speed is a coin flip in battle
-      if (i.attacker.stats.speed === i.defender.stats.speed) continue;
+      if (i.attacker.stats.speed === i.defender.stats.speed || buildPair(i).speedTie) continue;
       const result = disagreement(i, r.int(0, 1e9), false);
       if (result === 'no-move') continue;
       cases++;
@@ -359,6 +380,28 @@ describe('damage calculator special cases', () => {
         expect(sum).toBeLessThanOrEqual(use.max);
       }
     }
+  });
+
+  it('counts paralysis and Choice Scarf for Gyro Ball', () => {
+    const gyro = move({ type: 'steel', power: 60, powerFn: 'gyro-ball' });
+    const stats = {
+      hp: 150,
+      attack: 100,
+      defense: 100,
+      'special-attack': 100,
+      'special-defense': 100,
+      speed: 100,
+    };
+    const result = calculate(
+      input({
+        move: gyro,
+        attacker: battler({ stats, moves: [gyro] }),
+        defender: battler({ stats, item: 'choice-scarf' }),
+        a: { ...DEFAULT_SETUP, status: 'paralysis' },
+      }),
+    );
+    // Speed 50 against 150: power 76, so 33 + 2 = 35 at the highest roll and 29 at the lowest.
+    expect(result.use).toEqual({ min: 29, max: 35, minPercent: 19, maxPercent: 23 });
   });
 
   it('counts fixed and fraction damage', () => {

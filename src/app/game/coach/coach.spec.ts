@@ -358,3 +358,97 @@ describe('coach analysis', () => {
     });
   });
 });
+
+describe('coach numbers', () => {
+  const ball = makeMove({
+    name: 'ball',
+    power: 60,
+    damageClass: 'special',
+    powerFn: 'electro-ball',
+  });
+  const mine = (moves: BattleMove[], over: Partial<Battler> = {}): Battler =>
+    makeBattler({ name: 'mine', stats: flatStats(100, 100), moves, ...over });
+  const setupOf = (own: Battler[], foe: Battler): BattleSetupRecord => ({
+    seed: 'numbers',
+    teams: [own, [foe]],
+    aiTier: 'strong',
+  });
+  const pointAt = (state: TeamBattle, actual: CoachChoice): DecisionPoint => ({
+    state,
+    forced: false,
+    actual,
+    foeAction: { type: 'move', index: 0 },
+    turn: 1,
+    knowledge: { items: new Set(), onField: new Set([0]) },
+    events: [],
+  });
+  const tickle: CoachChoice = { kind: 'move', index: 0, tera: false, move: 'tickle' };
+
+  // Stats of 100 at level 50. Electro Ball has power 60 at equal Speed and 80 with Tailwind; the
+  // 16 rolls of power 80 with STAB add up to 806, those of a resisted hit to 400.
+  it("count the player's Tailwind for Electro Ball", () => {
+    const own = [mine([makeMove({ name: 'tickle', power: 5 }), ball])];
+    const foe = makeBattler({ name: 'wall', stats: flatStats(400, 100) });
+    const tb = new TeamBattle(own, [foe], 'numbers');
+    tb.state.field.tailwind[0] = 3;
+    const better: CoachChoice = { kind: 'move', index: 1, tera: false, move: 'ball' };
+    expect(reasonFor(tb.fork('e'), pointAt(tb, tickle), better, setupOf(own, foe))).toMatchObject({
+      kind: 'more-damage',
+      alt: 50, // 806 / 16
+    });
+  });
+
+  it("count the foe's Tailwind for its Electro Ball", () => {
+    const own = [mine([makeMove()]), mine([makeMove()], { name: 'steel', types: ['steel'] })];
+    const foe = makeBattler({ name: 'foe', stats: flatStats(400, 100), moves: [ball] });
+    const tb = new TeamBattle(own, [foe], 'numbers');
+    tb.active(1).revealed = [0];
+    tb.state.field.tailwind[1] = 3;
+    const to: CoachChoice = { kind: 'switch', to: 1, name: 'steel' };
+    expect(reasonFor(tb.fork('e'), pointAt(tb, tickle), to, setupOf(own, foe))).toEqual({
+      kind: 'takes-less',
+      altPct: 25,
+      actualPct: 50,
+      assumed: false,
+    });
+  });
+
+  describe('for the move to Terastallize with', () => {
+    /** The index of the one Tera choice offered. */
+    const teraPick = (moves: BattleMove[], prepare: (tb: TeamBattle) => void): number[] => {
+      const own = [mine(moves, { types: ['water'], teraType: 'dragon' })];
+      const foe = makeBattler({ name: 'foe', stats: flatStats(400, 100) });
+      const tb = new TeamBattle(own, [foe], 'numbers');
+      prepare(tb);
+      return legalChoices(tb, false, setupOf(own, foe)).flatMap((c) =>
+        c.kind === 'move' && c.tera ? [c.index] : [],
+      );
+    };
+    const strike = makeMove({ name: 'strike', power: 70 });
+
+    it("count the player's Tailwind", () => {
+      expect(teraPick([strike, ball], () => undefined)).toEqual([0]);
+      expect(teraPick([strike, ball], (tb) => (tb.state.field.tailwind[0] = 3))).toEqual([1]);
+      expect(teraPick([strike, ball], (tb) => (tb.state.field.tailwind[1] = 3))).toEqual([0]);
+    });
+
+    it('count an active Flash Fire', () => {
+      const ember = makeMove({ name: 'ember', type: 'fire', power: 60 });
+      expect(teraPick([strike, ember], () => undefined)).toEqual([0]);
+      expect(teraPick([strike, ember], (tb) => (tb.active(0).volatiles.flashFire = true))).toEqual([
+        1,
+      ]);
+    });
+
+    it("count the foe's screens", () => {
+      const beam = makeMove({ name: 'beam', power: 60, damageClass: 'special' });
+      expect(teraPick([strike, beam], () => undefined)).toEqual([0]);
+      expect(teraPick([strike, beam], (tb) => (tb.state.field.screens[1].reflect = 5))).toEqual([
+        1,
+      ]);
+      expect(teraPick([strike, beam], (tb) => (tb.state.field.screens[0].reflect = 5))).toEqual([
+        0,
+      ]);
+    });
+  });
+});

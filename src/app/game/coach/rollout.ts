@@ -45,6 +45,9 @@ function teraMove(
       move,
       crit: false,
       rules: setup.rules,
+      flashFire: me.volatiles.flashFire,
+      defenderScreens: tb.state.field.screens[1],
+      attackerIndex: 0,
     });
     if (low > most) {
       most = low;

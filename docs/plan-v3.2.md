@@ -31,7 +31,7 @@ Auftrag: das ganze Projekt prüfen, jeden Punkt im Detail verbessern, neue Featu
 | E1 Tagesheft (vorgezogen) | v3.3.2 | ✅ |
 | C1 Kampf | v3.4.0 | ✅ |
 | C2 Wissen & Teilen | v3.5.0 | ✅ |
-| C3 Fortschritt & Komfort | v3.6.0 | ⏳ |
+| C3 Fortschritt & Komfort (29 kleine Schritte) | v3.5.1–v3.6.24 | 🔄 |
 | D1–D2 Roguelite-Modus „Rissjäger“ (neu) | v3.7.0–v3.7.1 | ⏳ |
 | E2–E4 Safari, Dex-Poker, Brutstätte (Wunsch) | v3.8.0–v3.10.0 | ⏳ |
 

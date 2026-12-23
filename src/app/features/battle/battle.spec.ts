@@ -13,6 +13,12 @@ import { PokedexService } from '../pokedex/pokedex.service';
 import { BattleComponent } from './battle';
 import { BattleFxComponent } from './pixi/battle-fx';
 
+/**
+ * Longer than any turn takes to play. Not `runAllTimersAsync`: spec files share one window, and an
+ * endless animation left over from another file would keep it from ever finishing.
+ */
+const PLAYED_MS = 60_000;
+
 @Component({ selector: 'pv-battle-fx', template: '' })
 class StubFx {
   cast(): void {}
@@ -171,7 +177,7 @@ describe('BattleComponent', () => {
   const press = (key: string, init: KeyboardEventInit = {}) =>
     document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
   const settle = async () => {
-    await vi.runAllTimersAsync();
+    await vi.advanceTimersByTimeAsync(PLAYED_MS);
     fixture.detectChanges();
   };
   const logText = (c: Internals) => c.log().map((l) => l.text);
@@ -487,7 +493,7 @@ describe('BattleComponent', () => {
     it('a deep link (?daily=1) starts the challenge by itself', async () => {
       roster = (id) => bruiser(id);
       const c = mount('1');
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(PLAYED_MS);
       expect(c.mode()).toBe('daily');
       expect(c.phase()).toBe('fighting');
     });
