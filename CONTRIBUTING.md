@@ -68,5 +68,7 @@ More in [docs/acceptance.md](docs/acceptance.md).
    `src/app/core/version.ts`.
 2. Add a `## vX.Y.Z — date` entry at the top of [docs/changelog.md](docs/changelog.md). `npm run lint` fails when
    these four disagree (`tools/check-version.mjs`).
-3. `npm run verify`, commit, push to `develop`. CI verifies and, if everything passes, publishes the site
+3. If players can try something new, add an entry in English and German at the top of
+   `src/app/features/whats-new/notes.ts`. Without it the "What's new" card says nothing about the release.
+4. `npm run verify`, commit, push to `develop`. CI verifies and, if everything passes, publishes the site
    ([docs/deployment.md](docs/deployment.md)).

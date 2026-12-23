@@ -17,12 +17,19 @@ import { IconComponent } from '../../core/ui/icon/icon';
 import { ShortcutsService } from '../../core/ui/keyboard';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { RadioGroupDirective } from '../../core/ui/radio-group/radio-group';
+import { WhatsNewListComponent } from '../whats-new/whats-new-list';
 
-/** Everything the player can change: language, colours, sound, vibration, keys and battles. */
+/** Everything the player can change: language, colours, sound, vibration, keys, battles and the save. */
 @Component({
   selector: 'pv-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, PageHeaderComponent, IconComponent, RadioGroupDirective],
+  imports: [
+    TranslatePipe,
+    PageHeaderComponent,
+    IconComponent,
+    RadioGroupDirective,
+    WhatsNewListComponent,
+  ],
   templateUrl: './settings.html',
   styleUrl: './settings.scss',
 })

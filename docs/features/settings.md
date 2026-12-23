@@ -1,6 +1,6 @@
 # Settings
 
-One page for everything the player can change about how the app looks, sounds and behaves, at `#/settings`.
+One page for everything the player can change about how the app looks, sounds and behaves, plus backup and reset of the save, at `#/settings`.
 
 ## What it does
 
@@ -10,16 +10,25 @@ One page for everything the player can change about how the app looks, sounds an
 - **Vibration and keys**: haptic feedback (shown only on devices that support vibration) and single-key shortcuts. A line
   below says that movement follows the device's "reduce motion" setting; the app has no switch of its own for it.
 - **Battle**: battle speed (1×, 2× or 3×) and the battle coach on/off.
+- **Your data**: export every save to `pokeverse-save-<date>.json`, import such a file (after a confirmation it replaces the
+  progress on this device), refresh the cached Pokémon data, and, set apart under "Careful!", reset all progress.
+- **What's new**: every release note, folded away at the end of the page. "Read all" on the Home card opens it
+  (`#/settings#whats-new`).
 
 The page is reached from the Profile group of the navigation, the card on the Trainer Profile, the footer of every page and
-the command palette, which also finds it by what can be changed here ("music", "speed", "coach"). Backup, import, data
-refresh and reset are on the [Trainer Profile](profile.md).
+the command palette, which also finds it by what can be done here ("music", "speed", "coach", "backup").
 
 ## Files
 
 | Path | Responsibility |
 | ---- | -------------- |
 | `src/app/features/settings/settings.ts`, `settings.html`, `settings.scss` | Page: pickers, switches and volume sliders. Keeps only the battle speed and the coach choice as signals of its own. |
+| `src/app/features/settings/save-data.ts`, `save-data.html`, `save-data.scss` | The "Your data" card at the end of the page. |
+| `src/app/features/settings/save-data.service.ts` | `SaveDataService`: export, import, data refresh and reset. |
+| `src/app/features/whats-new/whats-new-list.ts` | The "What's new" section at the end of the page. |
+| `src/app/features/whats-new/notes.ts` | The release notes in English and German, written by hand for each release. |
+| `src/app/core/storage/backup.ts` | `buildBackup`, `parseBackup`, `applyRestore`, `resetProgress`: which keys count, validation, rollback. |
+| `src/app/core/update/page-reload.ts` | `PAGE_RELOAD`: reloads the page, replaceable in specs. |
 | `src/app/core/i18n/i18n.service.ts` | Language and its lazy dictionary. |
 | `src/app/core/theme/theme.service.ts` | Accent palettes (`theme:accent`), overrides the `--accent*` tokens on `<html>`; `choices()` lists the palettes the picker offers. |
 | `src/app/core/audio/sfx.service.ts`, `music.service.ts` | Sound effects and music: on/off and volume. |
@@ -41,6 +50,14 @@ refresh and reset are on the [Trainer Profile](profile.md).
   vibration is off because the device asks for reduced motion.
 - "Reset all progress" keeps these preferences (`PREFERENCE_KEYS` in `core/storage/backup.ts`). A new preference needs an
   entry there.
+- Import and reset first move a team still kept in IndexedDB into the save, then seal the `SaveService` until the page has
+  reloaded. So no open mode (the Adventure saves on `pagehide`) can write its old state back. If a restore fails, the
+  previous save is put back and saving goes on.
+- Export takes every key the app owns, so what a new feature stores through `SaveService` is included without a change here;
+  [../storage.md](../storage.md) lists what is left out.
+- Offline the Pokémon data is not refreshed: the cache is all there is.
+- The release notes do not come from the changelog and not from the dictionary: a release with something to try needs its
+  own entry in `notes.ts`, in both languages (see "Release" in [CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
 ## Accessibility & mobile
 
@@ -48,12 +65,18 @@ refresh and reset are on the [Trainer Profile](profile.md).
   switches use `role="switch"` with `aria-checked`; both sliders are labelled; hints are linked with `aria-describedby`.
 - Battle speed is a labelled radio group (`pvRadioGroup`): one tab stop, arrow keys, Home and End move and choose. The
   chosen speed also shows a check mark.
-- One column on phones, two from `md` up; every target is at least 44 px high.
+- The file input stays out of the tab order; a real button opens it. While the data refresh runs its button is
+  `aria-disabled` and keeps the focus.
+- One column on phones, two from `md` up, with "Your data" as a full-width card below; every target is at least 44 px high.
 
 ## Tests
 
 - `src/app/features/settings/settings.spec.ts`: every picker, switch and slider, arrow keys on the battle speed, the
   hints, and no haptics switch without vibration.
+- `src/app/features/settings/save-data.spec.ts`: export, import and reset with their confirmations and errors, no old
+  Adventure save or team after a restore or a reset, data refresh on- and offline.
+- `src/app/features/whats-new/whats-new-list.spec.ts`, `notes.spec.ts`: the list in both languages, opened by the link;
+  order, versions and length of the notes.
 - `src/app/core/battle/battle-speed.spec.ts`: stored speeds and bad values.
 - `src/app/features/command-palette/command-palette.spec.ts`: the page is found by what can be changed on it, in English and
   German.

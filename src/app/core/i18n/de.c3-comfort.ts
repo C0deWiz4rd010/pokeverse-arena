@@ -2,7 +2,7 @@
 export const DE_C3_COMFORT: Readonly<Record<string, string>> = {
   'Settings': 'Einstellungen',
   'Settings · PokéVerse Arena': 'Einstellungen · PokéVerse Arena',
-  'settings options sound music volume language colour color theme vibration shortcuts battle speed coach cry cries': 'einstellungen optionen ton sound musik lautstärke sprache farben design vibration tasten kürzel kampftempo geschwindigkeit kampf-coach rufe',
+  'settings options sound music volume language colour color theme vibration shortcuts battle speed coach cry cries backup export import save reset': 'einstellungen optionen ton sound musik lautstärke sprache farben design vibration tasten kürzel kampftempo geschwindigkeit kampf-coach rufe backup sicherung spielstand exportieren importieren zurücksetzen',
   'Everything you can change, in one place.': 'Alles, was du ändern kannst, an einem Ort.',
   'Language, sound and more': 'Sprache, Ton und mehr',
   'Change language, sound, colours and more.': 'Ändere Sprache, Ton, Farben und mehr.',
@@ -13,6 +13,14 @@ export const DE_C3_COMFORT: Readonly<Record<string, string>> = {
   'You hear a Pokémon when you meet it.': 'Du hörst ein Pokémon, wenn du ihm begegnest.',
   'Movement follows your device\'s "reduce motion" setting.': 'Bewegungen richten sich nach der Einstellung „Bewegung reduzieren“ auf deinem Gerät.',
   'The coach shows after a lost battle what could have helped.': 'Der Coach zeigt dir nach einer Niederlage, was geholfen hätte.',
+  'Settings and backup': 'Einstellungen und Sicherung',
+  'Careful!': 'Vorsicht!',
+  'Browser storage is full or blocked. Export your save from the Settings page.': 'Der Browserspeicher ist voll oder gesperrt. Exportiere deinen Spielstand auf der Seite „Einstellungen“.',
+  'What\'s new': 'Was ist neu',
+  'Got it': 'Alles klar',
+  'Read all': 'Alles lesen',
+  'Version {0}': 'Version {0}',
+  'What changed in the game': 'Was sich im Spiel geändert hat',
   // Tab titles of the routes.
   'Pokédex · PokéVerse Arena': 'Pokédex · PokéVerse Arena',
   'Damage Calculator · PokéVerse Arena': 'Schadensrechner · PokéVerse Arena',

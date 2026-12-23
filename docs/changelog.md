@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.4 — 2026-12-23
+
+**What is new, on the start page**
+
+- The start page now tells you what is new after an update, with the full list at the bottom of Settings.
+- Cups: the "Change" button next to your crystal-ball call now looks like the other buttons.
+- Cups: with the keyboard you keep your place when you make or change your crystal-ball call.
+
 ## v3.6.3 — 2026-12-23
 
 **The Champion Gauntlet pays once a day**

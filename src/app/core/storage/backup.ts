@@ -35,6 +35,7 @@ const RAW_STRING_KEYS: ReadonlySet<string> = new Set([
   'music:enabled',
   'music:volume',
   'cry:muted',
+  'pv:whats-new:seen',
 ]);
 const MAX_RAW_STRING = 32;
 

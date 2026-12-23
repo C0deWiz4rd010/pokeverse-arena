@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { TournamentService } from './tournaments.service';
@@ -61,6 +70,8 @@ export class TournamentsComponent {
   protected readonly svc = inject(TournamentService);
   private readonly confirm = inject(ConfirmService);
   private readonly i18n = inject(I18nService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly modes = TOURNAMENT_MODES;
   protected readonly formats = TOURNAMENT_FORMATS;
   protected readonly roundLabel = ROUND_LABEL;
@@ -276,6 +287,29 @@ export class TournamentsComponent {
   protected confirmDraft(): void {
     void this.svc.confirmDraft(this.draftPicks());
     this.draftPicks.set([]);
+  }
+
+  protected makePick(trainerId: string): void {
+    this.svc.makePick(trainerId);
+    this.focusNext('.pickem .ghost');
+  }
+
+  /** Withdraw the call; the focus returns to the trainer who was called. */
+  protected clearPick(): void {
+    const id = this.svc.pick()?.trainerId;
+    this.svc.clearPick();
+    this.focusNext(
+      '.pk-opt',
+      this.pickOptions().findIndex((o) => o.id === id),
+    );
+  }
+
+  /** The pressed button disappears with its block: move the focus to what takes its place. */
+  private focusNext(selector: string, index = 0): void {
+    afterNextRender(
+      () => this.host.querySelectorAll<HTMLElement>(selector)[Math.max(0, index)]?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected battle(): void {

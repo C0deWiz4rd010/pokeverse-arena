@@ -8,6 +8,7 @@ import { dailyFusionPair } from '../../game/fusion/fusion';
 import { dailySeed } from '../../core/utils/rng';
 import { DailyService } from '../battle/daily.service';
 import { ProfileService } from '../profile/profile.service';
+import { SEEN_KEY } from '../whats-new/seen';
 import { HomeComponent } from './home';
 
 const EMPTY_STATE: ProfileState = {
@@ -126,6 +127,14 @@ describe('HomeComponent', () => {
     await TestBed.inject(I18nService).set('de');
     await mount();
     expect(root().querySelector('.dash-rank')?.textContent).toBe('Legende-Trainer');
+    localStorage.clear();
+  });
+
+  it('has the news in the first render, so nothing moves the buttons afterwards', () => {
+    localStorage.setItem(SEEN_KEY, '3.3.0');
+    fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+    expect(root().querySelector('pv-whats-new-card section')).not.toBeNull();
     localStorage.clear();
   });
 

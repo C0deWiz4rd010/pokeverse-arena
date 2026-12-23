@@ -1,0 +1,102 @@
+import type { ReleaseNote } from '../../game/news/whats-new';
+
+/**
+ * What players can try, newest first. A release with nothing to try gets no entry; a new one is
+ * written by hand in both languages (1 to 4 sentences of at most 90 characters).
+ */
+export const NOTES: readonly ReleaseNote[] = [
+  {
+    version: '3.6.4',
+    date: '2026-12-23',
+    en: [
+      'The start page now tells you what is new in the game.',
+      'All news is at the bottom of the Settings page.',
+    ],
+    de: [
+      'Die Startseite sagt dir jetzt, was im Spiel neu ist.',
+      'Alle Neuigkeiten findest du unten auf der Seite „Einstellungen“.',
+    ],
+  },
+  {
+    version: '3.6.3',
+    date: '2026-12-23',
+    en: ['Each stage of the Champion Gauntlet pays once a day.'],
+    de: ['Jede Stufe im Champion-Gauntlet zahlt einmal am Tag Münzen.'],
+  },
+  {
+    version: '3.6.2',
+    date: '2026-12-23',
+    en: ['Choose battle speed, coach and Pokémon cries in Settings.'],
+    de: ['Stelle Kampftempo, Coach und Pokémon-Rufe in den Einstellungen ein.'],
+  },
+  {
+    version: '3.6.1',
+    date: '2026-12-23',
+    en: ['Your best cup of the day counts. Play a better one to get the missing coins.'],
+    de: ['Dein bestes Turnier des Tages zählt. Spiel besser und hol dir die fehlenden Münzen.'],
+  },
+  {
+    version: '3.6.0',
+    date: '2026-12-23',
+    en: ['Language, colours, sound and keys are now together on the Settings page.'],
+    de: ['Sprache, Farben, Ton und Tasten findest du jetzt auf der Seite „Einstellungen“.'],
+  },
+  {
+    version: '3.5.4',
+    date: '2026-12-23',
+    en: ['Your best Spire climb of the day counts. Climb higher to get the missing coins.'],
+    de: ['Im Turm zählt dein bester Aufstieg des Tages. Komm höher für die fehlenden Münzen.'],
+  },
+  {
+    version: '3.5.0',
+    date: '2026-12-23',
+    en: [
+      'Work out hits with the Damage Calculator and train types in the Type Lab.',
+      'Compare forms in the Forms Lab and let the Squad Doctor check your team.',
+      'Share your team, or duel a friend on one device.',
+    ],
+    de: [
+      'Rechne Treffer im Schadensrechner aus und übe Typen im Typ-Labor.',
+      'Vergleiche Formen im Formen-Labor und lass den Team-Doktor dein Team prüfen.',
+      'Teile dein Team oder spiel ein Duell zu zweit an einem Gerät.',
+    ],
+  },
+  {
+    version: '3.4.0',
+    date: '2026-12-23',
+    en: [
+      'After a lost match the battle coach shows you a better choice.',
+      'Big bosses now warn you before a heavy attack.',
+      'Try the Pacts in the Spire and the Odyssey for an extra hard run.',
+    ],
+    de: [
+      'Nach einer Niederlage zeigt dir der Kampf-Coach eine bessere Wahl.',
+      'Große Bosse warnen dich jetzt vor einem schweren Angriff.',
+      'Probiere die Pakte im Turm und in der Odyssee für einen besonders schweren Lauf.',
+    ],
+  },
+  {
+    version: '3.3.2',
+    date: '2026-12-23',
+    en: ['New in the Daybook: four small puzzles every day.'],
+    de: ['Neu im Tagesheft: jeden Tag vier kleine Rätsel.'],
+  },
+  {
+    version: '3.3.1',
+    date: '2026-12-23',
+    en: ['The Play page shows everything you can play and every run you can continue.'],
+    de: ['Auf der Seite „Spielen“ siehst du alle Spiele und alles, was du fortsetzen kannst.'],
+  },
+  {
+    version: '3.3.0',
+    date: '2026-12-23',
+    en: [
+      'Adventure: camp and cook, grow berries and help out at the notice boards.',
+      'Visit the Crystal Depths and take on your rival Blue.',
+    ],
+    de: [
+      'Abenteuer: Zelte und koche, züchte Beeren und hilf an den Aushangbrettern.',
+      'Besuche die Kristalltiefen und fordere deinen Rivalen Blau heraus.',
+    ],
+  },
+];

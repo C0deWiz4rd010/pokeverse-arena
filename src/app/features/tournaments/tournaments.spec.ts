@@ -211,6 +211,21 @@ describe('TournamentsComponent', () => {
     expect(el().querySelector('.pickem .ghost')).toBeNull();
   });
 
+  it('keeps the focus when a crystal-ball call replaces the choices and back', async () => {
+    await startClassic();
+    const focused = () => document.activeElement as HTMLElement;
+    const third = el().querySelectorAll<HTMLElement>('.pk-opt')[2]!;
+    const name = third.querySelector('.pk-name')!.textContent;
+    third.focus();
+    third.click();
+    await flush();
+    expect(focused()).toBe(el().querySelector('.pickem .ghost'));
+    focused().click();
+    await flush();
+    expect(focused().classList).toContain('pk-opt');
+    expect(focused().querySelector('.pk-name')!.textContent).toBe(name);
+  });
+
   it('Battle opens the interactive match; its outcome advances the bracket', async () => {
     await startClassic();
     click('.btn.battle');

@@ -336,7 +336,7 @@
               <button
                 class="pk-opt"
                 type="button"
-                (click)="svc.makePick(o.id)"
+                (click)="makePick(o.id)"
                 [title]="
                   '{0} — pays +{1} coins on the title'
                     | t: [o.name === 'You' ? ('You' | t) : o.name, o.payout | pvNumber]
@@ -365,7 +365,7 @@
               {{ '— pays +{0} coins on the title' | t: [p.payout | pvNumber] }}</span
             >
             @if (!svc.pickLocked()) {
-              <button class="ghost" type="button" (click)="svc.clearPick()">
+              <button class="btn ghost" type="button" (click)="clearPick()">
                 {{ 'Change' | t }}
               </button>
             }

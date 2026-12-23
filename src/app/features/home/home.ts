@@ -21,6 +21,7 @@ import { GAUNTLET_UNLOCK_BADGES } from '../../game/arena/elite-four';
 import type { IconName } from '../../core/ui/icon/icons.data';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
+import { WhatsNewCardComponent } from '../whats-new/whats-new-card';
 
 interface FeatureCard {
   path: string;
@@ -42,7 +43,7 @@ const REDUCED_MOTION =
 @Component({
   selector: 'pv-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, IconComponent],
+  imports: [TranslatePipe, RouterLink, IconComponent, WhatsNewCardComponent],
   templateUrl: './home.html',
   styleUrl: './home.scss',
 })
