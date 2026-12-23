@@ -2,7 +2,7 @@
 
 :host {
   display: block;
-  width: min(760px, 100%);
+  width: min(1000px, 100%);
   margin-inline: auto;
   padding-bottom: var(--space-7);
 }
@@ -42,6 +42,23 @@
     font-size: 1.5rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
+  }
+}
+
+// The numbers and an empty diary keep a readable width; only the two lists use all of it.
+.totals,
+pv-state {
+  width: min(760px, 100%);
+  margin-inline: auto;
+}
+
+.columns {
+  display: grid;
+  gap: 0 var(--space-5);
+
+  @include up(lg) {
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    align-items: start;
   }
 }
 
@@ -107,6 +124,59 @@ h2 {
     border-radius: inherit;
     background: linear-gradient(90deg, var(--accent), var(--accent-2));
   }
+}
+
+.recent {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+  p {
+    margin: 0;
+  }
+  .line {
+    align-items: center;
+  }
+}
+.result {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--success);
+
+  &.lost {
+    color: var(--danger);
+  }
+}
+.when,
+.hint {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+.hint {
+  margin: var(--space-3) 0 0;
+}
+.teams {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+
+  img {
+    image-rendering: pixelated;
+  }
+}
+.vs {
+  padding-inline: var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
 }
 
 .note {

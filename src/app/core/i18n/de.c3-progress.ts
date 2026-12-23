@@ -14,5 +14,10 @@ export const DE_C3_PROGRESS: Readonly<Record<string, string>> = {
   'Your diary is still empty.': 'Dein Tagebuch ist noch leer.',
   'From now on it counts your battles.': 'Ab jetzt zählt es deine Kämpfe.',
   'Start a battle': 'Kampf starten',
-  'Battles in the Adventure and duels are not counted.': 'Kämpfe im Abenteuer und Duelle zählen hier nicht mit.',
+  'Duels are not counted.': 'Duelle zählen hier nicht mit.',
+  'Lost': 'Verloren',
+  'Last battles': 'Letzte Kämpfe',
+  '{0} turn': '{0} Runde',
+  '{0} turns': '{0} Runden',
+  'Wild battles only count in the numbers.': 'Wilde Kämpfe zählen nur bei den Zahlen mit.',
 };

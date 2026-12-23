@@ -16,6 +16,7 @@ import { loadPp, restoreSide, snapshotSide, writeBackSides } from '../../../game
 import { BattleService } from '../../battle/battle.service';
 import { PokeApiClient } from '../../../core/api/pokeapi.client';
 import { CryService } from '../../../core/audio/cry.service';
+import { recordProgress } from '../../../core/progress/record';
 import {
   TeamBattle,
   abilityName,
@@ -35,6 +36,7 @@ import type { Impact } from '../../../game/battle/impact';
 import { animatedSprite, officialArtwork } from '../../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../../core/ui/format';
 import { applyXp, shareXp, xpProgress, xpSegments, xpYield, type XpSegment } from '../../../game/rpg/xp';
+import { battleReport } from '../../../game/progress/events';
 import { firstAlive, makePartyMon } from '../../../game/rpg/party';
 import { rollCatch, type CatchRoll, type RpgBallId } from '../../../game/rpg/catch';
 import { comboXpMultiplier } from '../../../game/rpg/combo';
@@ -244,6 +246,8 @@ export class RpgBattleComponent extends BattlePresenterBase {
   private pendingRevive: ItemId | null = null;
   /** Party indices that actually saw the field (earn full XP; bench needs EXP Share). */
   private readonly participants = new Set<number>();
+  /** Indices of the opponents that were on the field, for the diary. */
+  private readonly foesOut = new Set<number>();
 
   protected readonly fx = viewChild(BattleFxComponent);
   /** The hour the fight started in; the light doesn't change mid-battle. */
@@ -554,6 +558,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
           : {}),
       });
       this.participants.clear();
+      this.foesOut.clear();
       this.tb.state.parties[0].forEach((s, i) => loadPp(s, party[i]!));
       if (resumed) {
         const state = this.tb.state;
@@ -562,6 +567,9 @@ export class RpgBattleComponent extends BattlePresenterBase {
         if (state.parties[0][saved.active]) state.active[0] = saved.active;
         if (state.parties[1][saved.foeActive]) state.active[1] = saved.foeActive;
         saved.participants.forEach((i) => this.participants.add(i));
+        // Battles saved before v3.6.7 don't carry the list: whoever is hurt was out.
+        const out = saved.foesOut ?? state.parties[1].flatMap((s, i) => (s.currentHp < s.maxHp ? [i] : []));
+        out.forEach((i) => this.foesOut.add(i));
         this.turnsBefore = saved.turns ?? 0;
         if (saved.foe.some((s) => s.tera)) state.teraUsed[1] = true;
         this.down.set([this.tb.active(0).currentHp <= 0, this.tb.active(1).currentHp <= 0]);
@@ -571,6 +579,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
         if (lead > 0) this.tb.forceSwitch(0, lead);
       }
       this.participants.add(this.tb.state.active[0]);
+      this.foesOut.add(this.tb.state.active[1]);
 
       this.loading.set(false);
       this.syncAll();
@@ -610,12 +619,14 @@ export class RpgBattleComponent extends BattlePresenterBase {
     if (!tb || !setup) return;
     const [mine, foe] = tb.state.parties;
     this.participants.add(tb.state.active[0]);
+    this.foesOut.add(tb.state.active[1]);
     this.svc.saveBattle(writeBackSides(this.svc.party(), mine), {
       setup,
       catchAllowed: this.svc.nuzCatchAllowed(),
       active: tb.state.active[0],
       foeActive: tb.state.active[1],
       participants: [...this.participants],
+      foesOut: [...this.foesOut],
       turns: this.turnsBefore + tb.state.turn,
       mine: mine.map(snapshotSide),
       foe: foe.map(snapshotSide),
@@ -999,6 +1010,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
     const burial = this.svc.applyPartyWithBurial(updated);
     // same tick as the XP: a reload finds both or neither
     this.individuals.enqueue(offers);
+    if (!ran) this.writeDiary(tb, won);
     for (const f of burial.lost) {
       lines.push(fellLine(f));
     }
@@ -1045,6 +1057,24 @@ export class RpgBattleComponent extends BattlePresenterBase {
     if (!ran) await this.playXp(plans);
     if (this.isDisposed) return;
     this.ready.set(true);
+  }
+
+  /**
+   * Count the decided battle. Call it in the tick that books the party: that write drops the
+   * checkpoint, so a battle that is played on after a reload is counted once, not twice.
+   */
+  private writeDiary(tb: TeamBattle, won: boolean): void {
+    const [mine, foes] = tb.state.parties;
+    recordProgress(
+      battleReport({
+        mode: 'adventure',
+        won,
+        wild: this.isWild(),
+        turns: this.turnsBefore + tb.state.turn,
+        used: mine.filter((_, i) => this.participants.has(i)).map((s) => s.battler),
+        foes: foes.filter((_, i) => this.foesOut.has(i)).map((s) => s.battler),
+      }),
+    );
   }
 
   /** Fill the bars one after the other; a tap jumps to the end. */
@@ -1107,6 +1137,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
     const burial = this.svc.applyPartyWithBurial(updated);
     const first = !this.svc.game()?.caught.includes(mon.dexId);
     const where = this.svc.addCaught(mon);
+    this.writeDiary(tb, true);
     this.svc.bumpCatchCombo(this.svc.battleSetup()?.foeSpecies ?? foe.battler.name);
     this.svc.recordTask('catch', this.svc.battleSetup()?.foeSpecies ?? foe.battler.name);
     this.resultLines.set([

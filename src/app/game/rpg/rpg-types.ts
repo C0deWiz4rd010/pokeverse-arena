@@ -419,6 +419,8 @@ export interface BattleCheckpoint {
   /** Turns played so far (a Quick Ball only counts on the first). */
   readonly turns?: number;
   readonly participants: readonly number[];
+  /** Opponents that were on the field so far; missing in saves from before v3.6.7. */
+  readonly foesOut?: readonly number[];
   /** Both empty until the first turn was resolved. */
   readonly mine: readonly BattleSideState[];
   readonly foe: readonly BattleSideState[];

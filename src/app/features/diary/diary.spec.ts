@@ -1,6 +1,7 @@
 import { Router, provideRouter } from '@angular/router';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEX_INDEX_LOADER } from '../../core/api/dex-index';
 import { DE } from '../../core/i18n/de.bundle';
 import { appStore } from '../../core/storage/envelope-store';
 import { battleReport, type BattleMode } from '../../game/progress/events';
@@ -17,9 +18,20 @@ describe('DiaryComponent', () => {
   const texts = (selector: string) =>
     [...el().querySelectorAll(selector)].map((e) => e.textContent!.trim());
 
+  /** Answers with the first names of the Pokédex, or fails as it does offline. */
+  let loadIndex = vi.fn();
+
   beforeEach(() => {
     localStorage.clear();
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    loadIndex = vi.fn(() =>
+      Promise.resolve(['bulbasaur', 'ivysaur', 'venusaur'].map((name) => ({ name, types: [] }))),
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: DEX_INDEX_LOADER, useValue: () => loadIndex() as unknown },
+      ],
+    });
   });
 
   function mount(): void {
@@ -32,6 +44,7 @@ describe('DiaryComponent', () => {
     expect(el().textContent).toContain('From now on it counts your battles.');
     expect(el().querySelector('.totals')).toBeNull();
     expect(el().textContent).not.toContain('Counting since');
+    expect(loadIndex).not.toHaveBeenCalled();
     const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     el().querySelector<HTMLButtonElement>('pv-state button')!.click();
     expect(go).toHaveBeenCalledWith('/battle');
@@ -50,6 +63,61 @@ describe('DiaryComponent', () => {
     expect(texts('.totals dd')).toEqual(['3', '2', '66%']);
     expect(texts('.modes .name')).toEqual(['Quick battle', 'Ascension Spire']);
     expect(texts('.modes .won')).toEqual(['2 of 2 won', '0 of 1 won']);
+  });
+
+  const mon = (id: number) => ({ id, types: [] });
+  const alts = () =>
+    [...el().querySelectorAll('.recent img')].map((img) => img.getAttribute('alt'));
+
+  it('lists the last battles, newest first, with word, mode, turns and Pokémon', async () => {
+    const book = (won: boolean, turns: number, used: number[], foes: number[]) =>
+      applyProgress(
+        appStore,
+        battleReport({
+          mode: won ? 'arena' : 'adventure',
+          won,
+          turns,
+          used: used.map(mon),
+          foes: foes.map(mon),
+        }),
+        '2026-12-23',
+      );
+    book(false, 1, [1], [2]);
+    book(true, 9, [1, 3], [10_100]);
+    mount();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const rows = texts('.recent li').map((row) => row.replace(/\s+/g, ' '));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatch(/^Won Arena .+ · 9 turns$/);
+    expect(rows[1]).toMatch(/^Lost Adventure .+ · 1 turn vs$/);
+    expect(alts()).toEqual(['Bulbasaur', 'Venusaur', 'Bulbasaur', 'Ivysaur']);
+  });
+
+  it('names a picture by its number while the names cannot be loaded', async () => {
+    loadIndex.mockRejectedValue(new Error('offline'));
+    const battle = { mode: 'quick', won: true, turns: 1, used: [mon(25)], foes: [] } as const;
+    applyProgress(appStore, battleReport(battle), '2026-12-23');
+    mount();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(alts()).toEqual(['No. 25']);
+  });
+
+  it('says why wild battles are missing in the list', () => {
+    const wild = {
+      mode: 'adventure',
+      won: true,
+      wild: true,
+      turns: 1,
+      used: [],
+      foes: [],
+    } as const;
+    applyProgress(appStore, battleReport(wild), '2026-12-23');
+    mount();
+    expect(texts('.modes .won')).toEqual(['1 of 1 won']);
+    expect(el().querySelector('.recent')).toBeNull();
+    expect(texts('.hint')).toEqual(['Wild battles only count in the numbers.']);
   });
 
   it('leaves the start day out when a damaged diary has lost it', () => {

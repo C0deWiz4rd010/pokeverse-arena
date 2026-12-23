@@ -24,19 +24,73 @@
       </div>
     </dl>
 
-    <h2>{{ 'By mode' | t }}</h2>
-    <ul class="modes">
-      @for (m of modes(); track m.id) {
-        <li>
-          <span class="icon" aria-hidden="true"><pv-icon [name]="m.icon" /></span>
-          <span class="line">
-            <span class="name">{{ m.label | t }}</span>
-            <span class="won">{{ '{0} of {1} won' | t: [m.w | pvNumber, m.n | pvNumber] }}</span>
-          </span>
-          <span class="bar" aria-hidden="true"><span [style.width.%]="m.rate * 100"></span></span>
-        </li>
+    <div class="columns">
+      <section>
+        <h2>{{ 'By mode' | t }}</h2>
+        <ul class="modes">
+          @for (m of modes(); track m.id) {
+            <li>
+              <span class="icon" aria-hidden="true"><pv-icon [name]="m.icon" /></span>
+              <span class="line">
+                <span class="name">{{ m.label | t }}</span>
+                <span class="won">{{
+                  '{0} of {1} won' | t: [m.w | pvNumber, m.n | pvNumber]
+                }}</span>
+              </span>
+              <span class="bar" aria-hidden="true"
+                ><span [style.width.%]="m.rate * 100"></span
+              ></span>
+            </li>
+          }
+        </ul>
+      </section>
+
+      @if (recent().length || journal().modes.adventure) {
+        <section>
+          <h2>{{ 'Last battles' | t }}</h2>
+          @if (recent().length) {
+            <ol class="recent">
+              @for (b of recent(); track $index) {
+                <li>
+                  <p class="line">
+                    <strong class="result" [class.lost]="!b.won">
+                      <pv-icon [name]="b.won ? 'check' : 'x'" />
+                      {{ (b.won ? 'Won' : 'Lost') | t }}
+                    </strong>
+                    <span class="name">{{ b.mode | t }}</span>
+                  </p>
+                  <p class="when">
+                    {{ b.d | pvDate }} · {{ b.turns | tn: '{0} turn' : '{0} turns' }}
+                  </p>
+                  @if (b.used.length || b.foes.length) {
+                    <p class="teams">
+                      @for (side of b.sides; track $index) {
+                        @if ($index && side.length) {
+                          <span class="vs">{{ 'vs' | t }}</span>
+                        }
+                        @for (id of side; track id) {
+                          <img
+                            decoding="async"
+                            loading="lazy"
+                            width="40"
+                            height="40"
+                            [src]="spriteUrl(id)"
+                            [alt]="(names()[id - 1] | pvSpecies) || ('No. {0}' | t: [id])"
+                          />
+                        }
+                      }
+                    </p>
+                  }
+                </li>
+              }
+            </ol>
+          }
+          @if (journal().modes.adventure) {
+            <p class="hint">{{ 'Wild battles only count in the numbers.' | t }}</p>
+          }
+        </section>
       }
-    </ul>
+    </div>
   } @else {
     <pv-state
       kind="empty"
@@ -47,5 +101,5 @@
       (action)="startBattle()"
     />
   }
-  <p class="note">{{ 'Battles in the Adventure and duels are not counted.' | t }}</p>
+  <p class="note">{{ 'Duels are not counted.' | t }}</p>
 </section>

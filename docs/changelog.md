@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.7 — 2026-12-24
+
+**Your last battles, Adventure included**
+
+- The Battle Diary lists your last 30 battles: won or lost, mode, turns and the Pokémon on both sides.
+- Battles in the Adventure count in the diary now. Wild battles count in the numbers only, and a catch counts as a
+  win.
+
 ## v3.6.6 — 2026-12-23
 
 **Your data in the settings**

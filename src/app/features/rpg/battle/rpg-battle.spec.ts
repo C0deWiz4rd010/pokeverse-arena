@@ -7,19 +7,32 @@ import { PokeApiClient } from '../../../core/api/pokeapi.client';
 import { CryService } from '../../../core/audio/cry.service';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { MusicService } from '../../../core/audio/music.service';
+import { appStore } from '../../../core/storage/envelope-store';
 import { HeavyAssetPolicy } from '../../../core/update/heavy-assets';
 import type { Battler } from '../../../game/engine';
+import type { PokemonType } from '../../../core/utils/type-chart';
+import { SPECIES_KEY } from '../../../game/progress/species';
+import { readJournal } from '../../../game/progress/store';
 import { makePartyMon } from '../../../game/rpg/party';
 import type { PartyMon } from '../../../game/rpg/rpg-types';
 
-/** `weakling` has 1 HP and one PP; `brute` hits hard enough to knock anything out. */
+const SPECIES: Record<string, [id: number, type: PokemonType]> = {
+  brute: [68, 'normal'],
+  slowpoke: [79, 'normal'],
+  vulpix: [37, 'fire'],
+  oddish: [43, 'grass'],
+  gyarados: [130, 'water'],
+};
+
+/** `weakling` has 1 HP and one PP; `brute` and `gyarados` hit hard enough to knock anything out. */
 function battler(species: string): Battler {
-  const brute = species === 'brute';
+  const brute = species === 'brute' || species === 'gyarados';
+  const [id, type] = SPECIES[species] ?? [25, 'normal'];
   return {
-    id: brute ? 68 : 25,
+    id,
     name: species,
     level: 20,
-    types: ['normal'],
+    types: [type],
     stats: {
       hp: 100,
       attack: brute ? 500 : 20,
@@ -371,5 +384,150 @@ describe('RpgBattleComponent', () => {
     expect(svc.game()!.party[0]!.pp).toEqual([5]);
     expect(svc.game()!.bag.ether).toBeUndefined();
     expect(svc.game()!.battle!.turns).toBe(1);
+  });
+
+  describe('battle diary', () => {
+    const adventure = () => readJournal(appStore).modes.adventure;
+    const recent = () => readJournal(appStore).recent;
+    /** Back into the saved adventure, as after a reload. */
+    async function reload(f: ComponentFixture<unknown>): Promise<ComponentFixture<RpgBattleComponent>> {
+      f.destroy();
+      svc.battleSetup.set(null);
+      svc.continue(1);
+      expect(svc.phase()).toBe('battle');
+      return mount();
+    }
+    function startTrainer(party: PartyMon[], team: string[]): void {
+      svc.newGame('Red', 1);
+      svc.game.set({ ...svc.game()!, party, flags: { starter: true } });
+      svc.startEncounter({
+        kind: 'trainer',
+        foeSpecies: team[0]!,
+        foeLevel: 5,
+        foeCatchRate: 0,
+        team: team.map((species) => ({ species, level: 5 })),
+      });
+    }
+    async function mountPastIntro(): Promise<ComponentFixture<RpgBattleComponent>> {
+      const f = await mount();
+      await run(f);
+      return f;
+    }
+
+    it('counts a wild win in the numbers only', async () => {
+      start([mon('brute')]);
+      const f = await mount();
+      await press(f, 'Fight');
+      await press(f, 'Pound');
+      await press(f, 'Continue');
+      expect(adventure()).toEqual({ n: 1, w: 1 });
+      expect(recent()).toEqual([]);
+      expect(appStore.read(SPECIES_KEY, {})).toEqual({ 25: [1, 0, 0], 68: [0, 1, 1] });
+    });
+
+    it('does not count running away', async () => {
+      start([mon('brute')]);
+      const f = await mount();
+      await press(f, 'Run');
+      await press(f, 'Continue');
+      expect(adventure()).toBeUndefined();
+    });
+
+    it('lists a trainer battle with the Pokémon that were on the field', async () => {
+      startTrainer([mon('brute'), mon('weakling')], ['dummy', 'slowpoke']);
+      const f = await mountPastIntro();
+      await press(f, 'Fight');
+      await press(f, 'Pound');
+      expect(adventure()).toBeUndefined();
+      await press(f, 'Fight');
+      await press(f, 'Pound');
+      expect(recent()).toMatchObject([{ m: 'adventure', won: true, turns: 2, used: [68], foes: [25, 79] }]);
+    });
+
+    it('leaves out the opponents that never came out', async () => {
+      startTrainer([mon('weakling')], ['brute', 'dummy']);
+      const f = await mountPastIntro();
+      await press(f, 'Fight');
+      await press(f, 'Pound');
+      expect(recent()).toMatchObject([{ won: false, turns: 1, used: [25], foes: [68] }]);
+    });
+
+    it('lists an opponent that was called back unhurt, also after a reload', async () => {
+      // Oddish leaves the fire type to its water partner before anyone has moved.
+      startTrainer([mon('vulpix', 50)], ['oddish', 'gyarados', 'dummy']);
+      let f = await mountPastIntro();
+      await press(f, 'Fight');
+      await press(f, 'Pound');
+      expect(svc.game()!.battle).toMatchObject({ foeActive: 1, foe: [{ hp: 100, pp: [5] }, {}, {}] });
+      f = await reload(f);
+      await press(f, 'Fight');
+      await press(f, 'Pound');
+      expect(recent()).toMatchObject([{ won: false, used: [37], foes: [43, 130] }]);
+    });
+
+    it('goes by the damage in a battle saved before the list of opponents existed', async () => {
+      startTrainer([mon('brute')], ['dummy', 'slowpoke', 'oddish']);
+      const f = await mountPastIntro();
+      await press(f, 'Fight');
+      await press(f, 'Pound');
+      f.destroy();
+      svc.battleSetup.set(null);
+      svc.continue(1);
+      const { foesOut, ...older } = svc.game()!.battle!;
+      expect(foesOut).toEqual([0, 1]);
+      svc.game.set({ ...svc.game()!, party: [mon('brute', 0)], battle: older });
+      await mount(); // nobody left to fight: the battle is settled at once
+      expect(recent()).toMatchObject([{ won: false, foes: [25, 79] }]);
+    });
+
+    it('counts a battle once that was left while its last turn played', async () => {
+      startTrainer([mon('brute')], ['dummy']);
+      let f = await mountPastIntro();
+      await press(f, 'Fight');
+      button(f, 'Pound')!.click();
+      f = await reload(f);
+      expect(recent()).toMatchObject([{ won: true, turns: 1, used: [68], foes: [25] }]);
+      // left on the result card: the battle is booked and stays over
+      f.destroy();
+      svc.battleSetup.set(null);
+      svc.continue(1);
+      expect(svc.phase()).toBe('overworld');
+      expect(adventure()).toEqual({ n: 1, w: 1 });
+    });
+
+    it('counts a lost Nuzlocke run once, with the Pokémon that fell', async () => {
+      start([mon('weakling')], 'brute', true);
+      let f = await mount();
+      await press(f, 'Fight');
+      button(f, 'Pound')!.click();
+      f.destroy();
+      svc.continue(1);
+      f = TestBed.createComponent(RpgBattleComponent);
+      await run(f, 1000); // the last words are still on screen: leave once more
+      expect(adventure()).toEqual({ n: 1, w: 0 });
+      f.destroy();
+      await vi.advanceTimersByTimeAsync(5000);
+      if (svc.slots()[0]!.empty === false) svc.continue(1);
+      expect(svc.phase()).toBe('title');
+      expect(adventure()).toEqual({ n: 1, w: 0 });
+      expect(appStore.read(SPECIES_KEY, {})).toEqual({ 25: [0, 1, 0], 68: [1, 0, 0] });
+    });
+
+    it.each([false, true])('counts a catch as one win (Nuzlocke: %s)', async (nuzlocke) => {
+      start([mon('brute'), mon('weakling', 0)], 'dummy', nuzlocke);
+      throwing(0);
+      const f = await mount();
+      await press(f, 'Bag');
+      await press(f, 'Poké Ball');
+      expect(adventure()).toEqual({ n: 1, w: 1 });
+      expect(svc.fallen()).toHaveLength(nuzlocke ? 1 : 0);
+      f.destroy();
+      svc.battleSetup.set(null);
+      svc.continue(1);
+      expect(svc.phase()).toBe('overworld');
+      expect(adventure()).toEqual({ n: 1, w: 1 });
+      expect(recent()).toEqual([]);
+      expect(appStore.read(SPECIES_KEY, {})).toEqual({ 25: [1, 0, 0], 68: [0, 1, 1] });
+    });
   });
 });

@@ -221,6 +221,7 @@ function sanitizeBattle(raw: unknown): BattleCheckpoint | undefined {
     active: clampInt(raw['active'], 0, 5, 0),
     foeActive: clampInt(raw['foeActive'], 0, 5, 0),
     participants: intList(raw['participants']),
+    ...(Array.isArray(raw['foesOut']) ? { foesOut: intList(raw['foesOut']) } : {}),
     ...(num(raw['turns'], 0) > 0 ? { turns: clampInt(raw['turns'], 1, 9999, 1) } : {}),
     mine: sides(raw['mine']),
     foe: sides(raw['foe']),

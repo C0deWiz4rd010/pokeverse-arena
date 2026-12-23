@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.7',
+    date: '2026-12-24',
+    en: [
+      'The Battle Diary now lists your last 30 battles.',
+      'Battles in the Adventure count there too.',
+    ],
+    de: [
+      'Das Kampf-Tagebuch zeigt dir jetzt deine letzten 30 Kämpfe.',
+      'Kämpfe im Abenteuer zählen dort jetzt auch.',
+    ],
+  },
+  {
     version: '3.6.6',
     date: '2026-12-23',
     en: ['Back up, bring back or reset your save on the Settings page.'],

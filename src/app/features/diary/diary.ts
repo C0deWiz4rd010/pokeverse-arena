@@ -3,17 +3,27 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { LocaleDatePipe, LocaleNumberPipe, LocalePercentPipe } from '../../core/i18n/i18n.pipes';
+import { DEX_INDEX_LOADER } from '../../core/api/dex-index';
+import { SpeciesNamePipe } from '../../core/api/species-names';
+import {
+  LocaleDatePipe,
+  LocaleNumberPipe,
+  LocalePercentPipe,
+  PluralPipe,
+} from '../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SaveService } from '../../core/storage/save.service';
 import { IconComponent } from '../../core/ui/icon/icon';
 import type { IconName } from '../../core/ui/icon/icons.data';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { StateComponent } from '../../core/ui/state/state';
+import { spriteUrl } from '../../core/utils/dex';
 import { BATTLE_MODES, type BattleMode } from '../../game/progress/events';
 import { JOURNAL_KEY, totals, type Tally } from '../../game/progress/journal';
 import { readJournal } from '../../game/progress/store';
@@ -33,7 +43,7 @@ export const DIARY_MODES: Readonly<Record<BattleMode, { label: string; icon: Ico
 /** Whole percent as a fraction, rounded down: 100 % means that every battle was won. */
 const rate = ({ n, w }: Tally) => (n ? Math.floor((w * 100) / n) / 100 : 0);
 
-/** The battle diary: how many battles were fought and won since counting began, mode by mode. */
+/** The battle diary: battles and wins since counting began, mode by mode, and the last battles. */
 @Component({
   selector: 'pv-diary',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,6 +52,8 @@ const rate = ({ n, w }: Tally) => (n ? Math.floor((w * 100) / n) / 100 : 0);
     LocaleDatePipe,
     LocaleNumberPipe,
     LocalePercentPipe,
+    PluralPipe,
+    SpeciesNamePipe,
     PageHeaderComponent,
     StateComponent,
     IconComponent,
@@ -52,6 +64,7 @@ const rate = ({ n, w }: Tally) => (n ? Math.floor((w * 100) / n) / 100 : 0);
 export class DiaryComponent {
   private readonly save = inject(SaveService);
   private readonly router = inject(Router);
+  private readonly loadDexIndex = inject(DEX_INDEX_LOADER);
 
   protected readonly journal = signal(readJournal(this.save));
   protected readonly total = computed(() => totals(this.journal()));
@@ -63,12 +76,36 @@ export class DiaryComponent {
     }),
   );
 
+  protected readonly recent = computed(() =>
+    this.journal().recent.map((battle) => ({
+      ...battle,
+      mode: DIARY_MODES[battle.m].label,
+      sides: [battle.used, battle.foes],
+    })),
+  );
+  protected readonly spriteUrl = spriteUrl;
+  /** Species names in English, by dex number - 1; a picture says its number until they arrive. */
+  protected readonly names = signal<readonly string[]>([]);
+  private namesAsked = false;
+
   constructor() {
+    effect(() => {
+      if (this.recent().length) untracked(() => this.loadNames());
+    });
     // A battle fought in another tab shows up here at once.
     this.save.onExternalChange(
       JOURNAL_KEY,
       () => this.journal.set(readJournal(this.save)),
       inject(DestroyRef),
+    );
+  }
+
+  private loadNames(): void {
+    if (this.namesAsked) return;
+    this.namesAsked = true;
+    this.loadDexIndex().then(
+      (index) => this.names.set(index.map((entry) => entry.name)),
+      () => undefined, // offline on a first visit: the numbers stay
     );
   }
 
