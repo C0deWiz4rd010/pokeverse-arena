@@ -35,7 +35,7 @@
     color 0.2s;
 }
 .tabs button.active {
-  color: #fff;
+  color: var(--on-accent);
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
 }
 

@@ -101,6 +101,17 @@ describe('ArenaComponent', () => {
     expect(el().querySelectorAll('.card .earned')).toHaveLength(0);
   });
 
+  it('shows the coins left after shopping, not the ones ever earned', () => {
+    localStorage.setItem('pv:arena:coins', '{"v":1,"data":500}');
+    localStorage.setItem('pv:shop:owned', '{"v":1,"data":{"accent:lagoon":150}}');
+    svc().refreshWallet();
+    fixture.detectChanges();
+    expect(el().querySelector('.progress .muted')!.textContent).toContain('350 coins');
+    const line = el().querySelector('.wallet-line')!.textContent;
+    expect(line).toContain('Wallet: 350 coins (Arena 500');
+    expect(line).toContain('Coin Shop −150)');
+  });
+
   it('shows the leader team as artwork when the Pokédex knows the species', () => {
     const imgs = el().querySelectorAll<HTMLImageElement>(
       '.ladder .card:first-child .scout-mon img',

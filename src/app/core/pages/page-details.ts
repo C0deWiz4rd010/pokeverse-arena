@@ -175,6 +175,9 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
   '/diary': {
     keywords: 'diary history statistics stats battles fights wins won win rate',
   },
+  '/shop': {
+    keywords: 'coin shop store buy coins wallet colours colors theme looks',
+  },
 };
 
 /** Pages that have a Home feature card, in registry order. */

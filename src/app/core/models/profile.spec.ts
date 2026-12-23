@@ -17,6 +17,7 @@ const base: ProfileState = {
   tournamentWins: 0,
   tournamentRuns: 0,
   coins: 0,
+  balance: 0,
   adventureBadges: 0,
   adventureCaught: 0,
   worldCaught: 0,

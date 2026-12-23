@@ -47,7 +47,7 @@ describe('APP_PAGES registry', () => {
       ['battle', 'duel', 'arena', 'tournaments', 'spire', 'odyssey', 'showdown'],
       ['adventure', 'play', 'daybook'],
       ['team-builder', 'team', 'type-lab', 'damage-calc', 'fusion', 'contest'],
-      ['profile', 'settings', 'diary'],
+      ['profile', 'settings', 'diary', 'shop'],
     ]);
   });
 

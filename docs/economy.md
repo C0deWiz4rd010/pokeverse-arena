@@ -6,7 +6,9 @@ reach the wallet.
 
 ## Rules
 
-- Earned coins are never lowered. A new rule only changes future payouts.
+- Earned coins are never lowered. A new rule only changes future payouts. The wallet keeps `total` (ever earned) apart
+  from `balance` (`total` minus what was spent in the coin shop).
+- The coin shop sells only looks at fixed prices: no chance, no offers that end, no real money.
 - **The best result of the day counts** (Spire, Cups, each Gauntlet stage). If the first climb of a day held 145 coins and the second holds
   300, the second pays the missing 155; a worse third climb pays nothing. No attempt is blocked, and losing or giving
   up still pays. The day on which a climb ends counts. The rule is `payBest()` in `game/economy/daily-best.ts`; the
@@ -36,7 +38,7 @@ reach the wallet.
 | ----------------------------------------------------------------- | -------------------------------------------------------- |
 | Spire shop (items 40 + 4 × floor, relics 80 + 6 × floor, heal 50) | coins of the current climb, before they are banked       |
 | Odyssey trader                                                    | coins of the current march, which never reach the wallet |
-| Wallet                                                            | nothing yet                                              |
+| Coin shop (five colours: 2 × 150, 2 × 400, 900 – 2000 in all)     | the wallet, see [features/shop.md](features/shop.md)     |
 
 ## Measured income per Spire climb
 

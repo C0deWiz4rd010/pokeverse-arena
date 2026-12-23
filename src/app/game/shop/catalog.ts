@@ -1,0 +1,34 @@
+/** Everything the coin shop sells. Only looks, at fixed prices: no chance and no offers that end. */
+import { accentItem, ownsItem, type OwnedItems } from './owned';
+
+export type ShopKind = 'accent';
+
+export interface ShopItem {
+  /** `accent:lagoon` – stored with the purchase, so never rename it. */
+  readonly id: string;
+  readonly kind: ShopKind;
+  /** English name, translated where it is shown. */
+  readonly name: string;
+  readonly price: 150 | 400 | 900;
+}
+
+export const SHOP_ITEMS: readonly ShopItem[] = [
+  { id: accentItem('lagoon'), kind: 'accent', name: 'Lagoon', price: 150 },
+  { id: accentItem('meadow'), kind: 'accent', name: 'Meadow', price: 150 },
+  { id: accentItem('peach'), kind: 'accent', name: 'Peach', price: 400 },
+  { id: accentItem('orchid'), kind: 'accent', name: 'Orchid', price: 400 },
+  { id: accentItem('moonlight'), kind: 'accent', name: 'Moonlight', price: 900 },
+];
+
+export type BuyResult =
+  | { readonly ok: true; readonly owned: OwnedItems }
+  | { readonly ok: false; readonly why: 'unknown' | 'owned' | 'coins' };
+
+/** Buy `id` with `balance` coins at hand. */
+export function buyItem(owned: OwnedItems, id: string, balance: number): BuyResult {
+  const item = SHOP_ITEMS.find((i) => i.id === id);
+  if (!item) return { ok: false, why: 'unknown' };
+  if (ownsItem(owned, id)) return { ok: false, why: 'owned' };
+  if (balance < item.price) return { ok: false, why: 'coins' };
+  return { ok: true, owned: { ...owned, [id]: item.price } };
+}

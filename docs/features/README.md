@@ -31,6 +31,7 @@ For the milestones see [../roadmap.md](../roadmap.md), for the folder structure 
 | Contest Hall (Poffins, multi-round appeals, ranks) | [contest.md](contest.md) | `/contest` |
 | Stat Showdown (higher-or-lower duel) | [showdown.md](showdown.md) | `/showdown` |
 | Trainer Profile (progress, achievements) | [profile.md](profile.md) | `/profile` |
+| Coin Shop (accent colours for coins) | [shop.md](shop.md) | `/shop` |
 | Settings (language, colours, sound, music, cries, vibration, shortcut keys, battle speed, coach, backup and reset) | [settings.md](settings.md) | `/settings` |
 | Battle Diary (battles and wins per mode) | [diary.md](diary.md) | `/diary` |
 | ⌘K Command Palette (search, actions, recents) | [command-palette.md](command-palette.md) | global |

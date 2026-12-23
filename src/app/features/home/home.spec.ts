@@ -21,6 +21,7 @@ const EMPTY_STATE: ProfileState = {
   tournamentWins: 0,
   tournamentRuns: 0,
   coins: 0,
+  balance: 0,
   adventureBadges: 0,
   adventureCaught: 0,
   worldCaught: 0,
@@ -139,7 +140,14 @@ describe('HomeComponent', () => {
   });
 
   it('refreshes progress and renders the trainer dashboard chips', async () => {
-    state.set({ ...EMPTY_STATE, badges: 4, tournamentWins: 3, bestDepth: 7, coins: 120 });
+    state.set({
+      ...EMPTY_STATE,
+      badges: 4,
+      tournamentWins: 3,
+      bestDepth: 7,
+      coins: 270,
+      balance: 120,
+    });
     unlocked.set(6);
     await mount();
     expect(refresh).toHaveBeenCalled();

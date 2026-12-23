@@ -230,6 +230,14 @@ export const APP_PAGES: readonly AppPage[] = [
     hint: 'Battles and wins per mode',
     group: 'profile',
   },
+  {
+    path: '/shop',
+    navLabel: 'Coin Shop',
+    title: 'Coin Shop',
+    icon: 'gem',
+    hint: 'New colours for your coins',
+    group: 'profile',
+  },
 ];
 
 /** A navigation group with its pages. */

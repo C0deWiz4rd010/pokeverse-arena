@@ -498,7 +498,6 @@ export const DE_UI: Readonly<Record<string, string>> = {
   'Retry match': 'Kampf wiederholen',
   'Continue gauntlet (stage {0}) ›': 'Gauntlet fortsetzen (Stufe {0}) ›',
   'Badges earned': 'Verdiente Orden',
-  'One wallet for every mode — spending comes soon.': 'Eine Geldbörse für alle Modi – Ausgeben ist bald möglich.',
   'Daily done — back tomorrow': 'Heute erledigt – morgen wieder',
   'Daily climb: one counted attempt per day, same seed for everyone, ascension 0.': 'Tagesaufstieg: ein gewerteter Versuch pro Tag, derselbe Seed für alle, Aufstiegsstufe 0.',
   'Last daily: floor {0} · best floor {1} · {2} days played': 'Letzter Tageslauf: Etage {0} · beste Etage {1} · {2} Tage gespielt',

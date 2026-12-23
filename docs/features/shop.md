@@ -1,0 +1,53 @@
+# Coin Shop
+
+Accent colours for the coins won in the game, at `#/shop`.
+
+## What it does
+
+- Shows the coins left, and five colours for 150, 400 or 900 coins. The page says that they are only looks.
+- **Buy** asks first and names the price and the coins left afterwards. A bought colour is worn at once.
+- **Wear** and **Take off** switch a bought colour on and off; without one the app is back on Aurora.
+- A colour that is too expensive has no button but says how many coins are missing.
+- No chance, no offers that end, no real money.
+
+The page is reached from the Profile group of the navigation and the command palette. Settings offers the free colours and the
+ones already bought.
+
+## Files
+
+| Path                                                      | Responsibility                                                 |
+| --------------------------------------------------------- | -------------------------------------------------------------- |
+| `src/app/features/shop/shop.ts`, `shop.html`, `shop.scss` | Page: one card per item, the question before buying, messages. |
+| `src/app/core/shop/shop.store.ts`                         | `ShopStore`: purchases and wallet as signals, `buy()`.         |
+| `src/app/game/shop/catalog.ts`                            | `SHOP_ITEMS` with prices, `buyItem()`.                         |
+| `src/app/game/shop/owned.ts`                              | Shape of `shop:owned`, its guard, `spentOn()`.                 |
+| `src/app/game/run/wallet.ts`                              | `readWallet()`: `total` (ever earned), `spent`, `balance`.     |
+| `src/app/core/theme/theme.service.ts`                     | The palettes; those marked `shop` can only be worn when owned. |
+
+## How it works
+
+- `shop:owned` maps an item id to the coins paid for it. This one record is both the item and the payment: what was spent is
+  its sum, so there is no second counter that could disagree, and a later price change never touches an old purchase.
+- `buy()` reads coins and purchases from storage before it writes, because another tab may have bought something while the
+  question was open. The same item can only be in the record once. If the write fails, nothing is bought.
+- The Home tile, the profile record and the Arena show the balance. `ProfileState.coins` stays the total ever earned, so an
+  achievement is never lost by buying. The Spire page shows what the Spire paid so far and calls it "Coins earned here".
+- "Reset all progress" deletes the coins and the purchases, and its question says so. It keeps the chosen
+  colour (a setting); `ThemeService` then falls back to Aurora.
+- Never rename an item id. An id this version does not know is kept and still counts as paid.
+- `ThemeService` is in the start bundle, so it may import `owned.ts` but not the catalogue or the store.
+
+## Accessibility & mobile
+
+- Every state is a word: price, coins missing, "Yours", "Worn".
+- A card has a single button that changes its label, so the focus stays on it after buying. If the button disappears because
+  another tab spent the coins, the focus moves to the name of the colour.
+- Accents carry dark text (`--on-accent`), never white: every palette has at least 4.5:1 against `#0b0a1f`.
+
+## Tests
+
+- `src/app/game/shop/shop.spec.ts`: damaged data, prices, every result of `buyItem()`.
+- `src/app/core/shop/shop.store.spec.ts`: two tabs, failed write, items and palettes match.
+- `src/app/features/shop/shop.spec.ts`: states in words, question, focus, messages.
+- `src/app/core/theme/theme.service.spec.ts`: colours not owned, reset, contrast of every palette.
+- `src/app/game/run/wallet.spec.ts`: balance and total.

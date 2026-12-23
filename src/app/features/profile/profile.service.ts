@@ -167,6 +167,7 @@ export class ProfileService {
       tournamentWins,
       tournamentRuns: lifetime.runs,
       coins: wallet.total,
+      balance: wallet.balance,
       adventureBadges: rpg?.badges ?? 0,
       adventureCaught: rpg?.caught ?? 0,
       worldCaught,

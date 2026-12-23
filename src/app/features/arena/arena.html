@@ -255,28 +255,36 @@
           <strong><pv-icon name="crown" /> {{ 'Arena Champion' | t }}</strong>
           <span class="muted">{{
             '{0}/{1} badges · {2}★ · {3} coins'
-              | t: [svc.earnedCount(), svc.total(), svc.totalStars(), svc.wallet().total | pvNumber]
+              | t
+                : [
+                    svc.earnedCount(),
+                    svc.total(),
+                    svc.totalStars(),
+                    svc.wallet().balance | pvNumber,
+                  ]
           }}</span>
         } @else {
           <strong>{{ '{0} / {1} badges' | t: [svc.earnedCount(), svc.total()] }}</strong>
           <span class="muted">{{
             '{0}★ collected · {1} coins · Boosts: {2}'
-              | t: [svc.totalStars(), svc.wallet().total | pvNumber, svc.boostSummary()]
+              | t: [svc.totalStars(), svc.wallet().balance | pvNumber, svc.boostSummary()]
           }}</span>
         }
-        <span
-          class="muted wallet-line"
-          [attr.title]="'One wallet for every mode — spending comes soon.' | t"
+        <span class="muted wallet-line" [attr.title]="'One wallet for every mode.' | t"
           ><pv-icon name="gem" />
           {{
-            'Wallet: {0} coins (Arena {1} · Spire {2} · Tournaments {3} · Modes {4})'
+            (svc.wallet().spent
+              ? 'Wallet: {0} coins (Arena {1} · Spire {2} · Tournaments {3} · Modes {4} · Coin Shop −{5})'
+              : 'Wallet: {0} coins (Arena {1} · Spire {2} · Tournaments {3} · Modes {4})'
+            )
               | t
                 : [
-                    svc.wallet().total | pvNumber,
+                    svc.wallet().balance | pvNumber,
                     svc.wallet().arena | pvNumber,
                     svc.wallet().spire | pvNumber,
                     svc.wallet().tournaments | pvNumber,
                     svc.wallet().modes | pvNumber,
+                    svc.wallet().spent | pvNumber,
                   ]
           }}</span
         >

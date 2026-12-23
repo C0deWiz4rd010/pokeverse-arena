@@ -1,0 +1,137 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+  width: min(960px, 100%);
+  margin-inline: auto;
+  padding-bottom: var(--space-7);
+}
+
+.wallet {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass);
+  text-align: center;
+
+  p {
+    margin: 0;
+  }
+}
+.balance {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+
+  pv-icon {
+    color: var(--accent-3);
+  }
+}
+.fair {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+h2 {
+  @include section-title;
+}
+.count {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .worn {
+    border-color: var(--c1);
+  }
+}
+
+/* The colours as they appear in the app: the two of a button and the third as sparks. */
+.look {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  height: 3.5rem;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+
+  span {
+    width: 1.1rem;
+    height: 1.1rem;
+    border: 2px solid var(--on-accent);
+    border-radius: 50%;
+    background: var(--c3);
+  }
+  span + span {
+    width: 0.8rem;
+    height: 0.8rem;
+  }
+}
+
+.text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+
+  p {
+    margin: 0;
+  }
+}
+h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+}
+.price,
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.price pv-icon {
+  color: var(--accent-3);
+}
+
+/* As high as the button, so the cards of a row keep one line. */
+.missing {
+  display: grid;
+  place-items: center;
+  min-height: var(--tap);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+.btn {
+  min-height: var(--tap);
+}

@@ -42,6 +42,7 @@ describe('ProfileService', () => {
     save.write('arena:badges', ['a', 'b', 'c']);
     save.write('arena:champion', true);
     save.write('arena:coins', 120);
+    save.write('shop:owned', { 'accent:lagoon': 150 });
     save.write('spire:meta', {
       bestDepth: 9,
       clears: 2,
@@ -93,6 +94,7 @@ describe('ProfileService', () => {
       tournamentRuns: 3,
       pickemHits: 1,
       coins: 120 + 30 + 80,
+      balance: 120 + 30 + 80 - 150,
       rivalWins: 4,
       rivalLosses: 2,
       adventureBadges: 2,

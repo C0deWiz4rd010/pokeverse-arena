@@ -23,7 +23,10 @@ export interface ProfileState {
   readonly ascension: number;
   readonly tournamentWins: number;
   readonly tournamentRuns: number;
+  /** Wallet coins ever earned; buying something does not lower them. */
   readonly coins: number;
+  /** Wallet coins left to spend. */
+  readonly balance: number;
   /** Adventure (RPG) gym badges earned. */
   readonly adventureBadges: number;
   /** Pokémon caught in the Adventure. */
@@ -148,7 +151,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   {
     id: 'wealthy',
     name: 'Well Funded',
-    desc: 'Bank 1000 coins across all modes.',
+    desc: 'Earn 1000 coins across all modes.',
     icon: 'gem',
     test: (s) => s.coins >= 1000,
   },

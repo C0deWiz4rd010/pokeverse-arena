@@ -44,6 +44,7 @@ const ALL = [
   '#/profile',
   '#/settings',
   '#/diary',
+  '#/shop',
 ];
 const routes = process.argv[2] ? process.argv[2].split(',') : ALL;
 const slug = (r) =>

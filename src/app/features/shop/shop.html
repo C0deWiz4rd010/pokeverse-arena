@@ -1,0 +1,68 @@
+<section class="shop">
+  <pv-page-header
+    icon="gem"
+    [title]="'Coin Shop' | t"
+    [subtitle]="'New colours for your coins' | t"
+  />
+
+  <div class="wallet">
+    <p class="balance">
+      <pv-icon name="gem" />
+      {{
+        shop.wallet().balance
+          | tn: 'You have {0} coin' : 'You have {0} coins' : [shop.wallet().balance | pvNumber]
+      }}
+    </p>
+    <p class="fair">{{ 'Only looks. Nothing here makes you stronger.' | t }}</p>
+  </div>
+
+  <div class="head">
+    <h2>{{ 'Colours' | t }}</h2>
+    <span class="count">{{ '{0} of {1}' | t: [ownedCount(), cards().length] }}</span>
+  </div>
+  <ul class="items">
+    @for (c of cards(); track c.item.id) {
+      <li
+        [attr.data-item]="c.item.id"
+        [class.worn]="c.state === 'worn'"
+        [style.--c1]="c.theme.accent"
+        [style.--c2]="c.theme.accent2"
+        [style.--c3]="c.theme.accent3"
+      >
+        <span class="look" aria-hidden="true"><span></span><span></span></span>
+        <div class="text">
+          <h3 [id]="c.item.id" tabindex="-1">{{ c.item.name | t }}</h3>
+          @switch (c.state) {
+            @case ('worn') {
+              <p class="state"><pv-icon name="check" /> {{ 'Worn' | t }}</p>
+            }
+            @case ('owned') {
+              <p class="state">{{ 'Yours' | t }}</p>
+            }
+            @default {
+              <p class="price">
+                <pv-icon name="gem" /> {{ '{0} coins' | t: [c.item.price | pvNumber] }}
+              </p>
+            }
+          }
+        </div>
+        @if (c.state === 'short') {
+          <p class="missing">
+            {{ c.missing | tn: '{0} coin missing' : '{0} coins missing' : [c.missing | pvNumber] }}
+          </p>
+        } @else {
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="c.state === 'affordable'"
+            [id]="c.item.id + ':act'"
+            [attr.aria-labelledby]="c.item.id + ':act ' + c.item.id"
+            (click)="act(c)"
+          >
+            {{ (c.state === 'affordable' ? 'Buy' : c.state === 'worn' ? 'Take off' : 'Wear') | t }}
+          </button>
+        }
+      </li>
+    }
+  </ul>
+</section>

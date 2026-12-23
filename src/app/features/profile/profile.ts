@@ -53,7 +53,7 @@ export class ProfileComponent {
       {
         icon: 'gem' as const,
         label: 'Coins banked',
-        value: this.i18n.t('{0} coins', [trNum(s.coins)]),
+        value: this.i18n.t('{0} coins', [trNum(s.balance)]),
       },
       { icon: 'clipboard-list' as const, label: 'Tournament runs', value: `${s.tournamentRuns}` },
       { icon: 'map' as const, label: 'Adventure badges', value: `${s.adventureBadges}` },

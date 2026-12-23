@@ -52,6 +52,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
         height: 2.1rem;
         font-size: 1.1rem;
         border-radius: 0.7rem;
+        color: var(--on-accent);
         background: linear-gradient(135deg, var(--accent), var(--accent-2));
         box-shadow:
           0 6px 16px -8px color-mix(in srgb, var(--accent) 70%, transparent),

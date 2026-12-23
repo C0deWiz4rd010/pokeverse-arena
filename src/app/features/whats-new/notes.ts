@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.9',
+    date: '2026-12-24',
+    en: [
+      'The Coin Shop is open! Buy five new colours with the coins you win.',
+      'You find it in the menu under “Profile”.',
+    ],
+    de: [
+      'Der Münzladen ist offen! Kauf dir mit deinen Münzen fünf neue Farben.',
+      'Du findest ihn im Menü unter „Profil“.',
+    ],
+  },
+  {
     version: '3.6.8',
     date: '2026-12-24',
     en: [

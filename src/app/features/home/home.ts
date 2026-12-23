@@ -116,7 +116,7 @@ export class HomeComponent implements OnDestroy {
       { icon: 'trophy', label: 'Cups', value: `${s.tournamentWins}` },
       { icon: 'mountain', label: 'Best depth', value: `${s.bestDepth}` },
       { icon: 'star', label: 'Achievements', value: `${this.profile.unlocked()}` },
-      { icon: 'gem', label: 'Coins', value: `${s.coins}` },
+      { icon: 'gem', label: 'Coins', value: `${s.balance}` },
     ];
   });
   protected readonly rank = this.profile.rank;

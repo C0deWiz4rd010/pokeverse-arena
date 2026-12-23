@@ -134,7 +134,9 @@ describe('SpireComponent', () => {
     await mount();
     expect(all('.meta-stat')).toHaveLength(5);
     expect(root().querySelector('.meta-stat.chimera strong')!.textContent).toBe('2');
-    expect(text()).toContain('77');
+    // What the Spire ever paid, not what is left: the coin shop never lowers it.
+    const coins = all('.meta-stat').find((stat) => stat.textContent?.includes('Coins earned here'));
+    expect(coins?.querySelector('strong')?.textContent).toBe('77');
   });
 
   it('drafts exactly three starters and begins the climb', async () => {

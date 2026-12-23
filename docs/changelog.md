@@ -4,6 +4,17 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.9 — 2026-12-24
+
+**The Coin Shop opens**
+
+- The Coin Shop is open: buy five new accent colours (Lagoon, Meadow, Peach, Orchid, Moonlight) with the coins you
+  win. You find it in the menu under "Profile".
+- Colours are only looks. There is no chance, no offer that ends and no real money.
+- Home, the Arena and your profile now show the coins you have left. The Spire shows the coins you earned there, and
+  the achievement for 1000 coins still counts everything you ever earned.
+- Some small texts and the icons in the page headers are easier to read in every colour.
+
 ## v3.6.8 — 2026-12-24
 
 **Save capsules**

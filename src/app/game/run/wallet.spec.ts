@@ -13,6 +13,8 @@ describe('wallet', () => {
       tournaments: 7,
       modes: 0,
       total: 7,
+      spent: 0,
+      balance: 7,
     });
   });
 
@@ -27,7 +29,21 @@ describe('wallet', () => {
       tournaments: 50,
       modes: 40,
       total: 240,
+      spent: 0,
+      balance: 240,
     });
+  });
+
+  it('takes purchases from the balance, never from what was earned', () => {
+    appStore.write('arena:coins', 500);
+    appStore.write('shop:owned', { 'accent:lagoon': 150, 'accent:peach': 100 });
+    expect(readWallet(appStore)).toMatchObject({ total: 500, spent: 250, balance: 250 });
+  });
+
+  it('never shows a negative balance', () => {
+    appStore.write('arena:coins', 100);
+    appStore.write('shop:owned', { 'accent:lagoon': 150 });
+    expect(readWallet(appStore)).toMatchObject({ total: 100, spent: 150, balance: 0 });
   });
 
   it('starts empty', () => {

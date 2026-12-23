@@ -30,6 +30,7 @@ describe('route table', () => {
       'profile',
       'settings',
       'diary',
+      'shop',
       'adventure',
       'play',
       'daybook',

@@ -79,7 +79,7 @@ The application frame: global providers, routing, theme and navigation that wrap
 A cyber / glassmorphism look: dark gradient background, neon accents, frosted `.glass` panels. The 18 type colours are CSS
 variables (`--type-*`) so any component can tint by type with `typeColorVar(type)`. The three accent tokens (`--accent`,
 `--accent-2`, `--accent-3`) are user-switchable: `ThemeService` offers Aurora (default, no overrides), Ember, Verdant,
-Sakura and Solar, persists the choice under `theme:accent` and applies it as inline overrides, so every component retints.
+Sakura and Solar plus the colours bought in the [coin shop](shop.md), persists the choice under `theme:accent` and applies it as inline overrides, so every component retints.
 The picker lives on the settings page, see [settings.md](settings.md).
 
 ## Accessibility & mobile
