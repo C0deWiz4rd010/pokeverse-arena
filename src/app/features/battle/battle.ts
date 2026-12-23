@@ -27,6 +27,9 @@ import { MoveButtonComponent } from '../../core/ui/move-button/move-button';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { BattleFxComponent } from './pixi/battle-fx';
 import { FieldChipsComponent, StateChipsComponent } from './state-chips';
+import { HighlightRecorder, type ScoredMoment } from '../../game/battle/highlight';
+import { HighlightCardComponent } from './highlight/highlight-card';
+import { toFighterState } from './highlight/fighter-state';
 import { BattlePresenterBase } from './battle-presenter';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { titleCase } from '../../core/ui/format';
@@ -64,6 +67,7 @@ type Phase = 'setup' | 'loading' | 'fighting' | 'done';
     FieldChipsComponent,
     SpeciesNamePipe,
     LocaleDatePipe,
+    HighlightCardComponent,
   ],
   templateUrl: './battle.html',
   styleUrl: './battle.scss',
@@ -196,6 +200,13 @@ export class BattleComponent extends BattlePresenterBase {
   protected readonly fx = viewChild(BattleFxComponent);
   private readonly logEl = viewChild<ElementRef<HTMLElement>>('logLines');
   private battle: Battle | null = null;
+  private recorder: HighlightRecorder | null = null;
+  /** The best move of a won fight, shown under the result. */
+  protected readonly moment = signal<ScoredMoment | null>(null);
+  /** Set for a daily fight: the shared moment then names nothing of the matchup. */
+  protected readonly dailyKey = computed(() =>
+    this.mode() === 'daily' && this.moment() ? (this.dailyRun?.key ?? null) : null,
+  );
 
   constructor() {
     super();
@@ -302,6 +313,11 @@ export class BattleComponent extends BattlePresenterBase {
     this.applyBattleState(this.battle.player, this.battle.opponent, this.battle.state.field);
     this.version.update((v) => v + 1);
     this.winner.set(null);
+    this.moment.set(null);
+    this.recorder = new HighlightRecorder(
+      [toFighterState(this.battle.player), toFighterState(this.battle.opponent)],
+      [1, 1],
+    );
 
     const rng = new SeededRng(`${player.id}-${opponent.id}`);
     this.ambientWeather.set(pickWeather(player.types, opponent.types, (items) => rng.pick(items)));
@@ -338,12 +354,15 @@ export class BattleComponent extends BattlePresenterBase {
     if (!this.battle || this.busy() || this.phase() !== 'fighting') return;
     this.busy.set(true);
     const events = this.battle.takeTurn(index);
+    // One against one: nobody ever enters mid-fight.
+    this.recorder?.record(events, () => undefined);
     if (this.mode() === 'daily') this.dailyMarks.push(turnEmoji(events));
     await this.playEvents(events);
     this.syncState();
     this.busy.set(false);
     if (this.battle.state.finished) {
       this.winner.set(this.battle.state.winner);
+      if (this.battle.state.winner === 0) this.moment.set(this.recorder?.best(0) ?? null);
       this.phase.set('done');
       // First daily attempt of the day feeds the streak; retries are for fun.
       if (this.mode() === 'daily' && this.dailyRun?.counts)

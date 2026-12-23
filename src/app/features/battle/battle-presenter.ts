@@ -37,9 +37,14 @@ import {
 } from '../../game/engine';
 import type { PokemonType } from '../../core/utils/type-chart';
 import { titleCase } from '../../core/ui/format';
+import { isIndirectDamage } from '../../game/battle/damage-kind';
+import { impactOf, type Impact } from '../../game/battle/impact';
+import type { VoiceSpec } from '../../game/battle/impact-voice';
 import type { BattleFxComponent } from './pixi/battle-fx';
 import { fieldChips, stageChips, volatileChips } from './battle-view';
 import { safeGet, safeSet } from '../../core/storage/safe-storage';
+
+export { isIndirectDamage };
 
 export type LogTone = 'crit' | 'super' | 'resist' | 'faint' | 'win' | 'switch' | 'turn';
 export interface LogLine {
@@ -86,28 +91,6 @@ export function hpPercent(hp: number, max: number): number {
   return Math.min(100, Math.max(0, Math.round((hp / max) * 100)));
 }
 
-/** The engine's log lines that explain the indirect damage event right before them. */
-const INDIRECT_NOTE =
-  /(?:was|is) hurt by |is buffeted by |is hit with recoil!|is sapped by Leech Seed!|hurt itself in its confusion!/;
-
-/**
- * Whether a damage event is indirect (burn, poison, weather, hazards, recoil, Life Orb,
- * Substitute, a confusion self-hit) rather than the resolving move's hit. The engine marks
- * neither, so the presenter reads the event order: a hit lands on the side opposite the move
- * that is resolving (`hitFrom`), while indirect damage happens with no move resolving (end of
- * turn, a switch-in), to the mover itself, or is explained by the very next event. Any other
- * line after a hit ("became confused!", the next mover's status) leaves it a hit.
- */
-export function isIndirectDamage(
-  ev: DamageEvent,
-  hitFrom: SideIndex | null,
-  next: BattleEvent | undefined,
-): boolean {
-  if (hitFrom === null || ev.side === hitFrom) return true;
-  if (next?.kind === 'status') return INDIRECT_NOTE.test(next.text);
-  return next?.kind === 'substitute';
-}
-
 /** Per-event pacing (ms); components may override to re-pace their UI. */
 export interface PresenterTimes {
   switch: number;
@@ -141,6 +124,10 @@ export abstract class BattlePresenterBase {
   protected readonly faintSide = signal<SideIndex | null>(null);
   protected readonly floats = signal<FloatNum[]>([]);
   private floatId = 0;
+  /** The hit being presented right now: how hard it landed and on which side. */
+  protected readonly punch = signal<{ readonly side: SideIndex; readonly impact: Impact } | null>(
+    null,
+  );
   /**
    * The log lines of the last finished turn, for a polite live region: they arrive together once
    * the turn has played, instead of one by one while it animates.
@@ -272,6 +259,16 @@ export abstract class BattlePresenterBase {
     if (this.lively()) this.sfx.play(name);
   }
 
+  /** The hit sound, under the same gate as {@link sound}. */
+  protected impactSound(spec: VoiceSpec): void {
+    if (this.lively()) this.sfx.impact(spec);
+  }
+
+  /** The live "reduce motion" preference: no hit stop then. */
+  protected reduced(): boolean {
+    return this.haptics.reducedMotion();
+  }
+
   /** Vibrate unless the turn is being skipped or the screen is gone. */
   protected buzz(pattern: HapticPattern): void {
     if (this.lively()) this.haptics.fire(pattern);
@@ -288,6 +285,7 @@ export abstract class BattlePresenterBase {
     this.shakeSide.set(null);
     this.flashSide.set(null);
     this.critSide.set(null);
+    this.punch.set(null);
     this.flushBeats();
   }
 
@@ -389,8 +387,8 @@ export abstract class BattlePresenterBase {
   protected onSwitched(_side: SideIndex): void {}
   /** After a faint line has been shown (cries…). */
   protected onFainted(_side: SideIndex): void {}
-  /** Just after the impact FX fires, before the HP drop (hit-stop…). */
-  protected async onImpact(_side: SideIndex, _crit: boolean): Promise<void> {}
+  /** As a hit lands, after the hit stop (callouts…). */
+  protected onImpact(_side: SideIndex, _impact: Impact): void {}
   /** The engine reported the end of the battle. */
   protected onEnd(_winner: SideIndex): void {}
   /** Whether the faint pose clears after its beat (parties switch in a new mon). */
@@ -464,6 +462,17 @@ export abstract class BattlePresenterBase {
         this.append(ev.text);
         await this.wait(t.move);
         break;
+      case 'phase':
+        this.sound('up');
+        this.buzz('heavy');
+        this.append(ev.text);
+        await this.wait(t.move);
+        break;
+      case 'intent':
+        this.sound('status');
+        this.append(ev.text);
+        await this.wait(t.note);
+        break;
       case 'cure':
       case 'weather':
       case 'terrain':
@@ -499,21 +508,45 @@ export abstract class BattlePresenterBase {
     }
   }
 
-  /** A move connecting: type-coloured impact, hit sound, shake, float and effectiveness note. */
+  /**
+   * A move connecting. The sound and flash mark the contact; after a hit stop sized by the blow
+   * the shake, particles, number and HP drop follow.
+   */
   private async presentHit(ev: DamageEvent): Promise<void> {
-    const lively = this.lively();
-    if (lively) {
-      this.flashSide.set(ev.side);
-      this.shakeSide.set(ev.side);
-      if (this.pendingType) this.fx()?.impact(ev.side, this.pendingType, ev.crit);
-    }
-    this.sound(ev.crit ? 'crit' : ev.effectiveness >= 2 ? 'super' : 'hit');
-    this.buzz(ev.crit || ev.effectiveness >= 2 ? 'heavy' : 'impact');
-    if (lively) await this.onImpact(ev.side, ev.crit);
     const before = ev.side === 0 ? this.pHp() : this.fHp();
-    const dealt = Math.max(0, before - ev.remainingHp);
-    if (dealt > 0 && this.lively())
-      this.spawnFloat(ev.side, `-${dealt}`, this.dmgClass(ev.crit, ev.effectiveness));
+    const lost = Math.max(0, before - ev.remainingHp);
+    const type = this.pendingType ?? 'normal';
+    const impact = impactOf({
+      lost,
+      maxHp: ev.maxHp,
+      crit: ev.crit,
+      effectiveness: ev.effectiveness,
+      ko: ev.remainingHp === 0,
+    });
+    // An immunity or a boss barrier: a dull thud, nothing that would read as a hit.
+    if (lost === 0 || impact.effect === 'immune') {
+      const thud = impactOf({ lost: 0, maxHp: ev.maxHp, crit: false, effectiveness: 0, ko: false });
+      this.impactSound({ type, impact: thud, speed: this.speed() });
+      this.setHp(ev.side, ev.remainingHp);
+      if (impact.effect === 'immune') this.append(effectivenessNote(0)!, 'resist');
+      await this.wait(this.times.damage);
+      return;
+    }
+
+    if (this.lively()) this.flashSide.set(ev.side);
+    this.impactSound({ type, impact, speed: this.speed() });
+    const hard = impact.crit || impact.tier === 'heavy' || impact.tier === 'massive';
+    this.buzz(hard ? 'heavy' : 'impact');
+    if (!this.reduced()) await this.wait(impact.freezeMs);
+
+    if (this.lively()) {
+      this.shakeSide.set(ev.side);
+      this.punch.set({ side: ev.side, impact });
+      if (this.pendingType) this.fx()?.impact(ev.side, this.pendingType, ev.crit, impact.power);
+      const cls = `${this.dmgClass(ev.crit, ev.effectiveness)} tier-${impact.tier}`;
+      this.spawnFloat(ev.side, `-${lost}`, cls);
+      this.onImpact(ev.side, impact);
+    }
     this.setHp(ev.side, ev.remainingHp);
     if (ev.crit) {
       if (this.lively()) this.critSide.set(ev.side);
@@ -525,6 +558,7 @@ export abstract class BattlePresenterBase {
     this.shakeSide.set(null);
     this.flashSide.set(null);
     this.critSide.set(null);
+    this.punch.set(null);
   }
 
   /**

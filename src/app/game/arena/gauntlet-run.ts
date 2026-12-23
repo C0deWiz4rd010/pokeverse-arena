@@ -7,6 +7,7 @@
 import { isBattlerLike } from '../run/run-snapshot';
 import type { Battler } from '../engine';
 import { GAUNTLET } from './elite-four';
+import { RUN_RULESET } from '../run/run-rules';
 
 export interface GauntletRunSnapshot {
   /** 0-based stage (index into {@link GAUNTLET}). */
@@ -18,6 +19,8 @@ export interface GauntletRunSnapshot {
   readonly inProgress: boolean;
   /** Attempts per match id (seeds per attempt). */
   readonly attempts: Record<string, number>;
+  /** Absent in older saves: the Champion fights without a phase until that run ends. */
+  readonly ruleset?: typeof RUN_RULESET;
 }
 
 const MAX_SQUAD = 6;
@@ -56,5 +59,6 @@ export function parseGauntletRun(raw: unknown): GauntletRunSnapshot | null {
     runSalt: typeof r['runSalt'] === 'string' ? r['runSalt'] : '',
     inProgress: r['inProgress'] === true,
     attempts,
+    ...(r['ruleset'] === RUN_RULESET ? { ruleset: RUN_RULESET } : {}),
   };
 }

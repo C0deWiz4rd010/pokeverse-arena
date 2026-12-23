@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { OdysseyService } from './odyssey.service';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
@@ -11,6 +11,11 @@ import { LocaleNumberPipe, LocalePercentPipe, PluralPipe } from '../../core/i18n
 import { SpeciesNamePipe } from '../../core/api/species-names';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { heldItemName } from '../../game/odyssey/odyssey';
+import { OMENS } from '../../game/engine';
+import type { PactId } from '../../game/run/pacts';
+import { PactChipsComponent } from '../pacts/pact-chips';
+import { PactPickerComponent } from '../pacts/pact-picker';
+import { SealBoardComponent } from '../pacts/seal-board';
 
 /**
  * Odyssey — the endless biome-march roguelike. Thin shell over
@@ -32,6 +37,9 @@ import { heldItemName } from '../../game/odyssey/odyssey';
     PluralPipe,
     LocaleNumberPipe,
     LocalePercentPipe,
+    PactChipsComponent,
+    PactPickerComponent,
+    SealBoardComponent,
   ],
   templateUrl: './odyssey.html',
   styleUrl: './odyssey.scss',
@@ -39,6 +47,8 @@ import { heldItemName } from '../../game/odyssey/odyssey';
 export class OdysseyComponent {
   protected readonly svc = inject(OdysseyService);
   private readonly confirm = inject(ConfirmService);
+  protected readonly omens = OMENS;
+  protected readonly pactPicks = signal<readonly PactId[]>([]);
 
   constructor() {
     // A fight left mid-battle (the page was left) counts as a loss — no free retries.
@@ -59,6 +69,7 @@ export class OdysseyComponent {
       if (!ok) return;
       this.svc.abandonSavedRun();
     }
+    this.pactPicks.set([]);
     this.svc.startNewRun(daily);
   }
 

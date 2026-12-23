@@ -3,7 +3,7 @@
     <div class="rb-loading">{{ (isWild() ? 'A wild Pokémon appeared…' : 'A Trainer wants to battle…') | t }}</div>
   } @else {
     <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
-    <div class="rb-field" [class.quake]="(punch()?.power ?? 0) > 0.6" [style.--power]="punch()?.power ?? 0" (click)="fastForward()">
+    <div class="rb-field" [class.quake]="(punch()?.impact?.power ?? 0) > 0.6" [style.--power]="punch()?.impact?.power ?? 0" (click)="fastForward()">
       <pv-battle-backdrop [scene]="scene()" />
       <pv-battle-fx />
 

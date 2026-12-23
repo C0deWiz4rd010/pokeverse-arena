@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { impactOf } from '../../game/battle/impact';
+import { impactVoice } from '../../game/battle/impact-voice';
 import { SfxService, type SfxName } from './sfx.service';
 
 interface FakeNode {
@@ -248,5 +250,26 @@ describe('SfxService with a fake WebAudio context', () => {
     const again = TestBed.inject(SfxService);
     expect(again.muted()).toBe(true);
     expect(again.volume()).toBeCloseTo(0.6);
+  });
+
+  const hit = {
+    type: 'fire' as const,
+    speed: 1,
+    impact: impactOf({ lost: 30, maxHp: 100, crit: false, effectiveness: 2, ko: false }),
+  };
+
+  it('plays one node per layer of a hit voice, and not again inside the gap', () => {
+    clock += 200;
+    sfx.impact(hit);
+    const nodes = ctx().oscillators.length + ctx().sources.length;
+    expect(nodes).toBe(impactVoice(hit).length);
+    sfx.impact(hit);
+    expect(ctx().oscillators.length + ctx().sources.length).toBe(nodes);
+  });
+
+  it('creates nothing for a hit while muted', () => {
+    sfx.setMuted(true);
+    sfx.impact(hit);
+    expect(FakeAudioContext.instances).toHaveLength(0);
   });
 });

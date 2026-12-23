@@ -4,6 +4,27 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.4.0 — 2026-12-23
+
+⚔️ **Battles with more weight, new rules and a coach** (phase C1 of the [plan v3.2](plan-v3.2.md)).
+
+### Added
+
+- **Weight and voice:** hits stop, shake and sound by type, effectiveness and share of HP, in every battle mode.
+- **Boss phases:** guardians in the Spire and the Odyssey and the Arena champion change at half HP and announce a heavy
+  attack one turn ahead. A shield holds until then.
+- **Seven Omens:** rules for one fight that change how you play, such as swapped type matchups or slower Pokémon first.
+- **Four Pacts:** handicaps you may take on in the Spire and the Odyssey. Guardians beaten under a pact leave a seal; seals
+  are for collecting and pay no coins.
+- **Play of the Battle:** after a win, the moment that mattered most, to watch again and to share.
+- **Battle coach:** after a lost match, the turn it tipped and a better choice, worked out by replaying the fight with only
+  what you could know. It says so when there was no better choice.
+
+### Changed
+
+- Runs started before this version keep their old rules until they end.
+- The battle engine is split into small modules; battles without the new rules play out exactly as before.
+
 ## v3.3.2 — 2026-12-23
 
 📔 **The Daybook: four small puzzles a day** (phase E1 of the [plan v3.2](plan-v3.2.md)).

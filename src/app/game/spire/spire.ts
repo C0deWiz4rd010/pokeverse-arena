@@ -6,6 +6,8 @@
 import { SeededRng } from '../../core/utils/rng';
 import { HELD_ITEMS, type AiTier } from '../engine';
 import { unownedRelics } from '../run/run-economy';
+import { foeLevelBonus, type PactId } from '../run/pacts';
+import { PHASED_BOSS_BONUS, spireBossScript, spireOmen } from '../run/run-rules';
 import { RELICS, rewardChoiceBonus, type Relic, type RelicId } from './relics';
 import type { FoeSpec, RewardOption, ShopEntry, SpireNode, SpireNodeType } from './spire-types';
 import type { IconName } from '../../core/ui/icon/icons.data';
@@ -56,7 +58,7 @@ export const ELITE_LEVEL_BONUS = 3;
 
 /**
  * Foe level, centred on the party: a dozen levels below it on floor 1, climbing 1.5 per
- * floor (+4 for a boss, +3 for an elite, +2 per ascension tier), and never above
+ * floor (+4 for a boss, +2 when it has a phase, +3 for an elite, +2 per ascension tier), and never above
  * {@link LEVEL_CAP}. Tied to the party instead of a fixed ramp, the early floors are no
  * longer trivial and high ascensions no longer field level-119 bosses.
  */
@@ -66,12 +68,13 @@ export function foeLevel(
   ascension = 0,
   partyLevel = DEFAULT_PARTY_LEVEL,
   elite = false,
+  bossBonus = 4,
 ): number {
   const raw =
     partyLevel -
     12 +
     floor * 1.5 +
-    (boss ? 4 : 0) +
+    (boss ? bossBonus : 0) +
     (elite ? ELITE_LEVEL_BONUS : 0) +
     Math.max(0, ascension) * 2;
   return Math.max(1, Math.min(LEVEL_CAP, Math.round(raw)));
@@ -98,6 +101,10 @@ export function chimeraChance(floor: number): number {
 export interface FoeOptions {
   readonly partyLevel?: number;
   readonly elite?: boolean;
+  /** Level bonus of a boss (4 unless it has a phase). */
+  readonly bossBonus?: number;
+  /** Extra levels from a pact, on top of the curve (never past {@link LEVEL_CAP}). */
+  readonly levelBonus?: number;
 }
 
 /**
@@ -135,16 +142,23 @@ export function generateFoe(
         .slice(0, 2)
         .map((i) => i.id)
     : undefined;
+  const baseLevel = foeLevel(floor, boss, ascension, options.partyLevel, elite, options.bossBonus);
   return {
     name: boss ? (chimera ? rng.pick(CHIMERA_KEEPERS) : rng.pick(BOSS_NAMES)) : rng.pick(FOE_NAMES),
     species,
-    level: foeLevel(floor, boss, ascension, options.partyLevel, elite),
+    level: Math.min(LEVEL_CAP, baseLevel + (options.levelBonus ?? 0)),
+    ...(options.levelBonus ? { baseLevel } : {}),
     aiTier: elite ? tougherTier(baseTier) : baseTier,
     boss,
     ...(fusion ? { fusion } : {}),
     ...(items ? { items } : {}),
     ...(elite ? { elite: true } : {}),
   };
+}
+
+/** The rules a run generates its floors under (absent: a run from before ruleset 1). */
+export interface FloorRules {
+  readonly pacts: readonly PactId[];
 }
 
 /**
@@ -156,12 +170,27 @@ export function generateFloorChoices(
   seed: string | number,
   ascension = 0,
   partyLevel = DEFAULT_PARTY_LEVEL,
+  rules?: FloorRules,
 ): SpireNode[] {
+  const common: FoeOptions = {
+    partyLevel,
+    ...(rules ? { bossBonus: PHASED_BOSS_BONUS, levelBonus: foeLevelBonus(rules.pacts) } : {}),
+  };
+  const omened = (foe: FoeSpec): FoeSpec => {
+    if (!rules || !(foe.boss || foe.elite)) return foe;
+    const omen = spireOmen(seed, floor, {
+      node: foe.boss ? 'boss' : 'elite',
+      ascension,
+      pacts: rules.pacts,
+      ...(foe.boss ? { script: spireBossScript(seed, floor, !!foe.fusion) } : {}),
+    });
+    return omen ? { ...foe, omen } : foe;
+  };
   if (isBossFloor(floor)) {
-    return [node('boss', floor, generateFoe(floor, seed, true, ascension, { partyLevel }))];
+    return [node('boss', floor, omened(generateFoe(floor, seed, true, ascension, common)))];
   }
   const rng = new SeededRng(`map-${seed}-${floor}`);
-  const battle = node('battle', floor, generateFoe(floor, seed, false, ascension, { partyLevel }));
+  const battle = node('battle', floor, generateFoe(floor, seed, false, ascension, common));
   const second = rng.pick<SpireNodeType>(['elite', 'treasure', 'event']);
   const third = rng.pick<SpireNodeType>(
     (['rest', 'shop', 'treasure'] as SpireNodeType[]).filter((t) => t !== second),
@@ -172,7 +201,7 @@ export function generateFloorChoices(
       ? node(
           'elite',
           floor,
-          generateFoe(floor, `${seed}-e`, false, ascension, { partyLevel, elite: true }),
+          omened(generateFoe(floor, `${seed}-e`, false, ascension, { ...common, elite: true })),
         )
       : node(second, floor),
     node(third, floor),

@@ -8,6 +8,9 @@
 .mv {
   position: relative;
   width: 100%;
+  /* As tall as its neighbours in a row. */
+  height: 100%;
+  align-content: start;
   display: grid;
   gap: 0.4rem;
   padding: 0.6rem 0.7rem 0.62rem;
@@ -88,16 +91,18 @@
   gap: 0.5rem;
   min-width: 0;
 }
+/* Long names wrap. No second line is kept free: the move menu has to stay above the bottom bar. */
 .mv-name {
   flex: 1 1 auto;
+  display: flex;
+  align-items: center;
   font-weight: 800;
   font-size: 0.9rem;
   letter-spacing: -0.01em;
   line-height: 1.1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .mv-key {
   flex: none;
@@ -190,6 +195,18 @@
 }
 .mv-eff[data-tier='neutral'] {
   display: none;
+}
+
+/* Two buttons side by side on a phone: the name needs the room. Key and category stay in the
+   tooltip and the accessible name. */
+@media (max-width: 599px) {
+  .mv-name {
+    font-size: 0.85rem;
+  }
+  .mv-key,
+  .mv-cat {
+    display: none;
+  }
 }
 
 /* ---- touch: info toggle (hover devices use hover/focus instead) ---- */

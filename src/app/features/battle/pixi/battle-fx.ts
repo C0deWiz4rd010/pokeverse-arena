@@ -10,6 +10,7 @@ import type { Application, Container, Graphics } from 'pixi.js';
 import type { PokemonType } from '../../../core/utils/type-chart';
 import type { SideIndex } from '../../../game/engine';
 import { HeavyAssetPolicy } from '../../../core/update/heavy-assets';
+import { TYPE_FAMILY, type HitFamily } from '../../../game/battle/impact';
 
 /** Live particles (sparks, rings, rays, bolts) never exceed this many. */
 export const MAX_PARTICLES = 140;
@@ -42,29 +43,6 @@ const TYPE_HEX: Record<PokemonType, number> = {
 
 type ParticleKind = 'spark' | 'ring' | 'bolt';
 type Shape = 'circle' | 'rect' | 'shard' | 'leaf' | 'star';
-
-/** How a type's hits look: each one has its own silhouette and motion. */
-type Style = 'ember' | 'splash' | 'bolt' | 'leaf' | 'shard' | 'psy' | 'burst' | 'debris';
-const STYLE: Record<PokemonType, Style> = {
-  fire: 'ember',
-  water: 'splash',
-  poison: 'splash',
-  electric: 'bolt',
-  grass: 'leaf',
-  bug: 'leaf',
-  ice: 'shard',
-  psychic: 'psy',
-  ghost: 'psy',
-  fairy: 'psy',
-  dark: 'psy',
-  fighting: 'burst',
-  normal: 'burst',
-  steel: 'burst',
-  dragon: 'burst',
-  flying: 'burst',
-  ground: 'debris',
-  rock: 'debris',
-};
 
 interface SparkOpts {
   grav?: number;
@@ -171,13 +149,15 @@ export class BattleFxComponent implements OnDestroy {
     return this.ready && !!this.app && !document.hidden;
   }
 
-  /** Impact burst on the side that just took damage. */
-  impact(side: SideIndex, type: PokemonType, crit = false): void {
+  /** Impact burst on the side that just took damage; `power` (0–1) sets how big. */
+  impact(side: SideIndex, type: PokemonType, crit = false, power = 0.5): void {
     if (!this.canSpawn()) return;
     const { x, y } = this.point(side);
     const color = TYPE_HEX[type] ?? 0xffffff;
     this.ring(x, y, color);
-    this.styled(crit ? 1.5 : 1, STYLE[type] ?? 'burst', x, y, color);
+    const amount = (0.6 + 0.9 * power) * (crit ? 1.25 : 1) * (this.policy.lean() ? 0.6 : 1);
+    this.styled(amount, TYPE_FAMILY[type] ?? 'burst', x, y, color);
+    if (power >= 0.75) this.ring(x, y, color);
     if (crit) {
       this.ring(x, y, 0xffffff);
       for (let i = 0; i < 10; i++) this.spark(x, y, 0xffffff);
@@ -254,7 +234,7 @@ export class BattleFxComponent implements OnDestroy {
   }
 
   /** The type-specific part of an impact: embers rise, droplets fall, bolts fork, leaves spin … */
-  private styled(n: number, style: Style, x: number, y: number, color: number): void {
+  private styled(n: number, style: HitFamily, x: number, y: number, color: number): void {
     const r = Math.random;
     switch (style) {
       case 'ember':

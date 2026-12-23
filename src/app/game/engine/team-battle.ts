@@ -19,7 +19,12 @@ import type { PokemonType } from '../../core/utils/type-chart';
 import { battlerGrounded, sideTypes } from './damage';
 import { chooseAiMove, estimateDamage, type AiContext, type AiTier } from './ai';
 import { BattleCore, PERMANENT_TURNS, other } from './battle-core';
+import { applyBossPhase, capBossDamage, phaseDue, pickStrike, BOSS_SCRIPTS } from './boss';
+import { barrierLine } from './core-shared';
+import { hasOmen, type OmenId } from './omens';
+import type { MoveLock } from './move-choice';
 import { effectivenessRuled, type BattleRules } from './rules';
+import type { BossScriptId, BossState } from './boss';
 import { freshStages } from './stat-stages';
 import { rollSleepTurns, type StatusCondition } from './status';
 import type { Weather } from './weather';
@@ -32,6 +37,7 @@ import {
   freshVolatiles,
   type Battler,
   type BattleEvent,
+  type BattleMove,
   type BattleSide,
   type Field,
   type SideIndex,
@@ -72,6 +78,26 @@ function makeSide(battler: Battler, startHp?: number): BattleSide {
   };
 }
 
+export interface TeamBattleOptions {
+  rules?: BattleRules;
+  aiTier?: AiTier;
+  startHpA?: readonly number[];
+  startHpB?: readonly number[];
+  /** Pre-existing status conditions carried into battle (RPG field status). */
+  startStatusA?: readonly StatusCondition[];
+  startStatusB?: readonly StatusCondition[];
+  /** A persistent battlefield condition active from the first turn (gym fields). */
+  field?: { weather?: Weather; terrain?: Terrain };
+  /** Phase script of side 1's last team member. */
+  boss?: BossScriptId;
+  /** Side 0 cannot Terastallize. */
+  teraLocked?: boolean;
+  /** Side 0 cannot switch voluntarily. */
+  noSwitch?: boolean;
+}
+
+export type { MoveLock } from './move-choice';
+
 /** A newcomer as it walked in, before hazards or the rest of the turn changed it. */
 export interface SwitchSnapshot {
   readonly battler: Battler;
@@ -91,6 +117,8 @@ export interface TeamBattleState {
   teraUsed: [boolean, boolean];
   /** A pivot move (U-turn…) hit: that side owes a switch after the turn. */
   pendingPivot: [boolean, boolean];
+  boss: BossState | null;
+  omens: readonly OmenId[];
 }
 
 export class TeamBattle {
@@ -98,6 +126,7 @@ export class TeamBattle {
   private readonly rng: SeededRng;
   private readonly rules?: BattleRules;
   private readonly aiTier: AiTier;
+  private readonly noSwitch: boolean;
   private readonly core: BattleCore;
   private started = false;
   /** The side whose last Pokémon went down first (it loses a double wipe). */
@@ -116,21 +145,16 @@ export class TeamBattle {
     teamA: readonly Battler[],
     teamB: readonly Battler[],
     seed: number | string = Date.now(),
-    opts: {
-      rules?: BattleRules;
-      aiTier?: AiTier;
-      startHpA?: readonly number[];
-      startHpB?: readonly number[];
-      /** Pre-existing status conditions carried into battle (RPG field status). */
-      startStatusA?: readonly StatusCondition[];
-      startStatusB?: readonly StatusCondition[];
-      /** A persistent battlefield condition active from the first turn (gym fields). */
-      field?: { weather?: Weather; terrain?: Terrain };
-    } = {},
+    opts: TeamBattleOptions = {},
   ) {
     this.rng = new SeededRng(seed);
-    this.rules = opts.rules;
+    // Mirror Sky is the inverse chart, whether or not the caller said so.
+    this.rules =
+      hasOmen(opts.rules, 'mirror-sky') && !opts.rules?.inverse
+        ? { ...opts.rules, inverse: true }
+        : opts.rules;
     this.aiTier = opts.aiTier ?? 'strong';
+    this.noSwitch = opts.noSwitch === true;
     const a = teamA.map((m, i) => makeSide(m, opts.startHpA?.[i]));
     const b = teamB.map((m, i) => makeSide(m, opts.startHpB?.[i]));
     this.applyStartStatus(a, opts.startStatusA);
@@ -147,6 +171,17 @@ export class TeamBattle {
       field.terrainTurns = PERMANENT_TURNS;
       field.baseTerrain = opts.field.terrain;
     }
+    if (hasOmen(this.rules, 'backwards-clock')) field.trickRoom = PERMANENT_TURNS;
+    if (hasOmen(this.rules, 'minefield')) {
+      for (const hazards of field.hazards) {
+        hazards['stealth-rock'] = 1;
+        hazards.spikes = 1;
+      }
+    }
+    const crystals = hasOmen(this.rules, 'open-crystals');
+    if (crystals) {
+      for (const s of [...a, ...b]) s.terastallized = s.battler.teraType ?? s.battler.types[0];
+    }
     this.state = {
       parties: [a, b],
       active: [firstLiving(a), firstLiving(b)],
@@ -154,8 +189,10 @@ export class TeamBattle {
       turn: 0,
       finished: false,
       winner: null,
-      teraUsed: [false, false],
+      teraUsed: [crystals || opts.teraLocked === true, crystals],
       pendingPivot: [false, false],
+      boss: opts.boss ? { script: opts.boss, fired: false, strike: null, reached: false } : null,
+      omens: opts.rules?.omens ?? [],
     };
     this.core = new BattleCore({
       rng: this.rng,
@@ -169,6 +206,11 @@ export class TeamBattle {
       onIndirect: (side, events) => this.logFaint(side, events),
       afterResidual: (side) => this.active(side).currentHp <= 0,
       onPivot: (side, events) => this.pivot(side, events),
+      moveOverride: (side, move) => this.strikeMove(side, move),
+      capDamage: (side, amount) =>
+        side === 1 && this.state.boss && this.aceActive()
+          ? capBossDamage(this.state.boss, this.active(1), amount)
+          : amount,
     });
   }
 
@@ -249,6 +291,16 @@ export class TeamBattle {
     return !this.state.teraUsed[side] && this.active(side).currentHp > 0;
   }
 
+  /** Whether rules allow a voluntary switch; says nothing about the bench. */
+  canSwitch(side: SideIndex): boolean {
+    return !(side === 0 && this.noSwitch);
+  }
+
+  /** Why the side's active cannot choose this move right now, or null. */
+  moveLock(side: SideIndex, index: number): MoveLock | null {
+    return this.core.moveLock(side, index);
+  }
+
   survivors(side: SideIndex): number {
     return this.state.parties[side].filter((s) => s.currentHp > 0).length;
   }
@@ -267,6 +319,43 @@ export class TeamBattle {
     return hp;
   }
 
+  /**
+   * An independent copy to play ahead on. Battlers are shared (the engine replaces them, never
+   * edits them); everything that changes is copied, and the original's RNG is left alone.
+   * Without a seed the copy continues with the original's dice.
+   */
+  fork(seed: number | string = this.rng.snapshot): TeamBattle {
+    const [a, b] = this.state.parties;
+    const copy = new TeamBattle(
+      a.map((s) => s.battler),
+      b.map((s) => s.battler),
+      seed,
+      {
+        rules: this.rules,
+        aiTier: this.aiTier,
+        boss: this.state.boss?.script,
+        noSwitch: this.noSwitch,
+      },
+    );
+    const to = copy.state;
+    to.parties = [a.map(cloneSide), b.map(cloneSide)];
+    to.active = [...this.state.active];
+    // The core holds on to the field object, so it is filled rather than replaced.
+    Object.assign(to.field, structuredClone(this.state.field));
+    to.turn = this.state.turn;
+    to.finished = this.state.finished;
+    to.winner = this.state.winner;
+    to.teraUsed = [...this.state.teraUsed];
+    to.pendingPivot = [...this.state.pendingPivot];
+    to.boss = this.state.boss && structuredClone(this.state.boss);
+    copy.started = this.started;
+    copy.firstWiped = this.firstWiped;
+    copy.lastSwitchTurn[0] = this.lastSwitchTurn[0];
+    copy.lastSwitchTurn[1] = this.lastSwitchTurn[1];
+    copy.core.copyTransientFrom(this.core);
+    return copy;
+  }
+
   /* ----------------------------------------------------------- AI helpers */
 
   /**
@@ -274,20 +363,25 @@ export class TeamBattle {
    * else the best move — Terastallizing when it pays off and pivoting straight to the best
    * bench member.
    */
-  chooseAction(side: SideIndex): TeamAction {
+  chooseAction(side: SideIndex, tier: AiTier = this.aiTier): TeamAction {
+    // An announced strike is a promise: no switch, no Tera, no second thoughts.
+    const strike = side === 1 ? this.strikeAt(this.state.turn + 1) : null;
+    if (strike) return { type: 'move', index: strike.moveIndex };
     const me = this.active(side);
     const foe = this.active(other(side));
     // Ping-pong damping: no voluntary switch right after the last one.
     const justSwitched = this.lastSwitchTurn[side] >= this.state.turn;
-    const swap = justSwitched ? null : this.bestSwitch(side);
+    // A recharging boss ace stays in: that turn is the player's opening.
+    const held = justSwitched || !this.canSwitch(side) || (side === 1 && this.bossRecharging());
+    const swap = held ? null : this.bestSwitch(side);
     // Only switch when the active is clearly outmatched and a safe pivot exists.
     if (swap !== null && this.outmatched(me, foe) && !this.canKo(side)) {
       return { type: 'switch', to: swap };
     }
-    const index = this.aiMove(side);
+    const index = this.aiMove(side, tier);
     const move = this.core.moveFor(side, this.core.resolveMoveIndex(side, index));
     const action: Extract<TeamAction, { type: 'move' }> = { type: 'move', index };
-    if (this.shouldTerastallize(side, index)) action.tera = true;
+    if (this.shouldTerastallize(side, index, tier)) action.tera = true;
     if (move.pivot) action.pivotTo = 'auto';
     return action;
   }
@@ -301,11 +395,12 @@ export class TeamBattle {
       rules: this.rules,
       attackerIndex: side,
       defenderBench: this.benchedSwitches(other(side)).length,
+      allowed: hasOmen(this.rules, 'no-repeat') ? this.core.usableMoveIndices(side) : undefined,
     };
   }
 
-  private aiMove(side: SideIndex): number {
-    return chooseAiMove(this.aiContext(side), this.aiTier);
+  private aiMove(side: SideIndex, tier: AiTier): number {
+    return chooseAiMove(this.aiContext(side), tier);
   }
 
   /** Whether a move the side can actually use right now (lock, PP, Taunt) knocks the foe out. */
@@ -321,8 +416,8 @@ export class TeamBattle {
    * Tera boost turns the chosen attack into a KO, or when the Tera type turns a weakness to the
    * foe's STAB into a resistance.
    */
-  private shouldTerastallize(side: SideIndex, index: number): boolean {
-    if (this.aiTier !== 'strong' && this.aiTier !== 'elite') return false;
+  private shouldTerastallize(side: SideIndex, index: number, tier: AiTier): boolean {
+    if (tier !== 'strong' && tier !== 'elite') return false;
     if (!this.canTerastallize(side)) return false;
     const me = this.active(side);
     const tera = me.battler.teraType;
@@ -399,6 +494,70 @@ export class TeamBattle {
     return abilityById(s.battler.ability)?.magicGuard ? { ...raw, damage: 0 } : raw;
   }
 
+  /* ----------------------------------------------------------------- boss */
+
+  /** The boss ace: side 1's last team member. */
+  private aceActive(): boolean {
+    return this.state.active[1] === this.state.parties[1].length - 1;
+  }
+
+  private bossRecharging(): boolean {
+    return !!this.state.boss && this.aceActive() && this.active(1).volatiles.recharging;
+  }
+
+  /** The announced strike if it lands in `turn` and the ace is there to use it. */
+  private strikeAt(turn: number): NonNullable<BossState['strike']> | null {
+    const strike = this.state.boss?.strike;
+    return strike && strike.turn === turn && this.aceActive() && this.active(1).currentHp > 0
+      ? strike
+      : null;
+  }
+
+  private strikeMove(side: SideIndex, move: BattleMove): BattleMove {
+    const boss = this.state.boss;
+    const strike = side === 1 ? this.strikeAt(this.state.turn) : null;
+    if (!boss || !strike || move !== this.active(1).battler.moves[strike.moveIndex]) return move;
+    const scale = BOSS_SCRIPTS[boss.script].strikeScale;
+    return { ...move, power: Math.round(move.power * scale) };
+  }
+
+  /** After residuals: retire the old strike, then start the phase once the ace is at half HP. */
+  private bossTurnEnd(events: BattleEvent[]): void {
+    const boss = this.state.boss;
+    if (!boss) return;
+    if (boss.strike && boss.strike.turn <= this.state.turn) boss.strike = null;
+    const ace = this.state.parties[1].at(-1)!;
+    // No phase for a match that is already decided.
+    if (!phaseDue(boss, ace) || this.survivors(0) === 0) return;
+    boss.fired = true;
+    applyBossPhase(
+      boss,
+      {
+        core: this.core,
+        field: this.state.field,
+        rules: this.rules,
+        ace,
+        aceActive: this.aceActive(),
+        opponent: this.active(0),
+      },
+      events,
+    );
+    // An ace that owes a recharge could not keep the promise.
+    if (!this.aceActive() || ace.volatiles.recharging) return;
+    const index = pickStrike(this.aiContext(1), this.core.usableMoveIndices(1));
+    if (index === null) return;
+    const move = ace.battler.moves[index]!;
+    boss.strike = { moveIndex: index, turn: this.state.turn + 1 };
+    events.push({
+      kind: 'intent',
+      side: 1,
+      move: move.name,
+      type: move.type,
+      // Moves are slugs here; the line reads like the "used" lines of the log.
+      text: `${ace.battler.name} is preparing ${move.name.replace(/(^|-)(\w)/g, (_m, sep: string, c: string) => (sep ? ' ' : '') + c.toUpperCase())}!`,
+    });
+  }
+
   /* --------------------------------------------------------------- turn */
 
   /** Resolve a forced switch (after a faint). */
@@ -420,28 +579,38 @@ export class TeamBattle {
     return this.forceSwitch(side, pick);
   }
 
-  takeTurn(actionA: TeamAction, actionB: TeamAction): BattleEvent[] {
-    if (this.state.finished) return [];
+  /** The leads' entry abilities, ahead of the first turn; does nothing once they have fired. */
+  start(): BattleEvent[] {
     const events: BattleEvent[] = [];
     if (!this.started) {
       this.started = true;
       this.applyEntryAbilities(events);
     }
+    return events;
+  }
+
+  takeTurn(actionA: TeamAction, actionB: TeamAction): BattleEvent[] {
+    if (this.state.finished) return [];
+    const events = this.start();
     this.state.turn += 1;
     events.push({ kind: 'turn', turn: this.state.turn });
 
     this.core.beginTurn();
 
-    const actions: [TeamAction, TeamAction] = [actionA, actionB];
+    const strike = this.strikeAt(this.state.turn);
+    const actions: [TeamAction, TeamAction] = [
+      actionA,
+      strike ? { type: 'move', index: strike.moveIndex } : actionB,
+    ];
     this.pivotTo = [
-      actionA.type === 'move' ? actionA.pivotTo : undefined,
-      actionB.type === 'move' ? actionB.pivotTo : undefined,
+      actions[0].type === 'move' ? actions[0].pivotTo : undefined,
+      actions[1].type === 'move' ? actions[1].pivotTo : undefined,
     ];
 
     // 1) Switches resolve first (slower side switches first matters little; use speed).
     for (const side of this.core.bySpeed()) {
       const act = actions[side];
-      if (act.type === 'switch') {
+      if (act.type === 'switch' && this.canSwitch(side)) {
         this.lastSwitchTurn[side] = this.state.turn;
         this.switchIn(side, act.to, events, true);
       }
@@ -473,10 +642,26 @@ export class TeamBattle {
       // replacement is alive, so it is still hit.
       if (this.active(side).currentHp <= 0) continue;
       if (this.active(side === 0 ? 1 : 0).currentHp <= 0) continue;
+      // An Encore that landed earlier this turn takes the announced strike away.
+      if (side === 1 && strike) picks[1] = this.core.forcedMoveIndex(1) ?? picks[1];
+      const from = events.length;
       this.core.executeMove(side, picks[side], events);
+      // A strike that came out (hit, miss or Protect alike) costs the ace its next turn.
+      if (
+        side === 1 &&
+        strike &&
+        picks[1] === strike.moveIndex &&
+        this.active(1).currentHp > 0 &&
+        events.slice(from).some((e) => e.kind === 'move' && e.side === 1)
+      ) {
+        this.active(1).volatiles.recharging = true;
+      }
     }
 
-    if (!this.state.finished) this.core.endOfTurn(events);
+    if (!this.state.finished) {
+      this.core.endOfTurn(events);
+      this.bossTurnEnd(events);
+    }
     this.resolveFaints(events);
     return events;
   }
@@ -493,7 +678,7 @@ export class TeamBattle {
     outgoing.toxicCounter = 0;
     if (voluntary && outgoing.currentHp > 0) {
       const ability = abilityById(outgoing.battler.ability);
-      if (ability?.regenerator) {
+      if (ability?.regenerator && !hasOmen(this.rules, 'no-healing')) {
         const heal = Math.floor(outgoing.maxHp / 3);
         outgoing.currentHp = Math.min(outgoing.maxHp, outgoing.currentHp + heal);
       }
@@ -534,17 +719,22 @@ export class TeamBattle {
     if (res.clearsToxicSpikes) this.state.field.hazards[side] = { ...hz, 'toxic-spikes': 0 };
     for (const msg of res.messages) events.push({ kind: 'status', text: msg });
     if (res.damage > 0) {
-      incoming.currentHp = Math.max(0, incoming.currentHp - res.damage);
+      const taken =
+        side === 1 && this.state.boss && this.aceActive()
+          ? capBossDamage(this.state.boss, incoming, res.damage)
+          : res.damage;
+      incoming.currentHp = Math.max(0, incoming.currentHp - taken);
       if (incoming.currentHp <= 0) this.noteFaint(side);
       events.push({
         kind: 'damage',
         side,
-        amount: res.damage,
+        amount: taken,
         effectiveness: 1,
         crit: false,
         remainingHp: incoming.currentHp,
         maxHp: incoming.maxHp,
       });
+      if (taken < res.damage) events.push(barrierLine(incoming.battler.name));
       // A hazard KO is a real faint (logged, and the match may end).
       this.logFaint(side, events);
       this.core.checkReactiveItem(side, events);
@@ -569,6 +759,17 @@ export class TeamBattle {
       events.push({ kind: 'end', winner: this.state.winner, loser: other(this.state.winner) });
     }
   }
+}
+
+function cloneSide(s: BattleSide): BattleSide {
+  const v = s.volatiles;
+  return {
+    ...s,
+    pp: [...s.pp],
+    stages: { ...s.stages },
+    volatiles: { ...v, encore: v.encore && { ...v.encore } },
+    revealed: s.revealed && [...s.revealed],
+  };
 }
 
 function firstLiving(party: BattleSide[]): number {

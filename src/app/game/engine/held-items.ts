@@ -1,6 +1,7 @@
 /** Held items that react during a battle: berries, hit triggers and losing the item. */
 import { heal } from './health';
 import { itemById } from './items';
+import { hasOmen } from './omens';
 import { applyMoveBoosts } from './stat-changes';
 import type { CoreHost } from './core-host';
 import type { BattleEvent, SideIndex } from './battle-types';
@@ -28,7 +29,8 @@ export function checkReactiveItem(host: CoreHost, side: SideIndex, events: Battl
       return;
     }
   }
-  if (item.pinchHeal && s.currentHp <= s.maxHp / 2) {
+  // Under Dry Spell the berry is kept rather than eaten for nothing.
+  if (item.pinchHeal && s.currentHp <= s.maxHp / 2 && !hasOmen(host.rules, 'no-healing')) {
     s.itemUsed = true;
     heal(
       host,

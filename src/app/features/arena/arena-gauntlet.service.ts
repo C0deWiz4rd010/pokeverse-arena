@@ -4,6 +4,7 @@ import { AttemptCounter, attemptSeed } from '../../core/utils/rng';
 import { GAUNTLET, type EliteTrainer } from '../../game/arena/elite-four';
 import { parseGauntletRun, type GauntletRunSnapshot } from '../../game/arena/gauntlet-run';
 import { dummyMatch, playerTrainer } from '../../game/arena/match-setup';
+import { CHAMPION_BOSS, PHASED_CHAMPION_LEVEL, RUN_RULESET } from '../../game/run/run-rules';
 import type { Battler } from '../../game/engine';
 import {
   trainerAvatar,
@@ -61,6 +62,8 @@ export class ArenaGauntlet {
   private run: GauntletRun | null = null;
   private playerTeam: Battler[] = [];
   private runSalt = '';
+  /** The Champion has a phase (false for runs saved before phases existed). */
+  private phased = false;
   private readonly attempts = new AttemptCounter();
   private attemptCounts: Record<string, number> = {};
   /** A fight is on screen and has not reported back yet. */
@@ -91,6 +94,7 @@ export class ArenaGauntlet {
     this.runSalt = `gauntlet-${Math.floor(Math.random() * 1e9).toString(36)}`;
     this.attempts.reset();
     this.attemptCounts = {};
+    this.phased = true;
     this.run = { trainers: GAUNTLET, index: 0, playerHp: this.playerTeam.map((m) => m.stats.hp) };
     this.persist();
     await this.loadMatch();
@@ -184,6 +188,7 @@ export class ArenaGauntlet {
         return 'none';
       }
       this.playerTeam = snap.playerTeam;
+      this.phased = snap.ruleset === RUN_RULESET;
       this.runSalt = snap.runSalt;
       this.attempts.reset();
       for (const [id, n] of Object.entries(snap.attempts)) {
@@ -204,7 +209,10 @@ export class ArenaGauntlet {
     const run = this.run;
     if (!run) throw new Error('There is no gauntlet run to continue.');
     const trainer = run.trainers[run.index]!;
-    const foeTeam = await this.teams.buildEliteTeam(trainer);
+    const boss = this.phased && trainer.champion ? CHAMPION_BOSS : undefined;
+    const foeTeam = await this.teams.buildEliteTeam(
+      boss ? { ...trainer, level: PHASED_CHAMPION_LEVEL } : trainer,
+    );
     // Never fight an empty side (an offline load returns no Pokémon): fail loudly instead.
     if (!foeTeam.length) {
       throw new Error('Could not load the next challenger. Check your connection and retry.');
@@ -230,6 +238,7 @@ export class ArenaGauntlet {
       aiTier: 'elite',
       playerStartHp: run.playerHp.slice(),
       seed: attemptSeed(id, attempt, this.runSalt),
+      ...(boss ? { boss } : {}),
     });
     this.view.set({
       stageLabel: trainer.champion ? 'Champion' : `Elite ${run.index + 1}`,
@@ -253,6 +262,7 @@ export class ArenaGauntlet {
       runSalt: this.runSalt,
       inProgress: this.inProgress,
       attempts: this.attemptCounts,
+      ...(this.phased ? { ruleset: RUN_RULESET } : {}),
     };
     this.save.write(GAUNTLET_RUN_KEY, snap);
     this.resumableStage.set(run.index + 1);

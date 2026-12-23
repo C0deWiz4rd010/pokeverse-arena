@@ -176,6 +176,7 @@
       @if (liveSetup(); as setup) {
         <pv-tournament-match
           [setup]="setup"
+          backLabel="Back to bracket"
           (settled)="onSettled($event)"
           (finished)="onFinished($event)"
         />

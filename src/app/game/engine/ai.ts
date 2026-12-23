@@ -32,6 +32,7 @@ import {
 import { screenAllowed } from './field-effects';
 import { HAZARD_INFO } from './hazards';
 import { itemById } from './items';
+import { hasOmen } from './omens';
 import {
   absorbFor,
   canInflict,
@@ -59,6 +60,8 @@ export interface AiContext {
   readonly attackerIndex?: SideIndex;
   /** Living Pokémon the defender still has in reserve (entry hazards are useless at 0). */
   readonly defenderBench?: number;
+  /** The moves the rules leave open. Set only when an omen blocks some (it changes the dice). */
+  readonly allowed?: readonly number[];
 }
 
 /** A representative roll for damage estimation (slightly below max). */
@@ -127,6 +130,10 @@ export function chooseAiMove(ctx: AiContext, tier: AiTier): number {
   if (!canUseStatusMoves(ctx.attacker)) {
     const attacks = pool.filter((i) => !isStatusMove(moves[i]!));
     if (attacks.length) pool = attacks;
+  }
+  if (ctx.allowed) {
+    const open = pool.filter((i) => ctx.allowed!.includes(i));
+    if (open.length) pool = open;
   }
   if (tier === 'random') return ctx.rng.pick(pool);
 
@@ -245,7 +252,10 @@ function scoreStatus(move: BattleMove, ctx: AiContext, tier: AiTier): number {
   }
   let score = 0;
 
-  if (move.selfStatus === 'sleep') {
+  const noHealing = hasOmen(ctx.rules, 'no-healing');
+  if (noHealing && (move.healing || move.selfStatus === 'sleep')) {
+    // Dry Spell: healing does nothing.
+  } else if (move.selfStatus === 'sleep') {
     // Rest: a full heal for two turns asleep — only worth it when badly hurt.
     if (hpFrac < 0.4 && attacker.status !== 'sleep') score += (1 - hpFrac) * 70;
   } else if (move.healing && hpFrac < 0.65) {

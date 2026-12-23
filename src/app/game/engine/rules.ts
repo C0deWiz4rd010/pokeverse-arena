@@ -5,12 +5,14 @@
  * tournament simulator can share identical rule-aware effectiveness.
  */
 import { singleEffectiveness, type PokemonType } from '../../core/utils/type-chart';
+import type { OmenId } from './omens';
 
 export interface BattleRules {
   /** Invert the type chart (Inverse Cup): resists/immunities become weaknesses. */
   inverse?: boolean;
   /** A weather-empowered move type that deals 1.5× damage (Weather Wars). */
   weatherBoostType?: PokemonType;
+  omens?: readonly OmenId[];
 }
 
 /** Single-matchup effectiveness, optionally inverted. */

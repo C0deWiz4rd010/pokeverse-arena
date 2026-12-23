@@ -89,6 +89,7 @@
             }}
           </p>
         }
+        <pv-seal-board mode="odyssey" />
       </div>
     }
 
@@ -96,13 +97,16 @@
       <div class="starter glass">
         <h2>{{ 'Choose your companion' | t }}</h2>
         <p class="hint">{{ 'Level {0}, five Poké Balls, no way back.' | t: [15] }}</p>
+        @if (!svc.isDaily()) {
+          <pv-pact-picker mode="odyssey" [(chosen)]="pactPicks" />
+        }
         <div class="roster">
           @for (id of svc.starters(); track id) {
             <button
               class="roster-mon"
               type="button"
               [disabled]="svc.busy()"
-              (click)="svc.pickStarter(id)"
+              (click)="svc.pickStarter(id, pactPicks())"
             >
               <img
                 decoding="async"
@@ -162,6 +166,15 @@
               <strong>{{ s.biome.field.label | t }}</strong>
             </p>
           }
+          @if (s.boss) {
+            <p class="wave-note">{{ 'Announces a heavy attack at half HP.' | t }}</p>
+          }
+          @if (s.omen; as omen) {
+            <p class="wave-omen">
+              <strong>{{ 'Omen: {0}' | t: [omens[omen].name | t] }}</strong>
+              {{ omens[omen].text | t }}
+            </p>
+          }
           <button
             class="btn btn-primary fight"
             type="button"
@@ -182,6 +195,7 @@
       @if (svc.setup(); as setup) {
         <pv-tournament-match
           [setup]="setup"
+          modeLabel="Odyssey"
           (settled)="svc.settle($event)"
           (finished)="svc.onBattleFinished($event)"
         />
@@ -319,6 +333,7 @@
 </section>
 
 <ng-template #party>
+  <pv-pact-chips class="run-pacts" [pacts]="svc.pacts()" />
   @if (svc.partyView().length) {
     <div class="party glass">
       <span class="party-balls" [attr.title]="'Poké Balls' | t"

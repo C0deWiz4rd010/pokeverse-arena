@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { impactVoice, type VoiceSpec } from '../../game/battle/impact-voice';
 import { safeGet, safeSet } from '../storage/safe-storage';
 
 export type SfxName =
@@ -40,7 +41,7 @@ export class SfxService {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
-  private readonly last = new Map<SfxName, number>();
+  private readonly last = new Map<SfxName | 'impact', number>();
 
   setMuted(on: boolean): void {
     this.muted.set(on);
@@ -63,15 +64,20 @@ export class SfxService {
     return this.ensure();
   }
 
-  play(name: SfxName): void {
-    if (this.muted() || this.volume() <= 0 || typeof document === 'undefined' || document.hidden)
-      return;
-    const now = performance.now();
-    if (now - (this.last.get(name) ?? -1e9) < MIN_GAP_MS) return;
-    this.last.set(name, now);
-    const ctx = this.ensure();
+  /** The sound of one battle hit, coloured by the move's type and how hard it landed. */
+  impact(spec: VoiceSpec): void {
+    const ctx = this.ready('impact');
     if (!ctx) return;
-    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+    const t = ctx.currentTime;
+    for (const l of impactVoice(spec)) {
+      if (l.kind === 'tone') this.tone(t + l.at, l.from, l.dur, l.wave, l.gain, l.to);
+      else this.puff(t + l.at, l.dur, l.from, l.gain, l.to);
+    }
+  }
+
+  play(name: SfxName): void {
+    const ctx = this.ready(name);
+    if (!ctx) return;
     const t = ctx.currentTime;
     switch (name) {
       case 'tap':
@@ -208,6 +214,18 @@ export class SfxService {
   }
 
   /* --------------------------------------------------------------- synth */
+
+  /** The running context if `key` may sound now: not muted, visible, and not just played. */
+  private ready(key: SfxName | 'impact'): AudioContext | null {
+    if (this.muted() || this.volume() <= 0 || typeof document === 'undefined' || document.hidden)
+      return null;
+    const now = performance.now();
+    if (now - (this.last.get(key) ?? -1e9) < MIN_GAP_MS) return null;
+    this.last.set(key, now);
+    const ctx = this.ensure();
+    if (ctx?.state === 'suspended') void ctx.resume().catch(() => undefined);
+    return ctx;
+  }
 
   private ensure(): AudioContext | null {
     if (this.ctx) return this.ctx;

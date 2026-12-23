@@ -37,8 +37,11 @@
             </button>
           }
         </div>
+        @if (!svc.isDaily()) {
+          <pv-pact-picker class="picker" mode="spire" [(chosen)]="pactPicks" />
+        }
         <button class="btn" type="button" [disabled]="!canStart()" (click)="confirmStarters()">
-          {{ 'Begin the climb ›' | t }}
+          {{ (pactPicks().length ? 'Seal the pact and start' : 'Begin the climb ›') | t }}
         </button>
       } @else {
         <div class="intro">
@@ -105,6 +108,7 @@
               }}
             }
           </p>
+          <pv-seal-board mode="spire" />
         </div>
       }
     }
@@ -115,6 +119,7 @@
         <div class="hud-line">{{ 'Floor {0} / {1}' | t: [svc.floor(), svc.totalFloors] }}</div>
         <pv-tournament-match
           [setup]="setup"
+          modeLabel="Ascension Spire"
           (settled)="svc.settle($event)"
           (finished)="onFinished($event)"
         />
@@ -166,6 +171,8 @@
           {{ 'Abandon' | t }}
         </button>
       </div>
+
+      <pv-pact-chips [pacts]="svc.pacts()" />
 
       <div
         class="climb"
@@ -267,6 +274,15 @@
                 <span class="node-blurb">{{ n.blurb | t }}</span>
                 @if (n.foe; as foe) {
                   <span class="node-foe">{{ '{0} · Lv{1}' | t: [foe.name, foe.level] }}</span>
+                  @if (foe.boss && svc.phased()) {
+                    <span class="node-note">{{ 'Announces a heavy attack at half HP.' | t }}</span>
+                  }
+                  @if (foe.omen; as omen) {
+                    <span class="node-omen">
+                      <strong>{{ 'Omen: {0}' | t: [omens[omen].name | t] }}</strong>
+                      {{ omens[omen].text | t }}
+                    </span>
+                  }
                 }
               </button>
             }

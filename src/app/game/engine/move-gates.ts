@@ -1,5 +1,5 @@
 /** What can stop a Pokémon before its move comes out: flinch, recharge, status, confusion, Taunt. */
-import { other } from './core-shared';
+import { barrierLine, other } from './core-shared';
 import { DAMAGE_ROLLS, computeDamage } from './damage';
 import { checkReactiveItem } from './held-items';
 import { canUseStatusMoves, isStatusMove } from './move-checks';
@@ -40,18 +40,20 @@ function confusionBlocks(host: CoreHost, side: SideIndex, events: BattleEvent[])
     crit: false,
     roll,
   });
-  s.currentHp = Math.max(0, s.currentHp - hit.damage);
+  const taken = host.capDamage?.(side, hit.damage) ?? hit.damage;
+  s.currentHp = Math.max(0, s.currentHp - taken);
   if (s.currentHp <= 0) host.noteFaint(side);
   events.push({
     kind: 'damage',
     side,
-    amount: hit.damage,
+    amount: taken,
     effectiveness: 1,
     crit: false,
     remainingHp: s.currentHp,
     maxHp: s.maxHp,
   });
   events.push({ kind: 'status', text: `${s.battler.name} hurt itself in its confusion!` });
+  if (taken < hit.damage) events.push(barrierLine(s.battler.name));
   host.onIndirect?.(side, events);
   checkReactiveItem(host, side, events);
   host.onMoveDone?.(side, other(side), events);

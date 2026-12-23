@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AttemptCounter, SeededRng } from '../../core/utils/rng';
-import type { AiTier, Battler, ItemId } from '../../game/engine';
+import { omenRules, type AiTier, type Battler, type ItemId } from '../../game/engine';
 import {
   ITEM_SELL_VALUE,
   coinsEarned,
@@ -28,6 +28,9 @@ import {
   type DazedFoe,
   type OdysseyRunSnapshot,
 } from '../../game/run/run-snapshot';
+import { healScale, sanitizePacts, type PactId } from '../../game/run/pacts';
+import { RUN_RULESET } from '../../game/run/run-rules';
+import { SealStore } from '../pacts/seal.store';
 import { dailyKey } from '../../game/daily/daily';
 import { tr, type I18nText } from '../../core/i18n/i18n-params';
 import { titleCase } from '../../core/ui/format';
@@ -56,6 +59,7 @@ import {
   type OdysseyMeta,
   type OdysseyReward,
   type OdysseyShopEntry,
+  type WaveRules,
   type WaveSpec,
 } from '../../game/odyssey/odyssey';
 import { applyRelicsToTeam, relicById, type RelicId } from '../../game/spire/relics';
@@ -111,6 +115,7 @@ export class OdysseyService {
   private readonly save = inject(SaveService);
   private readonly collection = inject(CollectionService);
   private readonly dailyClock = inject(DailyService);
+  private readonly seals = inject(SealStore);
 
   readonly phase = signal<OdysseyPhase>('hub');
   readonly busy = signal(false);
@@ -141,6 +146,10 @@ export class OdysseyService {
   readonly coins = signal(0);
   readonly relics = signal<RelicId[]>([]);
   readonly isDaily = signal(false);
+  /** The march has boss phases and omens (false for runs saved before they existed). */
+  readonly phased = signal(false);
+  /** Pacts sworn for the running march. */
+  readonly pacts = signal<readonly PactId[]>([]);
   readonly spec = signal<WaveSpec | null>(null);
   readonly setup = signal<PlayerMatchSetup | null>(null);
   readonly rewards = signal<OdysseyReward[]>([]);
@@ -213,6 +222,8 @@ export class OdysseyService {
     }
     this.newGeneration();
     this.isDaily.set(daily);
+    this.phased.set(true);
+    this.pacts.set([]);
     this.attempts.reset();
     this.runUnlocks.set([]);
     this.itemChoice.set(null);
@@ -249,7 +260,7 @@ export class OdysseyService {
     this.setToast('You left the fight — it counts as a loss.');
   }
 
-  async pickStarter(dexId: number): Promise<void> {
+  async pickStarter(dexId: number, pacts: readonly PactId[] = []): Promise<void> {
     if (this.busy()) return;
     const run = this.generation;
     this.busy.set(true);
@@ -266,6 +277,7 @@ export class OdysseyService {
         }
         this.setDaily(startDailyRun(this.daily(), this.dailyDay));
       }
+      this.pacts.set(this.isDaily() ? [] : sanitizePacts(pacts));
       this.party.set([mon]);
       this.hpFraction.set([1]);
       this.balls.set(START_BALLS);
@@ -288,9 +300,13 @@ export class OdysseyService {
   private nextWave(): void {
     const wave = this.wave() + 1;
     this.wave.set(wave);
-    this.spec.set(waveSpec(wave, this.seed));
+    this.spec.set(waveSpec(wave, this.seed, this.waveRules()));
     this.phase.set('wave');
     this.persistRun('wave');
+  }
+
+  private waveRules(): WaveRules | undefined {
+    return this.phased() ? { pacts: this.pacts() } : undefined;
   }
 
   /**
@@ -311,7 +327,9 @@ export class OdysseyService {
     this.balls.set(run.balls);
     this.wave.set(run.wave);
     this.runUnlocks.set(run.runUnlocks);
-    this.spec.set(waveSpec(run.wave, run.seed));
+    this.phased.set(run.ruleset === RUN_RULESET);
+    this.pacts.set(run.pacts ?? []);
+    this.spec.set(waveSpec(run.wave, run.seed, this.waveRules()));
     this.setup.set(null);
     this.daze.set(null);
     const pending = run.pendingItem;
@@ -373,6 +391,8 @@ export class OdysseyService {
       party: this.party(),
       hpFraction: this.hpFraction(),
       stage,
+      ...(this.phased() ? { ruleset: RUN_RULESET } : {}),
+      ...(this.pacts().length ? { pacts: [...this.pacts()] } : {}),
       ...(stage === 'shop'
         ? { shopStock: this.shop().map((e) => e.payload), shopOwned: this.shopOwned }
         : {}),
@@ -435,6 +455,10 @@ export class OdysseyService {
           // Fainted members stay fainted (0 HP) until healed.
           playerStartHp: startHpFor(playerTeam, this.hpFraction()),
           seed: this.attempts.nextSeed(matchId, this.seed),
+          rules: spec.omen ? omenRules(spec.omen) : undefined,
+          boss: spec.boss,
+          teraLocked: this.pacts().includes('unlit-crystal'),
+          noSwitch: this.pacts().includes('no-retreat'),
         }),
         field,
         accent: spec.biome.tint,
@@ -467,6 +491,7 @@ export class OdysseyService {
     }
     const spec = this.spec()!;
     this.addCoins(coinsForWave(spec.wave, spec.kind));
+    if (spec.kind === 'boss') this.seals.earn('odyssey', this.pacts(), spec.wave);
     // The defeated lead foe is dazed — one catch window while balls last.
     const lead = this.lastFoe[this.lastFoe.length - 1];
     const dexId = lead?.id ?? spec.species[spec.species.length - 1]!;
@@ -552,7 +577,7 @@ export class OdysseyService {
     this.persistRun('reward');
     try {
       const spec = this.spec()!;
-      const level = Math.min(LEVEL_CAP, Math.max(START_LEVEL, spec.level - 2));
+      const level = Math.min(LEVEL_CAP, Math.max(START_LEVEL, spec.baseLevel - 2));
       const mon = await this.battle.buildBattler(d.dexId, level);
       if (run !== this.generation) return;
       this.party.set([...this.party(), mon]);
@@ -734,7 +759,7 @@ export class OdysseyService {
 
   /** Heal everyone by `fraction` (heals revive the fainted too). */
   private healParty(fraction: number): void {
-    this.hpFraction.set(healFractions(this.hpFraction(), fraction));
+    this.hpFraction.set(healFractions(this.hpFraction(), fraction * healScale(this.pacts())));
   }
 
   private addCoins(n: number): void {

@@ -6,7 +6,7 @@
  * so generation stays seeded and unit-testable.
  */
 import type { IconName } from '../../core/ui/icon/icons.data';
-import type { AiTier, ItemId } from '../engine';
+import type { AiTier, ItemId, OmenId } from '../engine';
 import type { RelicId } from './relics';
 
 export type SpireNodeType = 'battle' | 'elite' | 'boss' | 'rest' | 'treasure' | 'event' | 'shop';
@@ -19,12 +19,16 @@ export interface FoeSpec {
   readonly level: number;
   readonly aiTier: AiTier;
   readonly boss: boolean;
+  /** Set when a pact raised `level`: the level a tamed chimera is measured against. */
+  readonly baseLevel?: number;
   /** Secret chimera ace: fuse these two dex ids and append it to the team. */
   readonly fusion?: { readonly head: number; readonly body: number };
   /** Held items for the first team members (Elite foes carry two). */
   readonly items?: ItemId[];
   /** An Elite encounter (tougher, guaranteed relic in the reward draft). */
   readonly elite?: boolean;
+  /** A rule twist for both sides of this fight. */
+  readonly omen?: OmenId;
 }
 
 export interface SpireNode {

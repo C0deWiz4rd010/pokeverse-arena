@@ -31,6 +31,7 @@ import { StatusBadgeComponent } from '../../../core/ui/status-badge/status-badge
 import { MoveButtonComponent } from '../../../core/ui/move-button/move-button';
 import { BattleFxComponent } from '../../battle/pixi/battle-fx';
 import { BattlePresenterBase, type PresenterTimes } from '../../battle/battle-presenter';
+import type { Impact } from '../../../game/battle/impact';
 import { animatedSprite, officialArtwork } from '../../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../../core/ui/format';
 import { applyXp, shareXp, xpProgress, xpSegments, xpYield, type XpSegment } from '../../../game/rpg/xp';
@@ -228,7 +229,6 @@ export class RpgBattleComponent extends BattlePresenterBase {
   private vsTimer: ReturnType<typeof setTimeout> | null = null;
 
   /* juice: all of it is decoration, hidden from screen readers */
-  protected readonly punch = signal<{ readonly side: SideIndex; readonly power: number } | null>(null);
   protected readonly callout = signal<{ readonly text: string; readonly tone: 'crit' | 'super'; readonly id: number } | null>(null);
   protected readonly arrow = signal<{ readonly side: SideIndex; readonly up: boolean; readonly id: number } | null>(null);
   protected readonly ball = signal<BallAnim | null>(null);
@@ -237,7 +237,6 @@ export class RpgBattleComponent extends BattlePresenterBase {
   protected readonly xpCards = signal<XpCard[]>([]);
   /** How many of the result lines the XP cards already show. */
   protected readonly xpLineCount = signal(0);
-  private lastHit: { readonly side: SideIndex; readonly cls: string } | null = null;
   private skipRest = false;
   private seq = 0;
   /** Picking a fainted member to revive (Bag → Revive → Pokémon list). */
@@ -374,27 +373,11 @@ export class RpgBattleComponent extends BattlePresenterBase {
     this.down.update((d) => (side === 0 ? [value, d[1]] : [d[0], value]));
   }
 
-  /** Remember how the next HP drop landed (the float says whether it was a crit or super). */
-  protected override spawnFloat(side: SideIndex, text: string, cls: string): void {
-    if (text.startsWith('-')) this.lastHit = { side, cls };
-    super.spawnFloat(side, text, cls);
-  }
-
-  /** Hit-stop, shake and callout grow with the share of HP a hit takes. */
-  protected override setHp(side: SideIndex, hp: number): void {
-    const before = side === 0 ? this.pHp() : this.fHp();
-    super.setHp(side, hp);
-    const hit = this.lastHit;
-    this.lastHit = null;
-    const max = side === 0 ? this.pMax() : this.fMax();
-    if (!hit || hit.side !== side || hp >= before || hit.cls === 'indirect' || !this.lively()) return;
-    const big = hit.cls === 'crit' || hit.cls === 'super';
-    const power = Math.min(1, ((before - hp) / max) * 1.6 + (big ? 0.3 : 0));
-    this.punch.set({ side, power: Math.round(power * 100) / 100 });
-    this.later(() => this.punch.set(null), 620);
-    if (!big) return;
+  /** A crit or super-effective hit is called out over the field. */
+  protected override onImpact(_side: SideIndex, impact: Impact): void {
+    if (!impact.crit && impact.effect !== 'super') return;
     const id = ++this.seq;
-    const tone = hit.cls === 'crit' ? 'crit' : 'super';
+    const tone = impact.crit ? 'crit' : 'super';
     this.callout.set({ text: tone === 'crit' ? 'A critical hit!' : "It's super effective!", tone, id });
     this.later(() => this.callout.update((c) => (c?.id === id ? null : c)), 900);
   }
@@ -428,7 +411,6 @@ export class RpgBattleComponent extends BattlePresenterBase {
     if (!this.busy()) return;
     this.skipRest = true;
     this.skipTurn();
-    this.punch.set(null);
     this.callout.set(null);
     this.arrow.set(null);
   }

@@ -58,6 +58,19 @@ describe('TeamBattle', () => {
     expect(tb.state.winner).toBe(0);
   });
 
+  it('chooses with the tier asked for, not only its own', () => {
+    const ember: BattleMove = { ...tackle, name: 'Ember', type: 'fire', power: 60 };
+    const tb = new TeamBattle(
+      [mk({ name: 'A', moves: [ember], teraType: 'fire' })],
+      [mk({ name: 'B', stats: { ...mk({}).stats, hp: 40 } })],
+      'tier',
+      { aiTier: 'basic' },
+    );
+    tb.active(1).currentHp = 30;
+    expect(tb.chooseAction(0)).toEqual({ type: 'move', index: 0 });
+    expect(tb.chooseAction(0, 'strong')).toEqual({ type: 'move', index: 0, tera: true });
+  });
+
   it('is deterministic for a given seed', () => {
     const run = () => {
       const tb = new TeamBattle(

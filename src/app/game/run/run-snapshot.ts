@@ -3,9 +3,11 @@
  * whenever a floor / wave starts and read back — defensively, since it comes from storage — so
  * a reload offers "Continue run". Pure parsing only; the services own the storage calls.
  */
-import { HELD_ITEMS, type Battler, type ItemId } from '../engine';
+import { HELD_ITEMS, parseOmenId, type Battler, type ItemId } from '../engine';
 import { relicById, type RelicId } from '../spire/relics';
 import type { SpireNode } from '../spire/spire-types';
+import { sanitizePacts, type PactId } from './pacts';
+import { RUN_RULESET } from './run-rules';
 
 /** State both modes share. */
 export interface RunCore {
@@ -31,6 +33,10 @@ export interface RunExtras {
   /** Relics owned when the trader opened — the stock is regenerated from these. */
   readonly shopOwned?: RelicId[];
   readonly pendingItem?: PendingItem;
+  /** Absent in older saves: no boss phases, omens or pacts until that run ends. */
+  readonly ruleset?: typeof RUN_RULESET;
+  /** Pacts sworn at the start (never on daily runs). */
+  readonly pacts?: PactId[];
 }
 
 /**
@@ -135,10 +141,14 @@ function parseRelics(raw: unknown): RelicId[] {
 
 function parseExtras(raw: Record<string, unknown>): RunExtras {
   const { shopStock, shopOwned, pendingItem } = raw;
+  const ruleset = raw['ruleset'] === RUN_RULESET ? RUN_RULESET : undefined;
+  const pacts = ruleset && raw['isDaily'] !== true ? sanitizePacts(raw['pacts']) : [];
   const item = isRecord(pendingItem)
     ? HELD_ITEMS.find((i) => i.id === pendingItem['item'])?.id
     : undefined;
   return {
+    ...(ruleset ? { ruleset } : {}),
+    ...(pacts.length ? { pacts } : {}),
     ...(Array.isArray(shopStock) ? { shopStock: shopStock as unknown[] } : {}),
     ...(Array.isArray(shopOwned) ? { shopOwned: parseRelics(shopOwned) } : {}),
     ...(item && isRecord(pendingItem)
@@ -147,6 +157,14 @@ function parseExtras(raw: Record<string, unknown>): RunExtras {
         }
       : {}),
   };
+}
+
+/** A stored omen this version does not know is dropped. */
+function knownOmen(node: SpireNode): SpireNode {
+  const foe = node.foe;
+  if (!foe?.omen || parseOmenId(foe.omen)) return node;
+  const { omen: _unknown, ...rest } = foe;
+  return { ...node, foe: rest };
 }
 
 export function parseSpireRun(raw: unknown): SpireRunSnapshot | null {
@@ -170,7 +188,7 @@ export function parseSpireRun(raw: unknown): SpireRunSnapshot | null {
   return {
     ...core,
     floor,
-    choices: choices as SpireNode[],
+    choices: (choices as SpireNode[]).map(knownOmen),
     stage,
     ...(rewardFor === 'battle' || rewardFor === 'elite' || rewardFor === 'boss'
       ? { rewardFor }

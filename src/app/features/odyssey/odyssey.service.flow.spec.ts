@@ -332,6 +332,17 @@ describe('OdysseyService battle flow', () => {
       expect(svc.busy()).toBe(false);
     });
 
+    it('the Iron Foes pact never raises the level of a catch', async () => {
+      const svc = await started();
+      const curve = waveSpec(30, 'flow-seed', { pacts: [] });
+      svc.spec.set(waveSpec(30, 'flow-seed', { pacts: ['iron-foes'] }));
+      expect(svc.spec()!.level).toBe(curve.level + 3);
+      svc.daze.set(daze(10, 1));
+      svc.throwBall();
+      await vi.waitFor(() => expect(svc.partyView()).toHaveLength(2));
+      expect(svc.partyView()[1]!.mon.level).toBe(curve.level - 2);
+    });
+
     it('a species that is already unlocked is not flagged as new', async () => {
       const svc = await started();
       svc.daze.set(daze(10, 1));

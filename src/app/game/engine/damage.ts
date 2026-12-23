@@ -13,6 +13,7 @@ import type { Battler, BattleMove, BattleSide, Field } from './battle-types';
 import { effectivenessRuled, weatherBoost, type BattleRules } from './rules';
 import { stageMultiplier } from './stat-stages';
 import { abilityById } from './abilities';
+import { hasOmen } from './omens';
 import { itemById } from './items';
 import { weatherDamageFactor, weatherDefenseFactor } from './weather';
 import { isGrounded, terrainDamageFactor } from './terrain';
@@ -330,6 +331,7 @@ export function computeMoveDamage(ctx: MoveDamageContext): DamageResult {
   if (defAbility?.multiscale && defender.currentHp >= defender.maxHp) mod *= 0.5;
   if (atkAbility?.toughClaws && move.flags?.contact) mod *= 1.3;
   if (ctx.defenderScreens) mod *= screenDamageFactor(ctx.defenderScreens, special, crit);
+  if (typeEff <= 1 && hasOmen(rules, 'weak-spots')) mod *= 0.5;
 
   const result = computeDamage({
     level: atk.level,

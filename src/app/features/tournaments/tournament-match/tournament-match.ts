@@ -14,12 +14,15 @@ import {
   viewChild,
 } from '@angular/core';
 import {
+  BOSS_SCRIPTS,
+  OMENS,
   TeamBattle,
   abilityName,
   freshStages,
   type Battler,
   type BattleEvent,
   type BattleMove,
+  type BattleSide,
   type SideIndex,
   type TeamAction,
 } from '../../../game/engine';
@@ -41,7 +44,22 @@ import { SeededRng } from '../../../core/utils/rng';
 import { titleCase } from '../../../core/ui/format';
 import type { MatchOutcome, PlayerMatchSetup } from '../../../game/tournament';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { SpeciesNamePipe, SpeciesNamesService } from '../../../core/api/species-names';
+import {
+  MoveNamePipe,
+  SpeciesNamePipe,
+  SpeciesNamesService,
+} from '../../../core/api/species-names';
+import { IconComponent } from '../../../core/ui/icon/icon';
+import {
+  HighlightRecorder,
+  type FighterState,
+  type ScoredMoment,
+} from '../../../game/battle/highlight';
+import { BattleJournal } from '../../../game/coach/record';
+import type { BattleRecord } from '../../../game/coach/types';
+import { CoachCardComponent } from '../../battle/coach/coach-card';
+import { HighlightCardComponent } from '../../battle/highlight/highlight-card';
+import { toFighterState } from '../../battle/highlight/fighter-state';
 
 interface TrayMon {
   readonly mon: Battler;
@@ -59,9 +77,21 @@ interface MoveSlot {
   readonly move: BattleMove;
   readonly pp: number;
   readonly maxPp: number | null;
-  /** Locked out this turn (Choice lock, Encore or a charging move forces another move). */
+  /** Locked out this turn (Choice lock, Encore, a charging move or Stage Fright). */
   readonly locked: boolean;
+  /** Out only because it was used last turn (Stage Fright): the button says so. */
+  readonly repeated: boolean;
 }
+
+/** What the boss's ace shows while it is on stage. */
+interface BossView {
+  /** Where the barrier sits on the HP bar, in percent; null once the phase has started. */
+  readonly barrierAt: number | null;
+  readonly strike: BattleMove | null;
+  readonly recharging: boolean;
+}
+
+const NO_BOSS: BossView = { barrierAt: null, strike: null, recharging: false };
 
 /**
  * Interactive 3-v-3 match on the party-aware {@link TeamBattle} engine: the
@@ -89,12 +119,20 @@ interface MoveSlot {
     StateChipsComponent,
     FieldChipsComponent,
     SpeciesNamePipe,
+    MoveNamePipe,
+    IconComponent,
+    HighlightCardComponent,
+    CoachCardComponent,
   ],
   templateUrl: './tournament-match.html',
   styleUrl: './tournament-match.scss',
 })
 export class TournamentMatchComponent extends BattlePresenterBase {
   readonly setup = input.required<PlayerMatchSetup>();
+  /** Where the fight happens (English source text), for the highlight card. */
+  readonly modeLabel = input('Tournament');
+  /** The way out after a loss; only a host with a bracket names one. */
+  readonly backLabel = input('Continue');
   /**
    * The battle is decided: emitted exactly once, the moment the engine reports the result (before
    * the last turn has finished animating). Hosts persist the outcome here.
@@ -123,6 +161,16 @@ export class TournamentMatchComponent extends BattlePresenterBase {
 
   protected readonly foeQuip = signal<string | null>(null);
   private foeAceShown = false;
+  /** The one card under the result: the best moment of a win, the coach after a loss. */
+  protected readonly moment = signal<ScoredMoment | null>(null);
+  protected readonly record = signal<BattleRecord | null>(null);
+  private recorder: HighlightRecorder | null = null;
+  private journal: BattleJournal | null = null;
+
+  protected readonly boss = signal<BossView>(NO_BOSS);
+  protected readonly omens = computed(() => this.setup().rules?.omens ?? []);
+  protected readonly omenInfo = OMENS;
+
   /** "Turn N" dividers keep long party matches readable. */
   protected override showTurnSeparators = true;
   protected override scaleVisualTimers = true;
@@ -140,13 +188,16 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     this.version();
     const side = this.tb?.active(0);
     if (!side) return [];
-    const forced = this.tb?.forcedMove(0) ?? null;
-    return side.battler.moves.map((move, i) => ({
-      move,
-      pp: Number.isFinite(side.pp[i]) ? side.pp[i]! : Infinity,
-      maxPp: move.pp ?? null,
-      locked: forced !== null && forced !== i,
-    }));
+    return side.battler.moves.map((move, i) => {
+      const lock = this.tb?.moveLock(0, i) ?? null;
+      return {
+        move,
+        pp: Number.isFinite(side.pp[i]) ? side.pp[i]! : Infinity,
+        maxPp: move.pp ?? null,
+        locked: lock !== null,
+        repeated: lock === 'repeat',
+      };
+    });
   });
   /** Every move is out of PP: the only option left is Struggle. */
   protected readonly struggling = computed(() => {
@@ -165,14 +216,22 @@ export class TournamentMatchComponent extends BattlePresenterBase {
   });
   protected readonly canSwitch = computed(() => {
     this.version();
-    return (this.tb?.benchedSwitches(0).length ?? 0) > 0;
+    return !!this.tb?.canSwitch(0) && this.tb.benchedSwitches(0).length > 0;
   });
+  /** Why a rule of this fight takes Tera or switching away; shown under the disabled button. */
+  protected readonly teraRule = computed(() => {
+    if (this.setup().teraLocked) return 'Unlit Crystal';
+    return this.omens().includes('open-crystals') ? OMENS['open-crystals'].name : null;
+  });
+  protected readonly switchRule = computed(() => (this.setup().noSwitch ? 'No Retreat' : null));
 
   protected readonly playerTray = computed<TrayMon[]>(() => this.tray(0));
   protected readonly foeTray = computed<TrayMon[]>(() => this.tray(1));
 
   protected readonly ruleBanner = computed(() => {
     const rules = this.setup().rules;
+    // An omen's chip already says what is different about this fight.
+    if (rules?.omens?.length) return null;
     if (rules?.inverse) return 'Inverse battle — the type chart is flipped!';
     if (rules?.weatherBoostType)
       return `${titleCase(rules.weatherBoostType)}-type moves are boosted 1.5×!`;
@@ -406,7 +465,27 @@ export class TournamentMatchComponent extends BattlePresenterBase {
       startHpA: s.playerStartHp,
       startHpB: s.foeStartHp,
       field: s.field,
+      boss: s.boss,
+      teraLocked: s.teraLocked,
+      noSwitch: s.noSwitch,
     });
+    // The journal mirrors these options exactly, or the coach's replay drifts.
+    this.journal = new BattleJournal({
+      seed: s.seed ?? s.match.id,
+      teams: [s.playerTeam, s.foeTeam],
+      rules: s.rules,
+      aiTier: s.aiTier ?? 'strong',
+      startHpA: s.playerStartHp,
+      startHpB: s.foeStartHp,
+      field: s.field,
+      boss: s.boss,
+      teraLocked: s.teraLocked,
+      noSwitch: s.noSwitch,
+    });
+    this.recorder = new HighlightRecorder(
+      [toFighterState(this.tb.active(0)), toFighterState(this.tb.active(1))],
+      [this.tb.survivors(0), this.tb.survivors(1)],
+    );
     this.log.set([{ text: `${s.foe.name} wants to battle!` }]);
     this.syncAll();
     this.pulseEnter(0);
@@ -420,7 +499,12 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     const tb = this.tb;
     if (!tb) return;
     this.busy.set(true);
-    const events = tb.takeTurn(playerAction, tb.chooseAction(1));
+    // The announced attack is landing now, so "next turn" no longer holds.
+    this.boss.update((b) => ({ ...b, strike: null, recharging: false }));
+    const foe = tb.chooseAction(1);
+    this.journal?.turn(playerAction, foe);
+    const events = tb.takeTurn(playerAction, foe);
+    this.note(events);
     this.settle();
     await this.playEvents(events);
     // Left mid-turn (route change): the screen is gone, so is the post-turn flow.
@@ -439,6 +523,8 @@ export class TournamentMatchComponent extends BattlePresenterBase {
       await this.wait(350);
       if (this.isDisposed) return;
       const events = tb.autoForceSwitch(1);
+      this.journal?.send(1, tb.state.active[1]);
+      this.note(events);
       this.settle();
       await this.playEvents(events);
       if (this.isDisposed) return;
@@ -471,6 +557,8 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     this.switchOpen.set(false);
     this.busy.set(true);
     const events = tb.forceSwitch(0, index);
+    this.journal?.send(0, index);
+    this.note(events);
     this.settle();
     await this.playEvents(events);
     if (this.isDisposed) return;
@@ -485,9 +573,20 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     this.busy.set(false);
   }
 
+  /** Hand every event list of the engine to the coach's journal and the highlight recorder. */
+  private note(events: readonly BattleEvent[]): void {
+    this.journal?.events(events);
+    this.recorder?.record(events, (ev): FighterState | undefined => {
+      const snapshot = this.tb?.switchSnapshot(ev);
+      return snapshot && toFighterState(snapshot);
+    });
+  }
+
   private end(): void {
     const tb = this.tb!;
     this.playerWon.set(tb.state.winner === 0);
+    if (tb.state.winner === 0) this.moment.set(this.recorder?.best(0) ?? null);
+    else this.record.set(this.journal?.finish() ?? null);
     this.done.set(true);
     this.busy.set(false);
     this.append(
@@ -507,6 +606,21 @@ export class TournamentMatchComponent extends BattlePresenterBase {
     this.foeActive.set(foe.battler);
     this.applyBattleState(me, foe, tb.state.field);
     this.version.update((v) => v + 1);
+    this.boss.set(this.bossView(foe));
+  }
+
+  private bossView(foe: BattleSide): BossView {
+    const tb = this.tb;
+    const boss = tb?.state.boss;
+    // The ace is the last of the foe's team; the chips say nothing about the others.
+    if (!tb || !boss || tb.state.finished) return NO_BOSS;
+    if (tb.state.active[1] !== tb.state.parties[1].length - 1 || foe.currentHp <= 0) return NO_BOSS;
+    const strike = boss.strike?.turn === tb.state.turn + 1 ? boss.strike : null;
+    return {
+      barrierAt: boss.fired ? null : BOSS_SCRIPTS[boss.script].at * 100,
+      strike: strike ? (foe.battler.moves[strike.moveIndex] ?? null) : null,
+      recharging: foe.volatiles.recharging,
+    };
   }
 
   private maybeAceQuip(): void {
@@ -545,6 +659,15 @@ export class TournamentMatchComponent extends BattlePresenterBase {
       this.fHp.set(s.currentHp);
       this.fStatus.set(s.status);
       this.fStages.set(freshStages());
+      // The ace walking in shows its barrier at once, not only after the turn.
+      const tb = this.tb;
+      const state = tb?.state.boss;
+      const ace = tb?.state.parties[1].at(-1)?.battler;
+      this.boss.set(
+        state && !state.fired && ace?.name === s.battler.name
+          ? { ...NO_BOSS, barrierAt: BOSS_SCRIPTS[state.script].at * 100 }
+          : NO_BOSS,
+      );
     }
     this.version.update((v) => v + 1);
   }

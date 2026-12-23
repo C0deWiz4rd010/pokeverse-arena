@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AttemptCounter, SeededRng } from '../../core/utils/rng';
 import type { Battler, ItemId } from '../../game/engine';
-import { HELD_ITEMS } from '../../game/engine';
+import { HELD_ITEMS, omenRules } from '../../game/engine';
 import { fuseBattlers } from '../../game/fusion/fusion';
 import {
   LEVEL_CAP,
@@ -45,6 +45,9 @@ import {
   type DailyRunRecord,
 } from '../../game/run/daily-run';
 import { parseSpireRun, type SpireRunSnapshot } from '../../game/run/run-snapshot';
+import { healScale, sanitizePacts, type PactId } from '../../game/run/pacts';
+import { RUN_RULESET, aceLast, spireBossScript } from '../../game/run/run-rules';
+import { SealStore } from '../pacts/seal.store';
 import { dailyKey } from '../../game/daily/daily';
 import { tr } from '../../core/i18n/i18n-params';
 import { titleCase } from '../../core/ui/format';
@@ -95,6 +98,7 @@ export class SpireService {
   private readonly save = inject(SaveService);
   private readonly dailyClock = inject(DailyService);
   private readonly collection = inject(CollectionService);
+  private readonly seals = inject(SealStore);
 
   readonly phase = signal<RunPhase>('setup');
   readonly busy = signal(false);
@@ -119,6 +123,10 @@ export class SpireService {
   readonly isDaily = signal(false);
   /** Ascension tier of the running climb (daily climbs are always 0). */
   readonly ascension = signal(0);
+  /** The run has boss phases and omens (false for runs saved before they existed). */
+  readonly phased = signal(false);
+  /** Pacts sworn for the running climb. */
+  readonly pacts = signal<readonly PactId[]>([]);
 
   readonly draftPool = signal<Battler[]>([]);
   readonly choices = signal<SpireNode[]>([]);
@@ -199,6 +207,8 @@ export class SpireService {
     }
     const run = this.newGeneration();
     this.isDaily.set(daily);
+    this.phased.set(true);
+    this.pacts.set([]);
     this.attempts.reset();
     this.phase.set('setup');
     this.busy.set(true);
@@ -219,7 +229,7 @@ export class SpireService {
     }
   }
 
-  confirmStarters(picks: Battler[]): void {
+  confirmStarters(picks: Battler[], pacts: readonly PactId[] = []): void {
     if (picks.length === 0) return;
     if (this.isDaily() && this.dailyDay) {
       if (!canStartDailyRun(this.daily(), this.dailyDay)) {
@@ -228,6 +238,7 @@ export class SpireService {
       }
       this.setDaily(startDailyRun(this.daily(), this.dailyDay));
     }
+    this.pacts.set(this.isDaily() ? [] : sanitizePacts(pacts));
     this.party.set(picks.slice(0, 3));
     this.hpFraction.set(this.party().map(() => 1));
     this.coins.set(0);
@@ -250,7 +261,15 @@ export class SpireService {
       return;
     }
     this.floor.set(next);
-    this.choices.set(generateFloorChoices(next, this.seed, this.ascension(), this.partyLevel()));
+    this.choices.set(
+      generateFloorChoices(
+        next,
+        this.seed,
+        this.ascension(),
+        this.partyLevel(),
+        this.phased() ? { pacts: this.pacts() } : undefined,
+      ),
+    );
     this.phase.set('map');
     this.persistRun('map');
   }
@@ -270,6 +289,8 @@ export class SpireService {
     this.relics.set(run.relics);
     this.floor.set(run.floor);
     this.choices.set(run.choices);
+    this.phased.set(run.ruleset === RUN_RULESET);
+    this.pacts.set(run.pacts ?? []);
     this.isDaily.set(!!run.isDaily);
     this.dailyDay = run.isDaily ? (run.dailyKey ?? dailyKey()) : null;
     this.ascension.set(run.isDaily ? 0 : (run.ascension ?? this.meta().ascension));
@@ -348,6 +369,8 @@ export class SpireService {
       hpFraction: this.hpFraction(),
       choices: this.choices(),
       stage,
+      ...(this.phased() ? { ruleset: RUN_RULESET } : {}),
+      ...(this.pacts().length ? { pacts: [...this.pacts()] } : {}),
       ...(rewardFor === 'battle' || rewardFor === 'elite' || rewardFor === 'boss'
         ? { rewardFor }
         : {}),
@@ -408,10 +431,24 @@ export class SpireService {
     this.busy.set(true);
     this.error.set(null);
     try {
-      const foeTeam = await this.buildFoe(foeSpec);
+      let foeTeam = await this.buildFoe(foeSpec);
       if (run !== this.generation) return;
+      const boss =
+        this.phased() && foeSpec.boss
+          ? spireBossScript(this.seed, this.floor(), !!foeSpec.fusion)
+          : undefined;
+      // The phase belongs to the last Pokémon sent out; a chimera already is the last one.
+      if (boss && !foeSpec.fusion) foeTeam = aceLast(foeTeam);
       this.settled = null;
-      this.pendingChimera = foeSpec.fusion ? (foeTeam[foeTeam.length - 1] ?? null) : null;
+      // A pact's extra levels make the fight harder, never the recruit stronger.
+      const chimera =
+        foeSpec.fusion && foeSpec.baseLevel !== undefined
+          ? await this.buildChimera(foeSpec.fusion, foeSpec.baseLevel)
+          : foeSpec.fusion
+            ? (foeTeam[foeTeam.length - 1] ?? null)
+            : null;
+      if (run !== this.generation) return;
+      this.pendingChimera = chimera;
       const playerTeam = applyRelicsToTeam(this.party(), this.relics());
       this.activeTeam = playerTeam;
       const player = playerTrainer(playerTeam, true, 'Climber');
@@ -438,6 +475,10 @@ export class SpireService {
           playerStartHp: startHpFor(playerTeam, this.hpFraction()),
           foeAce,
           seed: this.attempts.nextSeed(matchId, this.seed),
+          rules: foeSpec.omen ? omenRules(foeSpec.omen) : undefined,
+          boss,
+          teraLocked: this.pacts().includes('unlit-crystal'),
+          noSwitch: this.pacts().includes('no-retreat'),
         }),
       );
       this.phase.set('battle');
@@ -473,6 +514,7 @@ export class SpireService {
     const elite = kind === 'elite';
     const base = 25 + this.floor() * 6 + (boss ? 80 : elite ? 30 : 0);
     this.addCoins(base);
+    if (boss) this.seals.earn('spire', this.pacts(), this.floor());
     if (this.pendingChimera) {
       this.meta.set(recordChimeraWin(this.meta()));
       this.addCoins(60);
@@ -779,7 +821,7 @@ export class SpireService {
 
   /** Heal everyone by `fraction` (rests, potions and restores revive the fainted too). */
   private healParty(fraction: number): void {
-    this.hpFraction.set(healFractions(this.hpFraction(), fraction));
+    this.hpFraction.set(healFractions(this.hpFraction(), fraction * healScale(this.pacts())));
   }
 
   private addCoins(n: number): void {
@@ -903,16 +945,21 @@ export class SpireService {
     const team = built
       // Elite foes carry held items on their first members.
       .map((b, i) => (spec.items?.[i] ? { ...b, item: spec.items[i] } : b));
-    if (spec.fusion) {
-      // The keeper's ace: both donors are built two levels hot (never past 100), then spliced.
-      const level = Math.min(LEVEL_CAP, spec.level + 2);
-      const [head, body] = await Promise.all([
-        this.battle.buildBattler(spec.fusion.head, level),
-        this.battle.buildBattler(spec.fusion.body, level),
-      ]);
-      team.push(fuseBattlers(head, body));
-    }
+    if (spec.fusion) team.push(await this.buildChimera(spec.fusion, spec.level));
     if (!team.length) throw new Error('no foe');
     return team;
+  }
+
+  /** The keeper's ace: both donors are built two levels hot (never past 100), then spliced. */
+  private async buildChimera(
+    fusion: NonNullable<FoeSpec['fusion']>,
+    foeLevel: number,
+  ): Promise<Battler> {
+    const level = Math.min(LEVEL_CAP, foeLevel + 2);
+    const [head, body] = await Promise.all([
+      this.battle.buildBattler(fusion.head, level),
+      this.battle.buildBattler(fusion.body, level),
+    ]);
+    return fuseBattlers(head, body);
   }
 }

@@ -19,7 +19,9 @@ import { indirectDamage } from './indirect-damage';
 import {
   forcedMoveIndex,
   moveFor,
+  moveLock,
   mustStruggle,
+  type MoveLock,
   resolveMoveIndex,
   usableMoveIndices,
 } from './move-choice';
@@ -48,6 +50,12 @@ export class BattleCore {
 
   constructor(private readonly host: CoreHost) {}
 
+  /** For a fork: take over what the core remembers between turns. */
+  copyTransientFrom(source: BattleCore): void {
+    this.deferredEntry.clear();
+    for (const side of source.deferredEntry) this.deferredEntry.add(side);
+  }
+
   effectiveSpeed(side: SideIndex): number {
     return effectiveSpeed(this.host, side);
   }
@@ -66,6 +74,10 @@ export class BattleCore {
 
   forcedMoveIndex(side: SideIndex): number | null {
     return forcedMoveIndex(this.host, side);
+  }
+
+  moveLock(side: SideIndex, index: number): MoveLock | null {
+    return moveLock(this.host, side, index);
   }
 
   mustStruggle(side: SideIndex): boolean {

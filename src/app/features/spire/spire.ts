@@ -6,7 +6,11 @@ import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { TournamentMatchComponent } from '../tournaments/tournament-match/tournament-match';
 import type { MatchOutcome } from '../../game/tournament';
-import { HELD_ITEMS, type Battler, type ItemId } from '../../game/engine';
+import { HELD_ITEMS, OMENS, type Battler, type ItemId } from '../../game/engine';
+import type { PactId } from '../../game/run/pacts';
+import { PactChipsComponent } from '../pacts/pact-chips';
+import { PactPickerComponent } from '../pacts/pact-picker';
+import { SealBoardComponent } from '../pacts/seal-board';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { isBossFloor, type RewardOption, type ShopEntry, type SpireNode } from '../../game/spire';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -27,6 +31,9 @@ import { SpeciesNamePipe } from '../../core/api/species-names';
     PluralPipe,
     LocaleNumberPipe,
     LocalePercentPipe,
+    PactChipsComponent,
+    PactPickerComponent,
+    SealBoardComponent,
   ],
   templateUrl: './spire.html',
   styleUrl: './spire.scss',
@@ -35,7 +42,9 @@ export class SpireComponent {
   protected readonly svc = inject(SpireService);
   private readonly confirm = inject(ConfirmService);
 
+  protected readonly omens = OMENS;
   protected readonly picks = signal<Battler[]>([]);
+  protected readonly pactPicks = signal<readonly PactId[]>([]);
   protected readonly canStart = computed(() => this.picks().length === 3);
 
   /** Visual climb track: one step per floor, flagging bosses and the current floor. */
@@ -64,6 +73,7 @@ export class SpireComponent {
     // Without a saved run nothing is asked, so the draft starts loading at once.
     if (this.svc.savedRun() && !(await this.replaceSavedRun())) return;
     this.picks.set([]);
+    this.pactPicks.set([]);
     await this.svc.newRun(daily);
   }
 
@@ -107,7 +117,7 @@ export class SpireComponent {
   }
 
   protected confirmStarters(): void {
-    this.svc.confirmStarters(this.picks());
+    this.svc.confirmStarters(this.picks(), this.pactPicks());
     this.picks.set([]);
   }
 

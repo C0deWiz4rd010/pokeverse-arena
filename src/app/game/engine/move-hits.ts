@@ -6,6 +6,7 @@ import {
   moveEffectiveness,
   sideTypes,
 } from './damage';
+import { barrierLine } from './core-shared';
 import { checkReactiveItem, reactToHit } from './held-items';
 import { itemById } from './items';
 import { defenderAbilityFor } from './move-checks';
@@ -133,6 +134,9 @@ export function resolveHits(
       }
     }
 
+    const allowed = host.capDamage?.(defenderIndex, dealt) ?? dealt;
+    const blocked = allowed < dealt;
+    dealt = allowed;
     defenderSide.currentHp = Math.max(0, defenderSide.currentHp - dealt);
     totalDamage += dealt;
     hpDamage += dealt;
@@ -147,6 +151,7 @@ export function resolveHits(
       remainingHp: defenderSide.currentHp,
       maxHp: defenderSide.maxHp,
     });
+    if (blocked) events.push(barrierLine(defenderSide.battler.name));
 
     reactToHit(host, defenderIndex, effectiveness, events);
     applyContactEffects(host, side, defenderIndex, move, events);

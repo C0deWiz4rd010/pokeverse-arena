@@ -1,4 +1,5 @@
 @use '../../../styles/responsive' as *;
+@use '../../../styles/battle-impact' as impact;
 
 .battle {
   padding: 1rem 0 3rem;
@@ -317,9 +318,6 @@
 }
 
 /* hit feedback */
-.fighter.shake .sprite {
-  animation: shake 0.4s ease;
-}
 .fighter.flash .sprite {
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5)) brightness(2.2);
 }
@@ -330,24 +328,6 @@
   opacity: 0.25;
   transform: translateY(10px) scale(0.9);
   transition: all 0.6s ease;
-}
-@keyframes shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  20% {
-    transform: translateX(-6px);
-  }
-  40% {
-    transform: translateX(6px);
-  }
-  60% {
-    transform: translateX(-4px);
-  }
-  80% {
-    transform: translateX(4px);
-  }
 }
 @keyframes crit-pop {
   0% {
@@ -409,9 +389,6 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fighter.shake .sprite {
-    animation: none;
-  }
   .fighter.crit .sprite {
     animation: none;
   }
@@ -827,7 +804,6 @@
   z-index: 6;
   pointer-events: none;
   font-weight: 900;
-  font-size: 1.5rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
   color: #fff;
@@ -839,19 +815,16 @@
 /* burn, poison, hazards, recoil, Substitute: smaller and neutral, never a "hit" colour */
 .dmg-float.indirect {
   color: #c9b8ff;
-  font-size: 1.15rem;
+  --dmg-base: 1.15rem;
 }
 .dmg-float.super {
   color: var(--accent-3);
-  font-size: 1.85rem;
 }
 .dmg-float.resist {
   color: #9fb3c8;
-  font-size: 1.3rem;
 }
 .dmg-float.crit {
   color: var(--danger);
-  font-size: 1.95rem;
   text-shadow:
     0 0 12px rgba(255, 93, 115, 0.7),
     0 2px 6px rgba(0, 0, 0, 0.7);
@@ -909,19 +882,9 @@
   .fighter .sprite.fainting {
     animation: none;
   }
-  .dmg-float {
-    animation: dmg-fade 0.9s ease forwards;
-  }
-  @keyframes dmg-fade {
-    0% {
-      opacity: 1;
-    }
-    100% {
-      opacity: 0;
-      transform: translateX(-50%);
-    }
-  }
 }
+
+@include impact.party;
 
 .struggle {
   grid-column: 1 / -1;
@@ -934,4 +897,9 @@
     min-width: var(--tap, 44px);
     min-height: var(--tap, 44px);
   }
+}
+
+.result pv-highlight-card {
+  margin-top: 0.75rem;
+  text-align: left;
 }

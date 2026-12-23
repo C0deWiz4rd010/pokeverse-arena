@@ -123,6 +123,7 @@
         }
         <pv-tournament-match
           [setup]="setup"
+          modeLabel="Arena"
           (settled)="onGymSettled($event)"
           (finished)="onGymFinished($event)"
         />
@@ -193,6 +194,7 @@
         }
         <pv-tournament-match
           [setup]="setup"
+          modeLabel="Champion Gauntlet"
           (settled)="onGauntletSettled($event)"
           (finished)="onGauntletFinished($event)"
         />

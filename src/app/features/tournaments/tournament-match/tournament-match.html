@@ -16,6 +16,13 @@
     <p class="rule-banner">{{ banner | t }}</p>
   }
 
+  @for (id of omens(); track id) {
+    <details class="omen-chip">
+      <summary>{{ 'Omen: {0}' | t: [omenInfo[id].name | t] }}</summary>
+      <p>{{ omenInfo[id].text | t }}</p>
+    </details>
+  }
+
   <div class="versus">
     <div class="vs-trainer">
       <img
@@ -33,7 +40,7 @@
     </div>
   </div>
 
-  <div class="arena">
+  <div class="arena" [class.quake]="(punch()?.impact?.power ?? 0) > 0.6">
     <pv-weather-overlay [weather]="weather()" />
     <pv-battle-fx />
     <button
@@ -77,6 +84,7 @@
       [class.shake]="shakeSide() === 1"
       [class.flash]="flashSide() === 1"
       [class.crit]="critSide() === 1"
+      [style.--power]="punch()?.side === 1 ? punch()!.impact.power : 0"
     >
       @if (critSide() === 1) {
         <span class="crit-burst" aria-hidden="true">{{ 'CRITICAL!' | t }}</span>
@@ -99,6 +107,9 @@
             [attr.aria-valuenow]="fHpPct()"
             [attr.aria-valuetext]="'{0} of {1} HP' | t: [fHp(), fMax()]"
           >
+            @if (boss().barrierAt; as at) {
+              <span class="barrier-tick" aria-hidden="true" [style.left.%]="at"></span>
+            }
             <span
               class="fill"
               [class.mid]="fHpPct() > 30 && fHpPct() <= 55"
@@ -106,9 +117,18 @@
               [style.width.%]="fHpPct()"
             ></span
             ><span class="kp"
-              >{{ fHp() }} / {{ fMax() }} <small>{{ 'KP' | t }}</small></span
+              >{{ fHp() }} / {{ fMax() }} <small>{{ 'HP' | t }}</small></span
             >
           </div>
+          @if (setup().boss) {
+            <span class="boss-note">
+              @if (boss().barrierAt !== null) {
+                {{ 'Shield holds until half HP' | t }}
+              } @else if (boss().recharging) {
+                {{ 'Recharging - your opening' | t }}
+              }
+            </span>
+          }
           <div class="types">
             @for (t of foe.types; track t) {
               <pv-type-badge [type]="t" />
@@ -156,6 +176,7 @@
       [class.shake]="shakeSide() === 0"
       [class.flash]="flashSide() === 0"
       [class.crit]="critSide() === 0"
+      [style.--power]="punch()?.side === 0 ? punch()!.impact.power : 0"
     >
       @if (critSide() === 0) {
         <span class="crit-burst" aria-hidden="true">{{ 'CRITICAL!' | t }}</span>
@@ -202,7 +223,7 @@
               [style.width.%]="pHpPct()"
             ></span
             ><span class="kp"
-              >{{ pHp() }} / {{ pMax() }} <small>{{ 'KP' | t }}</small></span
+              >{{ pHp() }} / {{ pMax() }} <small>{{ 'HP' | t }}</small></span
             >
           </div>
           <div class="types">
@@ -227,6 +248,20 @@
       }
     </div>
   </div>
+
+  @if (setup().boss) {
+    <!-- Its room is kept for the whole boss fight, so nothing below jumps when it shows. -->
+    <div class="intent-slot">
+      @if (boss().strike; as strike) {
+        <!-- Announced by the log line of the same turn; icon, words and type, never colour alone. -->
+        <p class="intent-chip">
+          <pv-icon name="triangle-alert" />
+          <span>{{ 'Heavy attack next turn: {0}' | t: [strike.name | pvMove] }}</span>
+          <pv-type-badge [type]="strike.type" />
+        </p>
+      }
+    </div>
+  }
 
   <!-- Team trays -->
   <div class="trays">
@@ -317,12 +352,23 @@
                 [hotkey]="i + 1"
                 (picked)="useMove(i)"
               />
+              @if (omens().includes('no-repeat')) {
+                <span class="lock-note">{{ slot.repeated ? ('used last turn' | t) : '' }}</span>
+              }
             </div>
           }
         }
       </div>
       <div class="action-bar">
-        @if (canTera() && teraType(); as tera) {
+        @if (teraRule(); as rule) {
+          <span class="locked-action">
+            <button class="tera-btn" type="button" disabled>
+              <span aria-hidden="true">✦</span>
+              {{ 'Terastallize' | t }}
+            </button>
+            <span class="lock-note">{{ rule | t }}</span>
+          </span>
+        } @else if (canTera() && teraType(); as tera) {
           <button
             class="tera-btn"
             type="button"
@@ -335,24 +381,34 @@
             {{ 'Terastallize' | t }} · {{ titleCase(tera) | t }}
           </button>
         }
-        <button
-          class="switch-btn"
-          type="button"
-          [class.on]="switchOpen()"
-          [disabled]="busy() || !canSwitch()"
-          (click)="toggleSwitch()"
-        >
-          <span class="sw-ico" aria-hidden="true">⇄</span>
-          {{ switchOpen() ? ('Cancel switch' | t) : ('Switch Pokémon' | t) }}
-        </button>
+        <span class="locked-action">
+          <button
+            class="switch-btn"
+            type="button"
+            [class.on]="switchOpen()"
+            [disabled]="busy() || !canSwitch()"
+            (click)="toggleSwitch()"
+          >
+            <span class="sw-ico" aria-hidden="true">⇄</span>
+            {{ switchOpen() ? ('Cancel switch' | t) : ('Switch Pokémon' | t) }}
+          </button>
+          @if (switchRule(); as rule) {
+            <span class="lock-note">{{ rule | t }}</span>
+          }
+        </span>
       </div>
     }
   } @else {
     <div class="result" [class.win]="playerWon()">
       <p class="result-title">{{ playerWon() ? ('Victory!' | t) : ('Defeated' | t) }}</p>
       <button class="btn continue" type="button" (click)="continue()">
-        {{ playerWon() ? ('Advance ›' | t) : ('Back to bracket' | t) }}
+        {{ playerWon() ? ('Advance ›' | t) : (backLabel() | t) }}
       </button>
+      @if (moment(); as m) {
+        <pv-highlight-card [moment]="m" [modeLabel]="modeLabel()" />
+      } @else if (record(); as lost) {
+        <pv-coach-card [record]="lost" />
+      }
     </div>
   }
 

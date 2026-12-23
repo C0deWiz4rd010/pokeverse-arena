@@ -387,6 +387,19 @@
   color: var(--accent-2);
   font-weight: 600;
 }
+.node-note {
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.node-omen {
+  display: grid;
+  font-size: 0.76rem;
+  padding-top: 0.3rem;
+  border-top: 1px solid var(--glass-border);
+}
+.picker {
+  margin: 1rem 0;
+}
 .s-cost {
   color: var(--accent-2);
   font-weight: 700;

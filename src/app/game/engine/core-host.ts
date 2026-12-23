@@ -1,6 +1,6 @@
 import type { SeededRng } from '../../core/utils/rng';
 import type { BattleRules } from './rules';
-import type { BattleEvent, BattleSide, Field, SideIndex } from './battle-types';
+import type { BattleEvent, BattleMove, BattleSide, Field, SideIndex } from './battle-types';
 
 /** What differs between the duel and the party format. */
 export interface CoreHost {
@@ -16,6 +16,10 @@ export interface CoreHost {
    * used). Called in the order the knockouts happen, which decides a double wipe.
    */
   noteFaint(side: SideIndex): void;
+  /** Boss strike: the move as it hits this turn. */
+  moveOverride?(side: SideIndex, move: BattleMove): BattleMove;
+  /** Boss barrier: how much of `amount` damage the side's active Pokémon really takes. */
+  capDamage?(side: SideIndex, amount: number): number;
   /** Right after a damaging move's hit loop (the party format logs a KO immediately). */
   onHits?(defender: SideIndex, events: BattleEvent[]): void;
   /** After a move fully resolved (the duel ends on a faint here). */

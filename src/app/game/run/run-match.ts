@@ -4,7 +4,7 @@
  * card, the placeholder bracket match, the full {@link PlayerMatchSetup} and the carried-HP
  * conversion in both directions. Pure; the services keep the signals.
  */
-import type { AiTier, Battler } from '../engine';
+import type { AiTier, Battler, BattleRules, BossScriptId } from '../engine';
 import {
   trainerAvatar,
   type BracketMatch,
@@ -43,6 +43,10 @@ export interface RunMatchInput {
   readonly foeAce?: string;
   /** Battle seed of this attempt (`attemptSeed(matchId, attempt, runSalt)`). */
   readonly seed?: string;
+  readonly rules?: BattleRules;
+  readonly boss?: BossScriptId;
+  readonly teraLocked?: boolean;
+  readonly noSwitch?: boolean;
 }
 
 /** The full setup for a single run fight. */
@@ -59,6 +63,10 @@ export function runMatchSetup(input: RunMatchInput): PlayerMatchSetup {
     ...(input.playerStartHp ? { playerStartHp: input.playerStartHp } : {}),
     ...(input.foeAce ? { foeAce: input.foeAce } : {}),
     ...(input.seed ? { seed: input.seed } : {}),
+    ...(input.rules ? { rules: input.rules } : {}),
+    ...(input.boss ? { boss: input.boss } : {}),
+    ...(input.teraLocked ? { teraLocked: true } : {}),
+    ...(input.noSwitch ? { noSwitch: true } : {}),
   };
 }
 

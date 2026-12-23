@@ -105,7 +105,7 @@ describe('BattleComponent', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SfxService, useValue: { play } },
+        { provide: SfxService, useValue: { play, impact: () => {} } },
         {
           provide: GERMAN_BUNDLE_LOADER,
           useValue: () => Promise.resolve({ DE: {}, DE_PATTERNS: [] }),
@@ -120,7 +120,7 @@ describe('BattleComponent', () => {
               abilities: {},
             }),
         },
-        { provide: HapticsService, useValue: { fire: () => {} } },
+        { provide: HapticsService, useValue: { fire: () => {}, reducedMotion: () => false } },
         { provide: ToastService, useValue: { show: toast } },
         {
           provide: BattlerFactory,

@@ -1,0 +1,73 @@
+@let m = moment();
+<section class="hl glass" aria-labelledby="pv-hl-title">
+  <header class="hl-head">
+    <h2 id="pv-hl-title">{{ 'Play of the Battle' | t }}</h2>
+    <span class="hl-turn">{{ 'Turn {0}' | t: [m.turn] }}</span>
+  </header>
+  <div class="hl-body">
+    <div class="hl-stage" [attr.data-phase]="phase()" [class.still]="still()">
+      <div class="hl-target" [style.--power]="impact().power">
+        <span class="hl-name">{{ m.target.name | pvSpecies }}</span>
+        <span class="hl-bar" aria-hidden="true"><span [style.width.%]="hpPct()"></span></span>
+        <img
+          [src]="m.target.sprite"
+          alt=""
+          [style.filter]="m.target.hue ? 'hue-rotate(' + m.target.hue + 'deg)' : null"
+        />
+        @if (phase() === 'rest' || phase() === 'settle') {
+          <span class="hl-num" [attr.data-tier]="impact().tier">
+            -{{ lost() }}
+            @if (m.hits > 1) {
+              <small>×{{ m.hits }}</small>
+            }
+          </span>
+        }
+      </div>
+      <img
+        class="hl-attacker"
+        [src]="m.attacker.sprite"
+        alt=""
+        [style.filter]="m.attacker.hue ? 'hue-rotate(' + m.attacker.hue + 'deg)' : null"
+      />
+    </div>
+    <div class="hl-text">
+      <p class="hl-reason">{{ reason() | t }}</p>
+      <p>
+        {{
+          '{0} used {1} on {2}!'
+            | t: [m.attacker.name | pvSpecies, m.move | pvMove, m.target.name | pvSpecies]
+        }}
+      </p>
+      <ul class="hl-facts">
+        <li>{{ '{0}% of max HP' | t: [percent()] }}</li>
+        @if (m.ko) {
+          <li>{{ 'K.O.' | t }}</li>
+        }
+        @if (m.effectiveness >= 2) {
+          <li>{{ 'Super effective' | t }}</li>
+        }
+        @if (m.crit) {
+          <li>{{ 'Critical hit' | t }}</li>
+        }
+      </ul>
+      <div class="hl-actions">
+        <button
+          class="btn hl-replay"
+          type="button"
+          [attr.aria-disabled]="phase() !== 'rest' ? 'true' : null"
+          (click)="replay()"
+        >
+          {{ 'Watch again' | t }}
+        </button>
+        <button class="btn ghost hl-share" type="button" (click)="share()">
+          {{ 'Share moment' | t }}
+        </button>
+      </div>
+    </div>
+  </div>
+  <p class="sr-only" role="status">
+    @if (spoken(); as s) {
+      {{ 'Replay: {0} used {1}. {2} lost {3}% of its HP.' | t: s }}
+    }
+  </p>
+</section>

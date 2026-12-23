@@ -1,6 +1,6 @@
 /** Constants and state-free helpers that several battle-core modules need. */
 import { isStatusMove } from './move-checks';
-import type { BattleMove, BattleSide, SideIndex } from './battle-types';
+import type { BattleEvent, BattleMove, BattleSide, SideIndex } from './battle-types';
 
 /**
  * Struggle — used when a Pokémon has no PP left (or no move at all). Typeless (hits Ghosts, no
@@ -30,6 +30,11 @@ export function doesNotAffect(name: string): string {
 
 export function other(side: SideIndex): SideIndex {
   return side === 0 ? 1 : 0;
+}
+
+/** Logged when the boss barrier swallowed damage. */
+export function barrierLine(name: string): BattleEvent {
+  return { kind: 'status', text: `${name}'s barrier holds!` };
 }
 
 export function sideLabel(side: SideIndex): string {

@@ -3,7 +3,7 @@
  * structure (round of 16 → final) and match results. Kept framework-free so the
  * logic stays pure and unit-testable.
  */
-import type { AiTier, Battler, BattleRules, Terrain, Weather } from '../engine';
+import type { AiTier, Battler, BattleRules, BossScriptId, Terrain, Weather } from '../engine';
 
 /** A CPU or player competitor with a small team of engine-ready Pokémon. */
 export interface Trainer {
@@ -91,6 +91,9 @@ export interface PlayerMatchSetup {
    * match id when absent; the Daily Challenge keeps its fixed seed.
    */
   readonly seed?: string;
+  readonly boss?: BossScriptId;
+  readonly teraLocked?: boolean;
+  readonly noSwitch?: boolean;
 }
 
 /** What an interactive match reports back to its host (HP carries over for gauntlets and runs). */

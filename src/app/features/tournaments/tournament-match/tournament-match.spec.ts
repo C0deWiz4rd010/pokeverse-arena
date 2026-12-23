@@ -11,6 +11,7 @@ import {
   type PlayerMatchSetup,
 } from '../../../game/tournament';
 import { BattleFxComponent } from '../../battle/pixi/battle-fx';
+import { COACH_RUNNER } from '../../battle/coach/coach-card';
 import { TournamentMatchComponent } from './tournament-match';
 
 /** PixiJS cannot run in jsdom — a no-op layer with the same selector replaces it. */
@@ -139,8 +140,10 @@ describe('TournamentMatchComponent', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SfxService, useValue: { play } },
-        { provide: HapticsService, useValue: { fire: () => {} } },
+        { provide: SfxService, useValue: { play, impact: () => {} } },
+        { provide: HapticsService, useValue: { fire: () => {}, reducedMotion: () => false } },
+        // The search itself has its own specs.
+        { provide: COACH_RUNNER, useValue: () => () => {} },
       ],
     });
     TestBed.overrideComponent(TournamentMatchComponent, {
@@ -188,7 +191,9 @@ describe('TournamentMatchComponent', () => {
     expect(text.some((t) => t.includes('sent out Gamma'))).toBe(true);
     expect(el().querySelectorAll('.tray .ball')).toHaveLength(3);
     expect(el().querySelectorAll('pv-move-button')).toHaveLength(1);
-    expect(c.moveSlots()).toEqual([{ move: tackle, pp: Infinity, maxPp: null, locked: false }]);
+    expect(c.moveSlots()).toEqual([
+      { move: tackle, pp: Infinity, maxPp: null, locked: false, repeated: false },
+    ]);
     expect(c.canSwitch()).toBe(true);
     expect(c.canTera()).toBe(true);
   });
@@ -265,6 +270,12 @@ describe('TournamentMatchComponent', () => {
     expect(c.playerWon()).toBe(false);
     expect(logText(c)).toContain('You were knocked out…');
     expect(el().querySelector('.result.win')).toBeNull();
+    // Only a host with a bracket sends the player "back to bracket".
+    const back = () => el().querySelector('.continue')!.textContent!.trim();
+    expect(back()).toBe('Continue');
+    fixture.componentRef.setInput('backLabel', 'Back to bracket');
+    fixture.detectChanges();
+    expect(back()).toBe('Back to bracket');
     c.continue();
     // The foe's final HP is reported too (real KO counts in league standings).
     expect(outcomes).toEqual([{ playerWon: false, playerFinalHp: [0], foeFinalHp: [400] }]);
@@ -643,5 +654,69 @@ describe('TournamentMatchComponent', () => {
     c.syncSide(0);
     c.syncSide(1);
     expect(c.pHp()).toBeGreaterThan(0);
+  });
+
+  it('shows the omen instead of the rule banner and why a move is locked', async () => {
+    const roar: BattleMove = { ...tackle, name: 'Roar' };
+    const c = mount(
+      setupFor([bruiser('Alpha', { moves: [tackle, roar] })], [wall('Gamma')], {
+        rules: { omens: ['no-repeat'], inverse: true },
+      }),
+    );
+    expect(el().querySelector('.rule-banner')).toBeNull();
+    expect(el().querySelector('.omen-chip')?.textContent).toContain('Stage Fright');
+    // Every move keeps a line for the note, so none of them grows when it appears.
+    expect(el().querySelectorAll('.move-slot .lock-note')).toHaveLength(2);
+    press('1');
+    await settle();
+    expect(c.moveSlots().map((m) => m.locked)).toEqual([true, false]);
+    expect(el().querySelector('.move-slot .lock-note')?.textContent).toContain('used last turn');
+    expect(el().querySelectorAll('.move-slot .lock-note')).toHaveLength(2);
+  });
+
+  it('keeps Tera and Switch visible but off under a pact, and their keys do nothing', async () => {
+    const c = mount(
+      setupFor([bruiser('Alpha'), bruiser('Beta')], [wall('Gamma')], {
+        teraLocked: true,
+        noSwitch: true,
+      }),
+    );
+    expect(el().querySelector<HTMLButtonElement>('.tera-btn')?.disabled).toBe(true);
+    expect(el().querySelector<HTMLButtonElement>('.switch-btn')?.disabled).toBe(true);
+    expect(el().textContent).toContain('Unlit Crystal');
+    expect(el().textContent).toContain('No Retreat');
+    press('t');
+    press('s');
+    expect(c.teraArmed()).toBe(false);
+    expect(c.switchOpen()).toBe(false);
+  });
+
+  it('announces a boss strike with the barrier gone, after the barrier showed', async () => {
+    mount(setupFor([slayer('Alpha')], [mon('Gamma', { stats: { speed: 1 } })], { boss: 'fury' }));
+    expect(el().textContent).toContain('Shield holds until half HP');
+    expect(el().querySelector('.barrier-tick')).not.toBeNull();
+    // The room for the announcement is there before it, so the controls below never move.
+    expect(el().querySelector('.intent-slot')).not.toBeNull();
+    let guard = 0;
+    while (!el().querySelector('.intent-chip') && guard++ < 40) {
+      press('1');
+      await settle();
+    }
+    expect(el().querySelector('.intent-chip')?.textContent).toContain('Heavy attack next turn');
+    expect(el().querySelector('.barrier-tick')).toBeNull();
+  });
+
+  it('puts the play of the battle under Continue after a win, never the coach', async () => {
+    const c = mount(setupFor([slayer('Alpha')], [frail('Gamma')]));
+    await fightToTheEnd(c);
+    const result = [...el().querySelector('.result')!.children].map((e) => e.tagName);
+    expect(result).toEqual(['P', 'BUTTON', 'PV-HIGHLIGHT-CARD']);
+  });
+
+  it('puts the coach under Continue after a loss, never the highlight', async () => {
+    const c = mount(setupFor([frail('Alpha')], [slayer('Gamma')]));
+    await fightToTheEnd(c);
+    const result = [...el().querySelector('.result')!.children].map((e) => e.tagName);
+    expect(result).toEqual(['P', 'BUTTON', 'PV-COACH-CARD']);
   });
 });

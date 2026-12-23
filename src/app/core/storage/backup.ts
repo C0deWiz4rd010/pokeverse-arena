@@ -29,6 +29,7 @@ const OWNED_PREFIXES = [
 const RAW_STRING_KEYS: ReadonlySet<string> = new Set([
   'pv:locale',
   'pv:battle:speed',
+  'pv:battle:coach',
   'sfx:muted',
   'sfx:volume',
   'music:enabled',

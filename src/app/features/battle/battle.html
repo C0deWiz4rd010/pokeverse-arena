@@ -105,7 +105,7 @@
     @default {
       <div class="stage">
         <div class="stage-main">
-          <div class="arena">
+          <div class="arena" [class.quake]="(punch()?.impact?.power ?? 0) > 0.6">
             <!-- Weather backdrop -->
             <pv-weather-overlay [weather]="weather()" />
 
@@ -151,6 +151,7 @@
                 [class.shake]="shakeSide() === 1"
                 [class.flash]="flashSide() === 1"
                 [class.crit]="critSide() === 1"
+                [style.--power]="punch()?.side === 1 ? punch()!.impact.power : 0"
                 [class.fainted]="winner() === 0"
               >
                 @if (critSide() === 1) {
@@ -198,7 +199,7 @@
                       [style.width.%]="oppHpPct()"
                     ></span>
                     <span class="kp"
-                      >{{ oppHp() }} / {{ oppMaxHp() }} <small>{{ 'KP' | t }}</small></span
+                      >{{ oppHp() }} / {{ oppMaxHp() }} <small>{{ 'HP' | t }}</small></span
                     >
                   </div>
                 </div>
@@ -225,6 +226,7 @@
                 [class.shake]="shakeSide() === 0"
                 [class.flash]="flashSide() === 0"
                 [class.crit]="critSide() === 0"
+                [style.--power]="punch()?.side === 0 ? punch()!.impact.power : 0"
                 [class.fainted]="winner() === 1"
               >
                 <img
@@ -285,7 +287,7 @@
                       [style.width.%]="playerHpPct()"
                     ></span>
                     <span class="kp"
-                      >{{ playerHp() }} / {{ playerMaxHp() }} <small>{{ 'KP' | t }}</small></span
+                      >{{ playerHp() }} / {{ playerMaxHp() }} <small>{{ 'HP' | t }}</small></span
                     >
                   </div>
                 </div>
@@ -348,6 +350,9 @@
                   <pv-icon name="swords" /> {{ 'New battle' | t }}
                 </button>
               </div>
+              @if (moment(); as m) {
+                <pv-highlight-card [moment]="m" modeLabel="Quick battle" [dailyKey]="dailyKey()" />
+              }
             </div>
           }
         </div>

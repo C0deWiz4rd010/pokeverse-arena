@@ -12,10 +12,12 @@ import {
   type LogLine,
 } from './battle-presenter';
 import type { BattleFxComponent } from './pixi/battle-fx';
+import type { Impact } from '../../game/battle/impact';
+import type { VoiceSpec } from '../../game/battle/impact-voice';
 
 const fxStub = () => ({
   cast: vi.fn<(side: SideIndex, type: string) => void>(),
-  impact: vi.fn<(side: SideIndex, type: string, crit?: boolean) => void>(),
+  impact: vi.fn<(side: SideIndex, type: string, crit?: boolean, power?: number) => void>(),
   chip: vi.fn<(side: SideIndex) => void>(),
   setTimeScale: vi.fn<(scale: number) => void>(),
 });
@@ -50,6 +52,9 @@ type Internals = {
   fHp: WritableSignal<number>;
   fMax: WritableSignal<number>;
   pHpPct: () => number;
+  punch: () => { side: SideIndex; impact: Impact } | null;
+  shakeSide: () => SideIndex | null;
+  flashSide: () => SideIndex | null;
 };
 
 const move = (side: SideIndex): BattleEvent => ({
@@ -73,17 +78,24 @@ describe('BattlePresenterBase', () => {
   let fixture: ComponentFixture<PresenterHost>;
   let play: Mock<(name: string) => void>;
   let fire: Mock<(pattern: string) => void>;
+  let thump: Mock<(spec: VoiceSpec) => void>;
+  let reducedMotion: boolean;
 
   beforeEach(() => {
     localStorage.removeItem('pv:battle:speed');
     vi.useFakeTimers();
     play = vi.fn();
     fire = vi.fn();
+    thump = vi.fn();
+    reducedMotion = false;
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SfxService, useValue: { play } },
-        { provide: HapticsService, useValue: { fire } },
+        { provide: SfxService, useValue: { play, impact: thump } },
+        {
+          provide: HapticsService,
+          useValue: { fire, reducedMotion: () => reducedMotion },
+        },
       ],
     });
   });
@@ -143,7 +155,7 @@ describe('BattlePresenterBase', () => {
     expect(c.fxSpy.impact).toHaveBeenCalledTimes(2);
     expect(c.fxSpy.impact.mock.calls.map(([side]) => side)).toEqual([1, 0]);
     expect(c.fxSpy.chip).toHaveBeenCalledTimes(3);
-    expect(sounds().filter((s) => s === 'hit')).toHaveLength(2);
+    expect(thump).toHaveBeenCalledTimes(2);
     expect(sounds().filter((s) => s === 'down')).toHaveLength(3);
     expect(fire.mock.calls.filter(([p]) => p === 'impact')).toHaveLength(2);
     expect(c.floats().map((f) => f.cls)).toEqual([]); // all faded by now
@@ -192,6 +204,87 @@ describe('BattlePresenterBase', () => {
     expect(c.floats()).toEqual([]);
     // The skip covered that batch only.
     expect(c.skipping()).toBe(false);
+  });
+
+  it('holds the hit stop before the HP drops, then shakes with a sized number', async () => {
+    const c = mount();
+    const done = c.playEvents([move(0), dmg(1, 80)]);
+    await vi.advanceTimersByTimeAsync(520); // the move beat: contact
+    expect(c.flashSide()).toBe(1);
+    expect(thump).toHaveBeenCalledTimes(1);
+    expect(c.shakeSide()).toBeNull();
+    expect(c.fHp()).toBe(100);
+    const freeze = thump.mock.calls[0]![0].impact.freezeMs;
+    await vi.advanceTimersByTimeAsync(freeze);
+    expect(c.fHp()).toBe(80);
+    expect(c.shakeSide()).toBe(1);
+    expect(c.punch()?.side).toBe(1);
+    expect(c.floats().map((f) => f.cls)).toEqual(['normal tier-solid']);
+    expect(c.fxSpy.impact).toHaveBeenCalledWith(1, 'normal', false, c.punch()!.impact.power);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(c.punch()).toBeNull();
+  });
+
+  it('has no hit stop with reduced motion', async () => {
+    reducedMotion = true;
+    const c = mount();
+    const done = c.playEvents([move(0), dmg(1, 80)]);
+    await vi.advanceTimersByTimeAsync(520);
+    expect(c.fHp()).toBe(80);
+    await vi.runAllTimersAsync();
+    await done;
+  });
+
+  it('resolves the hit stop when the turn is skipped', async () => {
+    const c = mount();
+    c.busy.set(true);
+    const done = c.playEvents([move(0), dmg(1, 40)]);
+    await vi.advanceTimersByTimeAsync(520);
+    c.skipTurn();
+    await done;
+    expect(c.fHp()).toBe(40);
+    expect(c.punch()).toBeNull();
+    expect(c.fxSpy.impact).not.toHaveBeenCalled();
+  });
+
+  it('gives a hit that takes nothing only a dull thud', async () => {
+    const c = mount();
+    const done = c.playEvents([
+      move(0),
+      { ...(dmg(1, 100) as Extract<BattleEvent, { kind: 'damage' }>), effectiveness: 2 },
+    ]);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(thump.mock.calls[0]![0].impact.effect).toBe('immune');
+    expect(c.fxSpy.impact).not.toHaveBeenCalled();
+    expect(fire).not.toHaveBeenCalled();
+    expect(c.log().map((l) => l.text)).toEqual(['Alpha used Tackle!']);
+  });
+
+  it('says an immunity and does not shake', async () => {
+    const c = mount();
+    const done = c.playEvents([
+      move(0),
+      { ...(dmg(1, 100) as Extract<BattleEvent, { kind: 'damage' }>), effectiveness: 0 },
+    ]);
+    await vi.advanceTimersByTimeAsync(520);
+    expect(c.shakeSide()).toBeNull();
+    expect(c.flashSide()).toBeNull();
+    await vi.runAllTimersAsync();
+    await done;
+    expect(c.log().at(-1)!.text).toBe("It doesn't affect the foe…");
+  });
+
+  it('logs the boss phase and intent lines', async () => {
+    const c = mount();
+    const done = c.playEvents([
+      { kind: 'phase', side: 1, script: 'fury', text: 'Beta flies into a fury!' },
+      { kind: 'intent', side: 1, move: 'hyper-beam', type: 'normal', text: 'Beta gathers power!' },
+    ]);
+    await vi.runAllTimersAsync();
+    await done;
+    expect(c.log().map((l) => l.text)).toEqual(['Beta flies into a fury!', 'Beta gathers power!']);
   });
 
   it('ignores a skip when no turn is playing', () => {

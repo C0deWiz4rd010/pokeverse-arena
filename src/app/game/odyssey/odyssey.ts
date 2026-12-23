@@ -7,7 +7,16 @@
  * Pure logic + data — the feature service orchestrates, this module decides.
  */
 import { SeededRng } from '../../core/utils/rng';
-import { HELD_ITEMS, type ItemId, type Terrain, type Weather } from '../engine';
+import { foeLevelBonus, type PactId } from '../run/pacts';
+import { PHASED_BOSS_BONUS, odysseyBossScript, odysseyOmen } from '../run/run-rules';
+import {
+  HELD_ITEMS,
+  type BossScriptId,
+  type ItemId,
+  type OmenId,
+  type Terrain,
+  type Weather,
+} from '../engine';
 import { relicById, type RelicId } from '../spire/relics';
 import { appStore } from '../../core/storage/envelope-store';
 
@@ -125,29 +134,29 @@ export function waveKind(wave: number): WaveKind {
 export const LEVEL_CAP = 100;
 
 /** Level bonus of an elite / boss wave on top of the curve. */
-function kindBonus(kind: WaveKind): number {
-  return kind === 'elite' ? 2 : kind === 'boss' ? 4 : 0;
+function kindBonus(kind: WaveKind, bossBonus: number): number {
+  return kind === 'elite' ? 2 : kind === 'boss' ? bossBonus : 0;
 }
 
 /**
  * The uncapped foe level: brisk early, then steady; every completed loop of the biomes
  * adds a hard +15. Past {@link LEVEL_CAP} the surplus turns into stat boosts instead.
  */
-export function rawFoeLevel(wave: number, kind: WaveKind = 'wild'): number {
-  return 12 + Math.floor(wave * 1.6) + loopForWave(wave) * 15 + kindBonus(kind);
+export function rawFoeLevel(wave: number, kind: WaveKind = 'wild', bossBonus = 4): number {
+  return 12 + Math.floor(wave * 1.6) + loopForWave(wave) * 15 + kindBonus(kind, bossBonus);
 }
 
 /** Foe level curve, capped at {@link LEVEL_CAP} after the elite/boss bonus. */
-export function foeLevel(wave: number, kind: WaveKind = 'wild'): number {
-  return Math.min(LEVEL_CAP, rawFoeLevel(wave, kind));
+export function foeLevel(wave: number, kind: WaveKind = 'wild', bossBonus = 4): number {
+  return Math.min(LEVEL_CAP, rawFoeLevel(wave, kind, bossBonus));
 }
 
 /**
  * Stat multiplier that keeps the march scaling once foes hit the level cap (around wave
  * 55): +1% per level above the cap, plus +10% per completed loop.
  */
-export function foeStatBoost(wave: number, kind: WaveKind = 'wild'): number {
-  const surplus = Math.max(0, rawFoeLevel(wave, kind) - LEVEL_CAP);
+export function foeStatBoost(wave: number, kind: WaveKind = 'wild', bossBonus = 4): number {
+  const surplus = Math.max(0, rawFoeLevel(wave, kind, bossBonus) - LEVEL_CAP);
   return 1 + surplus * 0.01 + loopForWave(wave) * 0.1;
 }
 
@@ -164,6 +173,8 @@ export interface WaveSpec {
   /** Dex ids of the foe team (distinct; the guardian last on boss waves). */
   readonly species: readonly number[];
   readonly level: number;
+  /** The level without a pact: what a catch is measured against. */
+  readonly baseLevel: number;
   /** Chance (0–1) a thrown ball keeps the dazed lead foe after victory. */
   readonly catchChance: number;
   /** Completed loops of the biome cycle (0 on the first lap). */
@@ -172,15 +183,26 @@ export interface WaveSpec {
   readonly statBoost: number;
   /** Held items for the first foes (from the second loop on). */
   readonly items: readonly ItemId[];
+  /** The phase of a guardian's ace (ruleset 1 only). */
+  readonly boss?: BossScriptId;
+  /** A rule twist for both sides (ruleset 1 only). */
+  readonly omen?: OmenId;
+}
+
+/** The rules a march is played under (absent: a run from before ruleset 1). */
+export interface WaveRules {
+  readonly pacts: readonly PactId[];
 }
 
 /** The fully deterministic spec for a wave of a seeded run. */
-export function waveSpec(wave: number, seed: string): WaveSpec {
+export function waveSpec(wave: number, seed: string, rules?: WaveRules): WaveSpec {
   const rng = new SeededRng(`${seed}-w${wave}`);
   const biome = biomeForWave(wave);
   const kind = waveKind(wave);
   const loop = loopForWave(wave);
-  const level = foeLevel(wave, kind);
+  const bossBonus = rules ? PHASED_BOSS_BONUS : 4;
+  const baseLevel = foeLevel(wave, kind, bossBonus);
+  const level = Math.min(LEVEL_CAP, baseLevel + (rules ? foeLevelBonus(rules.pacts) : 0));
   const size = foeTeamSize(wave, kind);
   const pool = rng.shuffle([...biome.pool]);
   let species: number[];
@@ -192,16 +214,23 @@ export function waveSpec(wave: number, seed: string): WaveSpec {
   const items =
     loop > 0 ? rng.shuffle([...ITEM_POOL]).slice(0, Math.min(species.length, loop + 1)) : [];
   const catchChance = kind === 'wild' ? 0.65 : kind === 'elite' ? 0.45 : 0.25;
+  const boss = rules && kind === 'boss' ? odysseyBossScript(biome.id) : undefined;
+  const omen = rules
+    ? odysseyOmen(seed, wave, { kind, loop, script: boss, pacts: rules.pacts })
+    : undefined;
   return {
     wave,
     kind,
     biome,
     species,
     level,
+    baseLevel,
     catchChance,
     loop,
-    statBoost: foeStatBoost(wave, kind),
+    statBoost: foeStatBoost(wave, kind, bossBonus),
     items,
+    ...(boss ? { boss } : {}),
+    ...(omen ? { omen } : {}),
   };
 }
 

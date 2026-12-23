@@ -11,6 +11,7 @@ import {
   toggleTrickRoom,
 } from './field-changes';
 import { heal } from './health';
+import { hasOmen } from './omens';
 import { applyMoveBoosts } from './stat-changes';
 import { REST_SLEEP_TURNS } from './status';
 import { confuse, inflictStatus } from './status-changes';
@@ -23,6 +24,7 @@ import type { BattleEvent, BattleMove, SideIndex } from './battle-types';
 function rest(host: CoreHost, side: SideIndex, events: BattleEvent[]): boolean {
   const s = host.active(side);
   if (s.currentHp >= s.maxHp || s.status === 'sleep') return false;
+  if (hasOmen(host.rules, 'no-healing')) return false;
   if (terrainBlocksStatus(host.field.terrain, 'sleep', battlerGrounded(s))) return false;
   const ability = abilityById(s.battler.ability);
   if (ability?.statusImmunity === 'all' || ability?.statusImmunity === 'sleep') return false;

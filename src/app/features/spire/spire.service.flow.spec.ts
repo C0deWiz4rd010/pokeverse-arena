@@ -162,6 +162,17 @@ describe('SpireService battle flow', () => {
       expect(svc.toast()).toContain('was tamed');
     });
 
+    it('a pact raises the chimera in the fight, not the one that is tamed', async () => {
+      const svc = await started();
+      await svc.chooseNode(
+        battleNode('boss', { fusion: { head: 6, body: 150 }, level: 43, baseLevel: 40 }),
+      );
+      expect(svc.setup()!.foeTeam.at(-1)!.level).toBe(45);
+      svc.onBattleFinished({ playerWon: true, playerFinalHp: [100, 100] });
+      await svc.chooseReward(svc.rewards()[0]!);
+      expect(svc.partyView()[2]!.mon.level).toBe(42);
+    });
+
     it('a full party turns the chimera into coins', async () => {
       const svc = await started([mon(1), mon(2), mon(3)]);
       for (const id of [20, 21, 22]) {

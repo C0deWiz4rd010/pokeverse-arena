@@ -35,7 +35,7 @@ describe('fixes from the play-through', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: SfxService, useValue: { play: vi.fn() } },
+        { provide: SfxService, useValue: { play: vi.fn(), impact: vi.fn() } },
         { provide: BattleService, useValue: {} },
         {
           provide: PokeApiClient,

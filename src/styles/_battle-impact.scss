@@ -1,0 +1,84 @@
+// How hard a hit looks: number size for the three battle views, shake and quake for two of them.
+
+@mixin tiers {
+  .tier-light {
+    --dmg-k: 0.85;
+  }
+  .tier-heavy {
+    --dmg-k: 1.25;
+  }
+  .tier-massive {
+    --dmg-k: 1.5;
+  }
+}
+
+// Quick Battle and party matches; `--power` (0–1) is set on the fighter that was hit.
+@mixin party {
+  .dmg-float {
+    font-size: calc(var(--dmg-base, 1.5rem) * var(--dmg-k, 1));
+    max-width: 100%;
+    white-space: nowrap;
+  }
+  // room for the rise: the arena clips what leaves it
+  .fighter.foe .dmg-float {
+    top: max(6%, 3rem);
+  }
+  .dmg-float.resist {
+    --dmg-base: 1.3rem;
+  }
+  .dmg-float.super {
+    --dmg-base: 1.7rem;
+  }
+  .dmg-float.crit {
+    --dmg-base: 1.8rem;
+  }
+  @include tiers;
+
+  .fighter.shake {
+    animation: impact-shake calc(0.34s / var(--battle-speed, 1)) linear;
+  }
+  .arena.quake {
+    animation: impact-quake calc(0.3s / var(--battle-speed, 1)) linear;
+  }
+  @keyframes impact-shake {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    20% {
+      translate: calc(-3px - var(--power, 0) * 9px) 0;
+    }
+    45% {
+      translate: calc(3px + var(--power, 0) * 9px) 0;
+    }
+    70% {
+      translate: calc(-2px - var(--power, 0) * 5px) 0;
+    }
+  }
+  @keyframes impact-quake {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    25% {
+      translate: 0 -4px;
+    }
+    50% {
+      translate: 0 4px;
+    }
+    75% {
+      translate: 0 -2px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fighter.shake,
+    .arena.quake {
+      animation: none;
+    }
+    // the global rule cuts every animation to nothing: a fade would end invisible at once
+    .dmg-float {
+      animation: none;
+      transform: translateX(-50%);
+    }
+  }
+}

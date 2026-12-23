@@ -1,0 +1,159 @@
+<ng-template #choice let-c>
+  @switch (label(c)) {
+    @case ('move') {
+      {{ c.move | pvMove }}
+    }
+    @case ('tera') {
+      {{ '{0} with Terastallization' | t: [c.move | pvMove] }}
+    }
+    @case ('pivot') {
+      {{ '{0}, then switch to {1}' | t: [c.move | pvMove, c.pivotName | pvSpecies] }}
+    }
+    @case ('switch') {
+      {{ 'Switch to {0}' | t: [c.name | pvSpecies] }}
+    }
+    @case ('send') {
+      {{ 'Send in {0}' | t: [c.name | pvSpecies] }}
+    }
+  }
+</ng-template>
+
+@if (!on()) {
+  <button class="btn coach-ask" type="button" (click)="toggle(true)">
+    {{ 'Ask the coach' | t }}
+  </button>
+} @else if (result()?.kind !== 'unavailable') {
+  <section class="coach glass" aria-labelledby="pv-coach-title">
+    <header class="coach-head">
+      <h2 id="pv-coach-title">{{ 'Battle coach' | t }}</h2>
+      <button class="btn ghost coach-off" type="button" (click)="toggle(false)">
+        {{ 'Turn coach off' | t }}
+      </button>
+    </header>
+
+    @if (advice(); as a) {
+      <p class="coach-turn">{{ 'Turning point: turn {0}' | t: [a.turn] }}</p>
+      <p>{{ '{0} against {1}' | t: [a.me | pvSpecies, a.foe | pvSpecies] }}</p>
+      <dl class="coach-choices">
+        @for (
+          side of [
+            { term: 'You chose', choice: a.actual, wins: a.winsActual },
+            { term: 'Better', choice: a.better, wins: a.winsBetter },
+          ];
+          track side.term
+        ) {
+          <div>
+            <dt>{{ side.term | t }}</dt>
+            <dd class="coach-choice">
+              <ng-container
+                *ngTemplateOutlet="choice; context: { $implicit: side.choice }"
+              ></ng-container>
+            </dd>
+            <dd>
+              <span class="coach-bar" aria-hidden="true">
+                <span [style.width.%]="(side.wins / a.samples) * 100"></span>
+              </span>
+              {{ '{0} of {1} test replays won' | t: [side.wins, a.samples] }}
+            </dd>
+          </div>
+        }
+      </dl>
+      @let why = a.reason;
+      <p>
+        @switch (why.kind) {
+          @case ('ko-sure') {
+            @if (why.accuracy < 100) {
+              {{
+                '{0} would always have knocked out {1}, if it hits ({2}% accuracy).'
+                  | t: [moveOf(a.better) | pvMove, a.foe | pvSpecies, why.accuracy]
+              }}
+            } @else {
+              {{
+                '{0} would always have knocked out {1}.'
+                  | t: [moveOf(a.better) | pvMove, a.foe | pvSpecies]
+              }}
+            }
+          }
+          @case ('ko-chance') {
+            {{
+              '{0} would have knocked out {1} in {2} of 16 cases.'
+                | t: [moveOf(a.better) | pvMove, a.foe | pvSpecies, why.rolls]
+            }}
+          }
+          @case ('more-damage') {
+            {{
+              '{0} deals about {1} damage to {2}; {3} deals about {4}.'
+                | t
+                  : [
+                      moveOf(a.better) | pvMove,
+                      why.alt,
+                      a.foe | pvSpecies,
+                      moveOf(a.actual) | pvMove,
+                      why.actual,
+                    ]
+            }}
+          }
+          @case ('takes-less') {
+            {{
+              '{0} takes less from {1}: about {2}% of its HP instead of {3}%.'
+                | t: [nameOf(a.better) | pvSpecies, a.foe | pvSpecies, why.altPct, why.actualPct]
+            }}
+            @if (why.assumed) {
+              {{ 'This assumes attacks you have not seen yet.' | t }}
+            }
+          }
+          @case ('hits-weakness') {
+            {{
+              '{0} has a super effective attack against {1}.'
+                | t: [nameOf(a.better) | pvSpecies, a.foe | pvSpecies]
+            }}
+          }
+          @case ('replays-only') {
+            {{ 'No single number explains it, but the test replays went clearly better.' | t }}
+          }
+        }
+      </p>
+      <p class="coach-note">{{ 'Test replays, assuming you play on well.' | t }}</p>
+      <details>
+        <summary>{{ 'What the coach knows' | t }}</summary>
+        <p>
+          {{
+            "Your team, the foe's Pokémon and the moves you have seen. Everything else is guessed anew in each test replay, including future luck."
+              | t
+          }}
+        </p>
+      </details>
+    }
+
+    <div role="status">
+      @if (result(); as r) {
+        @switch (r.kind) {
+          @case ('advice') {
+            <span class="sr-only">{{ 'The coach has something to say.' | t }}</span>
+          }
+          @case ('matchup') {
+            <p>
+              {{
+                'This matchup was against you from the start: {0} of {1} test replays won.'
+                  | t: [r.wins, r.samples]
+              }}
+            </p>
+          }
+          @case ('luck') {
+            <p>{{ luckText[r.event] | t: [r.turn] }}</p>
+          }
+          @case ('none') {
+            <p>{{ 'I found no single choice that clearly would have changed this fight.' | t }}</p>
+          }
+        }
+      }
+    </div>
+
+    @if (!result()) {
+      <p>{{ 'Looking at the fight again…' | t }}</p>
+      <span class="coach-bar" aria-hidden="true">
+        <span [style.width.%]="progress() * 100"></span>
+      </span>
+    }
+  </section>
+}

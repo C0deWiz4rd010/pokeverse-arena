@@ -17,6 +17,7 @@ import { freshHazards, type HazardKind, type HazardState } from './hazards';
 import { freshScreens, type ScreenKind, type Screens } from './field-effects';
 import type { AbilityId } from './abilities';
 import type { ItemId } from './items';
+import type { BossScriptId } from './boss';
 
 export type DamageClass = 'physical' | 'special' | 'status';
 
@@ -312,6 +313,8 @@ export type BattleEvent =
   | { kind: 'substitute'; side: SideIndex; up: boolean; text: string }
   | { kind: 'tera'; side: SideIndex; type: PokemonType; text: string }
   | { kind: 'faint'; side: SideIndex; name: string }
+  | { kind: 'phase'; side: SideIndex; script: BossScriptId; text: string }
+  | { kind: 'intent'; side: SideIndex; move: string; type: PokemonType; text: string }
   | { kind: 'end'; winner: SideIndex; loser: SideIndex };
 
 export interface BattleState {
