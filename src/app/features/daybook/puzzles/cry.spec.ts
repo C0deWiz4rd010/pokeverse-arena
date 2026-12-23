@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { generationOfDexId } from '../../../core/utils/dex';
 import { TRAITS } from '../../../game/modes/daybook/page.testing';
 import { CryPuzzleComponent } from './cry';
-import { mount, page, setUp } from './puzzle.testing';
+import { mediaFile, mount, page, setUp } from './puzzle.testing';
 
 describe('CryPuzzleComponent', () => {
   /** A species outside the answer's family, different from every id already used. */
@@ -70,7 +70,7 @@ describe('CryPuzzleComponent', () => {
 
   it('says when the cry cannot be had and fetches it again', async () => {
     let fail = true;
-    vi.stubGlobal('fetch', () => Promise.resolve(new Response('x', { status: fail ? 404 : 200 })));
+    vi.stubGlobal('fetch', () => Promise.resolve(mediaFile(!fail)));
     const view = await open();
     expect(view.el.textContent).toContain("The cry can't be played.");
     fail = false;

@@ -14,9 +14,15 @@ import { loaders } from '../daybook.testing';
 export const DAY = '2026-12-23';
 export const page = () => buildPage(daybookSeed(DAY), DAY, TRAITS, 'en');
 
+/**
+ * A picture or cry that arrives without a real stream: reading a `Response` body takes an
+ * unknown number of turns of the event loop, so `settle` could not wait for it reliably.
+ */
+export const mediaFile = (ok = true) => ({ ok, blob: () => Promise.resolve(new Blob(['x'])) });
+
 /** Call in `beforeEach`: media and data come from stubs. */
 export function setUp(): void {
-  vi.stubGlobal('fetch', () => Promise.resolve(new Response('x')));
+  vi.stubGlobal('fetch', () => Promise.resolve(mediaFile()));
   let n = 0;
   URL.createObjectURL = vi.fn(() => `blob:${n++}`);
   URL.revokeObjectURL = vi.fn();
@@ -53,6 +59,7 @@ export async function mount<T>(
   instance.announce.subscribe((text) => said.push(text));
   const settle = async () => {
     await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
     await fixture.whenStable();
   };

@@ -2,7 +2,6 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { I18nService } from '../../../core/i18n/i18n.service';
 import { makePartyMon } from '../../../game/rpg/party';
 import { TeamBuilderService } from '../../team-builder/team-builder.service';
 import { RpgService } from '../rpg.service';
@@ -28,11 +27,6 @@ describe('TeamExportComponent', () => {
         { provide: TeamBuilderService, useValue: { ready: Promise.resolve(), team, pending: signal([]), stored, holds: () => false, addStored } },
       ],
     });
-    // On the CI machine (never locally) this file starts in German; the log is to find out why.
-    const start = { stored: localStorage.getItem('pv:locale'), keys: Object.keys(localStorage), languages: navigator.languages, html: document.documentElement.lang };
-    const i18n = TestBed.inject(I18nService);
-    console.log('LOCALE', JSON.stringify({ ...start, locale: i18n.locale(), pending: i18n.pending() }));
-    void i18n.set('en');
   });
 
   async function open(): Promise<{ fixture: ComponentFixture<TeamExportComponent>; boxes: () => HTMLInputElement[] }> {
