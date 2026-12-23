@@ -43,7 +43,7 @@ describe('SiteNavComponent', () => {
     el.remove();
   });
 
-  it('shows five labelled items: three disclosures and two plain links', () => {
+  it('shows five labelled items: four disclosures and one plain link', () => {
     const triggers = Array.from(el.querySelectorAll('nav .trigger'));
     expect(triggers.map((t) => t.textContent!.trim())).toEqual([
       'Pokédex',
@@ -52,12 +52,12 @@ describe('SiteNavComponent', () => {
       'Lab',
       'Profile',
     ]);
-    expect(triggers.map((t) => t.tagName)).toEqual(['BUTTON', 'BUTTON', 'A', 'BUTTON', 'A']);
+    expect(triggers.map((t) => t.tagName)).toEqual(['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON', 'A']);
     expect(el.querySelector('[role="menu"], [role="menuitem"]')).toBeNull();
   });
 
   it('wires each button to its list and describes every page', () => {
-    for (const id of ['pokedex', 'battle', 'lab']) {
+    for (const id of ['pokedex', 'battle', 'adventure', 'lab']) {
       expect(button(id).getAttribute('aria-controls')).toBe(`nav-${id}`);
       expect(button(id).getAttribute('aria-expanded')).toBe('false');
       expect(list(id).hidden).toBe(true);
@@ -188,10 +188,11 @@ describe('SiteNavComponent', () => {
     );
     await settle();
     expect(el.querySelector('button')).toBeNull();
-    expect(openLists()).toBe(3);
+    expect(openLists()).toBe(4);
     expect(Array.from(el.querySelectorAll('h2.heading'), (h) => h.textContent!.trim())).toEqual([
       'Pokédex',
       'Battle',
+      'Adventure',
       'Lab',
     ]);
     expect(list('lab').getAttribute('aria-labelledby')).toBe('nav-lab-heading');

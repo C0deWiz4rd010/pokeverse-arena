@@ -4,7 +4,7 @@ import { PokeApiClient } from '../../../core/api/pokeapi.client';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { makePartyMon } from '../../../game/rpg/party';
 import { BattleService } from '../../battle/battle.service';
-import type { PadState } from '../overworld/gamepad';
+import type { PadState } from '../../../core/input/gamepad';
 import { RpgService } from '../rpg.service';
 import { BoardPanelComponent } from './board-panel';
 import { CampPanelComponent } from './camp-panel';

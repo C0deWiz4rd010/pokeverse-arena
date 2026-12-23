@@ -63,3 +63,16 @@ describe('SeededRng', () => {
     expect(dailySeed('x')).toBe(dailySeed('x'));
   });
 });
+
+describe('SeededRng snapshot', () => {
+  it('continues the same sequence after restore', () => {
+    for (const seed of [0, 12345, 0xffffffff, 'daily-2026-12-23']) {
+      const rng = new SeededRng(seed);
+      for (let i = 0; i < 20; i++) {
+        const copy = SeededRng.restore(rng.snapshot);
+        expect(copy.next()).toBe(rng.next());
+        expect(copy.snapshot).toBe(rng.snapshot);
+      }
+    }
+  });
+});

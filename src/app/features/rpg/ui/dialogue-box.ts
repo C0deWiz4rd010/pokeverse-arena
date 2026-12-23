@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { RpgService } from '../rpg.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { INPUT_HUB, type InputPress } from '../overworld/input-hub';
+import { INPUT_HUB, type InputPress } from '../../../core/input/input-hub';
 import { isCast } from '../../../game/rpg/cast';
 import { FaceComponent } from './face';
 

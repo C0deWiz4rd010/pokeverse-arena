@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { PadState } from '../overworld/gamepad';
+import type { PadState } from '../../../core/input/gamepad';
 import { drivePadLayer } from './pad-navigation';
 
 const state = (part: Partial<PadState>): PadState => ({

@@ -1,12 +1,27 @@
 import { InjectionToken, inject } from '@angular/core';
-import { OverlayService } from '../../../core/ui/modal/overlay.service';
+import { OverlayService } from '../ui/modal/overlay.service';
 import type { PadState } from './gamepad';
 
-export type InputAction = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'cancel' | 'menu' | 'run' | 'map';
+export type InputAction =
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'confirm'
+  | 'cancel'
+  | 'menu'
+  | 'run'
+  | 'map';
 
 /** Who may own the input, lowest first. `overlay` is any app dialog: it takes everything away. */
 export type InputLevel = 'overworld' | 'dialogue' | 'menu' | 'battle' | 'overlay';
-const RANK: Record<InputLevel, number> = { overworld: 0, dialogue: 1, menu: 2, battle: 3, overlay: 4 };
+const RANK: Record<InputLevel, number> = {
+  overworld: 0,
+  dialogue: 1,
+  menu: 2,
+  battle: 3,
+  overlay: 4,
+};
 
 /** One press from the keyboard or the touch controls. */
 export interface InputPress {
@@ -32,11 +47,27 @@ export interface InputContext {
 }
 
 const KEY_ACTION: Record<string, InputAction> = {
-  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
-  w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right',
-  Enter: 'confirm', ' ': 'confirm', z: 'confirm', Z: 'confirm',
-  Escape: 'cancel', x: 'cancel', X: 'cancel',
-  m: 'map', M: 'map',
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  w: 'up',
+  s: 'down',
+  a: 'left',
+  d: 'right',
+  W: 'up',
+  S: 'down',
+  A: 'left',
+  D: 'right',
+  Enter: 'confirm',
+  ' ': 'confirm',
+  z: 'confirm',
+  Z: 'confirm',
+  Escape: 'cancel',
+  x: 'cancel',
+  X: 'cancel',
+  m: 'map',
+  M: 'map',
 };
 
 /**
@@ -82,7 +113,7 @@ export class InputHub {
 
   /** The level that owns the input now; null when nobody does. */
   level(): InputLevel | null {
-    return this.overlayOpen() ? 'overlay' : this.top()?.level ?? null;
+    return this.overlayOpen() ? 'overlay' : (this.top()?.level ?? null);
   }
 
   /** A press of an on-screen control. */
@@ -134,7 +165,12 @@ export class InputHub {
     if (shielded || this.overlayOpen() || isTyping(e.target)) return;
     // Enter/Space on a focused button or link belongs to that control
     if ((e.key === 'Enter' || e.key === ' ') && isControl(e.target)) return;
-    const used = this.top()?.press({ action: KEY_ACTION[e.key] ?? null, key: e.key, repeat: e.repeat, source: 'key' });
+    const used = this.top()?.press({
+      action: KEY_ACTION[e.key] ?? null,
+      key: e.key,
+      repeat: e.repeat,
+      source: 'key',
+    });
     if (used) e.preventDefault();
   };
 
@@ -161,10 +197,19 @@ export const INPUT_HUB = new InjectionToken<InputHub>('rpg input hub', {
 /** True when the key press belongs to a text field (never steer or interact from there). */
 export function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
-  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+  return (
+    !!el &&
+    (el.tagName === 'INPUT' ||
+      el.tagName === 'TEXTAREA' ||
+      el.tagName === 'SELECT' ||
+      el.isContentEditable)
+  );
 }
 
 /** True when the key press lands on a control that reacts to Enter/Space itself. */
 export function isControl(t: EventTarget | null): boolean {
-  return t instanceof Element && !!t.closest('button, a[href], input, select, textarea, summary, [role="button"], [role="tab"]');
+  return (
+    t instanceof Element &&
+    !!t.closest('button, a[href], input, select, textarea, summary, [role="button"], [role="tab"]')
+  );
 }

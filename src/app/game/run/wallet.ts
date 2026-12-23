@@ -1,8 +1,9 @@
 /**
  * The trainer's coin wallet — one balance instead of three unrelated pots. Every mode that
  * pays out meta coins feeds it: Arena gym and gauntlet rewards (`arena:coins`), the coins
- * banked at the end of every Spire climb (`spire:meta.bankedCoins`) and lifetime tournament
- * prizes (`tournaments:stats.prizes`, which — unlike the 30-run history — never shrink).
+ * banked at the end of every Spire climb (`spire:meta.bankedCoins`), lifetime tournament
+ * prizes (`tournaments:stats.prizes`, which — unlike the 30-run history — never shrink) and
+ * the daily and milestone rewards of the other modes (`modes:coins.total`).
  *
  * The balance is derived from those sources, so nothing has to be migrated and no source can
  * drift from the total. The spending side (a cross-mode shop) comes later; when it does, a
@@ -10,6 +11,7 @@
  */
 import type { KeyValueStore } from '../../core/storage/envelope-store';
 import { asCount } from '../../core/storage/guards';
+import { EMPTY_LEDGER, MODES_COINS_KEY, asLedger } from '../modes/rewards';
 import { loadMeta } from '../spire/meta';
 import { loadLifetime } from '../tournament/history';
 
@@ -17,6 +19,7 @@ export interface WalletSources {
   readonly arena: number;
   readonly spire: number;
   readonly tournaments: number;
+  readonly modes: number;
 }
 
 export interface Wallet extends WalletSources {
@@ -32,7 +35,8 @@ export function walletOf(sources: WalletSources): Wallet {
   const arena = clean(sources.arena);
   const spire = clean(sources.spire);
   const tournaments = clean(sources.tournaments);
-  return { arena, spire, tournaments, total: arena + spire + tournaments };
+  const modes = clean(sources.modes);
+  return { arena, spire, tournaments, modes, total: arena + spire + tournaments + modes };
 }
 
 /** Read the wallet from storage (every source validated). */
@@ -41,5 +45,6 @@ export function readWallet(store: Pick<KeyValueStore, 'read'>): Wallet {
     arena: store.read<number>(ARENA_COINS_KEY, 0, asCount),
     spire: loadMeta().bankedCoins,
     tournaments: loadLifetime().prizes,
+    modes: store.read(MODES_COINS_KEY, EMPTY_LEDGER, asLedger).total,
   });
 }

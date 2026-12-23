@@ -1,10 +1,10 @@
 import { signal } from '@angular/core';
 import type { Direction } from '../../../game/rpg/rpg-types';
 import type { HapticPattern } from '../../../core/haptics/haptics.service';
-import type { PadState } from './gamepad';
-import { InputHub, type InputContext, type InputPress } from './input-hub';
+import type { PadState } from '../../../core/input/gamepad';
+import { InputHub, type InputContext, type InputPress } from '../../../core/input/input-hub';
 
-export { isControl, isTyping } from './input-hub';
+export { isControl, isTyping } from '../../../core/input/input-hub';
 
 /** What the input layer needs from whichever renderer hosts it (canvas or Pixi). */
 export interface OverworldInputHost {

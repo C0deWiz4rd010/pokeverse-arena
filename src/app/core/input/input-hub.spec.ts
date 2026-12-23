@@ -98,7 +98,16 @@ describe('InputHub', () => {
 
   it('hands the pad to the top layer and tells the others to let go', () => {
     const { hub, add, log } = setup();
-    const pad = { up: true, down: false, left: false, right: false, run: false, aPressed: false, bPressed: false, nav: null };
+    const pad = {
+      up: true,
+      down: false,
+      left: false,
+      right: false,
+      run: false,
+      aPressed: false,
+      bPressed: false,
+      nav: null,
+    };
     add('overworld', { pad: (s) => (log.push(s ? 'walk' : 'let go'), !!s) });
     expect(hub.pad(pad)).toBe(true);
     add('battle');

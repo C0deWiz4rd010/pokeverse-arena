@@ -73,6 +73,8 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
         animation: sheen 5s ease-in-out infinite;
       }
       h1 {
+        /* the gradient is clipped to the box, which would cut off a "y" */
+        padding-bottom: 0.12em;
         margin: 0;
         font-size: 1.45rem;
         line-height: 1.1;

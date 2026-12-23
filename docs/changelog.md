@@ -4,6 +4,17 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.3.1 — 2026-12-23
+
+🎯 **One page for everything you can play** (phase E0 of the [plan v3.2](plan-v3.2.md)).
+
+### Added
+
+- **Play page:** today's challenges with your result, streak and the time left, every unfinished run to continue, and all
+  modes at a glance. It also shows today's outbreak and notice board of your Adventure.
+- Groundwork for the coming modes: data on all 1,025 species, saved runs that continue exactly where they stopped, and
+  one shared daily coin limit.
+
 ## v3.3.0 — 2026-12-23
 
 ⛺ **New content for the Adventure** (phase B4 of the [plan v3.2](plan-v3.2.md)).

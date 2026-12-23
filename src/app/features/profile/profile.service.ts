@@ -120,7 +120,7 @@ export class ProfileService {
     const lifetime = loadLifetime();
     const tournamentWins = lifetime.titles;
     const pickemHits = lifetime.pickemHits;
-    // One wallet: Arena rewards + Spire banking + tournament prizes.
+    // One wallet: Arena rewards, Spire banking, tournament prizes and mode rewards.
     const wallet = readWallet(this.save);
 
     // Adventure (RPG), World Explorer, Contest Hall and the tournament rival. The RPG save is

@@ -11,6 +11,16 @@ export class SeededRng {
     this.state = typeof seed === 'string' ? SeededRng.hashString(seed) : seed >>> 0;
   }
 
+  /** The internal state, to be saved so that a reload does not roll the dice again. */
+  get snapshot(): number {
+    return this.state >>> 0;
+  }
+
+  /** A generator that continues exactly where {@link snapshot} was taken. */
+  static restore(snapshot: number): SeededRng {
+    return new SeededRng(snapshot);
+  }
+
   /** Float in [0, 1). */
   next(): number {
     this.state |= 0;

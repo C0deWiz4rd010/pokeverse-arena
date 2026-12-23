@@ -1,4 +1,4 @@
-import type { Direction } from '../../../game/rpg/rpg-types';
+import type { Direction } from '../../game/rpg/rpg-types';
 
 /** One polled gamepad frame. The object is reused between frames — read it, don't keep it. */
 export interface PadState {
@@ -103,7 +103,15 @@ export class GamepadPoller {
     const select = !!gp.buttons[8]?.pressed;
     s.selectPressed = select && !this.prevSelect;
     this.prevSelect = select;
-    const dir: Direction | null = s.up ? 'up' : s.down ? 'down' : s.left ? 'left' : s.right ? 'right' : null;
+    const dir: Direction | null = s.up
+      ? 'up'
+      : s.down
+        ? 'down'
+        : s.left
+          ? 'left'
+          : s.right
+            ? 'right'
+            : null;
     s.nav = null;
     if (dir !== this.navDir) {
       this.navDir = dir;

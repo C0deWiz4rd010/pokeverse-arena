@@ -2,7 +2,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RpgComponent } from './rpg';
 import { RpgService } from './rpg.service';
-import { INPUT_HUB } from './overworld/input-hub';
+import { INPUT_HUB } from '../../core/input/input-hub';
 import { OverworldComponent } from './overworld/overworld';
 import { By } from '@angular/platform-browser';
 

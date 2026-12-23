@@ -127,6 +127,14 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
       accent: 'var(--type-ground)',
     },
   },
+  '/play': {
+    keywords: 'daily today continue resume modes games hub',
+    home: {
+      title: 'Play',
+      text: "Today's challenges, your unfinished runs and every mode in one place.",
+      accent: 'var(--accent)',
+    },
+  },
   '/profile': {
     keywords: 'trainer save stats',
     home: {

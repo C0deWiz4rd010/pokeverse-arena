@@ -5,7 +5,7 @@ import { officialArtwork } from '../../../core/api/pokeapi-endpoints';
 import type { PokemonType } from '../../../core/utils/type-chart';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { SpeciesNamePipe } from '../../../core/api/species-names';
-import { INPUT_HUB } from '../overworld/input-hub';
+import { INPUT_HUB } from '../../../core/input/input-hub';
 
 interface Starter {
   readonly species: string;

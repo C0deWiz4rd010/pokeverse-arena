@@ -57,7 +57,7 @@ import { StateChipsComponent } from '../../battle/state-chips';
 import { SPRITE_BASE } from '../../../core/api/pokeapi-endpoints';
 import type { ItemId, PartyMon, PendingMove, WeatherKind } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { INPUT_HUB, type InputPress } from '../overworld/input-hub';
+import { INPUT_HUB, type InputPress } from '../../../core/input/input-hub';
 import { tr, trNum, type I18nText } from '../../../core/i18n/i18n-params';
 import { MoveNamePipe, SpeciesNamePipe, SpeciesNamesService } from '../../../core/api/species-names';
 

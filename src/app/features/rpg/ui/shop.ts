@@ -18,7 +18,7 @@ import type { ItemId } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { LocaleNumberPipe } from '../../../core/i18n/i18n.pipes';
 import { RadioGroupDirective } from '../../../core/ui/radio-group/radio-group';
-import { INPUT_HUB } from '../overworld/input-hub';
+import { INPUT_HUB } from '../../../core/input/input-hub';
 
 type Mode = 'buy' | 'sell';
 

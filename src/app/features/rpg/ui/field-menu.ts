@@ -15,7 +15,7 @@ import { SPRITE_BASE } from '../../../core/api/pokeapi-endpoints';
 import { itemName } from '../../../game/engine';
 import type { ItemId } from '../../../game/rpg/rpg-types';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { INPUT_HUB } from '../overworld/input-hub';
+import { INPUT_HUB } from '../../../core/input/input-hub';
 import { PLAYER_LOOKS } from '../../../game/rpg/cast';
 import { PRESET_LOOKS } from '../../../game/rpg/trainer/cast-looks';
 import type { TrainerLook } from '../../../game/rpg/trainer/look';

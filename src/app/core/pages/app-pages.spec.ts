@@ -44,7 +44,7 @@ describe('APP_PAGES registry', () => {
     expect(NAV_SECTIONS.map((s) => s.pages.map((p) => p.path.slice(1)))).toEqual([
       ['pokedex', 'showcase', 'world'],
       ['battle', 'arena', 'tournaments', 'spire', 'odyssey', 'showdown'],
-      ['adventure'],
+      ['adventure', 'play'],
       ['team-builder', 'type-lab', 'fusion', 'contest'],
       ['profile'],
     ]);

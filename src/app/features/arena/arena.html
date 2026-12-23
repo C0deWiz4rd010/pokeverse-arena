@@ -262,13 +262,14 @@
           class="muted wallet-line"
           [attr.title]="'One wallet for every mode — spending comes soon.' | t"
           >{{
-            'Wallet: {0} ₽ (Arena {1} · Spire {2} · Tournaments {3})'
+            'Wallet: {0} ₽ (Arena {1} · Spire {2} · Tournaments {3} · Modes {4})'
               | t
                 : [
                     svc.wallet().total | pvNumber,
                     svc.wallet().arena | pvNumber,
                     svc.wallet().spire | pvNumber,
                     svc.wallet().tournaments | pvNumber,
+                    svc.wallet().modes | pvNumber,
                   ]
           }}</span
         >

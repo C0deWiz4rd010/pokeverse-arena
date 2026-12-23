@@ -18,7 +18,7 @@ import { titleCase } from '../../../core/ui/format';
 import { ModalDirective } from '../../../core/ui/modal/modal';
 import { canReplace } from '../../../game/rpg/learning';
 import type { PendingMove } from '../../../game/rpg/rpg-types';
-import { GamepadPoller } from '../overworld/gamepad';
+import { GamepadPoller } from '../../../core/input/gamepad';
 import { IndividualService, type MoveInfo } from '../state/individual.service';
 import { MoveCardComponent } from './move-card';
 import { driveControls } from './pad-navigation';

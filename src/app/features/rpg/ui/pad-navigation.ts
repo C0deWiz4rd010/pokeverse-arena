@@ -1,4 +1,4 @@
-import type { PadState } from '../overworld/gamepad';
+import type { PadState } from '../../../core/input/gamepad';
 import type { RpgPhase } from '../rpg.service';
 
 /** The panel that owns the gamepad in each phase (an open dialogue box wins over all). */

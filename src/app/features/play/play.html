@@ -1,0 +1,134 @@
+<div class="play">
+  <pv-page-header
+    icon="target"
+    [title]="'Play' | t"
+    [subtitle]="'Today\'s challenges, your unfinished runs and every mode.' | t"
+  />
+
+  <section aria-labelledby="play-today">
+    <div class="head">
+      <h2 id="play-today">{{ 'Today' | t }}</h2>
+      <p class="chip">
+        <pv-icon name="moon" />
+        @if (left(); as l) {
+          @if (l.hours) {
+            {{ 'New in {0} h {1} min' | t: [l.hours, l.minutes] }}
+          } @else {
+            {{ 'New in {0} min' | t: [l.minutes] }}
+          }
+        }
+      </p>
+      <p class="tally">{{ '{0} of {1} done' | t: [doneToday(), today().length] }}</p>
+    </div>
+
+    <ul class="today-grid">
+      @for (c of today(); track c.mode.path) {
+        <li>
+          <a
+            class="glass today"
+            [class]="'is-' + c.status.state"
+            [style.--tone]="c.mode.accent"
+            [routerLink]="c.mode.path"
+            [queryParams]="c.status.state === 'open' ? c.mode.today!.queryParams : null"
+          >
+            <span class="icon" aria-hidden="true"><pv-icon [name]="c.mode.icon" /></span>
+            <h3>{{ c.mode.today!.title | t }}</h3>
+            <span class="state">
+              @if (c.status.state === 'done') {
+                <pv-icon name="check" />
+              } @else if (c.status.state === 'running') {
+                <pv-icon name="refresh-cw" />
+              } @else {
+                <pv-icon name="circle" />
+              }
+              {{ stateLabel[c.status.state] | t }}
+            </span>
+            <span class="result">
+              @if (c.status.result; as r) {
+                {{ r.text | t: r.params : r.translate }}
+              } @else {
+                {{ 'One counted attempt' | t }}
+              }
+            </span>
+            <span class="meta">
+              <span><pv-icon name="flame" /> {{ 'Streak {0}' | t: [c.status.streak] }}</span>
+              @if (c.status.best; as b) {
+                <span>{{ b.text | t: b.params }}</span>
+              }
+            </span>
+            <span class="go"
+              >{{ c.status.action ?? stateAction[c.status.state] | t }} <pv-icon name="arrow-right"
+            /></span>
+          </a>
+        </li>
+      }
+    </ul>
+
+    @if (news().length) {
+      <a class="news" routerLink="/adventure">
+        <pv-icon name="scroll-text" />
+        <span class="news-lines">
+          @for (n of news(); track $index) {
+            <span>{{ n.text | t: n.params : n.translate }}</span>
+          }
+        </span>
+        <pv-icon name="arrow-right" />
+      </a>
+    }
+  </section>
+
+  <section aria-labelledby="play-continue">
+    <div class="head">
+      <h2 id="play-continue">{{ 'Continue' | t }}</h2>
+    </div>
+    @if (runs().length) {
+      <ul class="runs">
+        @for (r of runs(); track r.run.id) {
+          <li>
+            <a
+              class="glass glass--flat run"
+              [style.--tone]="r.mode.accent"
+              [routerLink]="r.mode.path"
+            >
+              <span class="icon" aria-hidden="true"><pv-icon [name]="r.mode.icon" /></span>
+              <span class="copy">
+                <strong>
+                  @if (r.run.title; as title) {
+                    {{ title.text | t: title.params }}
+                  } @else {
+                    {{ r.mode.title | t }}
+                  }
+                </strong>
+                <span>{{
+                  r.run.detail.text | t: r.run.detail.params : r.run.detail.translate
+                }}</span>
+              </span>
+              <pv-icon class="arrow" name="arrow-right" />
+            </a>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="empty">{{ 'Nothing unfinished. Pick a mode below and start one.' | t }}</p>
+    }
+  </section>
+
+  <section aria-labelledby="play-modes">
+    <div class="head">
+      <h2 id="play-modes">{{ 'All modes' | t }}</h2>
+    </div>
+    <ul class="modes">
+      @for (m of modes; track m.path) {
+        <li [class.featured]="m.featured">
+          <a class="glass glass--flat mode" [style.--tone]="m.accent" [routerLink]="m.path">
+            <span class="icon" aria-hidden="true"><pv-icon [name]="m.icon" /></span>
+            <span class="copy">
+              <h3>{{ m.title | t }}</h3>
+              <span>{{ m.text | t }}</span>
+            </span>
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+</div>

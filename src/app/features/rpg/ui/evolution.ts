@@ -14,7 +14,7 @@ import { RpgService, type EvoEntry } from '../rpg.service';
 import { officialArtwork } from '../../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../../core/ui/format';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { INPUT_HUB } from '../overworld/input-hub';
+import { INPUT_HUB } from '../../../core/input/input-hub';
 import { RpgStore } from '../state/rpg-store';
 import { MoveLearnComponent } from './move-learn';
 

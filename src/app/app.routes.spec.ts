@@ -23,6 +23,7 @@ describe('route table', () => {
       'showdown',
       'profile',
       'adventure',
+      'play',
       '**',
     ]);
   });

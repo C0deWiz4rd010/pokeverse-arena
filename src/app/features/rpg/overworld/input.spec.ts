@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OverworldInput, type OverworldInputHost } from './input';
-import { InputHub } from './input-hub';
+import { InputHub } from '../../../core/input/input-hub';
 
 function setup(phase = 'overworld') {
   const ctx = { blocked: false };

@@ -2,7 +2,7 @@ import { inject } from '@angular/core';
 import { RpgService } from '../rpg.service';
 import { HapticsService } from '../../../core/haptics/haptics.service';
 import { SfxService } from '../../../core/audio/sfx.service';
-import { INPUT_HUB } from './input-hub';
+import { INPUT_HUB } from '../../../core/input/input-hub';
 import { OverworldInput } from './input';
 import type { MovementWorld } from './movement-controller';
 

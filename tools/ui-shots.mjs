@@ -32,6 +32,7 @@ const ALL = [
   '#/contest',
   '#/showdown',
   '#/adventure',
+  '#/play',
   '#/profile',
 ];
 const routes = process.argv[2] ? process.argv[2].split(',') : ALL;

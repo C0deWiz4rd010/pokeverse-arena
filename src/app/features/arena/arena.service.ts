@@ -89,7 +89,7 @@ export class ArenaService {
   /** Bumped when the hub is shown, so coins earned in Spire or a cup show up there. */
   private readonly walletTick = signal(0);
   /**
-   * The one coin wallet (Arena rewards + Spire banking + tournament prizes), re-read whenever
+   * The one coin wallet (Arena rewards, Spire banking, tournament prizes, modes), re-read whenever
    * the Arena pays out or the hub is opened ({@link refreshWallet}).
    */
   readonly wallet = computed(() => {

@@ -27,7 +27,8 @@ Auftrag: das ganze Projekt prüfen, jeden Punkt im Detail verbessern, neue Featu
 | B2b Passende Figuren (Wunsch) | v3.2.2 | ✅ |
 | B3 Systeme mit Tiefe | v3.2.3 | ✅ |
 | B4 Neue Inhalte | v3.3.0 | ✅ |
-| E0–E1 Modus-Fundament + Tagesheft (vorgezogen) | v3.3.1–v3.3.2 | ⏳ |
+| E0 Modus-Fundament + Seite „Spielen“ (vorgezogen) | v3.3.1 | ✅ |
+| E1 Tagesheft (vorgezogen) | v3.3.2 | ⏳ |
 | C1–C3 Übrige Modi | v3.4.0–v3.6.0 | ⏳ |
 | D1–D2 Roguelite-Modus „Rissjäger“ (neu) | v3.7.0–v3.7.1 | ⏳ |
 | E2–E4 Safari, Dex-Poker, Brutstätte (Wunsch) | v3.8.0–v3.10.0 | ⏳ |
@@ -262,7 +263,7 @@ Reihenfolge nach Nutzen pro Aufwand. Jede Phase ist für sich auslieferbar.
 
 | Datei | Inhalt (API-Felder) | gzip | Laden |
 |---|---|---|---|
-| `data/traits.json` | `color`, `shape`, `egg_groups`, `growth_rate`, `gender_rate`, `hatch_counter`, `capture_rate`, `is_legendary/mythical/baby`, `evolves_from_species`, `evolution_chain`, `pal_park_encounters`, `height`, `weight`, `stats` | ~19 kB | Precache (neben `dex-index.json`) |
+| `data/traits.json` | `color`, `shape`, `egg_groups`, `growth_rate`, `gender_rate`, `hatch_counter`, `capture_rate`, `is_legendary/mythical/baby`, `evolves_from_species`, `evolution_chain`, `pal_park_encounters`, `height`, `weight`, `stats` | 24 kB | Precache (neben `dex-index.json`) |
 | `data/genus-de.json` + EN | `genera` | ~5 kB je Sprache | beim ersten Modus-Besuch |
 | `data/flavor-{de,en}.json` | 1 bereinigter `flavor_text_entries` je Art | ~63 kB (3 Texte: ~139 kB, nicht empfohlen) | erst im Tagesheft |
 | `data/safari/{region}.json` | je Gebiet eine Version: Art, `max_chance`, `min/max_level`, `method` | zusammen ~52 kB | je Region bei Bedarf |
@@ -466,7 +467,7 @@ Nur der Koordinator fasst an: `app.routes.ts`, `app-pages.ts`, `de.*.ts`, `chang
 | Phase | Agent 1 | Agent 2 | Agent 3 |
 |---|---|---|---|
 | E0 | `tools/gen-trait-index.mjs`, `public/data/`, `core/api/trait-index.ts` | `game/run/session.ts`, `rng.ts`, Speicher-Guards | `core/input/` (Umzug, RPG-Specs grün), `features/play/` |
-| E1 | `gen-flavor.mjs`, `daybook/redact`, `bridge` | `daybook/seed, lineup, score, share` | `features/daybook/` |
+| E1 | `gen-dex-texts.mjs`, `daybook/redact`, `bridge` | `daybook/seed, lineup, score, share` | `features/daybook/` |
 | E2 | `gen-safari.mjs`, `safari/areas` | `safari/encounter, risk, score, state` + Sim-Spec | `features/safari/` |
 | E3 | `poker/combo, score, deck` + Sim-Spec | `poker/shop, bosses, state` | `features/poker/` |
 | E4 | `gen-breeding.mjs`, `hatchery/compat, inherit` | `hatchery/order, solver, state` | `features/hatchery/` |

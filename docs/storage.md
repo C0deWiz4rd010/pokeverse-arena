@@ -35,6 +35,10 @@ Paths are relative to `src/app/`.
 | `spire:run`, `spire:daily`, `spire:meta` | Run, daily record, meta progression | `features/spire/spire.service.ts`, `game/spire/meta.ts` |
 | `odyssey:run`, `odyssey:daily`, `odyssey:meta` | Run, daily record, unlocked starters | `features/odyssey/odyssey.service.ts`, `game/odyssey/odyssey.ts` |
 | `daily:record`, `daily:pending` | Daily Challenge record and the attempt in progress | `features/battle/daily.service.ts` |
+| `modes:<mode>:run` | Unfinished run of a mode with its random state (`daybook`, `safari`, `poker`, `hatchery`) | `core/modes/modes.store.ts` |
+| `modes:<mode>:meta` | What a mode keeps between runs | `core/modes/modes.store.ts` |
+| `modes:<mode>:daily` | Daily attempt, best result and streak | `core/modes/modes.store.ts` |
+| `modes:coins` | Coins from the modes, today's share of the daily limit, milestones already paid | `core/modes/modes.store.ts` |
 | `world:caught`, `world:shiny` | Species caught, in any mode | `core/collection/collection.service.ts` |
 | `world:balls` | World Explorer ball pouch | `features/world/world.service.ts` |
 | `contest:pantry`, `contest:ranks`, `contest:ribbons` | Berries, ranks, ribbons (the old `contest:rank` is still read) | `features/contest/contest.service.ts` |

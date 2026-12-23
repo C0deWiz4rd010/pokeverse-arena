@@ -8,7 +8,14 @@ export const CAUGHT_KEY = 'world:caught';
 export const SHINY_KEY = 'world:shiny';
 
 /** Where a catch happened (for messages and future per-source stats). */
-export type CatchSource = 'world' | 'odyssey' | 'spire' | 'adventure' | 'other';
+export type CatchSource =
+  | 'world'
+  | 'odyssey'
+  | 'spire'
+  | 'adventure'
+  | 'safari'
+  | 'hatchery'
+  | 'other';
 
 /**
  * The trainer's living dex: one signal of caught species (plus shinies) shared by the

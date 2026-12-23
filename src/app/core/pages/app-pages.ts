@@ -159,6 +159,14 @@ export const APP_PAGES: readonly AppPage[] = [
     group: 'adventure',
   },
   {
+    path: '/play',
+    navLabel: 'Play',
+    title: 'Play',
+    icon: 'target',
+    hint: 'Daily challenges & unfinished runs',
+    group: 'adventure',
+  },
+  {
     path: '/profile',
     navLabel: 'Profile',
     title: 'Trainer Profile',
