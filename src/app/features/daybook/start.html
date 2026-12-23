@@ -1,0 +1,116 @@
+<div class="spread">
+  <section class="glass page cover">
+    <h2 tabindex="-1">
+      <span class="date">{{ date() }}</span>
+      <span class="number">{{ 'No. {0}' | t: [number()] }}</span>
+    </h2>
+    <ol class="rows">
+      @for (title of titles; track title; let i = $index) {
+        <li>
+          <span class="num" aria-hidden="true">{{ i + 1 }}</span>
+          <span>{{ title | t }}</span>
+        </li>
+      }
+    </ol>
+
+    @if (todayResult(); as r) {
+      <p class="filled">
+        <strong>{{ 'Page filled!' | t }}</strong>
+        <span>{{ '{0} of 400' | t: [r.points] }}</span>
+        <span class="stars" aria-hidden="true">{{ r.text }}</span>
+        <span class="sr-only">{{ '{0} of 3 stars' | t: [r.stars] }}</span>
+      </p>
+    }
+
+    <div class="cta">
+      @if (resumePuzzle(); as puzzle) {
+        <button class="btn btn-primary" type="button" (click)="resume.emit()">
+          {{ 'Continue: puzzle {0} of 4' | t: [puzzle] }}
+        </button>
+      } @else if (done()) {
+        @if (hasResult()) {
+          <button class="btn btn-primary" type="button" (click)="resume.emit()">
+            {{ 'See your result' | t }}
+          </button>
+        }
+      } @else {
+        @if (staleDay()) {
+          <p class="note">{{ "Yesterday's page is unfinished" | t }}</p>
+          <button class="btn" type="button" (click)="resume.emit()">
+            {{ "Finish yesterday's page" | t }}
+          </button>
+        }
+        <button class="btn btn-primary" type="button" (click)="start.emit()">
+          {{ "Start today's page" | t }}
+        </button>
+      }
+    </div>
+
+    @if (done()) {
+      <p class="hint">
+        @if (left().hours) {
+          {{ 'New in {0} h {1} min' | t: [left().hours, left().minutes] }}
+        } @else {
+          {{ 'New in {0} min' | t: [left().minutes] }}
+        }
+      </p>
+    } @else {
+      <p class="hint">{{ '40 coins for a full page, 20 more for 3 stars' | t }}</p>
+    }
+
+    @if (blocked()) {
+      <div class="blocked">
+        <p>{{ "Today's page is open in another tab or your browser can't save." | t }}</p>
+        <button class="btn" type="button" (click)="reload.emit()">{{ 'Reload' | t }}</button>
+      </div>
+    }
+  </section>
+
+  <section class="glass page record" aria-labelledby="daybook-record">
+    <h3 id="daybook-record">{{ 'Your record' | t }}</h3>
+    <dl class="stats">
+      <div>
+        <dt>{{ 'Streak' | t }}</dt>
+        <dd><pv-icon name="flame" /> {{ streak() }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'Best streak' | t }}</dt>
+        <dd>{{ meta().best }}</dd>
+      </div>
+      <div>
+        <dt>{{ 'Pages filled' | t }}</dt>
+        <dd>{{ meta().pages }}</dd>
+      </div>
+    </dl>
+    <ol class="days">
+      @for (d of days(); track d.day) {
+        <li [class]="d.kind" [class.today]="d.today">
+          <span aria-hidden="true" class="mark">
+            @switch (d.kind) {
+              @case ('filled') {
+                {{ d.stars ? '★' + d.stars : '✓' }}
+              }
+              @case ('unfinished') {
+                ✎
+              }
+              @default {
+                ·
+              }
+            }
+          </span>
+          <span aria-hidden="true" class="daynum">{{ d.num }}</span>
+          <span class="sr-only">{{ d.label }}</span>
+        </li>
+      }
+    </ol>
+  </section>
+</div>
+
+<div class="extras">
+  <button class="btn" type="button" (click)="practise.emit()">
+    <pv-icon name="pencil" /> {{ 'Practice' | t }}
+  </button>
+  <button class="btn" type="button" (click)="archive.emit()">
+    <pv-icon name="scroll-text" /> {{ 'Archive' | t }}
+  </button>
+</div>

@@ -1,0 +1,132 @@
+<div class="daybook">
+  <pv-page-header
+    icon="notebook-pen"
+    [title]="'Daybook' | t"
+    [subtitle]="'Four puzzles a day, the same for everyone.' | t"
+  />
+  <p class="sr-only" aria-live="polite">{{ live() }}</p>
+
+  @if (view() === 'archive') {
+    <pv-daybook-archive
+      [meta]="book.meta()"
+      [today]="book.today()"
+      [unfinished]="book.staleDay()"
+      (practise)="practise($event)"
+      (back)="home()"
+    />
+  } @else if (book.status() === 'offline') {
+    <div class="glass notice">
+      <p>{{ "Connect to the internet once to load today's page." | t }}</p>
+      <button class="btn btn-primary" type="button" (click)="book.load()">
+        {{ 'Try again' | t }}
+      </button>
+    </div>
+  } @else if (view() === 'start') {
+    <pv-daybook-start
+      [today]="book.today()"
+      [number]="number()"
+      [meta]="book.meta()"
+      [streak]="book.streak()"
+      [resumePuzzle]="book.resumePuzzle()"
+      [staleDay]="book.staleDay()"
+      [done]="!!book.todayEntry()"
+      [hasResult]="book.run()?.day === book.today()"
+      [blocked]="blocked()"
+      (start)="start()"
+      (resume)="resume()"
+      (practise)="practise()"
+      (archive)="show('archive')"
+      (reload)="reload()"
+    />
+  } @else if (page(); as p) {
+    @if (p.state.screen === 'result') {
+      <pv-daybook-result
+        [state]="p.state"
+        [data]="p.data"
+        [payout]="book.practice() ? null : book.payout()"
+        [streak]="book.streak()"
+        [practice]="book.practice()"
+        [shareText]="shareText()"
+        (archive)="show('archive')"
+        (practise)="practise()"
+        (back)="home()"
+      />
+    } @else {
+      <div class="desk">
+        <pv-daybook-progress
+          [step]="p.state.step"
+          [statuses]="p.statuses"
+          [scores]="p.scores"
+          [number]="p.number"
+          [date]="p.state.date"
+          [old]="p.old"
+          [streak]="book.streak()"
+          [practice]="book.practice()"
+          (back)="home()"
+          (archive)="show('archive')"
+        />
+        <div class="sheet">
+          <section class="glass page">
+            @switch (p.state.step) {
+              @case (0) {
+                <pv-daybook-dossier
+                  [state]="p.state.dossier"
+                  [data]="p.data"
+                  (action)="act($event)"
+                  (announce)="live.set($event)"
+                />
+              }
+              @case (1) {
+                <pv-daybook-cry
+                  [state]="p.state.cry"
+                  [data]="p.data"
+                  (action)="act($event)"
+                  (announce)="live.set($event)"
+                />
+              }
+              @case (2) {
+                <pv-daybook-lineup
+                  [state]="p.state.lineup"
+                  [data]="p.data"
+                  (action)="act($event)"
+                  (announce)="live.set($event)"
+                />
+              }
+              @default {
+                <pv-daybook-bridge
+                  [state]="p.state.bridge"
+                  [data]="p.data"
+                  (action)="act($event)"
+                  (announce)="live.set($event)"
+                />
+              }
+            }
+            @if (p.state.screen === 'solved') {
+              <p class="stamp">
+                <span class="sr-only">{{
+                  '{0} of {1} points' | t: [p.scores[p.state.step], 100]
+                }}</span>
+                <strong aria-hidden="true">{{ p.scores[p.state.step] }}</strong>
+                <small aria-hidden="true">/ 100</small>
+              </p>
+            }
+          </section>
+          <div class="actions">
+            @if (p.state.screen === 'solved') {
+              <button class="btn btn-primary next" type="button" (click)="act({ t: 'next' })">
+                {{ (p.state.step === 3 ? 'See your result' : 'Next puzzle') | t }}
+                <pv-icon name="arrow-right" />
+              </button>
+            } @else {
+              <button class="btn give-up" type="button" (click)="giveUp()">
+                {{ 'Give up' | t }}
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  } @else {
+    <pv-spinner label="Opening your notebook…" />
+  }
+</div>

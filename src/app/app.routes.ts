@@ -100,6 +100,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/play/play').then((m) => m.PlayComponent),
   },
   {
+    path: 'daybook',
+    title: 'Daybook · PokéVerse Arena',
+    loadComponent: () => import('./features/daybook/daybook').then((m) => m.DaybookComponent),
+  },
+  {
     // Unknown URLs get a real "not found" page (the address stays as typed) instead of
     // silently landing on Home.
     path: '**',

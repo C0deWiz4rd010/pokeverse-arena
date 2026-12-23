@@ -7,8 +7,11 @@ import { pageByPath } from '../../core/pages/app-pages';
 import type { IconName } from '../../core/ui/icon/icons.data';
 import {
   RPG_SAVE_KEYS,
+  DAYBOOK_KEYS,
   adventureResume,
   battleDaily,
+  daybookDaily,
+  daybookResume,
   odysseyDaily,
   odysseyResume,
   spireDaily,
@@ -85,6 +88,14 @@ const ENTRIES: readonly ModeEntry[] = [
     keys: ['odyssey:daily', 'odyssey:run'],
     today: { title: 'Daily Odyssey', read: odysseyDaily },
     resume: odysseyResume,
+  },
+  {
+    path: '/daybook',
+    text: 'Four small puzzles a day.',
+    accent: 'var(--accent-3)',
+    keys: DAYBOOK_KEYS,
+    today: { title: 'Daybook', read: daybookDaily },
+    resume: daybookResume,
   },
   {
     path: '/showdown',

@@ -1,0 +1,90 @@
+<div class="layout">
+  <section class="glass page score-page">
+    @if (practice()) {
+      <p class="ribbon-line">
+        <span class="ribbon">{{ 'Practice' | t }}</span>
+      </p>
+    }
+    <h2 tabindex="-1">{{ 'Page filled!' | t }}</h2>
+    <p class="stamp">
+      <span class="sr-only">{{ '{0} of 400' | t: [points()] }}</span>
+      <strong aria-hidden="true">{{ points() }}</strong>
+      <small aria-hidden="true">/ 400</small>
+    </p>
+    <p class="stars">
+      <span aria-hidden="true">{{ starText() }}</span>
+      <span class="sr-only">{{ '{0} of 3 stars' | t: [starCount()] }}</span>
+    </p>
+
+    @if (practice()) {
+      <p class="hint">{{ 'Practice earns no coins and keeps no score.' | t }}</p>
+    } @else {
+      <p class="rewards">
+        @if (payout(); as p) {
+          @if (p.due) {
+            <span class="pill">{{ '+{0} coins' | t: [p.granted] }}</span>
+          }
+        }
+        @if (streak() >= 2) {
+          <span class="pill">{{ '🔥 {0}-day streak' | t: [streak()] }}</span>
+        }
+      </p>
+      @if (payout(); as p) {
+        @if (p.granted < p.due) {
+          <p class="hint">{{ 'Daily coin limit reached.' | t }}</p>
+        }
+      }
+      @if (shareText()) {
+        <button class="btn btn-primary share" type="button" (click)="share()">
+          <pv-icon name="upload" /> {{ 'Share' | t }}
+        </button>
+      }
+    }
+  </section>
+
+  <ul class="answers">
+    @for (card of cards(); track card.kind) {
+      <li class="glass card">
+        <h3>
+          <span>{{ card.title | t }}</span>
+          <span class="card-score">{{ card.score }}</span>
+        </h3>
+        <div class="bar" aria-hidden="true"><span [style.width.%]="card.score"></span></div>
+        <ul class="species" [class.many]="card.species.length > 1">
+          @for (mon of card.species; track mon.id) {
+            <li>
+              <a [routerLink]="['/pokemon', mon.id]">
+                <span class="photo">
+                  @if (mon.art(); as url) {
+                    <img [src]="url" alt="" />
+                  } @else {
+                    <pv-icon name="search" />
+                  }
+                </span>
+                <span class="name">{{ mon.name }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      </li>
+    }
+  </ul>
+</div>
+
+<div class="extras">
+  <button class="btn" type="button" data-pad-back (click)="back.emit()">
+    <pv-icon name="arrow-right" class="flip" /> {{ 'Daybook' | t }}
+  </button>
+  <button class="btn" type="button" (click)="archive.emit()">{{ 'Archive' | t }}</button>
+  <button class="btn" type="button" (click)="practise.emit()">{{ 'Practice' | t }}</button>
+  <a class="btn" routerLink="/play">{{ 'All modes' | t }}</a>
+</div>
+@if (!practice()) {
+  <p class="hint countdown">
+    @if (left().hours) {
+      {{ 'New in {0} h {1} min' | t: [left().hours, left().minutes] }}
+    } @else {
+      {{ 'New in {0} min' | t: [left().minutes] }}
+    }
+  </p>
+}

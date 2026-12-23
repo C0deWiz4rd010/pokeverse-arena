@@ -1,0 +1,211 @@
+/* The field-notebook look of the Daybook. Mixins only, so each component pays for what it uses:
+   @use './notebook' as nb;   (from puzzles/: @use '../notebook' as nb;)
+   .page { @include nb.page; } */
+
+@use 'sass:math';
+
+$line: 2rem;
+
+/* A sheet: glass, a spine on the left, a stitched inner line and ruled paper. Put it next to the
+   global .glass class. */
+@mixin page {
+  position: relative;
+  padding: var(--space-4) var(--space-3) var(--space-4) calc(var(--space-3) + 6px);
+  border-left: 6px solid var(--accent-3);
+  background-image: repeating-linear-gradient(
+    transparent 0 calc(#{$line} - 1px),
+    color-mix(in srgb, var(--accent) 10%, transparent) calc(#{$line} - 1px) $line
+  );
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: var(--space-1);
+    border: 1px dashed var(--glass-border);
+    border-radius: calc(var(--radius) - 4px);
+    pointer-events: none;
+  }
+}
+
+/* The heading of a puzzle or a sheet; it takes focus on a screen change. */
+@mixin heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-lg);
+  scroll-margin-top: calc(var(--header-h) + var(--space-2));
+}
+
+/* A ruled row, at least a touch target high. */
+@mixin row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--tap);
+  border-bottom: 1px dashed var(--glass-border);
+}
+
+/* An index tab; the current one merges with the page below it. */
+@mixin tab($current: false) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--tap);
+  border: 1px solid var(--glass-border);
+  border-bottom: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+
+  @if $current {
+    background: var(--surface-solid);
+    border-top: 3px solid var(--accent-3);
+    font-weight: 700;
+  } @else {
+    background: var(--surface);
+    color: var(--text-dim);
+  }
+}
+
+/* A light photo card taped to the page. Silhouettes need this light backing. */
+@mixin photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(12rem, 100%);
+  aspect-ratio: 1;
+  margin: var(--space-3) auto;
+  padding: var(--space-3);
+  background: color-mix(in srgb, var(--text) 88%, transparent);
+  color: var(--on-accent);
+  border-radius: 4px;
+  box-shadow: var(--shadow);
+  transform: rotate(-1.5deg);
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: -0.5rem;
+    width: 3rem;
+    height: 1rem;
+    background: color-mix(in srgb, var(--accent-3) 35%, transparent);
+    transform: rotate(-35deg);
+  }
+  &::before {
+    left: -0.75rem;
+  }
+  &::after {
+    right: -0.75rem;
+    transform: rotate(35deg);
+  }
+
+  img {
+    max-width: 100%;
+    max-height: 100%;
+  }
+}
+
+@mixin silhouette {
+  filter: brightness(0);
+}
+
+/* A round score stamp. */
+@mixin stamp($size: 5.5rem) {
+  display: grid;
+  place-content: center;
+  width: $size;
+  height: $size;
+  margin-inline: auto;
+  text-align: center;
+  color: var(--accent-3);
+  border: 3px double var(--accent-3);
+  border-radius: 50%;
+  font-weight: 800;
+  font-size: math.div($size, 4.5);
+  font-variant-numeric: tabular-nums;
+  transform: rotate(-8deg);
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: nb-stamp 220ms ease-out both;
+  }
+  @keyframes nb-stamp {
+    from {
+      opacity: 0;
+      scale: 1.4;
+    }
+  }
+}
+
+/* A taped slip for a hint or a remark. */
+@mixin slip {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: color-mix(in srgb, var(--accent-3) 12%, var(--surface-solid));
+  border-left: 3px solid var(--accent-3);
+  border-radius: 2px var(--radius-sm) var(--radius-sm) 2px;
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
+/* A masked word: fixed width, so it says nothing about the length. Pair it with hidden text. */
+@mixin redacted {
+  display: inline-block;
+  width: 3.5em;
+  height: 0.9em;
+  vertical-align: -0.05em;
+  background: var(--text);
+  border-radius: 2px;
+}
+
+/* A row of buttons under a sheet. */
+@mixin actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+
+  .btn {
+    min-height: var(--tap);
+  }
+}
+
+/* The dock of the search field, above the bottom navigation. */
+@mixin dock {
+  position: sticky;
+  bottom: calc(var(--bottom-offset) + var(--space-2));
+  z-index: var(--z-sticky);
+  margin-top: var(--space-3);
+}
+
+/* A guess row, scrolled into view clear of the sticky header and the search dock. */
+@mixin clear-of-dock {
+  scroll-margin-top: calc(var(--header-h) + var(--space-2));
+  scroll-margin-bottom: calc(var(--bottom-offset) + 6rem);
+}
+
+/* The "Practice" ribbon. */
+@mixin ribbon {
+  display: inline-block;
+  padding: 2px var(--space-3);
+  background: var(--accent-2);
+  color: var(--on-accent);
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+}
+
+@mixin sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

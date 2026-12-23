@@ -107,7 +107,6 @@ export const DE_DATA_RPG: Readonly<Record<string, string>> = {
   'Want a refresher?': 'Soll ich dir etwas erklären?',
   'No thanks': 'Nein, danke',
   'Catching': 'Fangen',
-  'Types': 'Typen',
   'Water beats fire, fire beats grass, grass beats water. A move of your own type hits harder.': 'Wasser schlägt Feuer, Feuer schlägt Pflanze, Pflanze schlägt Wasser. Attacken deines eigenen Typs treffen härter.',
   'Glimmer Cove': 'Schimmerbucht',
   'Starfall Crater': 'Sternenkrater',

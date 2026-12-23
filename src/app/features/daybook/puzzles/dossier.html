@@ -1,0 +1,164 @@
+<h2 tabindex="-1">
+  {{ 'Redacted file' | t }}
+  @if (open()) {
+    <span class="worth">{{ 'Worth {0} points' | t: [worth()] }}</span>
+  }
+</h2>
+
+@if (!open()) {
+  <div class="reveal">
+    <div class="photo">
+      @if (artUrl(); as url) {
+        <img [src]="url" [alt]="reveal().name" />
+      } @else {
+        <pv-icon name="search" />
+      }
+    </div>
+    <p class="answer">
+      <strong>{{ reveal().name }}</strong>
+      <span>#{{ reveal().id }}</span>
+    </p>
+    <div class="links">
+      @if (cryUrl(); as url) {
+        @if (!cries.muted()) {
+          <button class="btn" type="button" data-key="r" (click)="play(url)">
+            <pv-icon name="volume-2" /> {{ 'Play cry' | t }}
+          </button>
+        }
+      }
+      <a class="btn" [routerLink]="['/pokemon', reveal().id]">{{ 'Open the Pokédex' | t }}</a>
+    </div>
+  </div>
+}
+
+@if (langNote(); as note) {
+  <p class="lang-note">{{ note | t }}</p>
+}
+<p class="file" [attr.lang]="state().textLang">
+  @for (part of segments(); track $index) {
+    @if (!part.masked) {
+      <span>{{ part.text }}</span>
+    } @else if (open()) {
+      <span class="redacted" aria-hidden="true"></span>
+      <span class="sr-only" [attr.lang]="uiLang()">{{ 'redacted' | t }}</span>
+    } @else {
+      <mark>{{ part.text }}</mark>
+    }
+  }
+</p>
+
+@if (hints().length) {
+  <ul class="hints">
+    @for (hint of hints(); track hint.kind) {
+      <li>
+        <span class="hint-n">{{ hint.n }}</span>
+        @switch (hint.kind) {
+          @case ('genus') {
+            <span>{{ hint.genus }}</span>
+          }
+          @case ('types') {
+            <span class="types">
+              @for (type of hint.types; track type) {
+                <pv-type-badge [type]="type" />
+              }
+            </span>
+          }
+          @case ('size') {
+            <span>{{ 'Height {0} m · Weight {1} kg' | t: [hint.height, hint.weight] }}</span>
+          }
+          @case ('look') {
+            <span>{{
+              'Colour: {0} · Body shape: {1}' | t: [hint.color, hint.shape] : [0, 1]
+            }}</span>
+          }
+          @default {
+            @if (artUrl(); as url) {
+              <span class="photo small">
+                <img
+                  class="shadow"
+                  [src]="url"
+                  [alt]="'Silhouette of the Pokémon you are looking for' | t"
+                />
+              </span>
+            } @else {
+              <button class="btn" type="button" (click)="again()">{{ 'Try again' | t }}</button>
+            }
+          }
+        }
+      </li>
+    }
+  </ul>
+}
+
+@if (open()) {
+  <div class="tools">
+    <span class="guesses-left">{{ 'Guesses left: {0}' | t: [left()] }}</span>
+    @if (nextHint()) {
+      <button
+        class="btn hint-btn"
+        type="button"
+        data-key="h"
+        [attr.aria-disabled]="artPending()"
+        (click)="hint($event.detail === 0)"
+      >
+        <pv-icon name="sparkles" />
+        @if (artMissing()) {
+          {{ 'Try again' | t }}
+        } @else if (artPending()) {
+          {{ 'Loading…' | t }}
+        } @else {
+          {{ 'Next hint' | t }}
+          <small>−15</small>
+        }
+      </button>
+    }
+  </div>
+}
+
+@if (rows().length) {
+  <ul class="feedback">
+    @for (row of rows(); track row.id) {
+      <li>
+        <p class="guessed">
+          <span aria-hidden="true">✗</span>
+          <span class="guessed-name">{{ row.name }}</span>
+          @if (row.family) {
+            <span class="family">{{ 'Right family!' | t }}</span>
+          }
+        </p>
+        <ul class="facts">
+          @for (t of row.types; track t.type) {
+            <li class="type">
+              <pv-type-badge [type]="t.type" size="sm" />
+              <span aria-hidden="true" [class.hit]="t.hit" [class.miss]="!t.hit">{{
+                t.hit ? '✔' : '✘'
+              }}</span>
+              <span class="sr-only">{{
+                (t.hit ? 'The target has this type' : 'The target lacks this type') | t
+              }}</span>
+            </li>
+          }
+          <li>
+            <span aria-hidden="true">{{ row.generationMark[0] }}</span>
+            {{ row.generationMark[1] | t }}
+          </li>
+          <li>
+            <span aria-hidden="true">{{ row.weightMark[0] }}</span>
+            {{ row.weightMark[1] | t }}
+          </li>
+        </ul>
+      </li>
+    }
+  </ul>
+}
+
+@if (open()) {
+  <div class="dock">
+    <pv-species-search
+      [entries]="data().traits"
+      [tried]="state().guesses"
+      (pick)="action.emit({ t: 'guess', id: $event })"
+      (announce)="announce.emit($event)"
+    />
+  </div>
+}

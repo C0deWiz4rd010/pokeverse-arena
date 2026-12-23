@@ -46,10 +46,18 @@ export class CryService {
     this.pairTimer = setTimeout(() => this.start(1, body, 0.4, 1.18), 420);
   }
 
-  private start(slot: 0 | 1, id: number, volume: number, rate: number): void {
+  /** Play a cry already fetched (a blob URL); `key` is what {@link playing} reports. */
+  playUrl(url: string, key: number, volume = 0.5): void {
+    if (this.muted() || typeof Audio === 'undefined') return;
+    this.stop();
+    this.start(0, key, volume, 1, url);
+    this.playing.set(key);
+  }
+
+  private start(slot: 0 | 1, id: number, volume: number, rate: number, url = cryUrl(id)): void {
     const audio = this.voice(slot);
     audio.pause();
-    audio.src = cryUrl(id);
+    audio.src = url;
     audio.volume = volume;
     audio.playbackRate = rate;
     audio.onended = () => this.clear(id);

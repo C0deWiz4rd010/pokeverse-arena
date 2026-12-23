@@ -1,0 +1,74 @@
+@use '../../../styles/responsive' as *;
+@use './notebook' as nb;
+
+:host {
+  display: block;
+  width: min(1040px, 100%);
+  margin-inline: auto;
+  padding-bottom: var(--space-7);
+}
+
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(34rem, 100%);
+  margin-inline: auto;
+}
+
+.page {
+  @include nb.page;
+  min-width: 0;
+  /* The sticky search dock must stick to the window, not to the sheet. */
+  overflow: visible;
+}
+
+.sheet {
+  min-width: 0;
+}
+
+.stamp {
+  @include nb.stamp;
+  margin-top: var(--space-3);
+
+  strong {
+    font-size: 1.8rem;
+    line-height: 1;
+  }
+  small {
+    font-size: var(--fs-xs);
+  }
+}
+
+.actions {
+  @include nb.actions;
+  justify-content: flex-end;
+
+  .next {
+    flex: 1;
+    min-height: 3rem;
+  }
+}
+
+.notice {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5);
+  text-align: center;
+}
+
+@include up(lg) {
+  .desk {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: start;
+    width: 100%;
+  }
+  .sheet {
+    width: min(48rem, 100%);
+  }
+}
+
+.sr-only {
+  @include nb.sr-only;
+}

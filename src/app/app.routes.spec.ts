@@ -24,6 +24,7 @@ describe('route table', () => {
       'profile',
       'adventure',
       'play',
+      'daybook',
       '**',
     ]);
   });

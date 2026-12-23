@@ -1,0 +1,61 @@
+<div class="bar">
+  <button class="btn back" type="button" data-pad-back (click)="back.emit()">
+    <pv-icon name="arrow-right" class="flip" />
+    <span class="back-text">{{ 'Daybook' | t }}</span>
+  </button>
+  <p class="number">
+    <strong>{{ 'No. {0}' | t: [number()] }}</strong>
+    <span>{{ shortDate() }}</span>
+  </p>
+  <button
+    class="btn rules-btn"
+    type="button"
+    aria-controls="daybook-rules"
+    [attr.aria-expanded]="rulesOpen()"
+    (click)="rulesOpen.set(!rulesOpen())"
+  >
+    <pv-icon name="info" /> {{ 'Rules' | t }}
+  </button>
+</div>
+
+@if (practice()) {
+  <p class="ribbon-line">
+    <span class="ribbon">{{ 'Practice' | t }}</span>
+    <span>{{ 'Practice earns no coins and keeps no score.' | t }}</span>
+  </p>
+}
+@if (old()) {
+  <p class="note">{{ 'This page is from yesterday. It still counts for that day.' | t }}</p>
+}
+<p class="rules" id="daybook-rules" [hidden]="!rulesOpen()">{{ rule() | t }}</p>
+
+<ol class="tabs">
+  @for (tab of tabs(); track tab.kind; let i = $index) {
+    <li
+      [class.current]="tab.current"
+      [class.done]="tab.closed"
+      [attr.aria-current]="tab.current ? 'step' : null"
+    >
+      <span class="sr-only">
+        {{ 'Puzzle {0} of 4: {1}' | t: [i + 1, tab.title] : [1] }}, {{ tab.status | t }}
+      </span>
+      <span class="num" aria-hidden="true">{{ i + 1 }}</span>
+      <span class="title" aria-hidden="true">{{ tab.title | t }}</span>
+      <span class="symbol" [class]="'symbol ' + tab.symbol" aria-hidden="true">
+        {{ tab.symbol }}
+      </span>
+      @if (tab.closed) {
+        <span class="score">{{ tab.score }}</span>
+      }
+    </li>
+  }
+</ol>
+
+<div class="rail-foot">
+  @if (streak()) {
+    <p><pv-icon name="flame" /> {{ 'Streak {0}' | t: [streak()] }}</p>
+  }
+  <button class="btn" type="button" (click)="archive.emit()">
+    <pv-icon name="scroll-text" /> {{ 'Archive' | t }}
+  </button>
+</div>

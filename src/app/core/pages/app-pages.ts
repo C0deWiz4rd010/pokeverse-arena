@@ -167,6 +167,14 @@ export const APP_PAGES: readonly AppPage[] = [
     group: 'adventure',
   },
   {
+    path: '/daybook',
+    navLabel: 'Daybook',
+    title: 'Daybook',
+    icon: 'notebook-pen',
+    hint: 'Four puzzles a day',
+    group: 'adventure',
+  },
+  {
     path: '/profile',
     navLabel: 'Profile',
     title: 'Trainer Profile',

@@ -53,6 +53,10 @@ export interface ProfileState {
   readonly chimeraWins: number;
   /** Pokédex favourites (♥). */
   readonly favorites: number;
+  /** Daybook: best streak of filled pages, pages with 400 and bridges crossed in three steps. */
+  readonly daybookBest: number;
+  readonly daybookPerfect: number;
+  readonly daybookShortBridges: number;
   /** Best Stat Showdown streak. */
   readonly showdownBest: number;
   /** Best Who's That Pokémon? streak. */
@@ -219,6 +223,27 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     test: (s) => s.dailyBest >= 7,
   },
   {
+    id: 'daybook-week',
+    name: 'Full Week',
+    desc: 'Fill the Daybook 7 days in a row.',
+    icon: 'flame',
+    test: (s) => s.daybookBest >= 7,
+  },
+  {
+    id: 'daybook-perfect',
+    name: 'Perfect Page',
+    desc: 'Score 400 in the Daybook.',
+    icon: 'star',
+    test: (s) => s.daybookPerfect >= 1,
+  },
+  {
+    id: 'daybook-bridge',
+    name: 'Straight Across',
+    desc: 'Cross a Daybook bridge in 3 steps.',
+    icon: 'map',
+    test: (s) => s.daybookShortBridges >= 1,
+  },
+  {
     id: 'odyssey-10',
     name: 'Wayfarer',
     desc: 'Reach wave 10 of the Odyssey.',
@@ -348,6 +373,7 @@ const PROGRESS: Readonly<Record<string, (s: ProfileState) => AchievementProgress
   'ribbon-all': (s) => ({ cur: s.contestRibbons, target: 5 }),
   'daily-3': (s) => ({ cur: s.dailyBest, target: 3 }),
   'daily-7': (s) => ({ cur: s.dailyBest, target: 7 }),
+  'daybook-week': (s) => ({ cur: s.daybookBest, target: 7 }),
   'odyssey-10': (s) => ({ cur: s.odysseyBestWave, target: 10 }),
   'odyssey-30': (s) => ({ cur: s.odysseyBestWave, target: 30 }),
   'odyssey-roster': (s) => ({ cur: s.odysseyUnlocked, target: 12 }),

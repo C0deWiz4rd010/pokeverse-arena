@@ -1,0 +1,163 @@
+<h2 class="head" tabindex="-1">
+  <span>{{ 'Cry' | t }}</span>
+  @if (open()) {
+    <span class="tries">{{ 'Try {0} of 3' | t: [tryNumber()] }}</span>
+  }
+</h2>
+
+@if (open()) {
+  <p class="lead">
+    @if (state().mode === 'card') {
+      {{ 'Name the Pokémon from the card.' | t }}
+    } @else if (audio.muted() || !playable || cryUrl() === null) {
+      {{ 'Name the Pokémon.' | t }}
+    } @else {
+      {{ 'Listen, then name the Pokémon.' | t }}
+    }
+    <span class="worth">{{ 'Worth {0} points now' | t: [worth()] }}</span>
+  </p>
+
+  @if (state().mode === 'card') {
+    <section class="card" tabindex="-1" aria-labelledby="fact-card">
+      <h3 id="fact-card">{{ 'Fact card' | t }}</h3>
+      <dl>
+        <dt>{{ 'Types' | t }}</dt>
+        <dd>
+          @for (type of target().types; track type) {
+            <pv-type-badge [type]="type" />
+          }
+        </dd>
+        <dt>{{ 'Generation' | t }}</dt>
+        <dd>{{ generation() }}</dd>
+      </dl>
+    </section>
+  } @else {
+    <div class="player">
+      @if (audio.muted()) {
+        <p class="slip">{{ 'Cries are muted.' | t }}</p>
+        <button class="btn" type="button" (click)="unmute()">
+          <pv-icon name="volume-2" /> {{ 'Turn cries on' | t }}
+        </button>
+      } @else if (!playable || cryUrl() === null) {
+        <p class="slip">{{ "The cry can't be played." | t }}</p>
+        @if (playable) {
+          <button class="btn" type="button" (click)="retry()">
+            <pv-icon name="refresh-cw" /> {{ 'Try again' | t }}
+          </button>
+        }
+      } @else {
+        <button
+          class="play"
+          type="button"
+          data-key="r"
+          [class.playing]="playing()"
+          [attr.aria-disabled]="!cryUrl()"
+          (click)="play()"
+        >
+          <pv-icon name="volume-2" />
+          <span>{{ (!cryUrl() ? 'Loading…' : heard() ? 'Replay cry' : 'Play cry') | t }}</span>
+        </button>
+        <span class="wave" [class.playing]="playing()" aria-hidden="true">
+          @for (bar of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; track bar) {
+            <i></i>
+          }
+        </span>
+      }
+    </div>
+    <button class="btn swap" type="button" (click)="showCard()">
+      <pv-icon name="scroll-text" />
+      <span
+        >{{ 'Show a fact card' | t }} <small>{{ 'Worth at most 60 points' | t }}</small></span
+      >
+    </button>
+
+    @if (misses() >= 1) {
+      <p class="slip hint">
+        <span>{{ 'Types' | t }}:</span>
+        @for (type of target().types; track type) {
+          <pv-type-badge [type]="type" />
+        }
+      </p>
+    }
+  }
+
+  @if (misses() >= 2) {
+    @if (art(); as src) {
+      <figure class="photo silhouette">
+        <img [src]="src" [alt]="'Silhouette of the Pokémon you are looking for' | t" />
+      </figure>
+    } @else if (art() === null) {
+      <p class="slip">{{ 'Starts with “{0}”' | t: [name().slice(0, 1)] }}</p>
+    }
+  }
+} @else {
+  <div class="reveal">
+    @if (art(); as src) {
+      <figure class="photo"><img [src]="src" alt="" /></figure>
+    }
+    <p class="answer">
+      <strong>{{ name() }}</strong> <span class="num">{{ number() }}</span>
+    </p>
+    <p class="verdict">
+      <pv-icon [name]="state().status === 'solved' ? 'check' : 'x'" />
+      {{ (state().status === 'solved' ? "That's it: {0}!" : 'It was {0}.') | t: [name()] }}
+    </p>
+    <div class="links">
+      @if (playable && cryUrl() && !audio.muted()) {
+        <button class="btn" type="button" data-key="r" (click)="play()">
+          <pv-icon name="volume-2" /> {{ 'Replay cry' | t }}
+        </button>
+      }
+      <a class="btn" [routerLink]="['/pokemon', state().answer]">{{ 'Open Pokédex entry' | t }}</a>
+    </div>
+  </div>
+}
+
+@if (rows().length) {
+  <ul class="misses" [attr.aria-label]="'Wrong guesses' | t">
+    @for (row of rows(); track row.id) {
+      <li>
+        <p class="who">
+          <pv-icon name="x" /> <s>{{ row.name }}</s>
+        </p>
+        @if (row.family) {
+          <p class="family">
+            <pv-icon name="sparkles" />
+            {{
+              (row.free ? 'Right family! This try does not count.' : 'Same evolution family!') | t
+            }}
+          </p>
+        }
+        <ul class="facts">
+          @for (type of row.types; track type.type) {
+            <li [class.hit]="type.hit">
+              <pv-icon [name]="type.hit ? 'check' : 'x'" />
+              <span aria-hidden="true">{{ typeLabel(type.type) }}</span>
+              <span class="sr-only">{{
+                (type.hit
+                  ? '{0}: the target has this type'
+                  : '{0}: the target does not have this type'
+                ) | t: [typeLabel(type.type)]
+              }}</span>
+            </li>
+          }
+          <li>
+            <b aria-hidden="true">{{ row.generationMark }}</b> {{ row.generationText | t }}
+          </li>
+          <li>{{ row.weightText | t }}</li>
+        </ul>
+      </li>
+    }
+  </ul>
+}
+
+@if (open()) {
+  <div class="dock">
+    <pv-species-search
+      [entries]="data().traits"
+      [tried]="state().guesses"
+      (pick)="guess($event)"
+      (announce)="announce.emit($event)"
+    />
+  </div>
+}

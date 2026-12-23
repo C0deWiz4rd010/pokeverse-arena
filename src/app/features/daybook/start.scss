@@ -1,0 +1,206 @@
+@use '../../../styles/responsive' as *;
+@use './notebook' as nb;
+
+:host {
+  display: block;
+  width: min(34rem, 100%);
+  margin-inline: auto;
+}
+
+.spread {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.page {
+  @include nb.page;
+  min-width: 0;
+}
+
+h2 {
+  @include nb.heading;
+}
+
+.date {
+  text-transform: capitalize;
+}
+
+.number {
+  color: var(--accent-3);
+  font-variant-numeric: tabular-nums;
+}
+
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rows li {
+  @include nb.row;
+  gap: var(--space-3);
+}
+
+.num {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid var(--accent-3);
+  border-radius: 50%;
+  color: var(--accent-3);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.filled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+}
+
+.stars {
+  color: var(--accent-3);
+  font-size: var(--fs-lg);
+}
+
+.cta {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+
+  .btn {
+    min-height: 3rem;
+  }
+}
+
+.note,
+.hint {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.blocked {
+  @include nb.slip;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+
+  p {
+    margin: 0;
+  }
+  .btn {
+    min-height: var(--tap);
+  }
+}
+
+h3 {
+  font-size: var(--fs-md);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  text-align: center;
+
+  div {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+  }
+  dt {
+    font-size: var(--fs-xs);
+    color: var(--text-dim);
+  }
+  dd {
+    margin: 0;
+    font-size: var(--fs-xl);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  dd pv-icon {
+    color: var(--accent-3);
+  }
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+
+  li {
+    display: grid;
+    justify-items: center;
+    padding: var(--space-1) 0;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+  li.filled {
+    display: grid;
+    margin: 0;
+    border-color: var(--accent-3);
+    color: var(--accent-3);
+  }
+  li.unfinished {
+    border-style: dashed;
+  }
+  li.today {
+    outline: 2px solid var(--accent);
+  }
+}
+
+.mark {
+  font-weight: 800;
+  font-size: var(--fs-sm);
+}
+
+.daynum {
+  font-size: var(--fs-xs);
+  color: var(--text-dim);
+}
+
+/* Below the two-page spread only the last week is shown. */
+@include below(lg) {
+  .days li:nth-last-child(n + 8) {
+    display: none;
+  }
+}
+
+.extras {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+
+  .btn {
+    min-height: var(--tap);
+  }
+}
+
+@include up(lg) {
+  :host {
+    width: 100%;
+  }
+  .spread {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .extras {
+    width: 22rem;
+    margin-inline: auto;
+  }
+}
+
+.sr-only {
+  @include nb.sr-only;
+}

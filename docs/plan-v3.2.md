@@ -28,7 +28,7 @@ Auftrag: das ganze Projekt prüfen, jeden Punkt im Detail verbessern, neue Featu
 | B3 Systeme mit Tiefe | v3.2.3 | ✅ |
 | B4 Neue Inhalte | v3.3.0 | ✅ |
 | E0 Modus-Fundament + Seite „Spielen“ (vorgezogen) | v3.3.1 | ✅ |
-| E1 Tagesheft (vorgezogen) | v3.3.2 | ⏳ |
+| E1 Tagesheft (vorgezogen) | v3.3.2 | ✅ |
 | C1–C3 Übrige Modi | v3.4.0–v3.6.0 | ⏳ |
 | D1–D2 Roguelite-Modus „Rissjäger“ (neu) | v3.7.0–v3.7.1 | ⏳ |
 | E2–E4 Safari, Dex-Poker, Brutstätte (Wunsch) | v3.8.0–v3.10.0 | ⏳ |

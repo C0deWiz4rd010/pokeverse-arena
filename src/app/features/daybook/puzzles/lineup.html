@@ -1,0 +1,131 @@
+<h2 class="head" tabindex="-1">
+  <span>{{ 'Tape measure' | t }}</span>
+  @if (open()) {
+    <span class="count">{{ 'Check {0} of 2' | t: [checkNumber()] }}</span>
+  }
+</h2>
+
+<p class="metric">
+  <pv-icon [name]="state().key === 'h' ? 'arrow-right' : 'dumbbell'" />
+  {{ (state().key === 'h' ? 'Height, smallest first' : 'Weight, lightest first') | t }}
+</p>
+
+@if (open()) {
+  <p class="lead">
+    {{ 'Cards in the right place lock after the first check.' | t }}
+    <span class="hint">{{ 'Drag a number, or use the arrows.' | t }}</span>
+  </p>
+  <p class="sr-only" id="lineup-keys">
+    {{ 'Press Space to pick up a card, the arrow keys to move it and Space to drop it.' | t }}
+  </p>
+  <ol class="cards">
+    @for (row of rows(); track row.id; let i = $index) {
+      <li
+        [attr.data-id]="row.id"
+        [class.locked]="row.locked"
+        [class.lifted]="lifted() === row.id"
+        [class.dragging]="drag()?.id === row.id"
+        [class.target]="drag()?.over === i"
+        [style.translate]="drag()?.id === row.id ? '0 ' + drag()!.dy + 'px' : null"
+        (pointerdown)="down($event, row.id, false)"
+        (pointermove)="dragMove($event)"
+        (pointerup)="drop()"
+        (pointercancel)="drop(true)"
+      >
+        @if (row.locked) {
+          <span class="rank fixed"
+            ><pv-icon name="check" /><b>{{ i + 1 }}</b></span
+          >
+        } @else {
+          <button
+            class="rank"
+            type="button"
+            data-part="grip"
+            aria-describedby="lineup-keys"
+            [attr.aria-pressed]="lifted() === row.id"
+            [attr.aria-label]="'Pick up {0}, position {1}' | t: [row.name, i + 1]"
+            (pointerdown)="down($event, row.id, true)"
+            (click)="toggle(row.id)"
+            (keydown)="key($event, row.id)"
+            (focusout)="left($event, row.id)"
+          >
+            <b>{{ i + 1 }}</b
+            ><span aria-hidden="true">⠿</span>
+          </button>
+        }
+        <span class="art">
+          @if (art(row.id); as src) {
+            <img [src]="src" alt="" draggable="false" />
+          }
+        </span>
+        <span class="info">
+          <span class="name">{{ row.name }}</span>
+          @if (row.locked) {
+            <span class="mark good">{{ 'right place' | t }} · {{ row.value }}</span>
+          } @else if (row.wrong) {
+            <span class="mark bad"><pv-icon name="x" /> {{ 'wrong place' | t }}</span>
+          }
+        </span>
+        @if (!row.locked) {
+          <span class="moves">
+            <button
+              class="btn"
+              type="button"
+              data-part="up"
+              [disabled]="row.top"
+              [attr.aria-label]="'Move {0} up' | t: [row.name]"
+              (click)="step(row.id, -1, 'up')"
+            >
+              <span aria-hidden="true">▲</span>
+            </button>
+            <button
+              class="btn"
+              type="button"
+              data-part="down"
+              [disabled]="row.bottom"
+              [attr.aria-label]="'Move {0} down' | t: [row.name]"
+              (click)="step(row.id, 1, 'down')"
+            >
+              <span aria-hidden="true">▼</span>
+            </button>
+          </span>
+        }
+      </li>
+    }
+  </ol>
+  @if (state().first && !checkable()) {
+    <p class="slip">{{ 'Move a card before you check again.' | t }}</p>
+  }
+  <button class="btn btn-primary check" type="button" [disabled]="!checkable()" (click)="check()">
+    {{ 'Check order' | t }}
+  </button>
+} @else {
+  <p class="lead">
+    {{ (state().status === 'solved' ? 'All five in order!' : 'The right order') | t }}
+  </p>
+  <ol class="cards">
+    @for (row of answers(); track row.id; let i = $index) {
+      <li [class.locked]="row.right">
+        <span class="rank fixed"
+          ><b>{{ i + 1 }}</b></span
+        >
+        <span class="art">
+          @if (art(row.id); as src) {
+            <img [src]="src" alt="" />
+          }
+        </span>
+        <span class="info">
+          <span class="name">{{ row.name }}</span>
+          @if (row.right) {
+            <span class="mark good"><pv-icon name="check" /> {{ 'right place' | t }}</span>
+          } @else {
+            <span class="mark bad"
+              ><pv-icon name="x" /> {{ 'you had place {0}' | t: [row.yours] }}</span
+            >
+          }
+        </span>
+        <span class="value">{{ row.value }}</span>
+      </li>
+    }
+  </ol>
+}

@@ -227,7 +227,7 @@ describe('PlayComponent', () => {
       'All modes',
     ]);
     expect(el.textContent).toContain('New in 2 h 30 min');
-    expect(el.textContent).toContain('0 of 3 done');
+    expect(el.textContent).toContain('0 of 4 done');
     expect(el.textContent).toContain('Nothing unfinished.');
     expect(localStorage.length).toBe(0);
   });
@@ -244,11 +244,11 @@ describe('PlayComponent', () => {
     const record = { lastKey: DAY, lastWonKey: DAY, streak: 1, best: 1, wins: 1, plays: 1 };
     localStorage.setItem('pv:daily:record', JSON.stringify({ v: 1, data: record }));
     const { fixture, el } = await create();
-    expect(el.textContent).toContain('1 of 3 done');
+    expect(el.textContent).toContain('1 of 4 done');
     vi.setSystemTime(new Date('2026-12-24T00:05:00Z'));
     window.dispatchEvent(new Event('focus'));
     await fixture.whenStable();
-    expect(el.textContent).toContain('0 of 3 done');
+    expect(el.textContent).toContain('0 of 4 done');
     expect(el.textContent).toContain('New in 23 h 55 min');
   });
 });

@@ -4,6 +4,26 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.3.2 — 2026-12-23
+
+📔 **The Daybook: four small puzzles a day** (phase E1 of the [plan v3.2](plan-v3.2.md)).
+
+### Added
+
+- **Redacted file:** name the Pokémon whose Pokédex text has its names blacked out. Hints cost points, and every wrong
+  guess tells you something.
+- **Cry:** name a Pokémon by its cry, or by a fact card if you cannot or do not want to listen.
+- **Tape measure:** put five Pokémon in order by height or weight.
+- **Bridge:** lead from one Pokémon to another; each step must share two features.
+- The same page for everyone, with stars, a streak, coins, a result to share without spoilers, an archive of the last
+  30 days and a practice mode.
+- Three achievements for the Daybook.
+
+### Changed
+
+- German: a Pokémon's cry is now a „Ruf“ everywhere, as in the German Pokédex.
+- Angular 22.3 and current build tools; no known vulnerabilities, and a stricter content security policy.
+
 ## v3.3.1 — 2026-12-23
 
 🎯 **One page for everything you can play** (phase E0 of the [plan v3.2](plan-v3.2.md)).

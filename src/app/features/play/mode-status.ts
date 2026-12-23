@@ -15,6 +15,13 @@ import {
 import { dailyRunStreak, parseDailyRun } from '../../game/run/daily-run';
 import { TOURNAMENT_FORMATS } from '../../game/tournament/format';
 import { TOURNAMENT_MODES } from '../../game/tournament/modes';
+import {
+  DAYBOOK_META_KEY,
+  EMPTY_META,
+  asDaybookMeta,
+  currentStreak as daybookStreak,
+  peekDaybook,
+} from '../../game/modes/daybook/meta';
 import type { Peek } from './peek';
 
 /** An English source text with its slots; the template translates it. */
@@ -209,6 +216,37 @@ export function tournamentResume({ peek }: ReadContext): Resume[] {
       detail: { text: '{0} · {1}', params: [mode.name, format.name], translate: true },
     },
   ];
+}
+
+export const DAYBOOK_KEYS = [DAYBOOK_META_KEY, 'modes:daybook:run'] as const;
+
+const daybookPeek = ({ peek, day }: ReadContext) =>
+  peekDaybook(peek(DAYBOOK_META_KEY), peek('modes:daybook:run'), day);
+
+export function daybookDaily(ctx: ReadContext): TodayStatus {
+  const meta = asDaybookMeta(ctx.peek(DAYBOOK_META_KEY)) ?? EMPTY_META;
+  const today = daybookPeek(ctx);
+  return {
+    state: today.state,
+    result:
+      today.state === 'done'
+        ? { text: '{0} of 400', params: [today.points] }
+        : today.state === 'running'
+          ? { text: 'Puzzle {0} of 4', params: [today.puzzle] }
+          : null,
+    streak: daybookStreak(meta, ctx.day),
+    best: meta.best > 0 ? { text: 'Best streak {0}', params: [meta.best] } : null,
+  };
+}
+
+export function daybookResume(ctx: ReadContext): Resume[] {
+  const { state, puzzle, staleDay } = daybookPeek(ctx);
+  const detail: Line | null = staleDay
+    ? { text: "Yesterday's page is unfinished" }
+    : state === 'running'
+      ? { text: 'Puzzle {0} of 4', params: [puzzle] }
+      : null;
+  return detail ? [{ id: 'modes:daybook:run', detail }] : [];
 }
 
 export const RPG_SAVE_KEYS = ['rpg:save', 'rpg:save:2', 'rpg:save:3'] as const;

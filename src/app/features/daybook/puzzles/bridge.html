@@ -1,0 +1,192 @@
+<h2 class="head" tabindex="-1">
+  <span>{{ 'Bridge' | t }}</span>
+  <span class="count">{{ 'Links used: {0} · par {1}' | t: [links(), par] }}</span>
+</h2>
+
+@if (open()) {
+  <p class="lead">{{ 'Each step must match in two different features.' | t }}</p>
+}
+
+<section class="target" [attr.aria-label]="'Goal' | t">
+  <span class="tag">{{ 'Goal' | t }}</span>
+  <span class="art">
+    @if (art(goal().id); as src) {
+      <img [src]="src" alt="" />
+    }
+  </span>
+  <p class="name">{{ goal().name }}</p>
+  <dl class="chips">
+    @for (f of goal().features; track f.label) {
+      <div>
+        <dt>{{ f.label | t }}</dt>
+        <dd>{{ f.words }}</dd>
+      </div>
+    }
+  </dl>
+</section>
+
+<h3 class="sub">{{ 'Your chain' | t }}</h3>
+<ol class="trail">
+  @for (step of trail(); track step.id; let last = $last) {
+    <li [class.current]="last && open()">
+      @if (step.via) {
+        <span class="via"
+          ><span aria-hidden="true">↓</span> {{ 'Matches in: {0}' | t: [step.via] }}</span
+        >
+      }
+      <span
+        class="node"
+        [attr.data-current]="last ? '' : null"
+        [attr.tabindex]="last ? -1 : null"
+        [attr.aria-current]="last && open() ? 'step' : null"
+      >
+        <img [src]="step.sprite" alt="" width="48" height="48" (error)="broken($event)" />
+        <span class="name">{{ step.name }}</span>
+        @if (step.goal) {
+          <span class="badge">{{ 'Goal' | t }}</span>
+        } @else if (last && open()) {
+          <span class="badge now">{{ 'You are here' | t }}</span>
+        }
+      </span>
+    </li>
+  }
+  @if (open()) {
+    <li class="pending">
+      <span class="node">
+        <span class="q" aria-hidden="true">?</span>
+        <span class="name">{{ 'Then on to {0}' | t: [goal().name] }}</span>
+      </span>
+    </li>
+  }
+</ol>
+
+@if (open()) {
+  <section class="compare" aria-labelledby="bridge-needs">
+    <h3 id="bridge-needs">{{ '{0} against the goal' | t: [currentName()] }}</h3>
+    <ul>
+      @for (row of compare(); track row.feature) {
+        <li [class.match]="row.match">
+          <span class="label">{{ row.label | t }}</span>
+          <span class="values">
+            <span>{{ row.mine }}</span>
+            <span class="goal-value">{{ 'Goal: {0}' | t: [row.goals] }}</span>
+          </span>
+          <span class="state">
+            <pv-icon [name]="row.match ? 'check' : 'x'" />
+            {{ (row.match ? 'matches' : 'differs') | t }}
+          </span>
+        </li>
+      }
+    </ul>
+    <p class="need">
+      {{ 'You match the goal in {0} of the {1} features needed.' | t: [matches(), needed] }}
+    </p>
+  </section>
+
+  <div class="tools">
+    <button class="btn" type="button" [disabled]="state().path.length < 2" (click)="undo()">
+      <pv-icon name="rotate-ccw" />
+      <span
+        >{{ 'One step back' | t }} <small>{{ 'Costs 5 points' | t }}</small></span
+      >
+    </button>
+  </div>
+
+  @if (spent()) {
+    <p class="slip">{{ 'No picks left. Take a step back or give up.' | t }}</p>
+  } @else {
+    <section class="picker" aria-labelledby="bridge-pick">
+      <h3 id="bridge-pick">{{ 'Choose the next step' | t }}</h3>
+      <label class="search">
+        <pv-icon name="search" />
+        <span class="sr-only">{{ 'Search candidates' | t }}</span>
+        <input
+          #box
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          [placeholder]="'Search candidates' | t"
+          [value]="query()"
+          (input)="type(box.value)"
+        />
+      </label>
+      <div class="filters" role="group" [attr.aria-label]="'Only candidates that match' | t">
+        @for (feature of filters; track feature) {
+          <button
+            type="button"
+            [attr.aria-pressed]="wanted().includes(feature)"
+            (click)="toggle(feature)"
+          >
+            @if (wanted().includes(feature)) {
+              <pv-icon name="check" />
+            }
+            {{ filterNames[feature] | t }}
+          </button>
+        }
+      </div>
+      <p class="tally">{{ '{0} of {1} candidates' | t: [count(), total()] }}</p>
+      @if (miss(); as text) {
+        <p class="slip" role="status">{{ text }}</p>
+      }
+      <ul class="rows">
+        @for (row of rows(); track row.id) {
+          <li>
+            <button type="button" (click)="pick(row.id)">
+              <img
+                [src]="row.sprite"
+                alt=""
+                width="56"
+                height="56"
+                loading="lazy"
+                (error)="broken($event)"
+              />
+              <span class="text">
+                <span class="name">{{ row.name }}</span>
+                <span class="shared">
+                  @for (s of row.shared; track s.label) {
+                    <span>{{ s.label | t }}: {{ s.words }}</span>
+                  }
+                </span>
+                @if (row.goal) {
+                  <span class="near"
+                    ><pv-icon name="target" /> {{ 'Goal also has: {0}' | t: [row.goal] }}</span
+                  >
+                }
+              </span>
+            </button>
+          </li>
+        }
+      </ul>
+      @if (count() > rows().length) {
+        <button class="btn more" type="button" (click)="more()">{{ 'Show more' | t }}</button>
+      }
+    </section>
+  }
+} @else {
+  <p class="verdict">
+    <pv-icon [name]="state().status === 'solved' ? 'check' : 'x'" />
+    @if (state().status === 'solved') {
+      {{ 'Bridge complete in {0} links.' | t: [links()] }}
+    } @else {
+      {{ 'The bridge stays open.' | t }}
+    }
+  </p>
+  @if (shortest(); as way) {
+    <h3 class="sub">{{ 'A shortest way' | t }}</h3>
+    <ol class="trail">
+      @for (step of way; track step.id) {
+        <li>
+          @if (step.via) {
+            <span class="via"
+              ><span aria-hidden="true">↓</span> {{ 'Matches in: {0}' | t: [step.via] }}</span
+            >
+          }
+          <span class="node">
+            <img [src]="step.sprite" alt="" width="48" height="48" (error)="broken($event)" />
+            <span class="name">{{ step.name }}</span>
+          </span>
+        </li>
+      }
+    </ol>
+  }
+}

@@ -135,6 +135,14 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
       accent: 'var(--accent)',
     },
   },
+  '/daybook': {
+    keywords: 'daily puzzle quiz riddle cry silhouette',
+    home: {
+      title: 'Daybook',
+      text: 'Four small puzzles a day.',
+      accent: 'var(--accent-3)',
+    },
+  },
   '/profile': {
     keywords: 'trainer save stats',
     home: {

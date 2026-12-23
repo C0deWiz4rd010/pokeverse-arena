@@ -1,0 +1,162 @@
+@use '../../../styles/responsive' as *;
+@use './notebook' as nb;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+
+  .btn {
+    min-height: var(--tap);
+    min-width: var(--tap);
+    padding-inline: var(--space-3);
+  }
+}
+
+.flip {
+  transform: rotate(180deg);
+}
+
+@include below(sm) {
+  .back-text {
+    @include nb.sr-only;
+  }
+}
+
+.number {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+
+  span {
+    font-size: var(--fs-xs);
+    color: var(--text-dim);
+  }
+}
+
+.ribbon-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.ribbon {
+  @include nb.ribbon;
+}
+
+.note,
+.rules {
+  @include nb.slip;
+}
+
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    @include nb.tab;
+  }
+  li.current {
+    @include nb.tab(true);
+  }
+}
+
+.title {
+  display: none;
+}
+
+.symbol {
+  font-weight: 800;
+}
+
+li.done .symbol {
+  color: var(--success);
+}
+
+li.done .symbol.✗ {
+  color: var(--danger);
+}
+
+.score {
+  font-weight: 700;
+}
+
+/* The current tab shows its symbol; a closed one its mark and points. */
+.num {
+  color: var(--text-dim);
+}
+
+.rail-foot {
+  display: none;
+}
+
+@include up(lg) {
+  .bar {
+    flex-wrap: wrap;
+
+    .number {
+      order: -1;
+      width: 100%;
+      font-size: var(--fs-lg);
+    }
+  }
+  .tabs {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: var(--space-3);
+
+    li,
+    li.current {
+      justify-content: flex-start;
+      gap: var(--space-2);
+      padding: 0 var(--space-3);
+      border: 0;
+      border-bottom: 1px dashed var(--glass-border);
+      border-radius: 0;
+    }
+    li.current {
+      border-left: 3px solid var(--accent-3);
+      border-radius: var(--radius-sm);
+    }
+  }
+  .title {
+    display: block;
+    flex: 1;
+    min-width: 0;
+  }
+  .rail-foot {
+    display: grid;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+
+    p {
+      margin: 0;
+      text-align: center;
+      color: var(--accent-3);
+    }
+    .btn {
+      min-height: var(--tap);
+    }
+  }
+}
+
+.sr-only {
+  @include nb.sr-only;
+}

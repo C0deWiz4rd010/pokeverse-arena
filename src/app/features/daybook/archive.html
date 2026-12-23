@@ -1,0 +1,59 @@
+<button class="btn back" type="button" data-pad-back (click)="back.emit()">
+  <pv-icon name="arrow-right" class="flip" /> {{ 'Daybook' | t }}
+</button>
+<section class="glass page">
+  <h2 tabindex="-1">
+    {{ 'Archive' | t }}
+    <span class="sub">{{ 'Last 30 days' | t }}</span>
+  </h2>
+  <div class="grid" #grid role="group" [attr.aria-label]="'Last 30 days' | t">
+    @for (d of days(); track d.day; let i = $index) {
+      <button
+        type="button"
+        class="day"
+        [class]="'day ' + d.kind"
+        [class.today]="d.day === today()"
+        [attr.aria-pressed]="d.day === chosen()?.day"
+        [attr.aria-label]="d.label"
+        [tabindex]="d.day === chosen()?.day ? 0 : -1"
+        (click)="selected.set(d.day)"
+        (keydown)="key($event, i)"
+      >
+        <span class="weekday">{{ d.weekday }}</span>
+        <span class="num">{{ d.num }}</span>
+        <span class="mark">
+          @switch (d.kind) {
+            @case ('filled') {
+              {{ d.text }}
+            }
+            @case ('unfinished') {
+              ✎
+            }
+            @default {
+              ·
+            }
+          }
+        </span>
+        <span class="points">{{ d.entry ? d.points : '' }}</span>
+      </button>
+    }
+  </div>
+
+  @if (chosen(); as c) {
+    <div class="detail">
+      <p class="sentence">{{ c.label }}</p>
+      <div class="actions">
+        @if (c.day < today() && c.day !== unfinished()) {
+          <button class="btn btn-primary" type="button" (click)="practise.emit(c.day)">
+            {{ 'Practise this day' | t }}
+          </button>
+        }
+        @if (c.entry) {
+          <button class="btn" type="button" (click)="share(c)">
+            <pv-icon name="upload" /> {{ 'Share' | t }}
+          </button>
+        }
+      </div>
+    </div>
+  }
+</section>

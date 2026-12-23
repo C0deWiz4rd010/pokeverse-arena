@@ -55,6 +55,7 @@ const asRpgPeek: Guard<RpgPeek> = (v) =>
         nuzlocke: !!v['nuzlocke'],
       }
     : undefined;
+import { DAYBOOK_META_KEY, EMPTY_META, asDaybookMeta } from '../../game/modes/daybook/meta';
 import { loadOdysseyMeta } from '../../game/odyssey/odyssey';
 import { readWallet } from '../../game/run/wallet';
 import { CONTEST_CATEGORIES, ribbonsIn } from '../../game/contest/contest';
@@ -140,6 +141,7 @@ export class ProfileService {
     const rival = loadRival();
     const daily = this.save.read<DailyRecord>('daily:record', EMPTY_DAILY, asDailyRecord);
     const odyssey = loadOdysseyMeta();
+    const daybook = this.save.read(DAYBOOK_META_KEY, EMPTY_META, asDaybookMeta);
     const fusionsRegistered = this.save.read<unknown[]>(
       'fusion:dex',
       [],
@@ -181,6 +183,9 @@ export class ProfileService {
       nuzlockeBadges,
       chimeraWins: meta.chimeraWins,
       favorites,
+      daybookBest: daybook.best,
+      daybookPerfect: daybook.perfect,
+      daybookShortBridges: daybook.shortBridges,
       showdownBest,
       whosThatBest,
       teamSize,
