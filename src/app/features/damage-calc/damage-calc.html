@@ -1,0 +1,132 @@
+<section class="container calc">
+  <pv-page-header
+    icon="calculator"
+    [title]="'Damage Calculator' | t"
+    [subtitle]="'How hard does a move hit? The same numbers as in battle.' | t"
+  />
+
+  <datalist id="calc-names">
+    @for (n of pokemon(); track n) {
+      <option [value]="n | pvSpecies"></option>
+    }
+  </datalist>
+
+  <div class="layout">
+    <pv-calc-side class="attacker" role="attacker" [side]="attacker()" />
+    <button class="btn swap" type="button" (click)="swap()">{{ 'Swap sides' | t }}</button>
+    <pv-calc-side class="target" role="target" [side]="target()" />
+
+    <details class="conditions glass">
+      <summary>{{ 'Battle conditions' | t }}</summary>
+      <div class="grid">
+        <label class="field">
+          <span>{{ 'Weather' | t }}</span>
+          <select (change)="setWeather($event)">
+            <option value="auto" [selected]="weather() === 'auto'">
+              {{ 'Auto (from abilities)' | t }}
+            </option>
+            @for (w of weathers; track w.key) {
+              <option [value]="w.key" [selected]="weather() === w.key">{{ w.label | t }}</option>
+            }
+          </select>
+        </label>
+        <label class="field">
+          <span>{{ 'Terrain' | t }}</span>
+          <select (change)="setTerrain($event)">
+            <option value="auto" [selected]="terrain() === 'auto'">
+              {{ 'Auto (from abilities)' | t }}
+            </option>
+            @for (f of terrains; track f.key) {
+              <option [value]="f.key" [selected]="terrain() === f.key">{{ f.label | t }}</option>
+            }
+          </select>
+        </label>
+        <fieldset>
+          <legend>{{ 'Screens' | t }}</legend>
+          @for (s of screenKinds; track s[0]) {
+            <label class="check">
+              <input
+                type="checkbox"
+                [checked]="screens().includes(s[0])"
+                (change)="toggleScreen(s[0], $event)"
+              />
+              <span>{{ s[1].label | t }}</span>
+            </label>
+          }
+        </fieldset>
+        <label class="check">
+          <input type="checkbox" [checked]="crit()" (change)="setCrit($event)" />
+          <span>{{ 'Critical hit' | t }}</span>
+        </label>
+      </div>
+    </details>
+
+    <section class="result glass" aria-labelledby="calc-result-title" [attr.aria-busy]="busy()">
+      <h2 id="calc-result-title">{{ 'Result' | t }}</h2>
+      <p class="sentence" aria-live="polite">{{ sentence() }}</p>
+      @if (result(); as found) {
+        @let r = found.r;
+        <div [class.dim]="busy()">
+          @if (r.block !== 'status-move') {
+            <p class="damage">{{ '{0}–{1} damage' | t: [r.use.min, r.use.max] }}</p>
+            <p class="share">
+              {{ '{0}–{1} % of {2} HP' | t: [r.use.minPercent, r.use.maxPercent, r.defenderMaxHp] }}
+            </p>
+            <div class="bar" aria-hidden="true">
+              <span class="max" [style.width.%]="bar(r.use.max, r.defenderMaxHp)"></span>
+              <span class="min" [style.width.%]="bar(r.use.min, r.defenderMaxHp)"></span>
+            </div>
+          }
+          @if (facts().length) {
+            <ul class="facts">
+              @for (f of facts(); track f) {
+                <li>{{ f }}</li>
+              }
+            </ul>
+          }
+          @for (n of notes(); track n) {
+            <p class="note">{{ n }}</p>
+          }
+          @if (!r.block) {
+            <h3>{{ 'Fainted after' | t }}</h3>
+            <ol class="ko">
+              @for (p of r.ko; track $index) {
+                <li>
+                  <span>{{ ($index === 0 ? '1 use' : '{0} uses') | t: [$index + 1] }}</span>
+                  <strong>{{ percent(p) }} %</strong>
+                </li>
+              }
+            </ol>
+            <details>
+              <summary>{{ 'All possible damage numbers' | t }}</summary>
+              <ul class="rolls">
+                @for (v of r.rolls; track $index) {
+                  <li>{{ v }}</li>
+                }
+              </ul>
+              @if (r.strikes[1] > 1) {
+                <p class="note">{{ 'Each number is one strike.' | t }}</p>
+              }
+            </details>
+          }
+        </div>
+      } @else {
+        <pv-state
+          kind="empty"
+          icon="calculator"
+          [card]="false"
+          text="Choose an attacker, a target and a move."
+        />
+      }
+      <details>
+        <summary>{{ 'What is left out' | t }}</summary>
+        <p class="note">
+          {{
+            'No end-of-turn effects, misses, boss barriers, gym fields, omens or relics. No EVs.'
+              | t
+          }}
+        </p>
+      </details>
+    </section>
+  </div>
+</section>

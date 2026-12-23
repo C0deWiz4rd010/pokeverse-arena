@@ -62,6 +62,11 @@ const ENTRIES: readonly ModeEntry[] = [
     today: { title: 'Daily Challenge', queryParams: { daily: '1' }, read: battleDaily },
   },
   {
+    path: '/duel',
+    text: 'Two players on one device, each choosing in secret.',
+    accent: 'var(--type-dark)',
+  },
+  {
     path: '/arena',
     text: 'Gym leaders and badges.',
     accent: 'var(--type-rock)',

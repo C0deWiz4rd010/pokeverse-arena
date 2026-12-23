@@ -61,6 +61,20 @@ describe('MoveButtonComponent PP display', () => {
     expect(el.querySelector('button.mv')!.getAttribute('aria-label')).not.toContain('PP');
   });
 
+  it('says whether it is marked, but only where moves are marked first', () => {
+    const el = mount(flamethrower);
+    const button = el.querySelector('button.mv')!;
+    expect(button.hasAttribute('aria-pressed')).toBe(false);
+    fixture.componentRef.setInput('pressed', false);
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    expect(el.querySelector('.mv-check')).toBeNull();
+    fixture.componentRef.setInput('pressed', true);
+    fixture.detectChanges();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(el.querySelector('.mv-check')).not.toBeNull();
+  });
+
   it('shows no PP for moves without a PP budget', () => {
     const el = mount({ ...flamethrower, pp: undefined }, null);
     expect(el.querySelector('.stat.pp')).toBeNull();

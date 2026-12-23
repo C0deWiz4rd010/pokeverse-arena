@@ -1,0 +1,86 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+  /* clear of the sticky header and the bottom bar when it is scrolled into view */
+  scroll-margin-block: calc(var(--header-h) + 0.5rem) calc(var(--bottom-offset) + 0.5rem);
+}
+
+.pick {
+  display: grid;
+  gap: 0.6rem;
+}
+
+h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+  margin: 0;
+  font-size: var(--fs-lg);
+  overflow-wrap: anywhere;
+
+  &:focus {
+    outline: none;
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  small {
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+  }
+}
+
+.ask {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.moves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+
+  @include up(lg) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.btn {
+  min-height: var(--tap);
+
+  &.on {
+    border-color: var(--text);
+    box-shadow: inset 0 0 0 2px var(--text);
+  }
+}
+
+.struggle {
+  grid-column: 1 / -1;
+}
+
+.extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  .btn {
+    flex: 1 1 auto;
+  }
+}
+
+.lock {
+  min-height: 3rem;
+  font-size: 1.05rem;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  text-align: center;
+}

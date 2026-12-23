@@ -1,0 +1,180 @@
+<section class="doctor glass" aria-labelledby="doctor-title">
+  <h2 id="doctor-title" tabindex="-1">{{ 'Squad Doctor' | t }}</h2>
+
+  <p class="sr-only" aria-live="polite">
+    @if (joined(); as j) {
+      {{ '{0} joined your team' | t: [j.name] }}
+    } @else if (findings().length && loaded()) {
+      {{ countLabel() }}
+    }
+  </p>
+
+  @if (joined(); as j) {
+    <div class="joined" tabindex="-1">
+      <p><pv-icon name="check" /> {{ '{0} joined your team' | t: [j.name] }}</p>
+      @if (j.grade !== grade()) {
+        <p class="note">
+          {{ 'With its real moves and ability the grade is {0}.' | t: [grade()] }}
+        </p>
+      }
+      @if (store.canUndo()) {
+        <button type="button" class="btn ghost" (click)="undo()">
+          <pv-icon name="rotate-ccw" /> {{ 'Undo' | t }}
+        </button>
+      }
+    </div>
+  }
+
+  @if (!store.team().length) {
+    <p class="note">{{ 'Add at least one Pokémon first.' | t }}</p>
+  } @else {
+    @if (findings().length) {
+      <h3 id="doctor-lacks">{{ 'What your team lacks' | t }}</h3>
+      <div class="findings" pvRadioGroup aria-labelledby="doctor-lacks">
+        <button
+          type="button"
+          role="radio"
+          [attr.aria-checked]="!focusKey()"
+          [attr.tabindex]="focusKey() ? -1 : 0"
+          (click)="focusKey.set(null)"
+        >
+          {{ 'Show all' | t }}
+        </button>
+        @for (f of findings(); track keyOf(f)) {
+          <button
+            type="button"
+            role="radio"
+            [attr.aria-checked]="focusKey() === keyOf(f)"
+            [attr.tabindex]="focusKey() === keyOf(f) ? 0 : -1"
+            (click)="focusKey.set(keyOf(f))"
+          >
+            {{ title(f) }}
+            @if (affected(f); as who) {
+              <small>{{ who }}</small>
+            }
+          </button>
+        }
+      </div>
+
+      <details>
+        <summary>{{ 'Who can be suggested' | t }}</summary>
+        <label>
+          <input
+            type="radio"
+            name="doctor-source"
+            [checked]="!caughtOnly()"
+            (change)="caughtOnly.set(false)"
+          />
+          {{ 'All Pokémon' | t }}
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="doctor-source"
+            [checked]="caughtOnly()"
+            (change)="caughtOnly.set(true)"
+          />
+          {{ 'Caught only' | t }}
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            [checked]="evolvedOnly()"
+            (change)="evolvedOnly.set(!evolvedOnly())"
+          />
+          {{ 'Fully evolved only' | t }}
+        </label>
+        <label>
+          <input type="checkbox" [checked]="legendary()" (change)="legendary.set(!legendary())" />
+          {{ 'Include legendary and mythical' | t }}
+        </label>
+      </details>
+
+      @if (failed()) {
+        <pv-state
+          kind="error"
+          title="Could not load it. Check your connection."
+          actionLabel="Try again"
+          [card]="false"
+          (action)="load()"
+        />
+      } @else if (!loaded()) {
+        <pv-spinner label="Loading…" />
+      } @else {
+        <h3>{{ 'Suggestions' | t }}</h3>
+        @if (store.pending().length) {
+          <p class="note">
+            {{ 'Some members are still loading, so swaps are paused.' | t }}
+          </p>
+        }
+        @if (poolEmpty()) {
+          <p class="note">{{ 'No Pokémon in this group. Choose another source.' | t }}</p>
+        } @else if (!cards().length) {
+          <p class="note">{{ 'No single swap improves this with these filters.' | t }}</p>
+        } @else {
+          <ul class="cards">
+            @for (card of cards(); track card.suggestion.candidate.id) {
+              <li>
+                <div class="head">
+                  <img
+                    [src]="artwork(card.suggestion.candidate.id)"
+                    alt=""
+                    width="72"
+                    height="72"
+                    loading="lazy"
+                  />
+                  <div>
+                    <h4>{{ card.name }}</h4>
+                    @for (type of card.suggestion.candidate.types; track type) {
+                      <pv-type-badge [type]="type" size="sm" />
+                    }
+                    <p class="note">{{ card.replaces }}</p>
+                  </div>
+                </div>
+                <ul class="lines">
+                  @for (line of card.lines; track line.text) {
+                    <li [class.bad]="!line.good">
+                      <span aria-hidden="true">{{ line.good ? '+' : '−' }}</span>
+                      {{ line.text }}
+                    </li>
+                  }
+                </ul>
+                <dl>
+                  @for (n of card.numbers; track n.label) {
+                    <div>
+                      <dt>{{ n.label }}</dt>
+                      <dd>{{ n.value }}</dd>
+                    </div>
+                  }
+                </dl>
+                <div class="actions">
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    [attr.aria-disabled]="applying() || store.pending().length > 0"
+                    [attr.aria-label]="('Try it' | t) + ': ' + card.name"
+                    (click)="apply(card.suggestion)"
+                  >
+                    {{ 'Try it' | t }}
+                  </button>
+                  <a
+                    class="btn ghost"
+                    [routerLink]="['/pokemon', card.suggestion.candidate.id]"
+                    [attr.aria-label]="('Details' | t) + ': ' + card.name"
+                  >
+                    {{ 'Details' | t }}
+                  </a>
+                </div>
+              </li>
+            }
+          </ul>
+          <p class="note">
+            {{ 'Previews count only own-type attacks and no ability.' | t }}
+          </p>
+        }
+      }
+    } @else {
+      <p class="note">{{ 'Nothing obvious is missing.' | t }}</p>
+    }
+  }
+</section>

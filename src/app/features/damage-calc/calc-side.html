@@ -1,0 +1,200 @@
+<section
+  class="card glass"
+  [attr.aria-labelledby]="id() + '-title'"
+  [attr.aria-busy]="side().loading()"
+>
+  <h2 [id]="id() + '-title'">{{ (role() === 'attacker' ? 'Attacker' : 'Target') | t }}</h2>
+
+  <form class="pick" (submit)="pickTyped($event, field)">
+    <input
+      #field
+      type="text"
+      list="calc-names"
+      maxlength="40"
+      autocomplete="off"
+      [attr.placeholder]="'Name or #…' | t"
+      [attr.aria-label]="(role() === 'attacker' ? 'Attacking Pokémon' : 'Target Pokémon') | t"
+    />
+    <button class="btn" type="submit">{{ 'Choose' | t }}</button>
+  </form>
+  <label class="field">
+    <span>{{ 'From my team' | t }}</span>
+    <select [disabled]="!team().length" #slot (change)="pickSlot(slot)">
+      <option value="">{{ 'Choose…' | t }}</option>
+      @for (m of team(); track m.slot) {
+        <option [value]="m.slot">{{ m.nickname || (m.slug | pvSpecies) }}</option>
+      }
+    </select>
+  </label>
+  @if (!team().length) {
+    <p class="hint">{{ 'Add Pokémon to your team first.' | t }}</p>
+  }
+  @if (badName()) {
+    <p class="hint warn" role="alert">{{ 'That is not a Pokémon name or number.' | t }}</p>
+  }
+
+  @if (side().loading()) {
+    <pv-spinner [label]="'Loading…' | t" />
+  }
+  @if (side().retry(); as retry) {
+    <pv-state
+      kind="error"
+      [card]="false"
+      title="Could not load this Pokémon."
+      text="Check the name, or your connection."
+      actionLabel="Try again"
+      (action)="retry()"
+    />
+  }
+
+  @if (mon(); as mon) {
+    <div class="who" [class.dim]="side().loading()">
+      <img [src]="mon.base.sprite" alt="" width="72" height="72" />
+      <div>
+        <strong class="name">{{ displayName() }}</strong>
+        <div class="badges">
+          @for (t of mon.base.types; track t) {
+            <pv-type-badge [type]="t" />
+          }
+        </div>
+      </div>
+    </div>
+
+    @if (role() === 'attacker') {
+      <label class="field">
+        <span>{{ 'Move' | t }}</span>
+        <select (change)="pickMove($event)">
+          <optgroup [label]="'Usual set' | t">
+            @for (m of usual(); track m) {
+              <option [value]="m" [selected]="m === side().moveName()">{{ m | pvMove }}</option>
+            }
+          </optgroup>
+          <optgroup [label]="'All learnable moves' | t">
+            @for (m of learnable(); track m) {
+              <option [value]="m" [selected]="m === side().moveName()">{{ m | pvMove }}</option>
+            }
+          </optgroup>
+        </select>
+      </label>
+      @if (side().moveFailed()) {
+        <p class="hint warn" role="alert">
+          {{ 'Could not load this move.' | t }}
+          <button class="btn sm" type="button" (click)="retryMove()">{{ 'Try again' | t }}</button>
+        </p>
+      }
+    }
+
+    <div class="pair">
+      <label class="field">
+        <span>{{ 'Level' | t }}</span>
+        <input
+          type="number"
+          inputmode="numeric"
+          min="1"
+          max="100"
+          [value]="side().level()"
+          (change)="setLevel($event)"
+        />
+      </label>
+      <label class="field">
+        <span>{{ 'HP left in %' | t }}</span>
+        <input
+          type="number"
+          inputmode="numeric"
+          min="1"
+          max="100"
+          [value]="side().hpPercent()"
+          (change)="setHp($event)"
+        />
+      </label>
+    </div>
+
+    <details>
+      <summary>{{ 'Details' | t }}</summary>
+      <div class="more">
+        <label class="field">
+          <span>{{ 'Nature' | t }}</span>
+          <select (change)="setNature($event)">
+            @for (n of natures; track n.name) {
+              <option [value]="n.name" [selected]="n.name === side().nature()">
+                {{ n.name | t }}
+              </option>
+            }
+          </select>
+        </label>
+        <label class="field">
+          <span>{{ 'Ability' | t }}</span>
+          <select (change)="setAbility($event)">
+            @for (a of abilities(); track a) {
+              <option [value]="a" [selected]="a === side().ability()">
+                {{ titleCase(a) | t }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (!abilityWorks()) {
+          <p class="hint">{{ "This ability has no effect in this app's battles." | t }}</p>
+        }
+        <label class="field">
+          <span>{{ 'Item' | t }}</span>
+          <select (change)="setItem($event)">
+            <option value="" [selected]="!side().item()">{{ 'No item' | t }}</option>
+            @for (i of items; track i.id) {
+              <option [value]="i.id" [selected]="i.id === side().item()">{{ i.name | t }}</option>
+            }
+          </select>
+        </label>
+        @if (role() === 'attacker') {
+          <label class="field">
+            <span>{{ 'Status' | t }}</span>
+            <select (change)="setStatus($event)">
+              <option value="none" [selected]="side().status() === 'none'">
+                {{ 'Healthy' | t }}
+              </option>
+              <option value="burn" [selected]="side().status() === 'burn'">{{ 'Burned' | t }}</option>
+              <option value="paralysis" [selected]="side().status() === 'paralysis'">
+                {{ 'Paralysed' | t }}
+              </option>
+              <option value="poison" [selected]="side().status() === 'poison'">
+                {{ 'Poisoned' | t }}
+              </option>
+            </select>
+          </label>
+        }
+        <label class="check">
+          <input type="checkbox" [checked]="side().tera()" (change)="setTera($event)" />
+          <span>{{ 'Terastallized' | t }}</span>
+          <pv-type-badge [type]="teraType()" />
+        </label>
+
+        <fieldset class="stages">
+          <legend>{{ 'Stat changes' | t }}</legend>
+          @for (s of stageStats; track s.stat) {
+            <div class="stage">
+              <span class="stat">{{ s.label | t }}</span>
+              <button
+                class="btn step"
+                type="button"
+                [attr.aria-label]="'Lower {0}' | t: [s.label | t]"
+                [attr.aria-disabled]="atLimit(s.stat, -1)"
+                (click)="step(s.stat, -1)"
+              >
+                −
+              </button>
+              <output>{{ stage(s.stat) }}</output>
+              <button
+                class="btn step"
+                type="button"
+                [attr.aria-label]="'Raise {0}' | t: [s.label | t]"
+                [attr.aria-disabled]="atLimit(s.stat, 1)"
+                (click)="step(s.stat, 1)"
+              >
+                +
+              </button>
+            </div>
+          }
+        </fieldset>
+      </div>
+    </details>
+  }
+</section>

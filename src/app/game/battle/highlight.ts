@@ -80,9 +80,6 @@ export const REASON_LABELS: Readonly<Record<MomentReason, string>> = {
   'big-hit': 'Heavy hit',
 };
 
-/** The one battle side the player controls; only its actions make the card. */
-const PLAYER: SideIndex = 0;
-
 export function scoreMoment(m: Moment, winner: SideIndex): number {
   return (
     Math.round(100 * m.share) +
@@ -184,12 +181,15 @@ export class HighlightRecorder {
     this.lastHit[side] = null;
   }
 
-  /** The player's best action of a battle it won, or null when none is worth showing. */
-  best(winner: SideIndex): ScoredMoment | null {
-    if (winner !== PLAYER) return null;
+  /**
+   * The best action of side `pov` in a battle it won, or null when none is worth showing. Against
+   * the computer that is side 0; a duel asks for whichever player won.
+   */
+  best(winner: SideIndex, pov: SideIndex = 0): ScoredMoment | null {
+    if (winner !== pov) return null;
     let best: ScoredMoment | null = null;
     for (const a of this.actions) {
-      if (a.side !== PLAYER || !a.target) continue;
+      if (a.side !== pov || !a.target) continue;
       const m: Moment = {
         side: a.side,
         turn: a.turn,

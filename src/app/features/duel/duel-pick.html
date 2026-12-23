@@ -1,0 +1,106 @@
+<section class="pick" aria-labelledby="pv-pick-title">
+  <h2 id="pv-pick-title" #heading tabindex="-1">
+    {{ 'Your choice, {0}' | t: [name()] }}
+    <small>{{ 'Turn {0}' | t: [turn()] }}</small>
+  </h2>
+
+  @if (kind() !== 'action') {
+    <p class="ask">
+      {{
+        (kind() === 'fainted'
+          ? '{0} has fainted. Who comes in?'
+          : '{0} leaves the field. Who comes in?'
+        ) | t: [options().active | pvSpecies]
+      }}
+    </p>
+  }
+
+  @if (showBench()) {
+    <pv-duel-bench
+      [mons]="options().bench"
+      [selected]="target()"
+      [keys]="shortcuts.enabled()"
+      (picked)="target.set($event)"
+    />
+  } @else {
+    <div class="moves">
+      @if (options().struggling) {
+        <button
+          class="btn struggle"
+          type="button"
+          [class.on]="move() === 0"
+          [attr.aria-pressed]="move() === 0"
+          (click)="mark(0)"
+        >
+          {{ 'Struggle' | t }}
+        </button>
+      } @else {
+        @for (slot of options().slots; track slot.move.name; let i = $index) {
+          <pv-move-button
+            [move]="slot.move"
+            [defenderTypes]="options().foeTypes"
+            [disabled]="!slot.usable"
+            [pressed]="move() === i"
+            [ppLeft]="slot.pp"
+            [hotkey]="shortcuts.enabled() ? i + 1 : null"
+            (picked)="mark(i)"
+          />
+        }
+      }
+    </div>
+    @if (pivotMove(); as pivot) {
+      <p class="ask" id="pv-pick-pivot">
+        {{ 'Who comes in after {0}?' | t: [pivot.name | pvMove] }}
+      </p>
+      <pv-duel-bench
+        role="group"
+        aria-labelledby="pv-pick-pivot"
+        [mons]="options().bench"
+        [selected]="target()"
+        (picked)="target.set($event)"
+      />
+    }
+  }
+
+  @if (kind() === 'action') {
+    <div class="extras">
+      @if (options().tera; as tera) {
+        @if (!switching()) {
+          <button
+            class="btn"
+            type="button"
+            [class.on]="teraArmed()"
+            [attr.aria-pressed]="teraArmed()"
+            (click)="toggleTera()"
+          >
+            <span aria-hidden="true">{{ teraArmed() ? '✓' : '✦' }}</span>
+            {{ 'Terastallize' | t }} · {{ titleCase(tera) | t }}
+          </button>
+        }
+      }
+      @if (options().bench.length) {
+        <button class="btn" type="button" (click)="toggleSwitch()">
+          <span aria-hidden="true">⇄</span>
+          {{ (switching() ? 'Back to the moves' : 'Switch Pokémon') | t }}
+        </button>
+      }
+    </div>
+  }
+
+  <button
+    #lockButton
+    class="btn btn-primary lock"
+    type="button"
+    aria-describedby="pv-pick-hint"
+    [attr.aria-disabled]="choice() ? null : 'true'"
+    (click)="lockIn()"
+  >
+    {{ 'Lock in' | t }}
+  </button>
+  <p class="hint" id="pv-pick-hint">
+    {{
+      (choice() ? 'You cannot change it after that.' : 'Mark your choice first, then lock it in.')
+        | t
+    }}
+  </p>
+</section>

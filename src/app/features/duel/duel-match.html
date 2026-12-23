@@ -1,0 +1,275 @@
+<h1 class="sr-only">{{ 'Duel' | t }}</h1>
+
+<ng-template #tally>
+  <bdi>{{ names()[0] }}</bdi> <strong>{{ score()[0] }} : {{ score()[1] }}</strong>
+  <bdi>{{ names()[1] }}</bdi>
+</ng-template>
+
+<!-- One announcement per turn; it never carries a choice. -->
+<p class="sr-only" role="status">
+  @for (line of turnReport(); track $index) {
+    <span>
+      @if (line.who) {
+        {{ line.who }}:
+      }
+      {{ line.text | t: line.params }}
+    </span>
+  }
+</p>
+
+<div class="match">
+  <div class="bar">
+    <p class="score"><ng-container [ngTemplateOutlet]="tally" /></p>
+    @if (phase().k !== 'over') {
+      <button class="btn ghost" type="button" (click)="askToEnd()">{{ 'End duel' | t }}</button>
+    }
+  </div>
+
+  <div class="arena" [class.quake]="(punch()?.impact?.power ?? 0) > 0.6">
+    <pv-weather-overlay [weather]="weather()" />
+    <pv-battle-fx />
+    <button
+      class="speed-chip"
+      type="button"
+      (click)="cycleSpeed()"
+      [attr.title]="'Battle speed' | t"
+      [attr.aria-label]="'Battle speed {0}×' | t: [speed()]"
+    >
+      {{ speed() }}×
+    </button>
+    @if (busy()) {
+      <button
+        class="speed-chip skip-chip"
+        type="button"
+        data-next
+        (click)="skipTurn()"
+        [attr.title]="'Skip this turn (Space)' | t"
+        [attr.aria-label]="'Skip this turn' | t"
+      >
+        <span aria-hidden="true">⏭</span>
+      </button>
+    }
+
+    <div class="field">
+      <pv-field-banner
+        [weather]="engWeather()"
+        [terrain]="engTerrain()"
+        [weatherTurns]="wTurns()"
+        [terrainTurns]="tTurns()"
+      />
+      @if (fieldChips().length) {
+        <ul class="chips" [attr.aria-label]="'Field conditions' | t">
+          @for (c of fieldChips(); track c.id) {
+            <li>
+              @if (c.owner !== 'field') {
+                <bdi>{{ names()[c.owner === 'you' ? 0 : 1] }}</bdi> ·
+              }
+              {{ c.label | t }} <small>{{ c.turns }}</small>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+
+    @for (f of fighters(); track f.side) {
+      <div
+        class="fighter"
+        [class.foe]="f.side === 1"
+        [class.mine]="f.side === 0"
+        [class.shake]="shakeSide() === f.side"
+        [class.flash]="flashSide() === f.side"
+        [class.crit]="critSide() === f.side"
+        [style.--power]="punch()?.side === f.side ? punch()!.impact.power : 0"
+      >
+        @if (critSide() === f.side) {
+          <span class="crit-burst" aria-hidden="true">{{ 'CRITICAL!' | t }}</span>
+        }
+        @if (f.mon; as mon) {
+          <div class="meta">
+            <p class="owner">
+              <bdi>{{ names()[f.side] }}</bdi>
+            </p>
+            <div class="name-row">
+              <strong>{{ mon.name | pvSpecies }}</strong>
+              @if (f.status !== 'none') {
+                <pv-status-badge [status]="f.status" />
+              }
+            </div>
+            <div
+              class="hpbar"
+              role="progressbar"
+              [attr.aria-label]="'{0} HP' | t: [mon.name | pvSpecies]"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              [attr.aria-valuenow]="f.pct"
+              [attr.aria-valuetext]="'{0} of {1} HP' | t: [f.hp, f.max]"
+            >
+              <span
+                class="fill"
+                [class.mid]="f.pct > 30 && f.pct <= 55"
+                [class.low]="f.pct <= 30"
+                [style.width.%]="f.pct"
+              ></span>
+              <span class="num">{{ f.hp }} / {{ f.max }}</span>
+            </div>
+            <div class="types">
+              @for (type of mon.types; track type) {
+                <pv-type-badge [type]="type" />
+              }
+              @for (c of f.stages; track c.label) {
+                <span class="stage" [class.down]="c.value < 0"
+                  >{{ c.label | t }} {{ c.value > 0 ? '+' : '' }}{{ c.value }}</span
+                >
+              }
+            </div>
+            <pv-state-chips [chips]="f.states" />
+          </div>
+          <img
+            decoding="async"
+            class="sprite"
+            [class.send-in]="f.entering"
+            [class.fainting]="faintSide() === f.side"
+            [src]="mon.sprite"
+            [alt]="mon.name | pvSpecies"
+          />
+        }
+        @for (n of floats(); track n.id) {
+          @if (n.side === f.side) {
+            <span class="dmg-float {{ n.cls }}" aria-hidden="true">{{ n.text }}</span>
+          }
+        }
+      </div>
+    }
+  </div>
+
+  <div class="parties">
+    @for (p of parties(); track p.side) {
+      <div class="party">
+        <span class="owner" [id]="'pv-party-' + p.side"
+          ><bdi>{{ names()[p.side] }}</bdi></span
+        >
+        <ul [attr.aria-labelledby]="'pv-party-' + p.side">
+          @for (m of p.members; track $index) {
+            <li [class.active]="m.active" [class.fainted]="m.fainted">
+              <img
+                decoding="async"
+                [src]="m.mon.sprite"
+                [alt]="(m.fainted ? '{0} — fainted' : '{0}') | t: [m.mon.name | pvSpecies]"
+              />
+              @if (m.fainted) {
+                <span class="cross" aria-hidden="true">✕</span>
+              }
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  </div>
+
+  @switch (phase().k) {
+    @case ('ready') {
+      <div class="panel">
+        <p id="pv-duel-ready">
+          {{ 'Both have chosen. Put the device where you can both see it.' | t }}
+        </p>
+        <button
+          class="btn btn-primary"
+          type="button"
+          data-next
+          aria-describedby="pv-duel-ready"
+          (keydown)="holdStill($event)"
+          (click)="proceed('play')"
+        >
+          {{ 'Show the turn' | t }}
+        </button>
+      </div>
+    }
+    @case ('review') {
+      <div class="panel">
+        <button
+          class="btn btn-primary"
+          type="button"
+          data-next
+          (keydown)="holdStill($event)"
+          (click)="proceed('next')"
+        >
+          {{ 'Next turn' | t }}
+        </button>
+      </div>
+    }
+  }
+
+  @if (options(); as o) {
+    @let p = phase();
+    @if (p.k === 'pick' || p.k === 'send') {
+      <pv-duel-pick
+        [name]="names()[p.side]"
+        [turn]="turn()"
+        [options]="o"
+        [kind]="pickKind()"
+        (locked)="dispatch({ t: 'lock', side: p.side, action: $event })"
+        (sent)="dispatch({ t: 'send', side: p.side, to: $event })"
+      />
+    }
+  }
+
+  @let end = phase();
+  @if (end.k === 'over') {
+    <section class="result" aria-labelledby="pv-duel-winner">
+      <h2 id="pv-duel-winner" tabindex="-1" data-next>
+        {{ '{0} wins!' | t: [names()[end.winner]] }}
+      </h2>
+      <p class="score"><ng-container [ngTemplateOutlet]="tally" /></p>
+      <div class="choices">
+        <button class="btn btn-primary" type="button" (click)="rematch.emit()">
+          {{ 'Rematch' | t }}
+        </button>
+        <button class="btn" type="button" (click)="changeTeams.emit()">
+          {{ 'Change teams' | t }}
+        </button>
+        <button
+          class="btn ghost"
+          type="button"
+          [attr.aria-disabled]="wins()[0] + wins()[1] ? null : 'true'"
+          (click)="resetSeries.emit()"
+        >
+          {{ 'Back to 0 : 0' | t }}
+        </button>
+      </div>
+      @if (moment(); as m) {
+        <pv-highlight-card [moment]="m" modeLabel="Duel" />
+      }
+    </section>
+  }
+
+  <ul
+    class="log"
+    #logEl
+    tabindex="0"
+    role="log"
+    aria-live="off"
+    [attr.aria-label]="'Battle log' | t"
+  >
+    @for (line of log(); track $index) {
+      <li [attr.data-tone]="line.tone">
+        @if (line.who) {
+          <b>{{ line.who }}:</b>
+        }
+        {{ line.text | t: line.params }}
+      </li>
+    }
+  </ul>
+</div>
+
+@let cover = phase();
+@if (cover.k === 'curtain') {
+  <pv-duel-curtain
+    [name]="names()[cover.side]"
+    [other]="names()[other(cover.side)]"
+    [turn]="turn()"
+    (opened)="proceed('open')"
+    (ended)="askToEnd()"
+  >
+    <ng-container [ngTemplateOutlet]="tally" />
+  </pv-duel-curtain>
+}

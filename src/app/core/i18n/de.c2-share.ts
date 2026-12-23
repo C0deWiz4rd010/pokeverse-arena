@@ -1,0 +1,33 @@
+/** German for team sharing and the team builder. Exact English → German, one entry per line. */
+export const DE_C2_SHARE: Readonly<Record<string, string>> = {
+  'Share team': 'Team teilen',
+  'Share team · PokéVerse Arena': 'Team teilen · PokéVerse Arena',
+  'Shared team': 'Geteiltes Team',
+  'Link, QR code & text': 'Link, QR-Code und Text',
+
+  // Import notes and errors (game/team/team-import.ts)
+  'Unknown Pokémon “{0}”': 'Unbekanntes Pokémon „{0}“',
+  '{0}: the form “{1}” does not exist here, so the normal form was taken': '{0}: Die Form „{1}“ gibt es hier nicht, deshalb ist es die normale Form',
+  '{0}: unknown ability “{1}”': '{0}: Unbekannte Fähigkeit „{1}“',
+  '{0}: unknown move “{1}”': '{0}: Unbekannte Attacke „{1}“',
+  '{0}: unknown nature “{1}”': '{0}: Unbekanntes Wesen „{1}“',
+  '{0}: line not understood: “{1}”': '{0}: Zeile nicht verstanden: „{1}“',
+  '{0}: not a valid value: “{1}”': '{0}: Kein gültiger Wert: „{1}“',
+  '{0}: only four moves fit, “{1}” was left out': '{0}: Nur vier Attacken passen, „{1}“ wurde weggelassen',
+  'Only six Pokémon fit, “{0}” was left out': 'Nur sechs Pokémon passen ins Team, „{0}“ wurde weggelassen',
+  '{0}: line too long: “{1}”': '{0}: Zeile zu lang: „{1}“',
+  '{0}: the first move of “{1}” was taken': '{0}: Aus „{1}“ wurde die erste Attacke genommen',
+  'Genders are not used and were skipped.': 'Das Geschlecht wird nicht genutzt und wurde übersprungen.',
+  'Shiny colours are not used and were skipped.': 'Schillernde Farben werden nicht genutzt und wurden übersprungen.',
+  'Extras such as Happiness or the Poké Ball are not used and were skipped.': 'Extras wie Freundschaft oder der Pokéball werden nicht genutzt und wurden übersprungen.',
+  '{0} cannot learn “{1}”': '{0} kann „{1}“ nicht lernen',
+  '{0} cannot have the ability “{1}”': '{0} kann die Fähigkeit „{1}“ nicht haben',
+  '{0} had no moves, so it gets a standard set': '{0} hatte keine Attacken und bekommt deshalb ein Standardset',
+  '{0}: the moves of this form are not known yet': '{0}: Die Attacken dieser Form sind noch nicht bekannt',
+  'and {0} more notes': 'und {0} weitere Hinweise',
+  'Paste a team first.': 'Füge zuerst ein Team ein.',
+  'That is too long to be a team.': 'Das ist zu lang für ein Team.',
+  'This team was made with a newer version. Update the app.': 'Dieses Team stammt aus einer neueren Version. Aktualisiere die App.',
+  'No team found in that text.': 'In diesem Text wurde kein Team gefunden.',
+  'This team link is damaged or incomplete.': 'Dieser Team-Link ist beschädigt oder unvollständig.',
+};

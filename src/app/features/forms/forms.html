@@ -1,0 +1,270 @@
+<section class="forms-lab">
+  <pv-page-header icon="dna" title="Forms Lab" [subtitle]="'Compare Megas & regional forms' | t" />
+
+  @if (failed()) {
+    <pv-state
+      kind="error"
+      title="Could not load the forms. Check your connection."
+      actionLabel="Try again"
+      (action)="load()"
+    />
+  } @else if (!list()) {
+    <pv-spinner label="Loading…" />
+  } @else {
+    <div class="layout" [class.chosen]="view()">
+      <div class="finder">
+        <label class="sr-only" for="forms-search">{{ 'Search name or number' | t }}</label>
+        <input
+          id="forms-search"
+          type="search"
+          maxlength="40"
+          autocomplete="off"
+          [placeholder]="'Search name or number' | t"
+          [value]="text()"
+          (input)="onSearch($event)"
+        />
+        <div class="chips" pvRadioGroup [attr.aria-label]="'Kind of form' | t">
+          <button
+            type="button"
+            role="radio"
+            class="chip"
+            [attr.aria-checked]="!activeKind()"
+            [attr.tabindex]="activeKind() ? -1 : 0"
+            (click)="setFilter('kind', null)"
+          >
+            {{ 'All' | t }}
+          </button>
+          @for (k of kinds; track k.id) {
+            <button
+              type="button"
+              role="radio"
+              class="chip"
+              [attr.aria-checked]="activeKind() === k.id"
+              [attr.tabindex]="activeKind() === k.id ? 0 : -1"
+              (click)="setFilter('kind', k.id)"
+            >
+              {{ k.label | t }}
+            </button>
+          }
+        </div>
+        <div class="selects">
+          <label>
+            <span>{{ 'Type' | t }}</span>
+            <select (change)="onSelect($event, 'type')">
+              <option value="" [selected]="!activeType()">{{ 'Any type' | t }}</option>
+              @for (ty of types; track ty) {
+                <option [value]="ty" [selected]="activeType() === ty">
+                  {{ titleCase(ty) | t }}
+                </option>
+              }
+            </select>
+          </label>
+          <label>
+            <span>{{ 'Generation' | t }}</span>
+            <select (change)="onSelect($event, 'gen')">
+              <option value="" [selected]="!activeGen()">{{ 'Any gen' | t }}</option>
+              @for (g of gens; track g) {
+                <option [value]="g" [selected]="activeGen() === g">{{ 'Gen {0}' | t: [g] }}</option>
+              }
+            </select>
+          </label>
+        </div>
+
+        <p class="count" aria-live="polite">{{ '{0} Pokémon' | t: [filtered().length] }}</p>
+        @if (!filtered().length) {
+          <pv-state
+            kind="empty"
+            title="No forms match"
+            actionLabel="Clear filters"
+            (action)="clearFilters()"
+          />
+        } @else {
+          <ul class="species">
+            @for (entry of filtered().slice(0, shown()); track entry.species) {
+              <li>
+                <button
+                  type="button"
+                  [attr.data-species]="entry.slug"
+                  [attr.aria-current]="view()?.entry === entry ? 'true' : null"
+                  (click)="open(entry)"
+                >
+                  <img [src]="sprite(entry.species)" alt="" width="48" height="48" loading="lazy" />
+                  <span class="who">
+                    <strong>{{ speciesName(entry) }}</strong>
+                    <small>#{{ entry.species }} · {{ summary(entry) }}</small>
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+          @if (filtered().length > shown()) {
+            <button type="button" class="btn ghost more" (click)="showMore()">
+              {{ 'Show more' | t }}
+            </button>
+          }
+        }
+      </div>
+
+      <div class="detail">
+        @if (view(); as v) {
+          <button type="button" class="btn ghost back" (click)="back()">
+            <pv-icon name="arrow-right" /> {{ 'All forms' | t }}
+          </button>
+          <h2 id="forms-title" tabindex="-1">
+            {{ speciesName(v.entry) }} <small>#{{ v.entry.species }}</small>
+          </h2>
+          <div class="chips" pvRadioGroup [attr.aria-label]="'Form' | t">
+            @for (x of v.entry.forms; track x.id) {
+              <button
+                type="button"
+                role="radio"
+                class="chip"
+                [attr.aria-checked]="x === v.form"
+                [attr.tabindex]="x === v.form ? 0 : -1"
+                (click)="pick(x)"
+              >
+                {{ name(x) }}
+              </button>
+            }
+          </div>
+
+          <div class="pair">
+            @for (c of v.columns; track c.id) {
+              <figure class="glass">
+                <figcaption>{{ $first ? ('Base' | t) : name(c) }}</figcaption>
+                <img
+                  [src]="artwork(c.id)"
+                  [alt]="name(c)"
+                  width="200"
+                  height="200"
+                  loading="lazy"
+                />
+                <div class="types">
+                  @for (ty of c.types; track ty) {
+                    <pv-type-badge [type]="ty" size="sm" />
+                  }
+                </div>
+              </figure>
+            }
+          </div>
+          @if (v.form.battleOnly) {
+            <p class="note"><pv-icon name="swords" /> {{ 'Only appears in battle' | t }}</p>
+          }
+
+          <table class="stats">
+            <thead>
+              <tr>
+                <th scope="col">{{ 'Stat' | t }}</th>
+                <th scope="col">{{ 'Base' | t }}</th>
+                <th scope="col">{{ 'Form' | t }}</th>
+                <th scope="col">{{ 'Difference' | t }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of v.rows; track r.label) {
+                <tr>
+                  <th scope="row">{{ r.label | t }}</th>
+                  <td>{{ r.base }}</td>
+                  <td>{{ r.form }}</td>
+                  <td [class.up]="r.diff > 0" [class.down]="r.diff < 0">{{ signed(r.diff) }}</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">{{ 'Total' | t }}</th>
+                <td>{{ v.total.base }}</td>
+                <td>{{ v.total.form }}</td>
+                <td [class.up]="v.total.diff > 0" [class.down]="v.total.diff < 0">
+                  {{ signed(v.total.diff) }}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+
+          <h3>{{ 'Strengths and weaknesses' | t }}</h3>
+          @for (change of v.changes; track change.label) {
+            <p class="line">
+              <span>{{ change.label | t }}:</span>
+              @for (ty of change.types; track ty) {
+                <pv-type-badge [type]="ty" size="sm" />
+              }
+            </p>
+          } @empty {
+            <p class="line">{{ 'Same strengths and weaknesses as the base form.' | t }}</p>
+          }
+          @for (m of v.matchups; track m.entry.id) {
+            @for (im of m.immunities; track im.ability) {
+              <p class="line">
+                {{ name(m.entry) }}:
+                {{
+                  'With {0}: no damage from {1}'
+                    | t: [titleCase(im.ability) | t, titleCase(im.type) | t]
+                }}
+              </p>
+            }
+          }
+          <details>
+            <summary>{{ 'All weaknesses and resistances' | t }}</summary>
+            @for (m of v.matchups; track m.entry.id) {
+              <h4>{{ name(m.entry) }}</h4>
+              @for (g of m.groups; track g.label) {
+                <p class="line">
+                  <span>{{ g.label | t }}:</span>
+                  @for (ty of g.types; track ty) {
+                    <pv-type-badge [type]="ty" size="sm" />
+                  } @empty {
+                    –
+                  }
+                </p>
+              }
+            }
+          </details>
+
+          <h3>{{ 'Abilities' | t }}</h3>
+          @for (c of v.columns; track c.id) {
+            <p class="line">
+              <span>{{ $first ? ('Base' | t) : name(c) }}:</span>
+              @for (a of c.abilities; track a.name; let last = $last) {
+                <span
+                  >{{ titleCase(a.name) | t }}
+                  @if (a.hidden) {
+                    ({{ 'hidden' | t }})
+                  }
+                  {{ last ? '' : '·' }}</span
+                >
+              } @empty {
+                <span>{{ 'No ability known yet' | t }}</span>
+              }
+            </p>
+          }
+          <p class="line">
+            {{ 'Height' | t }} {{ v.base.height / 10 | pvNumber }} m →
+            {{ v.form.height / 10 | pvNumber }} m · {{ 'Weight' | t }}
+            {{ v.base.weight / 10 | pvNumber }} kg → {{ v.form.weight / 10 | pvNumber }} kg
+          </p>
+
+          <div class="actions">
+            <button
+              type="button"
+              class="btn btn-primary"
+              [attr.aria-disabled]="adding() || teamFull()"
+              (click)="addToTeam(v.form)"
+            >
+              <pv-icon name="wrench" />
+              {{ teamFull() ? ('Team full' | t) : ('Add to team' | t) }}
+            </button>
+            <a class="btn ghost" routerLink="/battle" [queryParams]="{ pokemon: v.form.slug }">
+              <pv-icon name="swords" /> {{ 'Battle' | t }}
+            </a>
+            <a class="btn ghost" [routerLink]="['/pokemon', v.form.id]">
+              <pv-icon name="info" /> {{ 'Details' | t }}
+            </a>
+          </div>
+        } @else {
+          <p class="hint">{{ 'Pick a Pokémon to compare its forms.' | t }}</p>
+        }
+      </div>
+    </div>
+  }
+</section>

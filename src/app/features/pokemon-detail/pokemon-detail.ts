@@ -44,6 +44,7 @@ import { PageTitleService } from '../../core/i18n/translated-title.strategy';
 import { MoveNamePipe, SpeciesNamePipe, SpeciesNamesService } from '../../core/api/species-names';
 import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
 import { LocaleNumberPipe, LocalePercentPipe } from '../../core/i18n/i18n.pipes';
+import { FORM_INDEX_LOADER, type FormSpecies } from '../../core/api/form-index';
 import { RadioGroupDirective } from '../../core/ui/radio-group/radio-group';
 
 type MoveTab = 'level-up' | 'machine' | 'egg' | 'tutor' | 'other';
@@ -127,6 +128,13 @@ export class PokemonDetailComponent {
   /** Learnset game: null = the newest one the species appears in. */
   protected readonly versionGroup = signal<string | null>(null);
   private readonly shortcuts = inject(ShortcutsService);
+
+  private readonly forms = signal<readonly FormSpecies[]>([]);
+  /** The Forms Lab entry of this species, when it has other forms; a load error hides the link. */
+  protected readonly formsSlug = computed(() => {
+    const id = this.pokemon()?.speciesId;
+    return this.forms().find((e) => e.species === id)?.slug ?? null;
+  });
 
   protected readonly titleCase = titleCase;
   protected readonly padId = padId;
@@ -278,6 +286,10 @@ export class PokemonDetailComponent {
   constructor() {
     // Document title carries the Pokémon's name ("Pikachu · Pokémon · PokéVerse Arena").
     const pageTitle = inject(PageTitleService);
+    inject(FORM_INDEX_LOADER)().then(
+      (list) => this.forms.set(list),
+      () => undefined,
+    );
     effect(() => {
       const p = this.pokemon();
       pageTitle.setSubject(p ? this.names.name(p.name) : null);

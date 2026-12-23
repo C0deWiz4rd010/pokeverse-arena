@@ -7,6 +7,8 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { TypeTrainComponent } from './type-train';
 import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { IconComponent } from '../../core/ui/icon/icon';
@@ -32,17 +34,18 @@ import {
 import { TeamBuilderService } from '../team-builder/team-builder.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 
-type Tab = 'matrix' | 'calculator' | 'defender' | 'team';
+type Tab = 'matrix' | 'calculator' | 'defender' | 'team' | 'train';
 
 const TABS: readonly {
   id: Tab;
   label: string;
-  icon: 'table' | 'calculator' | 'shield' | 'wrench';
+  icon: 'table' | 'calculator' | 'shield' | 'wrench' | 'target';
 }[] = [
   { id: 'matrix', label: 'Chart', icon: 'table' },
   { id: 'calculator', label: 'Calculator', icon: 'calculator' },
   { id: 'defender', label: 'Defender', icon: 'shield' },
   { id: 'team', label: 'Team', icon: 'wrench' },
+  { id: 'train', label: 'Training', icon: 'target' },
 ];
 
 /** Matrix keyboard position: row/column -1 are the headers. */
@@ -64,10 +67,18 @@ interface ProfileBucket {
   readonly types: PokemonType[];
 }
 
+/** `?tab=` opens a tab directly; anything unknown means the chart. */
+function initialTab(route: ActivatedRoute | null): Tab {
+  const wanted = route?.snapshot.queryParamMap.get('tab');
+  return TABS.find((t) => t.id === wanted)?.id ?? 'matrix';
+}
+
 @Component({
   selector: 'pv-type-lab',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
+    TypeTrainComponent,
     RadioGroupDirective,
     TranslatePipe,
     PluralPipe,
@@ -88,7 +99,7 @@ export class TypeLabComponent {
   protected readonly typeColorVar = typeColorVar;
   protected readonly tabs = TABS;
 
-  protected readonly tab = signal<Tab>('matrix');
+  protected readonly tab = signal<Tab>(initialTab(inject(ActivatedRoute, { optional: true })));
 
   /** Roving focus inside the matrix (one tab stop; arrows move, Enter/Space pin). */
   protected readonly matrixPos = signal<MatrixPos>({ r: 0, c: 0 });

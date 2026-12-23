@@ -1,0 +1,256 @@
+@use '../../../styles/responsive' as *;
+
+.forms-lab {
+  padding: 1rem 0 3rem;
+  width: min(1100px, 100%);
+  margin-inline: auto;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.finder,
+.detail {
+  min-width: 0;
+}
+.detail {
+  display: none;
+}
+.chosen .detail {
+  display: block;
+}
+.chosen .finder {
+  display: none;
+}
+
+input,
+select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--bg, #0b0a1f);
+  color: var(--text);
+  font: inherit;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.6rem 0;
+}
+.chip {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+/* The ring and the tick tell the chosen one apart without colour. */
+.chip[aria-checked='true'] {
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.chip[aria-checked='true']::before {
+  content: '✓ ';
+}
+
+.selects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-dim);
+}
+
+.count {
+  margin: 0.8rem 0 0.4rem;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+.species {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.species button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.species button[aria-current] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.who {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.who small,
+h2 small {
+  color: var(--text-dim);
+  font-weight: 500;
+}
+.more {
+  width: 100%;
+  margin-top: 0.6rem;
+}
+
+.back pv-icon {
+  display: inline-block;
+  transform: scaleX(-1);
+}
+.btn {
+  min-height: 44px;
+}
+h2,
+h3,
+h4 {
+  overflow-wrap: anywhere;
+}
+h2 {
+  margin: 0.6rem 0 0;
+  font-size: 1.3rem;
+}
+h3 {
+  margin: 1.2rem 0 0.4rem;
+  font-size: 1.05rem;
+}
+h4 {
+  margin: 0.6rem 0 0.2rem;
+  font-size: 0.95rem;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+figure {
+  margin: 0;
+  padding: 0.6rem 0.4rem;
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  text-align: center;
+}
+figcaption {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+figure img {
+  width: min(200px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.types,
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.3rem;
+}
+.line {
+  justify-content: flex-start;
+  margin: 0.35rem 0;
+  overflow-wrap: anywhere;
+}
+.note,
+.hint {
+  color: var(--text-dim);
+}
+
+.stats {
+  width: 100%;
+  margin-top: 0.8rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+}
+.stats th,
+.stats td {
+  padding: 0.35rem 0.2rem;
+  border-bottom: 1px solid var(--glass-border);
+  text-align: end;
+}
+.stats th:first-child {
+  text-align: start;
+}
+.stats thead th {
+  color: var(--text-dim);
+  font-size: 0.75rem;
+}
+.stats tfoot {
+  font-weight: 700;
+}
+.up {
+  color: #6ee7b7;
+}
+.down {
+  color: #fca5a5;
+}
+
+summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+@include up(lg) {
+  .layout,
+  .layout.chosen {
+    grid-template-columns: 320px minmax(0, 1fr);
+    align-items: start;
+  }
+  .detail,
+  .layout .finder {
+    display: block;
+  }
+  .layout.chosen .finder {
+    display: block;
+  }
+  .back {
+    display: none;
+  }
+  .hint {
+    margin-top: 3rem;
+    text-align: center;
+  }
+}
