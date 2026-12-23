@@ -1,4 +1,5 @@
 import {
+  DestroyRef,
   Injectable,
   InjectionToken,
   Injector,
@@ -109,9 +110,11 @@ export class I18nService {
   /** The language most recently asked for; a slower, older request must not override it. */
   private requested: Locale;
   private switching: Promise<boolean> | null = null;
+  private destroyed = false;
   private readonly formatters = new Map<string, unknown>();
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
     effect(() => {
       const loc = this.locale();
       if (typeof document !== 'undefined') document.documentElement.lang = loc;
@@ -161,6 +164,8 @@ export class I18nService {
     }
     this.pending.set(locale);
     const run: Promise<boolean> = this.load().then((ok) => {
+      // The app is gone: a dictionary that arrives now must not change the stored choice.
+      if (this.destroyed) return false;
       // A newer switch took over: it applies (or reports) the outcome, not this one.
       if (this.switching !== run) return ok && this.requested === locale;
       this.switching = null;

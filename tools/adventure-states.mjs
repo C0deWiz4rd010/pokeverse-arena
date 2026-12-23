@@ -199,8 +199,8 @@ export async function walkAdventure(page, base, check) {
       .nth(3)
       .waitFor({ state: 'detached', ...SLOW });
   }
-  await page.locator('.dbox').waitFor({ ...SLOW });
-  await talkUntil(page, CHOICE);
+  // three relics: the lift's two options can still be on screen while the floor loads
+  await talkUntil(page, `${CHOICE}:nth-child(3)`);
   await check('depths: relic');
   await page.locator(CHOICE).first().click();
   await page.locator('.dbox').waitFor({ state: 'detached', ...SLOW });

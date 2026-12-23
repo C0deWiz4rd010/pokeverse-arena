@@ -206,6 +206,15 @@ describe('I18nService — loading the German dictionary (core-14)', () => {
     expect(i18n.t('Legend')).toBe('Legende');
   });
 
+  it('stores nothing when the dictionary arrives after the app is gone', async () => {
+    const chunk = deferred<GermanBundle>();
+    const switching = withLoader(() => chunk.promise).set('de');
+    TestBed.resetTestingModule();
+    chunk.resolve(TINY);
+    expect(await switching).toBe(false);
+    expect(localStorage.getItem('pv:locale')).toBeNull();
+  });
+
   it('ready() resolves as soon as German is there', async () => {
     localStorage.setItem('pv:locale', 'de');
     const i18n = withLoader(() => Promise.resolve(TINY));
