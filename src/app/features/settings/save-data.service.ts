@@ -8,13 +8,17 @@ import {
   resetProgress,
   type RestoreResult,
 } from '../../core/storage/backup';
+import { appStore } from '../../core/storage/envelope-store';
 import { SaveService } from '../../core/storage/save.service';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { downloadBlob } from '../../core/ui/share';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { PAGE_RELOAD } from '../../core/update/page-reload';
 import { APP_VERSION } from '../../core/version';
+import type { AutoReason } from '../../game/save/capsules';
 import { ROSTER_KEY, dropLegacyRoster, loadStoredRoster } from '../team-builder/roster-storage';
+import { sayAfterReload, type Replaced } from './after-reload';
+import { CapsuleStore } from './capsule.store';
 
 /** Export, import and reset of everything the player owns, and the refresh of the data cache. */
 @Injectable({ providedIn: 'root' })
@@ -24,19 +28,40 @@ export class SaveDataService {
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly reload = inject(PAGE_RELOAD);
+  private readonly capsules = inject(CapsuleStore);
 
   readonly refreshing = signal(false);
+  /** The save or a capsule is being copied or replaced; two of these must never overlap. */
+  readonly busy = signal(false);
 
-  /** Download every save of this app as one JSON file (the start-error screen in main.ts mirrors this). */
-  async exportSave(): Promise<void> {
-    await this.prepareCopy();
+  /** Run `job` unless another one of {@link busy} is still going on. */
+  async once(job: () => Promise<void>): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
     try {
-      const backup = buildBackup(localStorage, APP_VERSION);
+      await job();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /**
+   * Download every save of this app as one JSON file (the start-error screen in main.ts mirrors
+   * this). It also holds what the full storage could not take: the export is the way out then.
+   */
+  async exportSave(): Promise<void> {
+    const written = await this.prepareCopy();
+    try {
+      const unwritten = appStore.unwritten();
+      const complete = written || Object.keys(unwritten).length > 0;
+      const backup = buildBackup(localStorage, APP_VERSION, new Date(), unwritten);
       const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
       downloadBlob(blob, `pokeverse-save-${new Date().toISOString().slice(0, 10)}.json`);
       this.toasts.show({
         title: 'Save exported',
-        text: `${Object.keys(backup.entries).length} entries in your downloads.`,
+        text: complete
+          ? `${Object.keys(backup.entries).length} entries in your downloads.`
+          : 'It is in your downloads, but your last steps are missing. They could not be saved.',
         icon: 'download',
         kind: 'info',
       });
@@ -51,7 +76,11 @@ export class SaveDataService {
   }
 
   /** Restore a previously exported file: replaces this device's progress, then reloads. */
-  async importSave(file: File): Promise<void> {
+  importSave(file: File): Promise<void> {
+    return this.once(() => this.runImport(file));
+  }
+
+  private async runImport(file: File): Promise<void> {
     if (file.size > MAX_BACKUP_BYTES) {
       this.importFailed('The backup is too large.');
       return;
@@ -64,20 +93,53 @@ export class SaveDataService {
     const count = Object.keys(parsed.entries).length;
     const yes = await this.confirm.ask({
       title: 'Restore this backup?',
-      text: 'It holds {0} saved entries and replaces all progress on this device. Export your current save first if you want to keep it.',
+      text: 'It holds {0} saved entries and replaces all progress on this device. First we keep a safety copy of your game under “Save capsules”.',
       params: [count],
       confirm: 'Restore',
       danger: true,
     });
     if (!yes) return;
-    await this.beginReplace();
-    const result = await this.replaceSave(parsed.entries);
-    if (!result.ok)
-      this.importFailed(
-        result.rolledBack
-          ? 'Browser storage is full — your previous save was kept unchanged.'
+    const start = await this.beginSafely('import');
+    if (start === 'stop') return;
+    const result = await this.replaceSave(
+      parsed.entries,
+      start === 'copied' ? 'import+copy' : 'import',
+    );
+    if (result.ok) return;
+    this.importFailed(
+      result.rolledBack
+        ? 'Browser storage is full — your previous save was kept unchanged.'
+        : start === 'copied'
+          ? 'Your last game is in the newest safety copy. Bring that one back.'
           : 'Browser storage is full or blocked.',
-      );
+    );
+  }
+
+  /**
+   * {@link beginReplace} with a safety copy of the current game, so that import and reset can be
+   * undone. Where a complete one cannot be made the player decides: `stop` leaves the save alone.
+   */
+  private async beginSafely(reason: AutoReason): Promise<'copied' | 'uncopied' | 'stop'> {
+    const complete = await this.beginReplace();
+    const copy = complete ? await this.capsules.keepSafety(reason) : 'failed';
+    if (copy === 'ok') return 'copied';
+    if (copy === 'nothing') return 'uncopied';
+    // The question may stay open for long; the other tabs hold still only for a short time.
+    this.cancelReplace();
+    const full = copy === 'full';
+    const yes = await this.confirm.ask({
+      title: 'Go on without a safety copy?',
+      text: full
+        ? 'There is no room for the safety copy. If you go on, your game is gone for good. To keep it, stop here and delete an old capsule first.'
+        : 'The safety copy could not be saved. If you go on, your game is gone for good. To keep it, stop here and use “Export save” first.',
+      confirm: 'Go on anyway',
+      cancel: 'Stop',
+      danger: true,
+    });
+    if (!yes) return 'stop';
+    await this.beginReplace();
+    // What did not fit into the storage may well fit into the copy.
+    return (await this.capsules.keepSafety(reason)) === 'ok' ? 'copied' : 'uncopied';
   }
 
   /**
@@ -102,36 +164,49 @@ export class SaveDataService {
    * After {@link beginReplace}: put `entries` in place of the progress and reload; if that fails the
    * app goes on as before.
    */
-  async replaceSave(entries: Readonly<Record<string, string>>): Promise<RestoreResult> {
+  async replaceSave(
+    entries: Readonly<Record<string, string>>,
+    done: Replaced,
+  ): Promise<RestoreResult> {
     let result: RestoreResult;
     try {
       result = applyRestore(localStorage, entries);
     } catch {
       result = { ok: false, rolledBack: false }; // not even readable
     }
-    if (result.ok) await this.restart();
+    if (result.ok) await this.restart(done);
     else this.cancelReplace();
     return result;
   }
 
   /** Wipe all progress on this device (settings like language and sound stay). */
-  async resetAll(): Promise<void> {
+  resetAll(): Promise<void> {
+    return this.once(() => this.runReset());
+  }
+
+  private async runReset(): Promise<void> {
     const yes = await this.confirm.ask({
       title: 'Reset all progress?',
-      text: 'Badges, runs, records, your team, every collection, your coins and the colours you bought are deleted on this device. Settings like language and sound stay. This cannot be undone — export a backup first if you might want it back.',
+      text: 'Badges, runs, records, your team, every collection, your coins and the colours you bought are deleted on this device. Settings like language and sound stay, and so do your save capsules. First we keep a safety copy there.',
       confirm: 'Reset everything',
       danger: true,
     });
     if (!yes) return;
-    await this.beginReplace();
+    const start = await this.beginSafely('reset');
+    if (start === 'stop') return;
     try {
       resetProgress(localStorage);
     } catch {
       this.cancelReplace();
-      this.importFailed('Browser storage is not readable.');
+      this.toasts.show({
+        title: 'The reset did not work',
+        text: 'Browser storage is not readable.',
+        icon: 'triangle-alert',
+        kind: 'info',
+      });
       return;
     }
-    await this.restart();
+    await this.restart(start === 'copied' ? 'reset+copy' : 'reset');
   }
 
   /** Drop the cached PokéAPI responses so the next visits fetch fresh data (saves untouched). */
@@ -176,7 +251,8 @@ export class SaveDataService {
   }
 
   /** The save was replaced: every tab starts again from what is stored now. */
-  private async restart(): Promise<void> {
+  private async restart(done: Replaced): Promise<void> {
+    sayAfterReload(done);
     this.save.announceReplaced();
     try {
       await dropLegacyRoster(this.cache);

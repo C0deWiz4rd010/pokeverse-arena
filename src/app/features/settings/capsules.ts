@@ -11,13 +11,25 @@ import {
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { LocaleNumberPipe } from '../../core/i18n/i18n.pipes';
 import { IconComponent } from '../../core/ui/icon/icon';
-import { MAX_AUTO, MAX_NAME, MAX_OWN, type CapsuleMeta } from '../../game/save/capsules';
+import {
+  MAX_AUTO,
+  MAX_NAME,
+  MAX_OWN,
+  type AutoReason,
+  type CapsuleMeta,
+} from '../../game/save/capsules';
 import { CapsulesService } from './capsules.service';
 
 const KILOBYTES: Intl.NumberFormatOptions = {
   style: 'unit',
   unit: 'kilobyte',
   maximumFractionDigits: 0,
+};
+
+const REASONS: Readonly<Record<AutoReason, string>> = {
+  restore: 'Before bringing back a capsule',
+  import: 'Before importing a save',
+  reset: 'Before resetting all progress',
 };
 
 /** The part of the settings page about copies of the save that stay in this browser. */
@@ -35,6 +47,7 @@ export class CapsulesComponent {
   private readonly injector = inject(Injector);
   private readonly count = viewChild<ElementRef<HTMLElement>>('count');
 
+  protected readonly reasons = REASONS;
   protected readonly maxOwn = MAX_OWN;
   protected readonly maxAuto = MAX_AUTO;
   protected readonly maxName = MAX_NAME;
@@ -46,7 +59,7 @@ export class CapsulesComponent {
 
   constructor() {
     void this.svc.refresh();
-    afterNextRender(() => this.svc.announceBack());
+    afterNextRender(() => this.svc.announceReplaced());
   }
 
   protected reread(): void {

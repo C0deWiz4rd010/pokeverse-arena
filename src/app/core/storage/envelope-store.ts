@@ -49,6 +49,8 @@ export class EnvelopeStore implements KeyValueStore {
   private readonly frozen = new Set<string>();
   /** While sealed nothing is written or removed (see {@link seal}). */
   private sealed = false;
+  /** Values whose last write failed, with what was stored under the key then (see {@link unwritten}). */
+  private readonly failed = new Map<string, { value: string; stored: string | null }>();
   private readonly listeners = new Map<string, Set<() => void>>();
   private storageListener: ((e: StorageEvent) => void) | null = null;
 
@@ -112,18 +114,41 @@ export class EnvelopeStore implements KeyValueStore {
 
   write<T>(key: string, value: T): boolean {
     if (this.sealed || this.frozen.has(key)) return false;
+    const slot = this.prefix + key;
+    let text: string | undefined;
     try {
       const env: Envelope = { v: currentVersion(key, this.migrations), data: value };
-      localStorage.setItem(this.prefix + key, JSON.stringify(env));
+      text = JSON.stringify(env);
+      localStorage.setItem(slot, text);
+      this.failed.delete(slot);
       return true;
     } catch {
+      if (text !== undefined) this.rememberFailed(slot, text);
       this.onWriteFailed?.();
       return false;
     }
   }
 
+  /**
+   * What did not fit into the storage, as it would be stored: an export or a copy of the save has
+   * to hold it, because it exists only in memory. Left out is what another tab replaced since.
+   */
+  unwritten(): Record<string, string> {
+    const entries: Record<string, string> = {};
+    for (const [slot, { value, stored }] of this.failed) {
+      if (localStorage.getItem(slot) === stored) entries[slot] = value;
+    }
+    return entries;
+  }
+
+  /** Drop {@link unwritten}: this store outlives the app instance (specs, hot reload). */
+  forgetUnwritten(): void {
+    this.failed.clear();
+  }
+
   remove(key: string): void {
     if (this.sealed || this.frozen.has(key)) return;
+    this.failed.delete(this.prefix + key);
     try {
       localStorage.removeItem(this.prefix + key);
     } catch {
@@ -208,6 +233,14 @@ export class EnvelopeStore implements KeyValueStore {
       return value;
     } catch {
       return fallback;
+    }
+  }
+
+  private rememberFailed(slot: string, value: string): void {
+    try {
+      this.failed.set(slot, { value, stored: localStorage.getItem(slot) });
+    } catch {
+      /* not even readable: then nothing can be exported either */
     }
   }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createRival, recordRivalMeeting } from '../tournament/rival';
 import {
   MAX_ALL_CHARS,
   MAX_CAPSULE_CHARS,
@@ -6,6 +7,8 @@ import {
   admit,
   asCapsuleMeta,
   cleanName,
+  fileNameOf,
+  hasProgress,
   newestFirst,
   sizeOf,
   type CapsuleKind,
@@ -33,9 +36,47 @@ describe('save capsules', () => {
     expect(cleanName('x'.repeat(MAX_NAME - 1) + '😀')).toBe('x'.repeat(MAX_NAME - 1));
   });
 
+  it('names the file after the day and what fits of the name', () => {
+    // Local time, like the list: not the day before in UTC.
+    const createdAt = new Date(2026, 11, 24, 0, 30).getTime();
+    expect(fileNameOf({ name: '', createdAt })).toBe('pokeverse-capsule-2026-12-24.json');
+    expect(fileNameOf({ name: 'Vor der Höhle!', createdAt })).toBe(
+      'pokeverse-capsule-2026-12-24-Vor-der-Höhle.json',
+    );
+    expect(fileNameOf({ name: '../a:b\\😀', createdAt })).toBe(
+      'pokeverse-capsule-2026-12-24-a-b.json',
+    );
+    // A damaged row may hold any number.
+    expect(fileNameOf({ name: '', createdAt: 1e300 })).toBe('pokeverse-capsule.json');
+  });
+
   it('measures the values', () => {
     expect(sizeOf({ a: '123', b: '4' })).toBe(4);
     expect(sizeOf({})).toBe(0);
+  });
+
+  it('tells start values from progress', () => {
+    const wrap = (data: unknown) => JSON.stringify({ v: 1, data });
+    const rival = createRival(() => 0.5);
+    expect(hasProgress({})).toBe(false);
+    expect(
+      hasProgress({
+        'pv:achievements:seen': wrap([]),
+        'pv:tournaments:stats': wrap({ runs: 0, titles: 0 }),
+        'pv:tournaments:rival': wrap(rival),
+        'pv:arena:champion': wrap(false),
+        'arena:coins': '0',
+      }),
+    ).toBe(false);
+    for (const [key, value] of [
+      ['pv:achievements:seen', wrap(['first-badge'])],
+      ['pv:tournaments:stats', wrap({ runs: 0, titles: 0, matchWins: 1 })],
+      ['pv:tournaments:rival', wrap(recordRivalMeeting(rival, false))],
+      ['pv:tournaments:rival', wrap('odd')],
+      ['pv:rpg:save', '{"v":1,"da'],
+      ['arena:coins', '5'],
+    ] as const)
+      expect(hasProgress({ [key]: value }), `${key} ${value}`).toBe(true);
   });
 
   it('keeps five own capsules and never removes one for a new one', () => {
@@ -81,6 +122,8 @@ describe('save capsules', () => {
     });
     const auto = { ...cap('a', 'auto', 1), reason: 'restore' };
     expect(asCapsuleMeta(auto)).toEqual(auto);
+    for (const reason of ['import', 'reset'])
+      expect(asCapsuleMeta({ ...auto, reason })).toHaveProperty('reason', reason);
     expect(asCapsuleMeta({ ...auto, reason: 'unknown' })).not.toHaveProperty('reason');
     expect(asCapsuleMeta({ name: 'no id' })).toBeUndefined();
     expect(asCapsuleMeta(null)).toBeUndefined();

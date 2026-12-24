@@ -27,6 +27,7 @@ Paths are relative to `src/app/`.
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `rpg:save`, `rpg:save:2`, `rpg:save:3`                                           | Adventure save slots 1–3 (the data has its own `v`, currently 4, checked by `sanitizeSave`; since v3.3.0 also the optional `camp`, `garden`, `outbreak`, `board`, `depths` and `starter`, and `happiness` per Pokémon) | `features/rpg/rpg.service.ts`, `game/rpg/save.ts`                |
 | `rpg:save…:quarantine`                                                           | Copy of a slot that could not be sanitised                                                                                                                                                                             | `features/rpg/rpg.service.ts`                                    |
+| `tutorial:battle`                                                                | Hints for the first Adventure battle: `wanted` (the next or running battle is explained) or `done`. Missing: decided when the next battle begins (from save slots and diary) or when a slot with battles is deleted    | `features/rpg/battle/battle-lesson.ts`, `game/rpg/tutorial.ts`   |
 | `arena:badges`, `arena:champion`, `arena:coins`, `arena:stars`, `arena:gym-paid` | Gym progress, coins, paid rewards                                                                                                                                                                                      | `features/arena/arena-progress.store.ts`                         |
 | `arena:gauntlet-run`                                                             | Gauntlet run that can be resumed                                                                                                                                                                                       | `features/arena/arena-gauntlet.service.ts`                       |
 | `tournaments:run`                                                                | Tournament run that can be resumed                                                                                                                                                                                     | `features/tournaments/tournaments.service.ts`                    |
@@ -79,7 +80,7 @@ Paths are relative to `src/app/`.
 | IndexedDB `pokeverse-arena` (version 1), store `api-cache`                                                                                                     | PokéAPI responses, fresh for 7 days, kept as offline fallback, trimmed to 3000 entries / 150 MB         | `core/cache/cache.service.ts`                                 |
 | IndexedDB `pokeverse-arena`, store `savegame`                                                                                                                  | Only read to move a pre-3.1 team roster into `pv:team-builder:roster`, then deleted                     | `features/team-builder/roster-storage.ts`                     |
 | IndexedDB `pokeverse-capsules` (version 1), stores `meta` (`id`, `name`, `kind`, `reason`, `createdAt`, `size`) and `data` (`id`, `file` in the export format) | Save capsules: at most 5 kept by the player and 3 automatic safety copies. A reset does not delete them | `features/settings/capsule.store.ts`, `game/save/capsules.ts` |
-| sessionStorage `pv:capsule-restored`                                                                                                                           | Set for the reload after a capsule was brought back, then removed                                       | `features/settings/capsules.service.ts`                       |
+| sessionStorage `pv:save-replaced`                                                                                                                              | What replaced the save (bring back, import, reset), for the message after the reload, then removed      | `features/settings/after-reload.ts`                           |
 | sessionStorage `pv:chunk-reload`                                                                                                                               | Time of the last automatic reload after a failed chunk load                                             | `core/update/chunk-error.ts`                                  |
 | Web Lock `pv-daily-attempt`                                                                                                                                    | Stops a second tab from touching a running daily battle                                                 | `features/battle/daily.service.ts`                            |
 | Cache Storage `pv-shell-<build>`, `pv-assets-<build>`, `pv-static-v1`, `pv-data-v2`, `pv-music-<tracks>` (music, filled on first use, at most 16 entries)      | Service worker caches (see [pwa.md](pwa.md))                                                            | `public/sw.js`                                                |
@@ -87,12 +88,15 @@ Paths are relative to `src/app/`.
 ## Backup, restore, reset
 
 [backup.ts](../src/app/core/storage/backup.ts) exports every owned `localStorage` key (prefixes `pv:`, `arena:`,
-`cry:`, `odyssey:`, `sfx:`, `spire:`, `tournaments:`) as one JSON file (format 2; format 1 still imports). `:corrupt`
+`cry:`, `odyssey:`, `sfx:`, `spire:`, `tournaments:`) as one JSON file (format 2; format 1 still imports). A value whose
+last write failed because the storage is full goes into the file from memory (`EnvelopeStore.unwritten`). `:corrupt`
 and `:future` copies, the IndexedDB cache and the chunk-reload marker are left out. A restore replaces progress and
 keeps preferences that the file lacks; "Reset all progress" keeps preferences.
 
 Bringing back a save capsule checks the copy like an imported file, stores a safety copy of the current save first
-(without one nothing changes) and keeps today's settings. Before an import, a reset or a
+(without one nothing changes) and keeps today's settings. An import and a reset store such a copy too, and ask before
+going on without one. A save with nothing but settings and start values (`hasProgress` in `game/save/capsules.ts`) is not
+copied. A capsule saved as a file is a normal export file. Before an import, a reset or a
 capsule the other open tabs write their last state and stop writing; afterwards they reload, or go on if nothing was
 replaced. They are told by the `storage` events of the short-lived key `pokeverse:save-replaced`.
 

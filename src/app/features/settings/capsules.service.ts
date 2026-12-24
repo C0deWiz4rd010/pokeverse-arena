@@ -2,7 +2,6 @@ import { Injectable, inject, signal } from '@angular/core';
 import { I18nFormat } from '../../core/i18n/i18n-format';
 import { I18nService } from '../../core/i18n/i18n.service';
 import {
-  buildBackup,
   isOwnedKey,
   isPreferenceKey,
   parseBackup,
@@ -10,17 +9,12 @@ import {
 } from '../../core/storage/backup';
 import { SaveService } from '../../core/storage/save.service';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
+import { downloadBlob } from '../../core/ui/share';
 import { ToastService } from '../../core/ui/toast/toast.service';
-import { APP_VERSION } from '../../core/version';
-import { cleanName, sizeOf, type CapsuleKind, type CapsuleMeta } from '../../game/save/capsules';
-import { CapsuleStore, type AddResult } from './capsule.store';
+import { cleanName, fileNameOf, type CapsuleMeta } from '../../game/save/capsules';
+import { takeReloadMessage } from './after-reload';
+import { CapsuleStore, type CopyResult } from './capsule.store';
 import { SaveDataService } from './save-data.service';
-
-/** Set for the reload after a capsule was brought back, so the page can say so once. */
-const BACK_FLAG = 'pv:capsule-restored';
-
-/** `nothing`: there are only settings, no progress to copy. */
-type CopyResult = AddResult | 'nothing';
 
 const KEEP_PROBLEM: Readonly<Record<Exclude<CopyResult, 'ok'>, string>> = {
   nothing: 'There is nothing to keep yet. Play a little first.',
@@ -29,7 +23,7 @@ const KEEP_PROBLEM: Readonly<Record<Exclude<CopyResult, 'ok'>, string>> = {
   failed: 'Browser storage is full or blocked.',
 };
 
-/** Named copies of the whole save in this browser: keep, bring back, delete. */
+/** Named copies of the whole save in this browser: keep, bring back, save as a file, delete. */
 @Injectable({ providedIn: 'root' })
 export class CapsulesService {
   private readonly store = inject(CapsuleStore);
@@ -42,8 +36,8 @@ export class CapsulesService {
 
   /** Newest first; undefined until read, null when this browser cannot keep capsules. */
   readonly list = signal<readonly CapsuleMeta[] | null | undefined>(undefined);
-  /** One thing at a time; the buttons wait meanwhile. */
-  readonly busy = signal(false);
+  /** One thing at a time, import and reset included; the buttons wait meanwhile. */
+  readonly busy = this.data.busy;
 
   async refresh(): Promise<void> {
     this.list.set(await this.store.list());
@@ -63,7 +57,7 @@ export class CapsulesService {
     let kept = false;
     await this.once(async () => {
       const complete = await this.data.prepareCopy();
-      const result = complete ? await this.copy('mine', cleanName(name)) : 'failed';
+      const result = complete ? await this.store.keepOwn(cleanName(name)) : 'failed';
       if (result === 'ok') {
         kept = true;
         this.save.requestPersistence();
@@ -98,6 +92,33 @@ export class CapsulesService {
     return removed;
   }
 
+  /** Download a capsule as a backup file, which "Import save" reads like any other. */
+  async saveAsFile(c: CapsuleMeta): Promise<void> {
+    await this.once(async () => {
+      const file = await this.store.read(c.id);
+      const progress = progressOf(file);
+      if (!progress) {
+        this.problem('The file was not saved', 'This capsule is damaged or was deleted.');
+        return;
+      }
+      try {
+        const blob = new Blob([JSON.stringify(file)], { type: 'application/json' });
+        downloadBlob(blob, fileNameOf(c));
+      } catch {
+        this.problem('The file was not saved', 'Your browser did not allow the download.');
+        return;
+      }
+      this.toasts.show({
+        title: 'Capsule saved as a file',
+        text: progress.complete
+          ? 'It is in your downloads. “Import save” brings it back.'
+          : "It is in your downloads. Parts of it can't be read and will be missing.",
+        icon: 'download',
+        kind: 'info',
+      });
+    });
+  }
+
   /**
    * Put a capsule in place of the current game, after asking. A safety copy of the current game is
    * on the disk before anything changes; without one nothing changes. Today's settings stay.
@@ -122,7 +143,7 @@ export class CapsulesService {
       // Steps that exist only in memory would be missing from the safety copy. After this nothing is
       // written, so the copy is exactly the game that is replaced.
       const complete = await this.data.beginReplace();
-      const safety = complete ? await this.copy('auto', '', c.id) : 'failed';
+      const safety = complete ? await this.store.keepSafety('restore', c.id) : 'failed';
       if (safety !== 'ok' && safety !== 'nothing') {
         this.data.cancelReplace();
         this.problem(
@@ -133,53 +154,30 @@ export class CapsulesService {
         );
         return;
       }
-      setBackFlag(true);
-      const result = await this.data.replaceSave(progress.entries);
+      const result = await this.data.replaceSave(progress.entries, 'restore');
       if (result.ok) return;
-      setBackFlag(false);
       this.problem(
         'Bringing it back did not work',
         result.rolledBack
           ? 'Browser storage is full — your previous save was kept unchanged.'
-          : 'Your last game is in the newest safety copy. Bring that one back.',
+          : safety === 'ok'
+            ? 'Your last game is in the newest safety copy. Bring that one back.'
+            : 'Browser storage is full or blocked.',
       );
     });
   }
 
-  /** Say once, after the reload, that the capsule is back. */
-  announceBack(): void {
-    if (!takeBackFlag()) return;
-    this.toasts.show({ title: 'Your game is back', icon: 'check', kind: 'info' });
-  }
-
-  private async copy(kind: CapsuleKind, name: string, spare?: string): Promise<CopyResult> {
-    try {
-      const now = new Date();
-      const file = buildBackup(localStorage, APP_VERSION, now);
-      if (Object.keys(file.entries).every(isPreferenceKey)) return 'nothing';
-      const meta: CapsuleMeta = {
-        id: `${now.getTime()}-${Math.random().toString(36).slice(2, 10)}`,
-        name,
-        kind,
-        ...(kind === 'auto' ? { reason: 'restore' as const } : {}),
-        createdAt: now.getTime(),
-        size: sizeOf(file.entries),
-      };
-      return await this.store.add(meta, file, spare);
-    } catch {
-      return 'failed'; // storage is not readable
-    }
+  /** Say once, after the reload, that the save was replaced or reset. */
+  announceReplaced(): void {
+    const message = takeReloadMessage();
+    if (message) this.toasts.show({ ...message, icon: 'check', kind: 'info' });
   }
 
   private async once(run: () => Promise<void>): Promise<void> {
-    if (this.busy()) return;
-    this.busy.set(true);
-    try {
+    await this.data.once(async () => {
       await run();
       await this.refresh();
-    } finally {
-      this.busy.set(false);
-    }
+    });
   }
 
   private problem(title: string, text: string): void {
@@ -213,23 +211,4 @@ function progressOf(file: unknown): Progress | null {
     (key) => isOwnedKey(key) && !isPreferenceKey(key),
   );
   return { entries: Object.fromEntries(progress), complete: stored.length === progress.length };
-}
-
-function setBackFlag(on: boolean): void {
-  try {
-    if (on) sessionStorage.setItem(BACK_FLAG, '1');
-    else sessionStorage.removeItem(BACK_FLAG);
-  } catch {
-    /* only the message after the reload is lost */
-  }
-}
-
-function takeBackFlag(): boolean {
-  try {
-    const set = sessionStorage.getItem(BACK_FLAG) !== null;
-    if (set) sessionStorage.removeItem(BACK_FLAG);
-    return set;
-  } catch {
-    return false;
-  }
 }

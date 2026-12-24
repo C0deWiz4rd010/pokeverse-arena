@@ -20,7 +20,7 @@ export interface RivalState {
   readonly lastWinner: 'player' | 'rival' | null;
 }
 
-const KEY = 'tournaments:rival';
+export const RIVAL_KEY = 'tournaments:rival';
 
 const RIVAL_NAMES = ['Silas', 'Vera', 'Corvin', 'Mara', 'Dorian', 'Selene', 'Jett', 'Anya'];
 const RIVAL_TITLES = ['Your Rival', 'The Rival', 'Eternal Rival'];
@@ -41,7 +41,7 @@ export function createRival(rand: () => number = Math.random): RivalState {
 
 /** The persisted rival, or null when there is none (yet). */
 export function peekRival(): RivalState | null {
-  const s = appStore.read<Partial<RivalState> | null>(KEY, null);
+  const s = appStore.read<Partial<RivalState> | null>(RIVAL_KEY, null);
   return s && s.v === 1 && typeof s.name === 'string' ? (s as RivalState) : null;
 }
 
@@ -55,7 +55,7 @@ export function loadRival(): RivalState {
 }
 
 export function saveRival(state: RivalState): void {
-  appStore.write(KEY, state);
+  appStore.write(RIVAL_KEY, state);
 }
 
 /** Record a head-to-head meeting's outcome. */

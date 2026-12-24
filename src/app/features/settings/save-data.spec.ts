@@ -1,4 +1,6 @@
+import 'fake-indexeddb/auto';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { deleteDB } from 'idb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CacheService } from '../../core/cache/cache.service';
 import { OTHER_TABS_WAIT, SaveService } from '../../core/storage/save.service';
@@ -6,7 +8,11 @@ import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { PAGE_RELOAD } from '../../core/update/page-reload';
 import { defaultSave } from '../../game/rpg/save';
+import { AchievementWatcherService } from '../profile/achievement-watcher.service';
 import { RpgStore } from '../rpg/state/rpg-store';
+import { takeReloadMessage } from './after-reload';
+import { CAPSULE_DB, CapsuleStore } from './capsule.store';
+import { CapsulesService } from './capsules.service';
 import { SaveDataComponent } from './save-data';
 
 const COINS = 'pv:arena:coins';
@@ -60,8 +66,9 @@ describe('SaveDataComponent', () => {
     return json.entries;
   }
 
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
+    await deleteDB(CAPSULE_DB);
     TestBed.resetTestingModule();
     toast = { show: vi.fn() };
     cache = {
@@ -132,6 +139,36 @@ describe('SaveDataComponent', () => {
       mount();
       expect((await exportedEntries())[ROSTER]).toContain('Volt');
       expect(cache.deleteState).toHaveBeenCalledWith('team-builder:roster');
+    });
+
+    const openAdventure = () => {
+      const rpg = TestBed.inject(RpgStore);
+      rpg.phase.set('overworld');
+      rpg.commit(defaultSave('Red'));
+      rpg.game.update((g) => ({ ...g!, money: 4321 }));
+    };
+
+    it('holds the last steps that do not fit into the full storage', async () => {
+      localStorage.setItem(COINS, FIVE);
+      mount();
+      openAdventure();
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError');
+      });
+      const entries = await exportedEntries();
+      expect(localStorage.getItem(RPG)).not.toContain('4321');
+      expect(entries[RPG]).toContain('4321');
+      expect(entries[COINS]).toBe(FIVE);
+      expect(lastToast().text).toContain('entries in your downloads');
+    });
+
+    it('says so when the last steps are missing', async () => {
+      mount();
+      openAdventure();
+      // Another tab is replacing the save: this one must not write.
+      TestBed.inject(SaveService).seal();
+      expect((await exportedEntries())[RPG]).not.toContain('4321');
+      expect(lastToast().text).toContain('your last steps are missing');
     });
 
     it('still works when the old slot cannot be read', async () => {
@@ -288,6 +325,7 @@ describe('SaveDataComponent', () => {
       await vi.waitFor(() => expect(ask).toHaveBeenCalled());
       await fixture.whenStable();
       expect(ask.mock.lastCall![0].text).toContain('your coins and the colours you bought');
+      expect(ask.mock.lastCall![0].text).not.toContain('cannot be undone');
       expect(localStorage.getItem(COINS)).toBe(FIVE);
       expect(reload).not.toHaveBeenCalled();
 
@@ -299,6 +337,185 @@ describe('SaveDataComponent', () => {
       expect(localStorage.getItem('pv:progress:journal')).toBeNull();
       expect(localStorage.getItem('sfx:volume')).toBe('0.3');
     });
+  });
+
+  describe.each(['import', 'reset'] as const)('%s: safety copy', (what) => {
+    const NINE = '{"v":1,"data":9}';
+    const start = () => {
+      if (what === 'import') importText(backupFile({ [COINS]: NINE }));
+      else button('reset').click();
+    };
+    const after = what === 'import' ? NINE : null;
+    const store = () => TestBed.inject(CapsuleStore);
+    const idle = () =>
+      vi.waitFor(() => expect(button('reset').getAttribute('aria-disabled')).toBe('false'));
+
+    beforeEach(() => {
+      localStorage.setItem(COINS, FIVE);
+      mount();
+    });
+
+    it('is stored before anything changes, and can be brought back', async () => {
+      const ask = answer(true);
+      const real = store().add.bind(store());
+      let atCopy: string | null = null;
+      vi.spyOn(store(), 'add').mockImplementation(async (...args) => {
+        const result = await real(...args);
+        atCopy = localStorage.getItem(COINS);
+        return result;
+      });
+      start();
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(atCopy).toBe(FIVE);
+      expect(localStorage.getItem(COINS)).toBe(after);
+      const [copy, ...rest] = (await store().list())!;
+      expect(rest).toEqual([]);
+      expect(copy).toMatchObject({ kind: 'auto', reason: what });
+
+      TestBed.inject(SaveService).unseal();
+      await idle();
+      await TestBed.inject(CapsulesService).bringBack(copy!);
+      expect(localStorage.getItem(COINS)).toBe(FIVE);
+    });
+
+    it('is not made without a yes', async () => {
+      const ask = answer(false);
+      start();
+      await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+      await fixture.whenStable();
+      expect(await store().list()).toEqual([]);
+      expect(localStorage.getItem(COINS)).toBe(FIVE);
+    });
+
+    it.each([
+      ['failed', 'use “Export save” first'],
+      ['full', 'delete an old capsule first'],
+    ] as const)('asks when it cannot be made (%s), and stops on a no', async (result, advice) => {
+      const ask = answer(true).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      vi.spyOn(store(), 'add').mockResolvedValue(result);
+      const save = TestBed.inject(SaveService);
+      const release = vi.spyOn(save, 'releaseOthers');
+      start();
+      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2));
+      expect(ask.mock.lastCall![0]).toMatchObject({
+        title: 'Go on without a safety copy?',
+        danger: true,
+      });
+      expect(ask.mock.lastCall![0].text).toContain(advice);
+      await idle();
+      expect(localStorage.getItem(COINS)).toBe(FIVE);
+      expect(reload).not.toHaveBeenCalled();
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(save.write('arena:coins', 7)).toBe(true);
+    });
+
+    it('goes on without it after a second yes', async () => {
+      const ask = answer(true);
+      vi.spyOn(store(), 'add').mockResolvedValue('failed');
+      start();
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(localStorage.getItem(COINS)).toBe(after);
+      expect(TestBed.inject(SaveService).write('arena:coins', 7)).toBe(false);
+    });
+
+    it('asks when the last steps of an open Adventure do not fit, and keeps them in the copy', async () => {
+      const rpg = TestBed.inject(RpgStore);
+      rpg.phase.set('overworld');
+      rpg.commit(defaultSave('Red'));
+      rpg.game.update((g) => ({ ...g!, money: 4321 }));
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- called with its storage below
+      const real = Storage.prototype.setItem;
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+        this: Storage,
+        key: string,
+        value: string,
+      ) {
+        if (key === RPG) throw new DOMException('full', 'QuotaExceededError');
+        real.call(this, key, value);
+      });
+      const ask = answer(true);
+      start();
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      expect(ask).toHaveBeenCalledTimes(2);
+      const [copy] = (await store().list())!;
+      const entries = ((await store().read(copy!.id)) as { entries: Record<string, string> })
+        .entries;
+      expect(entries[COINS]).toBe(FIVE);
+      expect(entries[RPG]).toContain('Red');
+      expect(entries[RPG]).toContain('4321');
+    });
+
+    it('needs none when there is no progress to lose', async () => {
+      localStorage.clear();
+      const ask = answer(true);
+      start();
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(await store().list()).toEqual([]);
+      expect(takeReloadMessage()).toEqual({
+        title: what === 'import' ? 'Your save is loaded' : 'All progress is reset',
+      });
+    });
+
+    it('needs none for a game that was only opened, so the real game stays in the list', async () => {
+      localStorage.clear();
+      TestBed.inject(AchievementWatcherService).start();
+      expect(Object.keys(localStorage)).toContain('pv:tournaments:rival');
+      const ask = answer(true);
+      start();
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      expect(ask).toHaveBeenCalledTimes(1);
+      expect(await store().list()).toEqual([]);
+    });
+
+    it('is pointed out once after the reload', async () => {
+      answer(true);
+      start();
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      expect(takeReloadMessage()).toEqual({
+        title: what === 'import' ? 'Your save is loaded' : 'All progress is reset',
+        text: 'Want your last game back? It is under “Save capsules”.',
+      });
+      expect(takeReloadMessage()).toBeNull();
+    });
+
+    it('lets nothing else touch the save meanwhile', async () => {
+      const ask = answer(true);
+      let add!: (result: 'ok') => void;
+      const adding = vi
+        .spyOn(store(), 'add')
+        .mockReturnValue(new Promise((resolve) => (add = resolve)));
+      start();
+      await vi.waitFor(() => expect(adding).toHaveBeenCalled());
+      fixture.detectChanges();
+      expect(button('reset').getAttribute('aria-disabled')).toBe('true');
+      expect(button('import').getAttribute('aria-disabled')).toBe('true');
+      const picker = vi.spyOn(fileInput(), 'click').mockImplementation(() => undefined);
+      button('import').click();
+      button('reset').click();
+      expect(picker).not.toHaveBeenCalled();
+      expect(ask).toHaveBeenCalledTimes(1);
+      add('ok');
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    });
+  });
+
+  it('shows the safety copy of an import that did not work', async () => {
+    localStorage.setItem(COINS, FIVE);
+    mount();
+    answer(true);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key: string) => {
+      if (key === COINS) throw new DOMException('full', 'QuotaExceededError');
+    });
+    importText(backupFile({ [COINS]: '{"v":1,"data":9}' }));
+    await vi.waitFor(() => expect(toast.show).toHaveBeenCalled());
+    // Not even the roll back worked.
+    expect(lastToast().text).toContain('newest safety copy');
+    await vi.waitFor(() =>
+      expect(TestBed.inject(CapsulesService).list()).toMatchObject([{ reason: 'import' }]),
+    );
   });
 
   describe('an open Adventure that saves while the page goes away', () => {

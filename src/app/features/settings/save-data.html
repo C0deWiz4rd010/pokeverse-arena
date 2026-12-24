@@ -19,7 +19,12 @@
     accept="application/json,.json"
     (change)="importFile($event)"
   />
-  <button type="button" class="btn import-btn" (click)="saveFile.click()">
+  <button
+    type="button"
+    class="btn import-btn"
+    [attr.aria-disabled]="data.busy()"
+    (click)="data.busy() || saveFile.click()"
+  >
     <pv-icon name="upload" /> {{ 'Import save' | t }}
   </button>
   <!-- aria-disabled, not disabled: the button keeps the keyboard focus while the cache empties. -->
@@ -34,7 +39,12 @@
 </div>
 <div class="careful">
   <p class="careful-label"><pv-icon name="triangle-alert" /> {{ 'Careful!' | t }}</p>
-  <button type="button" class="btn danger reset-btn" (click)="data.resetAll()">
+  <button
+    type="button"
+    class="btn danger reset-btn"
+    [attr.aria-disabled]="data.busy()"
+    (click)="reset()"
+  >
     <pv-icon name="trash-2" /> {{ 'Reset all progress' | t }}
   </button>
 </div>

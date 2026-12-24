@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.10',
+    date: '2026-12-24',
+    en: [
+      'The game now keeps a safety copy before you import a save or reset your progress.',
+      'You can also save a capsule as a file and bring it back on another device.',
+    ],
+    de: [
+      'Vor dem Importieren oder Zurücksetzen macht das Spiel jetzt eine Sicherheitskopie.',
+      'Du kannst eine Kapsel auch als Datei sichern und auf einem anderen Gerät laden.',
+    ],
+  },
+  {
     version: '3.6.9',
     date: '2026-12-24',
     en: [

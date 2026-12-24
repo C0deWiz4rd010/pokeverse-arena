@@ -63,12 +63,21 @@ ul {
   list-style: none;
 }
 li {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.6rem;
   padding: 0.8rem;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);
   background: var(--surface);
+}
+.info,
+.back-btn {
+  flex: 1 1 100%;
+}
+.file-btn,
+.delete-btn {
+  flex: 1 1 auto;
 }
 .info {
   display: grid;
@@ -98,7 +107,13 @@ li {
     gap: 0.8rem;
   }
   li {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    flex-wrap: nowrap;
     align-items: center;
+  }
+  .info {
+    flex: 1 1 0;
+  }
+  li .btn {
+    flex: none;
   }
 }

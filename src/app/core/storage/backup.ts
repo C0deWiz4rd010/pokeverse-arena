@@ -97,17 +97,19 @@ export function ownedEntries(storage: ReadableStorage): Record<string, string> {
   return entries;
 }
 
+/** `unwritten`: newer values that did not fit into `storage` (`EnvelopeStore.unwritten`). */
 export function buildBackup(
   storage: ReadableStorage,
   appVersion: string,
   now = new Date(),
+  unwritten: Readonly<Record<string, string>> = {},
 ): BackupFile {
   return {
     app: BACKUP_APP,
     format: BACKUP_FORMAT,
     exportedAt: now.toISOString(),
     appVersion,
-    entries: ownedEntries(storage),
+    entries: { ...ownedEntries(storage), ...unwritten },
   };
 }
 

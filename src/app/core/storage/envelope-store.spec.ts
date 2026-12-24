@@ -186,6 +186,44 @@ describe('EnvelopeStore', () => {
     });
   });
 
+  describe('what did not fit', () => {
+    const full = () =>
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('quota');
+      });
+
+    it('remembers the last value until a write works or the key is removed', () => {
+      const s = new EnvelopeStore();
+      s.write('x', 1);
+      const quota = full();
+      s.write('x', 2);
+      s.write('x', 3);
+      s.write('y', 4);
+      s.write('z', 5);
+      expect(s.unwritten()).toEqual({
+        'pv:x': '{"v":1,"data":3}',
+        'pv:y': '{"v":1,"data":4}',
+        'pv:z': '{"v":1,"data":5}',
+      });
+      quota.mockRestore();
+      s.write('x', 6);
+      s.remove('y');
+      expect(s.unwritten()).toEqual({ 'pv:z': '{"v":1,"data":5}' });
+      s.forgetUnwritten();
+      expect(s.unwritten()).toEqual({});
+    });
+
+    it('leaves out what another tab replaced since', () => {
+      const s = new EnvelopeStore();
+      s.write('x', 1);
+      const quota = full();
+      s.write('x', 2);
+      quota.mockRestore();
+      localStorage.setItem('pv:x', '{"v":1,"data":9}');
+      expect(s.unwritten()).toEqual({});
+    });
+  });
+
   describe('seal', () => {
     it('ignores writes and removes without reporting a failure, until unsealed', () => {
       const failed = vi.fn();

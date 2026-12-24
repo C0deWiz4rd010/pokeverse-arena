@@ -13,7 +13,8 @@ One page for everything the player can change about how the app looks, sounds an
 - **Your data**: export every save to `pokeverse-save-<date>.json`, import such a file (after a confirmation it replaces the
   progress on this device), refresh the cached Pokémon data, and, set apart under "Careful!", reset all progress.
 - **Save capsules**: named copies of the whole save that stay in this browser, at most five. Each one can be brought back or
-  deleted. Before a capsule is brought back the game keeps a safety copy by itself; the newest three of those stay.
+  deleted, or saved as a file that "Import save" reads. Before a capsule is brought back, a save is imported or all
+  progress is reset, the game keeps a safety copy by itself; the newest three of those stay.
 - **What's new**: every release note, folded away at the end of the page. "Read all" on the Home card opens it
   (`#/settings#whats-new`).
 
@@ -28,8 +29,9 @@ the command palette, which also finds it by what can be done here ("music", "spe
 | `src/app/features/settings/save-data.ts`, `save-data.html`, `save-data.scss` | The "Your data" card at the end of the page.                                                                                      |
 | `src/app/features/settings/save-data.service.ts`                             | `SaveDataService`: export, import, data refresh and reset.                                                                        |
 | `src/app/features/settings/capsules.ts`, `capsules.html`, `capsules.scss`    | The "Save capsules" card after "Your data".                                                                                       |
-| `src/app/features/settings/capsules.service.ts`                              | `CapsulesService`: keep, bring back and delete, with questions and messages.                                                      |
-| `src/app/features/settings/capsule.store.ts`                                 | `CapsuleStore`: the IndexedDB database `pokeverse-capsules`; no call throws.                                                      |
+| `src/app/features/settings/capsules.service.ts`                              | `CapsulesService`: keep, bring back, save as a file and delete, with questions and messages.                                      |
+| `src/app/features/settings/capsule.store.ts`                                 | `CapsuleStore`: copies the save into the IndexedDB database `pokeverse-capsules`; no call throws.                                 |
+| `src/app/features/settings/after-reload.ts`                                  | The message after a bring back, an import or a reset.                                                                             |
 | `src/app/game/save/capsules.ts`                                              | Names, limits and order of capsules, and which safety copy makes room for a new one.                                              |
 | `src/app/features/whats-new/whats-new-list.ts`                               | The "What's new" section at the end of the page.                                                                                  |
 | `src/app/features/whats-new/notes.ts`                                        | The release notes in English and German, written by hand for each release.                                                        |
@@ -64,12 +66,24 @@ the command palette, which also finds it by what can be done here ("music", "spe
   newer version, the question says that they will be missing; if nothing is usable, the capsule is refused. After the
   question `beginReplace` runs, the safety copy is stored, and only then `applyRestore`. Without a complete safety copy
   nothing changes. The settings in a capsule are left out, so today's stay.
+- Import and reset make the safety copy the same way, between `beginReplace` and the first change (`beginSafely`). Where a
+  complete one cannot be made, everything goes on as before and a second question asks whether to go on without it; after a
+  yes the game still tries to keep what it can. After the reload a message says what was done and where the last game is
+  (`after-reload.ts`). `SaveDataService.busy` lets only one of keep, bring back, import and reset
+  run at a time.
+- A game that was only opened has nothing to keep: `hasProgress` ignores the zeros, empty lists and the unmet rival that the
+  app stores at the start. So repeated resets never push the copy of the real game out with empty ones. A new start value
+  that is not blank needs an entry there.
+- "Save as file" downloads the stored copy unchanged after `parseBackup` accepted it, settings included. The file is named
+  after the day and the name of the capsule.
 - Limits are checked in the same IndexedDB transaction that writes, so two tabs cannot exceed them together. The player's own
   capsules never go by themselves, and a reset keeps all capsules.
 - Once the save is replaced the other tabs reload (`SaveService.announceReplaced`); if it was not, they go on saving
   (`releaseOthers`), and by themselves after 15 seconds in case the tab that asked was closed. A tab that hears of it too
   late only stops writing, so its last steps are missing from the safety copy.
-- State that is not written at every change registers with `SaveService.onCopy`, so exports and capsules hold it.
+- State that is not written at every change registers with `SaveService.onCopy`, so exports and capsules hold it. If the
+  storage is full, both take the last values from memory (`EnvelopeStore.unwritten`); an export that still lacks the last
+  steps says so.
 - Export takes every key the app owns, so what a new feature stores through `SaveService` is included without a change here;
   [../storage.md](../storage.md) lists what is left out.
 - Offline the Pokémon data is not refreshed: the cache is all there is.
@@ -90,9 +104,10 @@ the command palette, which also finds it by what can be done here ("music", "spe
 
 - `src/app/features/settings/settings.spec.ts`: every picker, switch and slider, arrow keys on the battle speed, the
   hints, and no haptics switch without vibration.
-- `src/app/features/settings/save-data.spec.ts`: export, import and reset with their confirmations and errors, no old
+- `src/app/features/settings/save-data.spec.ts`: export, import and reset with their confirmations and errors, the safety
+  copy before import and reset and the question when it cannot be made, no old
   Adventure save or team after a restore or a reset, data refresh on- and offline.
-- `src/app/features/settings/capsules.spec.ts`: keep, delete and bring back; the safety copy comes first, full storage, roll
+- `src/app/features/settings/capsules.spec.ts`: keep, delete, save as a file and import it, bring back; the safety copy comes first, full storage, roll
   back, damaged capsules, no IndexedDB, and an open Adventure that must not write itself back.
 - `src/app/features/settings/capsule.store.spec.ts`, `src/app/game/save/capsules.spec.ts`: all-or-nothing writes, two tabs at
   once, limits, names and damaged rows.

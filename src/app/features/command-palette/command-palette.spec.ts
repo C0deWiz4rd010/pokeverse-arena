@@ -351,7 +351,8 @@ describe('CommandPaletteComponent', () => {
     await open();
     await type('save');
     expect(labels()[0]).toBe('Settings');
-    for (const query of ['save', 'export', 'import', 'reset']) {
+    const words = ['capsule', 'capsules', 'copy', 'copies', 'safety copy', 'restore'];
+    for (const query of ['save', 'export', 'import', 'reset', ...words]) {
       await type(query);
       expect(labels(), query).toContain('Settings');
       expect(labels(), query).not.toContain('Trainer Profile');
@@ -359,7 +360,8 @@ describe('CommandPaletteComponent', () => {
     await useGerman();
     await type('Spielstand');
     expect(labels()[0]).toBe('Einstellungen');
-    for (const query of ['Spielstand', 'Sicherung', 'exportieren', 'zurücksetzen']) {
+    const german = ['Kapsel', 'Kapseln', 'Kopie', 'Kopien', 'Sicherheitskopie', 'zurückholen'];
+    for (const query of ['Spielstand', 'Sicherung', 'exportieren', 'zurücksetzen', ...german]) {
       await type(query);
       expect(labels(), query).toContain('Einstellungen');
       expect(labels(), query).not.toContain('Trainerprofil');

@@ -46,8 +46,8 @@
             @if (c.kind === 'auto') {
               <span class="auto">
                 <pv-icon name="shield-check" /> {{ 'Safety copy' | t }}
-                @if (c.reason === 'restore') {
-                  · {{ 'Before bringing back a capsule' | t }}
+                @if (c.reason) {
+                  · {{ reasons[c.reason] | t }}
                 }
               </span>
             }
@@ -61,6 +61,15 @@
             (click)="svc.bringBack(c)"
           >
             <pv-icon name="rotate-ccw" /> {{ 'Bring back' | t }}
+          </button>
+          <button
+            type="button"
+            class="btn file-btn"
+            [attr.aria-describedby]="'pv-capsule-' + c.id"
+            [attr.aria-disabled]="svc.busy()"
+            (click)="svc.saveAsFile(c)"
+          >
+            <pv-icon name="download" /> {{ 'Save as file' | t }}
           </button>
           <button
             type="button"
@@ -80,7 +89,10 @@
       </p>
     }
     <p class="note">
-      {{ 'Capsules stay in this browser only. If you clear its data, they are gone too.' | t }}
+      {{
+        'Capsules stay in this browser only. If you clear its data, they are gone too. Save important ones as a file.'
+          | t
+      }}
     </p>
   }
 }

@@ -57,6 +57,7 @@ export class SaveService implements KeyValueStore {
       this.store.setWriteFailedHandler(undefined);
       // The store outlives the app instance (specs, hot reload): never leave it sealed.
       this.store.unseal();
+      this.store.forgetUnwritten();
     });
   }
 

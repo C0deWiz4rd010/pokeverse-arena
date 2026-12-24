@@ -12,6 +12,7 @@ import { RpgStore } from '../rpg/state/rpg-store';
 import { CAPSULE_DB, CapsuleStore } from './capsule.store';
 import { CapsulesComponent } from './capsules';
 import { CapsulesService } from './capsules.service';
+import { SaveDataService } from './save-data.service';
 
 const COINS = 'pv:arena:coins';
 const RPG = 'pv:rpg:save';
@@ -218,6 +219,66 @@ describe('CapsulesComponent', () => {
     });
   });
 
+  describe('saving as a file', () => {
+    let files: { blob: Blob; name: string }[];
+
+    beforeEach(() => {
+      files = [];
+      let blob!: Blob;
+      Object.assign(URL, {
+        createObjectURL: vi.fn((b: Blob) => {
+          blob = b;
+          return 'blob:fake';
+        }),
+        revokeObjectURL: vi.fn(),
+      });
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        files.push({ blob, name: this.download });
+      });
+    });
+
+    it('downloads the kept game, and "Import save" brings it back', async () => {
+      await mount();
+      await keep('Before the cave');
+      localStorage.setItem(COINS, NINE);
+      await press($('.file-btn'));
+      expect(localStorage.getItem(COINS)).toBe(NINE);
+      expect(files).toHaveLength(1);
+      const [{ blob, name }] = files as [(typeof files)[0]];
+      expect(name).toMatch(/^pokeverse-capsule-\d{4}-\d\d-\d\d-Before-the-cave\.json$/);
+      expect(lastToast().title).toBe('Capsule saved as a file');
+
+      await TestBed.inject(SaveDataService).importSave(new File([blob], name));
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(COINS)).toBe(FIVE);
+    });
+
+    it('says that parts of a capsule are missing', async () => {
+      localStorage.setItem(RPG, '{"v":1,"da');
+      await mount();
+      await keep();
+      await press($('.file-btn'));
+      expect(files).toHaveLength(1);
+      expect(lastToast().text).toContain("Parts of it can't be read");
+    });
+
+    it('downloads nothing that could not be imported', async () => {
+      await mount();
+      await keep();
+      const db = await openDB(CAPSULE_DB, 1);
+      await db.put('data', { id: svc().list()![0]!.id, file: 'garbage' });
+      db.close();
+      await press($('.file-btn'));
+      expect(files).toHaveLength(0);
+      expect(lastToast()).toMatchObject({
+        title: 'The file was not saved',
+        text: 'This capsule is damaged or was deleted.',
+      });
+    });
+  });
+
   describe('bringing back', () => {
     /** A capsule with 5 coins, and a game that went on since. */
     async function played(): Promise<void> {
@@ -371,6 +432,16 @@ describe('CapsulesComponent', () => {
       await press($('.back-btn'));
       expect(localStorage.getItem(COINS)).toBe(before[COINS]);
       expect(localStorage.getItem('pv:spire:meta')).toBe(before['pv:spire:meta']);
+    });
+
+    it('does not send the player to a safety copy that was not needed', async () => {
+      await played();
+      localStorage.removeItem(COINS);
+      localStorage.removeItem('pv:spire:meta');
+      failWrites((key) => key === COINS || key === VOLUME);
+      await press($('.back-btn'));
+      expect(reload).not.toHaveBeenCalled();
+      expect(lastToast().text).toBe('Browser storage is full or blocked.');
     });
 
     it('needs no safety copy when there is no progress to lose', async () => {

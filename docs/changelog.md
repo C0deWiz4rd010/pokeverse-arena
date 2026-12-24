@@ -4,6 +4,17 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.10 — 2026-12-24
+
+**Safety copies by themselves**
+
+- Before you import a save or reset all progress, the game now keeps a safety copy by itself and tells you where to
+  find it: under "Save capsules" on the Settings page. If no copy can be made, it asks you first.
+- New button "Save as file" on every save capsule: keep it on your device and bring it back with "Import save", also
+  on another device.
+- "Export save" now also holds your last steps when the browser storage is full.
+- The search (Ctrl+K) finds the Settings page when you type "capsule" or "copy".
+
 ## v3.6.9 — 2026-12-24
 
 **The Coin Shop opens**
