@@ -316,7 +316,7 @@ export function rollOffer(s: RiftState, families: readonly FamilyId[], seed: str
 | Cards per zone: special room 20, offers 24, doors 12, transitions 10 | 198 |
 | **Run** | **818 = 13:38** |
 
-Wave health is about 2,200–2,800, 4,400–5,200 and 7,400–8,400 HP per fight. The starting kit deals about 84 damage per second on paper. Builds must reach about ×1.3 in zone 2 and ×2 in zone 3; D-5 and D-6b confirm this first.
+Wave health is about 2,200–2,800, 4,400–5,200 and 7,400–8,400 HP per fight. The starting kit deals about 84 damage per second on paper. (D-3a: the 18 real kits deal 97–152, median about 115, so D-6b checks these HP values first.) Builds must reach about ×1.3 in zone 2 and ×2 in zone 3; D-5 and D-6b confirm this first.
 
 ```ts
 // G/map.ts, G/run.ts, G/parse-run.ts, D-6a
