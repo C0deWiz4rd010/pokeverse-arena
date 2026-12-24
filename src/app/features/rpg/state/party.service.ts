@@ -78,6 +78,7 @@ export class PartyService {
     const r = addCatch(g, mon, timeBand());
     this.collection.register(mon.dexId, { shiny: !!mon.shiny, source: 'adventure' });
     this.store.commit(r.save);
+    recordProgress({ kind: 'catch', dex: mon.dexId });
     return r.where;
   }
 

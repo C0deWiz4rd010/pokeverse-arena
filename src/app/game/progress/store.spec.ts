@@ -39,6 +39,14 @@ describe('progress store', () => {
     expect(stored('progress:journal')).toBeNull();
   });
 
+  it('counts a catch and an activity in the diary, not per species', () => {
+    const store = new EnvelopeStore();
+    applyProgress(store, { kind: 'catch', dex: 25 }, DAY);
+    applyProgress(store, { kind: 'activity', what: 'daybook' }, DAY);
+    expect(readJournal(store).days).toMatchObject([{ d: DAY, n: 0, c: 1, acts: ['daybook'] }]);
+    expect(stored('progress:species')).toBeNull();
+  });
+
   it('starts anew over an unreadable diary and keeps a copy of it', () => {
     localStorage.setItem('pv:progress:journal', '{broken');
     const store = new EnvelopeStore();

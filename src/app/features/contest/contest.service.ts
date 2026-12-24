@@ -4,6 +4,7 @@ import { officialArtwork } from '../../core/api/pokeapi-endpoints';
 import { titleCase } from '../../core/ui/format';
 import { SpeciesNamesService } from '../../core/api/species-names';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { recordProgress } from '../../core/progress/record';
 import { SaveService } from '../../core/storage/save.service';
 import { asStringList } from '../../core/storage/guards';
 import { normalizePokemonQuery, parseDexNumber } from '../../core/utils/search';
@@ -291,6 +292,7 @@ export class ContestService {
     const promoted = outcome.won && nextRank(rank) !== null;
     this.result.set({ category, rank, promoted, ...outcome });
     this.phase.set('result');
+    recordProgress({ kind: 'activity', what: 'contest' });
 
     if (outcome.won) {
       // Award this category's ribbon for this rank and (below Master) promote the category.

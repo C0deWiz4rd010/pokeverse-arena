@@ -6,6 +6,7 @@ import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } f
 import type { DexTextLang } from '../../core/api/dex-texts';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ModesStore } from '../../core/modes/modes.store';
+import { recordProgress } from '../../core/progress/record';
 import { dailyKey } from '../../game/daily/daily';
 import { BRIDGE_PAR, linksUsed } from '../../game/modes/daybook/bridge';
 import { buildPage } from '../../game/modes/daybook/generate';
@@ -264,6 +265,8 @@ export class DaybookService {
       if (this.store.finishDaily('daybook', points, day)) {
         const due = pageCoins(points);
         this._payout.set({ day, due, granted: this.store.award('daybook', due) });
+        // Counts for the day it was finished, also when the page is an older one.
+        recordProgress({ kind: 'activity', what: 'daybook' });
       }
       const { bridge } = state;
       this._meta.set(

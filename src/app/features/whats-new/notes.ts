@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.19',
+    date: '2026-12-24',
+    en: [
+      'Your Battle Diary now shows what you did today: battles, catches and more.',
+      'Finish a Daybook page, a contest or a round of type training to see it there.',
+    ],
+    de: [
+      'Dein Kampf-Tagebuch zeigt jetzt, was du heute gemacht hast: Kämpfe, Fänge und mehr.',
+      'Auch ein fertiges Tagesheft, ein Wettbewerb und Typen-Training stehen dort.',
+    ],
+  },
+  {
     version: '3.6.18',
     date: '2026-12-24',
     en: [

@@ -32,6 +32,9 @@ export function addToSpecies(log: SpeciesLog, event: ProgressEvent): SpeciesLog 
       return withFlag(log, event.dex, SEEN);
     case 'evolve':
       return withFlag(log, event.to, EVOLVED);
+    case 'catch': // the collection keeps what is caught
+    case 'activity':
+      return log;
   }
 }
 

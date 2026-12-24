@@ -1,12 +1,13 @@
 import { Router, provideRouter } from '@angular/router';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEX_INDEX_LOADER } from '../../core/api/dex-index';
 import { DE } from '../../core/i18n/de.bundle';
 import { appStore } from '../../core/storage/envelope-store';
-import { battleReport, type BattleMode } from '../../game/progress/events';
+import { dailyKey } from '../../game/daily/daily';
+import { ACTIVITIES, battleReport, type BattleMode } from '../../game/progress/events';
 import { applyProgress } from '../../game/progress/store';
-import { DIARY_MODES, DiaryComponent } from './diary';
+import { DIARY_ACTIVITIES, DIARY_MODES, DiaryComponent } from './diary';
 
 function fight(mode: BattleMode, won: boolean, day = '2026-12-23'): void {
   applyProgress(appStore, battleReport({ mode, won, turns: 3, used: [], foes: [] }), day);
@@ -63,6 +64,68 @@ describe('DiaryComponent', () => {
     expect(texts('.totals dd')).toEqual(['3', '2', '66%']);
     expect(texts('.modes .name')).toEqual(['Quick battle', 'Ascension Spire']);
     expect(texts('.modes .won')).toEqual(['2 of 2 won', '0 of 1 won']);
+  });
+
+  describe('today', () => {
+    const caught = (day: string) => applyProgress(appStore, { kind: 'catch', dex: 25 }, day);
+
+    it('lists battles, catches and what else was finished', () => {
+      const day = dailyKey();
+      fight('quick', true, '2020-01-01');
+      fight('quick', false, day);
+      caught(day);
+      caught(day);
+      for (const what of ACTIVITIES) applyProgress(appStore, { kind: 'activity', what }, day);
+      mount();
+      expect(texts('.today li')).toEqual([
+        '1 battle',
+        '2 caught',
+        'Daybook',
+        'Contest',
+        'Type training',
+      ]);
+    });
+
+    it('is left out on a day without anything', () => {
+      fight('quick', true, '2020-01-01');
+      caught('2020-01-01');
+      mount();
+      expect(el().querySelector('.today')).toBeNull();
+    });
+
+    it('does not call the diary empty when only the battles are missing', () => {
+      caught(dailyKey());
+      mount();
+      expect(texts('.today li')).toEqual(['1 caught']);
+      expect(texts('pv-state .title')).toEqual(['No battles yet.']);
+    });
+
+    describe('left open past midnight', () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T23:50:00Z') });
+        caught('2026-12-23');
+        mount();
+        expect(texts('.today li')).toEqual(['1 caught']);
+        vi.setSystemTime(new Date('2026-12-24T07:00:00Z'));
+      });
+      afterEach(() => vi.useRealTimers());
+
+      it.each([
+        ['the tab is shown again', () => document.dispatchEvent(new Event('visibilitychange'))],
+        ['the window gets the focus', () => window.dispatchEvent(new Event('focus'))],
+      ])('starts the new day when %s', (_, comeBack) => {
+        comeBack();
+        fixture.detectChanges();
+        expect(el().querySelector('.today')).toBeNull();
+      });
+
+      it('counts for the new day what another tab writes', () => {
+        fight('quick', true, '2026-12-24');
+        appStore.handleStorageEvent({ key: 'pv:progress:journal' });
+        fixture.detectChanges();
+        expect(texts('.today li')).toEqual(['1 battle']);
+      });
+    });
   });
 
   const mon = (id: number) => ({ id, types: [] });
@@ -218,7 +281,8 @@ describe('DiaryComponent', () => {
   });
 
   // The names reach the pipe as data, so the i18n check does not see them.
-  it('names every mode in German', () => {
-    for (const { label } of Object.values(DIARY_MODES)) expect(DE[label], label).toBeTruthy();
+  it('names every mode and activity in German', () => {
+    for (const { label } of [...Object.values(DIARY_MODES), ...Object.values(DIARY_ACTIVITIES)])
+      expect(DE[label], label).toBeTruthy();
   });
 });

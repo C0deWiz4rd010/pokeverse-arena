@@ -13,6 +13,10 @@ export const BATTLE_MODES = [
 ] as const;
 export type BattleMode = (typeof BATTLE_MODES)[number];
 
+/** What else can be finished on a day, besides battles and catches. */
+export const ACTIVITIES = ['daybook', 'contest', 'type-train'] as const;
+export type Activity = (typeof ACTIVITIES)[number];
+
 /** A decided battle. A battle that was left or escaped from is never reported. */
 export interface BattleReport {
   readonly kind: 'battle';
@@ -41,8 +45,23 @@ export interface EvolveReport {
   readonly to: number;
 }
 
+/**
+ * The player caught a wild Pokémon. Gifts, recruits and evolutions are no catches. Which species
+ * the player owns is kept by the collection; the diary only counts.
+ */
+export interface CatchReport {
+  readonly kind: 'catch';
+  readonly dex: number;
+}
+
+/** A Daybook page, a contest or a round of type training was finished, with any result. */
+export interface ActivityReport {
+  readonly kind: 'activity';
+  readonly what: Activity;
+}
+
 /** What a page or a mode reports the moment something is decided. */
-export type ProgressEvent = BattleReport | SeenReport | EvolveReport;
+export type ProgressEvent = BattleReport | SeenReport | EvolveReport | CatchReport | ActivityReport;
 
 interface Fighter {
   readonly id: number;

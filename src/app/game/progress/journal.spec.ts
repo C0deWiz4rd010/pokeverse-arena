@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { battleReport, type BattleReport } from './events';
-import { EMPTY_JOURNAL, addBattle, asJournal, foughtOn, totals, type Journal } from './journal';
+import {
+  EMPTY_JOURNAL,
+  addBattle,
+  addToJournal,
+  asJournal,
+  dayStat,
+  foughtOn,
+  totals,
+  type Journal,
+} from './journal';
 
 const DAY = '2026-12-23';
 
@@ -102,7 +111,16 @@ describe('addBattle', () => {
     j = addBattle(j, report(), '2026-12-22');
     expect(j.days.map((d) => d.d)).toEqual(['2026-12-22', DAY]);
     // Normal and Fire are the first two types.
-    expect(j.days[1]).toEqual({ d: DAY, n: 2, w: 1, modes: ['quick'], types: 0b11, used: [6, 1] });
+    expect(j.days[1]).toEqual({
+      d: DAY,
+      n: 2,
+      w: 1,
+      modes: ['quick'],
+      types: 0b11,
+      used: [6, 1],
+      c: 0,
+      acts: [],
+    });
   });
 
   it('knows which modes were fought on a day', () => {
@@ -126,7 +144,52 @@ describe('addBattle', () => {
   });
 });
 
+describe('addToJournal', () => {
+  const caught = { kind: 'catch', dex: 25 } as const;
+  const contest = { kind: 'activity', what: 'contest' } as const;
+
+  it('counts every catch of a day next to its battles', () => {
+    let j = addToJournal(EMPTY_JOURNAL, caught, DAY);
+    j = addToJournal(j, report(), DAY);
+    j = addToJournal(j, caught, DAY);
+    // A form has an id of its own and is still a catch.
+    j = addToJournal(j, { kind: 'catch', dex: 10_100 }, DAY);
+    expect(dayStat(j, DAY)).toMatchObject({ n: 1, w: 1, modes: ['quick'], c: 3 });
+    expect(totals(j)).toEqual({ n: 1, w: 1 });
+    expect(j.since).toBe(DAY);
+  });
+
+  it('notes an activity once per day', () => {
+    const once = addToJournal(EMPTY_JOURNAL, contest, DAY);
+    expect(addToJournal(once, contest, DAY)).toBe(once);
+    let j = addToJournal(once, { kind: 'activity', what: 'daybook' }, DAY);
+    j = addToJournal(j, contest, '2026-12-24');
+    expect(j.days.map((day) => day.acts)).toEqual([['contest', 'daybook'], ['contest']]);
+    expect(dayStat(j, '2026-12-25')).toMatchObject({ n: 0, c: 0, acts: [] });
+  });
+
+  it('leaves visits and evolutions to the species log', () => {
+    expect(addToJournal(EMPTY_JOURNAL, { kind: 'seen', dex: 1 }, DAY)).toBe(EMPTY_JOURNAL);
+    expect(addToJournal(EMPTY_JOURNAL, { kind: 'evolve', to: 2 }, DAY)).toBe(EMPTY_JOURNAL);
+  });
+});
+
 describe('asJournal', () => {
+  it('reads days written before catches and activities counted', () => {
+    const old = { d: DAY, n: 2, w: 1, modes: ['quick'], types: 1, used: [6] };
+    expect(asJournal({ since: DAY, days: [old] })!.days).toEqual([{ ...old, c: 0, acts: [] }]);
+  });
+
+  it('reads back catches and activities, without what it does not know', () => {
+    const day = { d: DAY, c: 4, acts: ['contest', 'poker', 'contest', 7] };
+    const j = asJournal({ days: [day, { d: '2026-12-22', c: -1, acts: 'x' }] })!;
+    expect(j.days).toMatchObject([
+      { d: '2026-12-22', c: 0, acts: [] },
+      { d: DAY, n: 0, c: 4, acts: ['contest'] },
+    ]);
+    expect(reload(j)).toEqual(j);
+  });
+
   it('reads back what was written', () => {
     const j = daily(40, { won: false });
     expect(reload(j)).toEqual(j);

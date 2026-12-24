@@ -1,10 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
+import { appStore } from '../../core/storage/envelope-store';
 import { SaveService } from '../../core/storage/save.service';
 import { CryService } from '../../core/audio/cry.service';
 import type { GenerationDto, PokemonDto } from '../../core/dto/pokeapi.dto';
 import { CollectionService } from '../../core/collection/collection.service';
+import { readJournal } from '../../game/progress/store';
 import { REGIONS } from '../../game/world/regions';
 import { THROW_MS, WorldService } from './world.service';
 
@@ -251,17 +253,22 @@ describe('WorldService', () => {
       expect(svc.ballsLeft('poke')).toBe(poke); // one spent, one earned for a new species
     });
 
-    it('registers catches in the shared collection with their source', async () => {
+    it('registers catches in the shared collection and the diary', async () => {
       vi.useFakeTimers();
       const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
       const svc = create();
       await svc.select(KANTO);
       svc.roam();
       const dex = svc.encounter()!.dex;
+      random.mockReturnValue(0.999); // miss, no flee
+      svc.throwBall();
+      vi.advanceTimersByTime(THROW_MS);
+      expect(readJournal(appStore).days).toEqual([]);
       random.mockReturnValue(0);
       svc.throwBall();
       vi.advanceTimersByTime(THROW_MS);
       expect(TestBed.inject(CollectionService).isCaught(dex)).toBe(true);
+      expect(readJournal(appStore).days).toMatchObject([{ c: 1 }]);
     });
 
     it('roam() announces a shiny with the shiny sprite', async () => {

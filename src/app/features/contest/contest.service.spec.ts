@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
+import { appStore } from '../../core/storage/envelope-store';
 import { SaveService } from '../../core/storage/save.service';
 import type { BerryFlavorDto, PokemonDto } from '../../core/dto/pokeapi.dto';
 import { type Berry, type ContestCategory, MAX_MIX } from '../../game/contest/contest';
+import { readJournal } from '../../game/progress/store';
 import { ContestService } from './contest.service';
 
 const berryRef = (name: string) => ({ name, url: '' });
@@ -191,6 +193,18 @@ describe('ContestService', () => {
     svc.backToPrep();
     expect(svc.lastOutcome()).toBeNull();
     expect(svc.result()).toBeNull();
+  });
+
+  it('counts in the diary once the last round is over, won or lost', async () => {
+    const svc = await ready();
+    const acts = () => readJournal(appStore).days.map((day) => day.acts);
+    svc.toggleBerry(svc.pantry()[0]!);
+    svc.beginPerformance();
+    for (let i = 0; i < svc.totalRounds; i++) {
+      expect(acts()).toEqual([]);
+      svc.appeal(CHAIN[i]!);
+    }
+    expect(acts()).toEqual([['contest']]);
   });
 
   it('winning awards a ribbon, promotes the rank, and persists both', async () => {

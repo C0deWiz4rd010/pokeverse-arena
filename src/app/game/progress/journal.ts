@@ -1,4 +1,4 @@
-/** The battle diary: short lists and totals, built from battle reports. Pure. */
+/** The battle diary: short lists and totals, built from progress events. Pure. */
 import {
   asArrayOf,
   asBoolean,
@@ -10,7 +10,14 @@ import {
 } from '../../core/storage/guards';
 import { isNationalDexId } from '../../core/utils/dex';
 import { POKEMON_TYPES, type PokemonType } from '../../core/utils/type-chart';
-import { BATTLE_MODES, type BattleMode, type BattleReport } from './events';
+import {
+  ACTIVITIES,
+  BATTLE_MODES,
+  type Activity,
+  type BattleMode,
+  type BattleReport,
+  type ProgressEvent,
+} from './events';
 
 export const JOURNAL_KEY = 'progress:journal';
 
@@ -44,10 +51,14 @@ export interface DayStat extends Tally {
   /** Types used that day, one bit each in the order of `POKEMON_TYPES`. */
   readonly types: number;
   readonly used: readonly number[];
+  /** Pokémon caught. */
+  readonly c: number;
+  /** What else was finished that day, each once. */
+  readonly acts: readonly Activity[];
 }
 
 export interface Journal {
-  /** Day of the first counted battle; empty while nothing was counted. */
+  /** Day of the first counted event; empty while nothing was counted. */
   readonly since: string;
   /** Newest first, without wild battles. */
   readonly recent: readonly BattleEntry[];
@@ -72,6 +83,14 @@ export const EMPTY_JOURNAL: Journal = {
 };
 
 const NO_TALLY: Tally = { n: 0, w: 0 };
+const EMPTY_DAY: Omit<DayStat, 'd'> = {
+  ...NO_TALLY,
+  modes: [],
+  types: 0,
+  used: [],
+  c: 0,
+  acts: [],
+};
 
 /** Distinct species numbers; forms and fusions have ids of their own and are left out. */
 export function speciesIds(ids: readonly number[], max = Infinity): number[] {
@@ -104,11 +123,40 @@ function tidyDays(days: readonly DayStat[]): DayStat[] {
             modes: [...new Set([...old.modes, ...day.modes])],
             types: old.types | day.types,
             used: speciesIds([...old.used, ...day.used], MAX_DAY_USED),
+            c: Math.min(old.c + day.c, MAX_COUNT),
+            acts: [...new Set([...old.acts, ...day.acts])],
           }
         : day,
     );
   }
   return [...byDay.values()].sort((a, b) => (a.d < b.d ? -1 : 1)).slice(-MAX_DAYS);
+}
+
+/** Add `stat` to the entry of `day`; the first one also starts the diary. */
+function addToDay(journal: Journal, day: string, stat: Partial<Omit<DayStat, 'd'>>): Journal {
+  return {
+    ...journal,
+    // A device clock that was set back must not leave anything from before the first day.
+    since: journal.since && journal.since < day ? journal.since : day,
+    days: tidyDays([...journal.days, { ...EMPTY_DAY, ...stat, d: day }]),
+  };
+}
+
+/** The journal with `event` in it; the same object when the event brings nothing new. */
+export function addToJournal(journal: Journal, event: ProgressEvent, day: string): Journal {
+  switch (event.kind) {
+    case 'battle':
+      return addBattle(journal, event, day);
+    case 'catch':
+      return addToDay(journal, day, { c: 1 });
+    case 'activity':
+      return dayStat(journal, day).acts.includes(event.what)
+        ? journal
+        : addToDay(journal, day, { acts: [event.what] });
+    case 'seen':
+    case 'evolve':
+      return journal;
+  }
 }
 
 /** Add a decided battle that ended on `day` ('YYYY-MM-DD', UTC). */
@@ -117,20 +165,15 @@ export function addBattle(journal: Journal, battle: BattleReport, day: string): 
   const vsType = { ...journal.vsType };
   for (const type of new Set(battle.foeTypes)) vsType[type] = count(vsType[type], won);
 
-  const today: DayStat = {
-    d: day,
-    ...count(undefined, won),
-    modes: [mode],
-    types: typeBits(battle.usedTypes),
-    used: speciesIds(battle.used, MAX_DAY_USED),
-  };
   const next: Journal = {
-    ...journal,
-    // A device clock that was set back must not leave battles from before the first day.
-    since: journal.since && journal.since < day ? journal.since : day,
+    ...addToDay(journal, day, {
+      ...count(undefined, won),
+      modes: [mode],
+      types: typeBits(battle.usedTypes),
+      used: speciesIds(battle.used, MAX_DAY_USED),
+    }),
     modes: { ...journal.modes, [mode]: count(journal.modes[mode], won) },
     vsType,
-    days: tidyDays([...journal.days, today]),
   };
   if (battle.wild) return next;
 
@@ -159,9 +202,14 @@ export function totals(journal: Journal): Tally {
   );
 }
 
+/** What was counted on `day`; all zero when there was nothing. */
+export function dayStat(journal: Journal, day: string): DayStat {
+  return journal.days.find((stat) => stat.d === day) ?? { ...EMPTY_DAY, d: day };
+}
+
 /** Whether a battle of this mode was counted on `day`. */
 export function foughtOn(journal: Journal, mode: BattleMode, day: string): boolean {
-  return journal.days.some((stat) => stat.d === day && stat.modes.includes(mode));
+  return dayStat(journal, day).modes.includes(mode);
 }
 
 /** The oldest day the diary still knows, to stand in for a lost `since`. */
@@ -210,6 +258,7 @@ const asTallies =
   };
 
 const asMode = asOneOf(BATTLE_MODES);
+const asActivity = asOneOf(ACTIVITIES);
 
 const asEntry: Guard<BattleEntry> = (v) => {
   if (!isRecord(v)) return undefined;
@@ -237,6 +286,9 @@ const asDayStat: Guard<DayStat> = (v) => {
     modes: [...new Set(asArrayOf(asMode)(v['modes']) ?? [])],
     types: (asCount(v['types']) ?? 0) & ((1 << POKEMON_TYPES.length) - 1),
     used: asSpecies(MAX_DAY_USED)(v['used']) ?? [],
+    // Days written before v3.6.19 have neither.
+    c: asCapped(MAX_COUNT)(v['c']) ?? 0,
+    acts: [...new Set(asArrayOf(asActivity)(v['acts']) ?? [])],
   };
 };
 

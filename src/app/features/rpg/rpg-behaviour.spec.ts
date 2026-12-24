@@ -8,7 +8,7 @@ import { ledgeLanding } from '../../game/rpg/movement';
 import { getMap } from '../../game/rpg/maps';
 import { appStore } from '../../core/storage/envelope-store';
 import { EVOLVED } from '../../game/progress/species';
-import { readSpecies } from '../../game/progress/store';
+import { readJournal, readSpecies } from '../../game/progress/store';
 import { forageDay } from '../../game/rpg/forage';
 import { makePartyMon } from '../../game/rpg/party';
 import type { Direction, PartyMon, RpgSave, ScriptNode, TrainerDef } from '../../game/rpg/rpg-types';
@@ -586,6 +586,7 @@ describe('RpgService behaviour', () => {
       expect(svc.addCaught(makePartyMon('pidgey', 16, 3, 10))).toBe('box');
       expect(svc.game()!.caught).toEqual([16]);
       expect(svc.game()!.seen).toEqual([16]);
+      expect(readJournal(appStore).days).toMatchObject([{ c: 2 }]);
       svc.markSeen(19);
       expect(svc.game()!.seen).toEqual([16, 19]);
     });

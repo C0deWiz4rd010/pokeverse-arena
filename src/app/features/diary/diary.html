@@ -5,6 +5,23 @@
     [subtitle]="'Your battles in numbers' | t"
   />
 
+  @if (today(); as day) {
+    <div class="today">
+      <h2>{{ 'Today' | t }}</h2>
+      <ul>
+        @if (day.n) {
+          <li><pv-icon name="swords" /> {{ day.n | tn: '{0} battle' : '{0} battles' }}</li>
+        }
+        @if (day.c) {
+          <li><pv-icon name="check" /> {{ '{0} caught' | t: [day.c | pvNumber] }}</li>
+        }
+        @for (act of day.acts; track act.label) {
+          <li><pv-icon [name]="act.icon" /> {{ act.label | t }}</li>
+        }
+      </ul>
+    </div>
+  }
+
   @if (total().n) {
     @if (journal().since; as since) {
       <p class="since">{{ 'Counting since {0}' | t: [since | pvDate] }}</p>
@@ -155,7 +172,7 @@
     <pv-state
       kind="empty"
       icon="clipboard-list"
-      [title]="'Your diary is still empty.'"
+      [title]="journal().since ? 'No battles yet.' : 'Your diary is still empty.'"
       text="From now on it counts your battles."
       actionLabel="Start a battle"
       (action)="startBattle()"

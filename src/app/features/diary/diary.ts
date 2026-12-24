@@ -25,9 +25,10 @@ import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { StateComponent } from '../../core/ui/state/state';
 import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { spriteUrl } from '../../core/utils/dex';
-import { BATTLE_MODES, type BattleMode } from '../../game/progress/events';
+import { dailyKey } from '../../game/daily/daily';
+import { BATTLE_MODES, type Activity, type BattleMode } from '../../game/progress/events';
 import { bestPartner, toughType, typeOutlook } from '../../game/progress/insight';
-import { JOURNAL_KEY, totals, type Tally } from '../../game/progress/journal';
+import { JOURNAL_KEY, dayStat, totals, type Tally } from '../../game/progress/journal';
 import { SPECIES_KEY } from '../../game/progress/species';
 import { readJournal, readSpecies } from '../../game/progress/store';
 
@@ -41,6 +42,13 @@ export const DIARY_MODES: Readonly<Record<BattleMode, { label: string; icon: Ico
   spire: { label: 'Ascension Spire', icon: 'mountain' },
   odyssey: { label: 'Odyssey', icon: 'map-pin' },
   adventure: { label: 'Adventure', icon: 'scroll-text' },
+};
+
+/** How the diary shows what else was done today (English source text). */
+export const DIARY_ACTIVITIES: Readonly<Record<Activity, { label: string; icon: IconName }>> = {
+  daybook: { label: 'Daybook', icon: 'notebook-pen' },
+  contest: { label: 'Contest', icon: 'sparkles' },
+  'type-train': { label: 'Type training', icon: 'target' },
 };
 
 /** Whole percent as a fraction, rounded down: 100 % means that every battle was won. */
@@ -65,6 +73,7 @@ const rate = ({ n, w }: Tally) => (n ? Math.floor((w * 100) / n) / 100 : 0);
   ],
   templateUrl: './diary.html',
   styleUrl: './diary.scss',
+  host: { '(document:visibilitychange)': 'refreshDay()', '(window:focus)': 'refreshDay()' },
 })
 export class DiaryComponent {
   private readonly save = inject(SaveService);
@@ -76,6 +85,13 @@ export class DiaryComponent {
   protected readonly partner = computed(() => bestPartner(this.species()));
   protected readonly tough = computed(() => toughType(this.journal()));
   protected readonly outlook = computed(() => typeOutlook(this.journal()));
+  /** The UTC day; an app left open past midnight shows the new one when the player returns. */
+  private readonly day = signal(dailyKey());
+  /** What was done today, or null when nothing was counted yet. */
+  protected readonly today = computed(() => {
+    const { n, c, acts } = dayStat(this.journal(), this.day());
+    return n || c || acts.length ? { n, c, acts: acts.map((id) => DIARY_ACTIVITIES[id]) } : null;
+  });
   protected readonly total = computed(() => totals(this.journal()));
   protected readonly winRate = computed(() => rate(this.total()));
   protected readonly modes = computed(() =>
@@ -105,7 +121,10 @@ export class DiaryComponent {
     const destroyRef = inject(DestroyRef);
     this.save.onExternalChange(
       JOURNAL_KEY,
-      () => this.journal.set(readJournal(this.save)),
+      () => {
+        this.refreshDay();
+        this.journal.set(readJournal(this.save));
+      },
       destroyRef,
     );
     this.save.onExternalChange(
@@ -113,6 +132,10 @@ export class DiaryComponent {
       () => this.species.set(readSpecies(this.save)),
       destroyRef,
     );
+  }
+
+  protected refreshDay(): void {
+    this.day.set(dailyKey());
   }
 
   private loadNames(): void {

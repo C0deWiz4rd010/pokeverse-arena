@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { appStore } from '../../core/storage/envelope-store';
 import { SaveService } from '../../core/storage/save.service';
 import { parseMastery } from '../../game/learn/type-quiz';
+import { readJournal } from '../../game/progress/store';
 import { MASTERY_KEY, TypeTrainComponent } from './type-train';
 
 async function setup() {
@@ -34,6 +36,7 @@ describe('TypeTrainComponent', () => {
     await click('Start round');
     expect(document.activeElement?.classList).toContain('asked');
     for (let i = 0; i < 10; i++) {
+      expect(readJournal(appStore).days).toEqual([]);
       await press('1');
       expect(el.querySelector('.feedback')!.textContent!.trim()).not.toBe('');
       expect(document.activeElement).toBe(button('Next'));
@@ -42,6 +45,7 @@ describe('TypeTrainComponent', () => {
     expect(el.querySelector('.score')!.textContent).toMatch(/\d+ of 10 right/);
     const saved = TestBed.inject(SaveService).read(MASTERY_KEY, null, (v) => parseMastery(v));
     expect(saved).toMatchObject({ answered: 10, rounds: 1 });
+    expect(readJournal(appStore).days).toMatchObject([{ acts: ['type-train'] }]);
   });
 
   it('marks the right answer in words and ignores a second choice', async () => {

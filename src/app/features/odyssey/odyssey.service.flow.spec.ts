@@ -15,7 +15,7 @@ import {
   type OdysseyReward,
 } from '../../game/odyssey/odyssey';
 import { EVOLVED } from '../../game/progress/species';
-import { readSpecies } from '../../game/progress/store';
+import { readJournal, readSpecies } from '../../game/progress/store';
 import { OdysseyService, type DazeState } from './odyssey.service';
 import { flatStats, makeBattler } from '../../../testing/battle';
 
@@ -274,12 +274,13 @@ describe('OdysseyService battle flow', () => {
       expect(svc.partyView()[0]!.hpPct).toBe(40);
     });
 
-    it('registers catches in the collection and resumes on the reward after a won wave', async () => {
+    it('registers catches in collection and diary and resumes on the reward after a won wave', async () => {
       const svc = await started();
       svc.daze.set(daze(10, 1));
       svc.throwBall();
       await vi.waitFor(() => expect(svc.phase()).toBe('reward'));
       expect(TestBed.inject(CollectionService).isCaught(10)).toBe(true);
+      expect(readJournal(appStore).days).toMatchObject([{ c: 1 }]);
 
       await svc.chooseReward(reward('coins', 0));
       await svc.fight();

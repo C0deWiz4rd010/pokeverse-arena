@@ -7,6 +7,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { SaveService } from '../../core/storage/save.service';
 import { CryService } from '../../core/audio/cry.service';
 import { CollectionService } from '../../core/collection/collection.service';
+import { recordProgress } from '../../core/progress/record';
 import { normalizePokemonQuery, parseDexNumber } from '../../core/utils/search';
 import { dailyKey } from '../../game/daily/daily';
 import { REGIONS, regionDexCount, regionForDex, type Region } from '../../game/world/regions';
@@ -256,6 +257,7 @@ export class WorldService {
     const isNew = !this.collection.isCaught(enc.dex);
     // The shared living dex: the Pokédex, the HUD and the Profile see it at once.
     this.collection.register(enc.dex, { shiny: enc.shiny, source: 'world' });
+    recordProgress({ kind: 'catch', dex: enc.dex });
     const bounty = catchBounty(enc, isNew);
     this.setPouch(addBalls(this.latestPouch(), bounty));
     this.encounter.set({ ...enc, caught: true });

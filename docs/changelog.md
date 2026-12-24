@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.19 — 2026-12-24
+
+**Catches and activities count**
+
+- The Battle Diary now has a "Today" line: your battles, the Pokémon you caught and what else you finished today.
+- Catches in the World Explorer, the Odyssey and the Adventure count.
+- A finished Daybook page, a contest (won or lost) and a round of type training show up there too.
+
 ## v3.6.18 — 2026-12-24
 
 **What your battles say about you**

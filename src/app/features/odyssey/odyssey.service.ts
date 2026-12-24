@@ -576,6 +576,7 @@ export class OdysseyService {
     this.meta.set(unlockSpecies(this.meta(), d.dexId));
     // Every catch also counts for the trainer's living dex.
     this.collection.register(d.dexId, { source: 'odyssey' });
+    recordProgress({ kind: 'catch', dex: d.dexId });
     if (wasNew) this.runUnlocks.update((u) => [...u, d.dexId]);
     if (this.party().length >= PARTY_CAP) {
       this.setToast(

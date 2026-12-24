@@ -2,7 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ModesStore } from '../../core/modes/modes.store';
+import { appStore } from '../../core/storage/envelope-store';
 import { solution } from '../../game/modes/daybook/page.testing';
+import { readJournal } from '../../game/progress/store';
 import { daybookDaily, daybookResume } from '../play/mode-status';
 import { peek } from '../play/peek';
 import { DaybookAssets } from './daybook-assets';
@@ -23,6 +25,7 @@ describe('DaybookService', () => {
     return book;
   };
   const store = () => TestBed.inject(ModesStore);
+  const diary = () => readJournal(appStore).days.map(({ d, acts }) => [d, ...acts]);
   const at = (time: string) => vi.setSystemTime(new Date(time));
 
   /** Solve the puzzle on screen and stay on the answer. */
@@ -102,9 +105,12 @@ describe('DaybookService', () => {
     at('2026-12-24T00:05:00Z');
     book.refresh();
     expect(book.staleDay()).toBe('2026-12-23');
+    expect(diary()).toEqual([]);
     await fillPage(book);
     expect(book.meta().history[0]).toMatchObject({ day: '2026-12-23', complete: true });
     expect(book.meta().streak).toBe(1);
+    // The diary says when it was finished.
+    expect(diary()).toEqual([['2026-12-24', 'daybook']]);
     expect(store().coins()).toBe(60);
 
     expect(await book.start()).toBe('started');
@@ -127,6 +133,7 @@ describe('DaybookService', () => {
     ]);
     expect(book.meta()).toMatchObject({ streak: 0, pages: 0 });
     expect(store().coins()).toBe(0);
+    expect(diary()).toEqual([]);
   });
 
   it('drops an action when another tab is further and adopts its page', async () => {

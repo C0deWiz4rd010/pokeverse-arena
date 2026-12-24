@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { recordProgress } from '../../core/progress/record';
 import { SaveService } from '../../core/storage/save.service';
 import { titleCase } from '../../core/ui/format';
 import { IconComponent } from '../../core/ui/icon/icon';
@@ -141,6 +142,8 @@ export class TypeTrainComponent {
     this.given.set(value);
     this.mastery.set(next.mastery);
     this.save.write(MASTERY_KEY, next.mastery);
+    if (next.round.index >= next.round.questions.length)
+      recordProgress({ kind: 'activity', what: 'type-train' });
     this.focus('.next');
   }
 
