@@ -44,6 +44,8 @@ Route: `/spire`.
 | `src/app/game/run/run-economy.ts` | Shared with the Odyssey: `coinsEarned`, `grantRelic` (duplicate refund), `giveItem`. |
 | `src/app/game/run/run-snapshot.ts` | Defensive parsing of the stored run (`parseSpireRun`, `parseRunCore`, `isBattlerLike`). |
 | `src/app/features/run/run-bag.ts` | `RunBag`, shared with the Odyssey: party with carried HP, coins, relics, pacts, held items and the message line. |
+| `src/app/features/run/run-flight.ts` | `RunFlight`, shared with the Odyssey: `busy`, the settled fight and the token that drops answers for a run that is over. |
+| `src/app/features/run/daily-attempt.ts` | `DailyAttempt`, shared with the Odyssey: the stored record of the daily run with its one counted attempt per day. |
 | `src/app/features/spire/spire.service.ts` | Run orchestration: draft, floor map, battles, rewards, shop, recruit, resume, end of run. |
 | `src/app/features/spire/spire.ts`, `spire.html`, `spire.scss` | Hub with meta, draft, run HUD with climb track and party HP, node map, reward and shop screens, win/loss finales. |
 
@@ -56,6 +58,9 @@ Route: `/spire`.
 - **State is signals.** `RunBag` holds `party`, `hpFraction`, `coins` and `relics`; `SpireService` shows the same signals
   under its own names next to `floor`, `phase`, `choices`, `rewards` and `shop`. Carried HP is stored as a
   fraction of the relic-boosted max HP, so it stays consistent when a relic changes stats; after a fight it is read back from `outcome.playerFinalHp`.
+- **Late answers.** Every async step remembers `RunFlight.token()` and drops its result when `renew()` was called meanwhile,
+  so a climb given up while something loads never comes back and never ends the loading of the next one. The day's attempt
+  (`DailyAttempt`) is booked in `confirmStarters()`.
 - **Difficulty curve.** Foe level is `28 + 3·floor (+6 boss) + 4·ascension`. The AI tier is basic up to floor 4, strong up
   to floor 9, elite from floor 10; bosses are always elite. Fight coins are `25 + 6·floor`, plus 30 for an elite and 80
   for a boss.
@@ -96,8 +101,8 @@ Route: `/spire`.
 
 - `src/app/game/spire/spire.spec.ts`: generation determinism, floor and level scaling, rewards, shops, chimera odds, meta.
 - `src/app/game/spire/relics.spec.ts`: coin multiplier, reward bonus, team application.
-- `src/app/game/run/run-economy.spec.ts`, `src/app/game/run/run-snapshot.spec.ts`, `src/app/features/run/run-bag.spec.ts`:
-  shared economy, defensive parsing and the shared bag.
+- `src/app/game/run/run-economy.spec.ts`, `src/app/game/run/run-snapshot.spec.ts`, `src/app/features/run/*.spec.ts`:
+  shared economy, defensive parsing and the shared run parts.
 - `src/app/features/spire/spire.service.spec.ts`, `spire.service.flow.spec.ts`: service state, battles, rewards, recruiting,
   non-battle nodes, abandoning and ending.
 - `src/app/features/spire/run-resume.spec.ts`: snapshot write, restore and clearing.

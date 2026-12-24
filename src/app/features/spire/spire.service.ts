@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { AttemptCounter, SeededRng } from '../../core/utils/rng';
 import type { Battler, ItemId } from '../../game/engine';
 import { itemName, omenRules } from '../../game/engine';
@@ -29,17 +29,12 @@ import {
   runMatchSetup,
   startHpFor,
 } from '../../game/run/run-match';
-import {
-  canStartDailyRun,
-  finishDailyRun,
-  parseDailyRun,
-  startDailyRun,
-  type DailyRunRecord,
-} from '../../game/run/daily-run';
 import { parseSpireRun, type SpireRunSnapshot } from '../../game/run/run-snapshot';
 import { sanitizePacts, type PactId } from '../../game/run/pacts';
 import { RUN_RULESET, aceLast, spireBossScript } from '../../game/run/run-rules';
+import { DailyAttempt } from '../run/daily-attempt';
 import { RunBag } from '../run/run-bag';
+import { RunFlight } from '../run/run-flight';
 import { SealStore } from '../pacts/seal.store';
 import { dailyKey } from '../../game/daily/daily';
 import { tr } from '../../core/i18n/i18n-params';
@@ -89,15 +84,24 @@ export class SpireService {
     'You already own {0} — it was turned into coins.',
     [relic],
   ]);
+  /** What is loading or waits for "Continue"; `kind` is the node that was fought. */
+  private readonly flight = new RunFlight<{
+    readonly won: boolean;
+    readonly kind: SpireNode['type'];
+  }>();
   private readonly battle = inject(BattlerFactory);
   private readonly save = inject(SaveService);
-  private readonly dailyClock = inject(DailyService);
+  private readonly dailyAttempt = new DailyAttempt(
+    this.save,
+    SPIRE_DAILY_KEY,
+    inject(DailyService),
+  );
   private readonly collection = inject(CollectionService);
   private readonly seals = inject(SealStore);
   private readonly dayPay = inject(DayPayStore);
 
   readonly phase = signal<RunPhase>('setup');
-  readonly busy = signal(false);
+  readonly busy = this.flight.busy;
   readonly error = signal<string | null>(null);
 
   readonly floor = signal(0);
@@ -111,14 +115,9 @@ export class SpireService {
   /** A saved run — offered as "Continue run". */
   readonly savedRun = signal<SpireRunSnapshot | null>(parseSpireRun(this.save.read(RUN_KEY, null)));
   /** The daily climb's record (today's attempt, best, streak). */
-  readonly daily = signal<DailyRunRecord>(
-    this.save.read(SPIRE_DAILY_KEY, parseDailyRun(null), (v) => parseDailyRun(v)),
-  );
+  readonly daily = this.dailyAttempt.record;
   /** Today's daily climb is still available. */
-  readonly dailyAvailable = computed(() =>
-    // DailyService.today is a signal-backed day key that refreshes past UTC midnight.
-    canStartDailyRun(this.daily(), this.dailyClock.today),
-  );
+  readonly dailyAvailable = this.dailyAttempt.available;
   /** The running climb is today's daily. */
   readonly isDaily = signal(false);
   /** Ascension tier of the running climb (daily climbs are always 0). */
@@ -148,13 +147,6 @@ export class SpireService {
   private pendingNode: SpireNode | null = null;
   /** The relic-boosted team built for the active fight (for HP read-back). */
   private activeTeam: Battler[] = [];
-  /**
-   * Bumped whenever the current run is replaced or ends early. Every async step remembers it
-   * and drops its result when it changed, so an abandoned run can never come back.
-   */
-  private generation = 0;
-  /** The outcome of the fight on screen, once it is settled (saved) but not yet continued. */
-  private settled: { readonly won: boolean; readonly kind: SpireNode['type'] } | null = null;
   /** Relics owned when the open shop was stocked (the stock is regenerated from them). */
   private shopOwned: RelicId[] = [];
   /** The fused ace of a chimera boss fight — recruitable once beaten. */
@@ -180,7 +172,7 @@ export class SpireService {
   async newRun(daily = false): Promise<void> {
     if (daily) {
       const today = dailyKey();
-      if (!canStartDailyRun(this.daily(), today)) {
+      if (!this.dailyAttempt.canStart(today)) {
         this.error.set('Today’s daily climb is done — come back tomorrow.');
         return;
       }
@@ -194,7 +186,7 @@ export class SpireService {
       this.seed = `spire-${Math.floor(Math.random() * 1e9)}`;
       this.ascension.set(this.meta().ascension);
     }
-    const run = this.newGeneration();
+    const run = this.flight.renew();
     this.isDaily.set(daily);
     this.phased.set(true);
     this.pacts.set([]);
@@ -209,23 +201,23 @@ export class SpireService {
       const pool = await Promise.all(
         [...ids].map((id) => this.battle.buildBattler(id, PLAYER_LEVEL)),
       );
-      if (run !== this.generation) return;
+      if (!this.flight.isCurrent(run)) return;
       this.draftPool.set(pool);
     } catch {
-      if (run === this.generation) this.error.set('Could not prepare the spire. Try again.');
+      if (this.flight.isCurrent(run)) this.error.set('Could not prepare the spire. Try again.');
     } finally {
-      if (run === this.generation) this.busy.set(false);
+      this.flight.release(run);
     }
   }
 
   confirmStarters(picks: Battler[], pacts: readonly PactId[] = []): void {
     if (picks.length === 0) return;
     if (this.isDaily() && this.dailyDay) {
-      if (!canStartDailyRun(this.daily(), this.dailyDay)) {
+      if (!this.dailyAttempt.canStart(this.dailyDay)) {
         this.error.set('Today’s daily climb is done — come back tomorrow.');
         return;
       }
-      this.setDaily(startDailyRun(this.daily(), this.dailyDay));
+      this.dailyAttempt.start(this.dailyDay);
     }
     this.bag.start(picks.slice(0, 3), this.isDaily() ? [] : sanitizePacts(pacts));
     this.floor.set(0);
@@ -266,7 +258,7 @@ export class SpireService {
   resumeRun(): void {
     const run = this.savedRun();
     if (!run) return;
-    this.newGeneration();
+    this.flight.renew();
     this.seed = run.seed;
     this.bag.restore(run);
     this.floor.set(run.floor);
@@ -311,7 +303,7 @@ export class SpireService {
   abandonSavedRun(): void {
     const run = this.savedRun();
     if (!run) return;
-    this.newGeneration();
+    this.flight.renew();
     this.bookRun(run.floor, run.coins, false, run.isDaily ? (run.dailyKey ?? dailyKey()) : null);
   }
 
@@ -322,7 +314,7 @@ export class SpireService {
   settleAbandonedFight(): void {
     if (this.phase() !== 'battle' || !this.setup()) return;
     // The fight was already over: carry on as if "Continue" had been pressed.
-    if (this.settled) {
+    if (this.flight.settled) {
       this.continueAfterFight();
       return;
     }
@@ -397,19 +389,19 @@ export class SpireService {
 
   private async startBattle(node: SpireNode): Promise<void> {
     const foeSpec = node.foe!;
-    const run = this.generation;
+    const run = this.flight.token();
     this.busy.set(true);
     this.error.set(null);
     try {
       let foeTeam = await this.buildFoe(foeSpec);
-      if (run !== this.generation) return;
+      if (!this.flight.isCurrent(run)) return;
       const boss =
         this.phased() && foeSpec.boss
           ? spireBossScript(this.seed, this.floor(), !!foeSpec.fusion)
           : undefined;
       // The phase belongs to the last Pokémon sent out; a chimera already is the last one.
       if (boss && !foeSpec.fusion) foeTeam = aceLast(foeTeam);
-      this.settled = null;
+      this.flight.settled = null;
       // A pact's extra levels make the fight harder, never the recruit stronger.
       const chimera =
         foeSpec.fusion && foeSpec.baseLevel !== undefined
@@ -417,7 +409,7 @@ export class SpireService {
           : foeSpec.fusion
             ? (foeTeam[foeTeam.length - 1] ?? null)
             : null;
-      if (run !== this.generation) return;
+      if (!this.flight.isCurrent(run)) return;
       this.pendingChimera = chimera;
       const playerTeam = applyRelicsToTeam(this.party(), this.relics());
       this.activeTeam = playerTeam;
@@ -455,11 +447,11 @@ export class SpireService {
       // The fight is on: leaving or reloading before it ends counts as a loss.
       this.persistRun('battle');
     } catch {
-      if (run !== this.generation) return;
+      if (!this.flight.isCurrent(run)) return;
       this.error.set('The challenger never showed. Try the floor again.');
       this.phase.set('map');
     } finally {
-      if (run === this.generation) this.busy.set(false);
+      this.flight.release(run);
     }
   }
 
@@ -468,14 +460,14 @@ export class SpireService {
    * keeps a win and a loss ends the run. The screen does not change; safe to call twice.
    */
   settle(outcome: MatchOutcome): void {
-    if (!this.setup() || this.settled) return;
+    if (!this.setup() || this.flight.settled) return;
     // Read carried HP back as fractions of the (relic-boosted) max HP; members that were
     // not in this fight keep their fraction.
     this.hpFraction.set(
       readBackHp(this.activeTeam, outcome.playerFinalHp, this.hpFraction(), this.party().length),
     );
     const kind = this.pendingNode?.type ?? 'battle';
-    this.settled = { won: outcome.playerWon, kind };
+    this.flight.settled = { won: outcome.playerWon, kind };
     if (!outcome.playerWon) {
       this.recordEnd(false);
       return;
@@ -499,9 +491,9 @@ export class SpireService {
   }
 
   private continueAfterFight(): void {
-    const settled = this.settled;
+    const settled = this.flight.settled;
     if (!settled) return;
-    this.settled = null;
+    this.flight.settled = null;
     this.setup.set(null);
     if (settled.won) this.offerRewards(settled.kind);
     else this.phase.set('lost');
@@ -538,13 +530,13 @@ export class SpireService {
 
   /** Build the recruit offers now: the draft names the species and picking it is instant. */
   private async nameRecruits(): Promise<void> {
-    const run = this.generation;
+    const run = this.flight.token();
     for (const option of this.rewards()) {
       if (option.kind !== 'mon') continue;
       const dex = Number(option.payload);
       try {
         const mon = await this.recruitBattler(dex);
-        if (run !== this.generation) return;
+        if (!this.flight.isCurrent(run)) return;
         const named = {
           ...option,
           label: `Recruit ${titleCase(mon.name)}`,
@@ -552,7 +544,7 @@ export class SpireService {
         };
         this.rewards.update((list) => list.map((o) => (o === option ? named : o)));
       } catch {
-        if (run !== this.generation) return;
+        if (!this.flight.isCurrent(run)) return;
         // Unreachable recruit: the option turns into its coin value right away.
         const coins: RewardOption = {
           kind: 'coins',
@@ -590,11 +582,11 @@ export class SpireService {
 
   /** A recruit joins (and is saved) before the next floor starts; a lost one pays coins. */
   private async takeRecruit(dex: number): Promise<void> {
-    const run = this.generation;
+    const run = this.flight.token();
     this.busy.set(true);
     try {
       const joined = await this.recruit(dex);
-      if (run !== this.generation) return;
+      if (!this.flight.isCurrent(run)) return;
       if (!joined) {
         this.bag.addCoins(RECRUIT_FALLBACK_COINS);
         this.bag.say('The recruit got lost on the way — you get coins instead.');
@@ -602,7 +594,7 @@ export class SpireService {
       this.rewards.set([]);
       this.advanceFloor();
     } finally {
-      if (run === this.generation) this.busy.set(false);
+      this.flight.release(run);
     }
   }
 
@@ -672,18 +664,18 @@ export class SpireService {
   }
 
   private async buyRecruit(entry: ShopEntry): Promise<void> {
-    const run = this.generation;
+    const run = this.flight.token();
     this.busy.set(true);
     try {
       const joined = await this.recruit(Number(entry.payload));
-      if (run !== this.generation) return;
+      if (!this.flight.isCurrent(run)) return;
       if (!joined) {
         this.coins.update((c) => c + entry.cost);
         this.bag.say('The recruit got lost on the way — coins refunded.');
       }
       this.persistRun('shop');
     } finally {
-      if (run === this.generation) this.busy.set(false);
+      this.flight.release(run);
     }
   }
 
@@ -697,7 +689,7 @@ export class SpireService {
 
   abandon(): void {
     // A lost fight that was already recorded must not be recorded again.
-    if (this.settled && !this.settled.won) {
+    if (this.flight.settled && !this.flight.settled.won) {
       this.continueAfterFight();
       return;
     }
@@ -707,31 +699,24 @@ export class SpireService {
       this.phase() === 'reward' ||
       this.phase() === 'shop'
     ) {
-      this.newGeneration();
+      this.flight.renew();
       this.setup.set(null);
       this.itemChoice.set(null);
       this.endRun(false);
     } else {
-      this.newGeneration();
+      this.flight.renew();
       this.phase.set('setup');
     }
   }
 
   backToHub(): void {
-    this.newGeneration();
+    this.flight.renew();
     this.phase.set('setup');
     this.draftPool.set([]);
     this.error.set(null);
   }
 
   /* --------------------------------------------------------------- helpers */
-
-  /** Forget everything still in flight; returns the new generation. */
-  private newGeneration(): number {
-    this.settled = null;
-    this.busy.set(false);
-    return ++this.generation;
-  }
 
   private endRun(cleared: boolean): void {
     this.recordEnd(cleared);
@@ -752,7 +737,7 @@ export class SpireService {
     const kept = this.dayPay.claim('spire', coins);
     this.updateMeta((meta) => recordRun(meta, floor, kept, cleared));
     this.payout.set({ held: coins, kept, best: this.dayPay.paidToday('spire') });
-    if (dailyDay) this.setDaily(finishDailyRun(this.daily(), dailyDay, floor));
+    if (dailyDay) this.dailyAttempt.finish(dailyDay, floor);
   }
 
   /** Change the records on top of what is stored now: another tab may have added to them. */
@@ -761,11 +746,6 @@ export class SpireService {
     const stored = loadMeta();
     this.metaUnsaved = stored.runs !== next.runs || stored.chimeraWins !== next.chimeraWins;
     this.meta.set(next);
-  }
-
-  private setDaily(rec: DailyRunRecord): void {
-    this.daily.set(rec);
-    this.save.write(SPIRE_DAILY_KEY, rec);
   }
 
   /** Add the beaten chimera boss ace to the party, fully healed and itemless. */
@@ -787,7 +767,7 @@ export class SpireService {
    * coins. Resolves false when the Pokémon could not be fetched.
    */
   private async recruit(dex: number): Promise<boolean> {
-    const run = this.generation;
+    const run = this.flight.token();
     if (this.bag.isFull()) {
       this.bag.addCoins(60);
       this.bag.say('Party full — recruit converted to coins.');
@@ -796,7 +776,7 @@ export class SpireService {
     try {
       const mon = await this.recruitBattler(dex);
       // The run moved on while loading: the caller drops the result.
-      if (run !== this.generation) return false;
+      if (!this.flight.isCurrent(run)) return false;
       this.bag.join(mon);
       this.collection.register(mon.id, { source: 'spire' });
       this.bag.say('{0} joined your party!', [tr(titleCase(mon.name))]);

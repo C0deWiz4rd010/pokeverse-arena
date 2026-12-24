@@ -41,6 +41,8 @@ Route: `/odyssey`.
 | `src/app/game/run/run-snapshot.ts` | `parseOdysseyRun` and the shared defensive parsing of stored runs. |
 | `src/app/game/spire/relics.ts` | Relic registry and `applyRelicsToTeam`, reused as-is. |
 | `src/app/features/run/run-bag.ts` | `RunBag`, shared with the Spire: party with carried HP, coins, relics, pacts, held items and the message line. |
+| `src/app/features/run/run-flight.ts` | `RunFlight`, shared with the Spire: `busy`, the settled fight and the token that drops answers for a run that is over. |
+| `src/app/features/run/daily-attempt.ts` | `DailyAttempt`, shared with the Spire: the stored record of the daily run with its one counted attempt per day. |
 | `src/app/features/odyssey/odyssey.service.ts` | Run orchestration: starter pick, fights, daze-catch, growth and evolution, rewards, trader, resume, end of run. |
 | `src/app/features/odyssey/odyssey.ts`, `odyssey.html`, `odyssey.scss` | Hub, starter roster, biome-tinted wave preview, catch window, reward and trader cards, run summary, party strip. |
 
@@ -51,6 +53,9 @@ Route: `/odyssey`.
 - **State is signals.** Party, HP fractions, `coins` and `relics` live in the shared `RunBag`; the service shows the same
   signals next to `wave`, `balls`, `spec`, `daze` and `runUnlocks`. Fights are built from
   `waveSpec(wave, seed)`; the player team is `applyRelicsToTeam`.
+- **Late answers.** Every async step remembers `RunFlight.token()` and drops its result when `renew()` was called meanwhile,
+  so a march given up while something loads never comes back and never ends the loading of the next one. The day's attempt
+  (`DailyAttempt`) is booked once the starter has loaded.
 - **Catching happens after victory.** `afterVictory()` pays coins, levels the team, then opens the daze window on the last
   foe. Each throw is rolled from `SeededRng(seed-catch-wave-attempt)`, so the outcome is reproducible.
 - **Growth.** `rebuildMember` looks up the species and its evolution chain, evolves when `evolutionAt` says so and rebuilds
@@ -70,7 +75,7 @@ Route: `/odyssey`.
 - **Everything seeded.** Wave species, catch rolls, rewards and trader stock derive from the run seed, so a daily seed
   reproduces the same march for everyone.
 - **Level-up evolutions only.** Item, trade and happiness evolutions are intentionally ignored.
-- **Shared run modules.** Bag, economy and snapshot logic are shared with the Spire instead of duplicated.
+- **Shared run modules.** Bag, late-answer guard, daily attempt, economy and snapshot logic are shared with the Spire instead of duplicated.
 
 ## Accessibility & mobile
 
@@ -83,8 +88,8 @@ Route: `/odyssey`.
 
 - `src/app/game/odyssey/odyssey.spec.ts`: biome cycling, wave cadence, level curve, determinism, rewards, shop, meta.
 - `src/app/game/evolution/evolution.spec.ts`: chain parsing and `evolutionAt`.
-- `src/app/game/run/run-economy.spec.ts`, `run-snapshot.spec.ts`, `src/app/features/run/run-bag.spec.ts`: shared
-  helpers, defensive parsing and the shared bag.
+- `src/app/game/run/run-economy.spec.ts`, `run-snapshot.spec.ts`, `src/app/features/run/*.spec.ts`: shared
+  helpers, defensive parsing and the shared run parts.
 - `src/app/features/odyssey/odyssey.service.spec.ts`, `odyssey.service.flow.spec.ts`: fight setup, post-battle flow, catching,
   rewards and growth.
 - `src/app/features/odyssey/odyssey.spec.ts`: component rendering of each phase.

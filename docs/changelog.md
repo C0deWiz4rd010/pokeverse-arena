@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.25 — 2026-12-24
+
+**One daily attempt for Spire and Odyssey**
+
+- Behind the scenes: the Ascension Spire and the Odyssey now share the code for the daily attempt and for leaving a
+  run while something is still loading. Nothing changes for you; saved runs and daily records carry on as before.
+
 ## v3.6.24 — 2026-12-24
 
 **One bag for Spire and Odyssey**
