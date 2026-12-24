@@ -7,6 +7,7 @@ import { getMap } from '../../../game/rpg/maps';
 import { drawRng, randomSeed, type RngStream } from '../../../game/rpg/random';
 import type { RpgSave } from '../../../game/rpg/rpg-types';
 import { sanitizeSave } from '../../../game/rpg/save';
+import { LESSON_KEY, asLessonState, hasBattled, type LessonState } from '../../../game/rpg/tutorial';
 
 const SAVE_KEY = 'rpg:save';
 
@@ -33,6 +34,7 @@ export type SlotInfo =
       readonly map: string;
       readonly nuzlocke: boolean;
       readonly fallen: number;
+      readonly battled: boolean;
     };
 
 /** Phases without the overworld on screen: its toast bubble can't be seen there. */
@@ -109,6 +111,11 @@ export class RpgStore {
   }
 
   deleteSlot(slot: SaveSlot): void {
+    // The save may be the only trace of earlier battles: its player needs no first-battle hints.
+    const old = this.readSave(slot);
+    if (old && hasBattled(old) && this.storage.read<LessonState | null>(LESSON_KEY, null, asLessonState) === null) {
+      this.storage.write<LessonState>(LESSON_KEY, 'done');
+    }
     this.storage.remove(this.keyFor(slot));
     this.refreshSlots();
     this.hasSave.set(this.slots().some((s) => !s.empty));
@@ -208,6 +215,7 @@ export class RpgStore {
         map: getMap(g.map)?.name ?? g.map,
         nuzlocke: !!g.nuzlocke,
         fallen: g.nuzlocke?.fallen.length ?? 0,
+        battled: hasBattled(g),
       };
     });
   }

@@ -17,6 +17,7 @@ import { BattleService } from '../../battle/battle.service';
 import { PokeApiClient } from '../../../core/api/pokeapi.client';
 import { CryService } from '../../../core/audio/cry.service';
 import { recordProgress } from '../../../core/progress/record';
+import { SaveService } from '../../../core/storage/save.service';
 import {
   TeamBattle,
   abilityName,
@@ -37,6 +38,8 @@ import { animatedSprite, officialArtwork } from '../../../core/api/pokeapi-endpo
 import { titleCase } from '../../../core/ui/format';
 import { applyXp, shareXp, xpProgress, xpSegments, xpYield, type XpSegment } from '../../../game/rpg/xp';
 import { battleReport } from '../../../game/progress/events';
+import { readJournal } from '../../../game/progress/store';
+import { hasBattled, type LessonView } from '../../../game/rpg/tutorial';
 import { firstAlive, makePartyMon } from '../../../game/rpg/party';
 import { rollCatch, type CatchRoll, type RpgBallId } from '../../../game/rpg/catch';
 import { comboXpMultiplier } from '../../../game/rpg/combo';
@@ -53,6 +56,7 @@ import { isCast } from '../../../game/rpg/cast';
 import { getMap } from '../../../game/rpg/maps';
 import { IndividualService } from '../state/individual.service';
 import { TeamBallsComponent, type BallState } from './team-balls';
+import { BattleLesson } from './battle-lesson';
 import { BattleBackdropComponent } from './battle-backdrop';
 import { FaceComponent } from '../ui/face';
 import { MusicService } from '../../../core/audio/music.service';
@@ -66,7 +70,7 @@ import { MoveNamePipe, SpeciesNamePipe, SpeciesNamesService } from '../../../cor
 
 interface MoveSlot { readonly move: BattleMove; readonly pp: number; readonly maxPp: number | null; }
 interface BagSlot { readonly id: ItemId; readonly name: string; readonly count: number; readonly ball: boolean; }
-type Menu = 'main' | 'fight' | 'pokemon' | 'bag' | 'pp' | 'done';
+type Menu = LessonView['menu'];
 
 /** A party member's name inside a sentence: the nickname as typed, else the translatable species. */
 const monLabel = (m: { readonly nickname?: string; readonly species: string }): string | I18nText =>
@@ -181,6 +185,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
   private readonly names = inject(SpeciesNamesService);
   private readonly music = inject(MusicService);
   private readonly individuals = inject(IndividualService);
+  private readonly save = inject(SaveService);
   /** The first frame is drawable: the shell may now cover the map. */
   readonly shown = output<void>();
   protected readonly abilityName = abilityName;
@@ -305,6 +310,36 @@ export class RpgBattleComponent extends BattlePresenterBase {
       .map((id) => ({ id, name: ITEMS[id].name, count: bag[id] ?? 0, ball: isBall(id) }));
   });
 
+  /** Hints for the first battle; they stand in for the log while the player chooses. */
+  protected readonly lesson = new BattleLesson(this.save, () => this.lessonView());
+  private lessonView(): LessonView | null {
+    this.version();
+    const tb = this.tb;
+    if (!tb || this.loading() || this.busy() || this.done() || this.vsShown()) return null;
+    const bag = this.bagSlots();
+    return {
+      menu: this.menu(),
+      turns: this.turnsBefore + tb.state.turn,
+      wild: this.isWild(),
+      forced: this.forcedSwitch(),
+      hpPct: this.pHpPct(),
+      foeHpPct: this.fHpPct(),
+      hasPotion: bag.some((it) => ITEMS[it.id].heal !== undefined),
+      hasBall: bag.some((it) => it.ball),
+      canCatch: !this.svc.nuzlocke() || this.svc.nuzCatchAllowed(),
+    };
+  }
+
+  /** Anyone who fought on this device before, in any slot, knows how it goes. */
+  private hasFoughtBefore(): boolean {
+    const game = this.svc.game();
+    return (
+      (!!game && hasBattled(game)) ||
+      this.svc.slots().some((s) => !s.empty && s.battled && s.slot !== this.svc.slot()) ||
+      (readJournal(this.save).modes.adventure?.n ?? 0) > 0
+    );
+  }
+
   protected readonly switchList = computed(() => {
     this.version();
     const tb = this.tb;
@@ -344,6 +379,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
       this.forcedSwitch();
       this.ready();
       this.vsShown();
+      this.lesson.hint(); // "Skip help" goes away with its hint
       if (!panel || this.loading() || this.busy() || this.vsShown()) return;
       queueMicrotask(() => {
         const at = document.activeElement;
@@ -499,6 +535,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
       return;
     }
     const resumed = saved.foe.length > 0;
+    this.lesson.begin(() => this.hasFoughtBefore());
     try {
       const isTrainer = setup.kind === 'trainer';
       this.isWild.set(!isTrainer);
@@ -638,7 +675,10 @@ export class RpgBattleComponent extends BattlePresenterBase {
 
   protected openFight(): void { this.menu.set('fight'); }
   protected openPokemon(): void { this.menu.set('pokemon'); }
-  protected openBag(): void { this.menu.set('bag'); }
+  protected openBag(): void {
+    this.lesson.advance();
+    this.menu.set('bag');
+  }
   protected backToMain(): void {
     this.pendingEther = null;
     if (this.reviveMode()) {
@@ -807,6 +847,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
 
   protected async useMove(index: number): Promise<void> {
     if (this.busy() || this.done()) return;
+    this.lesson.advance();
     this.menu.set('main');
     await this.resolveTurn({ type: 'move', index });
   }
@@ -819,6 +860,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
       return;
     }
     if (index === tb.state.active[0] || tb.state.parties[0]![index]!.currentHp <= 0) return;
+    this.lesson.advance();
     if (this.forcedSwitch()) {
       this.forcedSwitch.set(false);
       this.busy.set(true);
@@ -911,6 +953,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
 
   private async finalize(won: boolean, ran: boolean): Promise<void> {
     const tb = this.tb;
+    this.lesson.finish();
     this.done.set(true);
     this.menu.set('done');
     this.busy.set(false);
@@ -1119,6 +1162,7 @@ export class RpgBattleComponent extends BattlePresenterBase {
   /** Caught the wild Pokémon: write back party HP, add the catch, show the result. */
   private async finalizeCaught(): Promise<void> {
     const tb = this.tb;
+    this.lesson.finish();
     this.done.set(true);
     this.menu.set('done');
     this.busy.set(false);

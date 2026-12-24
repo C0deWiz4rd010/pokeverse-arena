@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RpgBattleComponent } from './rpg-battle';
 import { RpgService } from '../rpg.service';
+import { RpgStore } from '../state/rpg-store';
 import { BattleService } from '../../battle/battle.service';
 import { PokeApiClient } from '../../../core/api/pokeapi.client';
 import { CryService } from '../../../core/audio/cry.service';
@@ -12,7 +13,9 @@ import { HeavyAssetPolicy } from '../../../core/update/heavy-assets';
 import type { Battler } from '../../../game/engine';
 import type { PokemonType } from '../../../core/utils/type-chart';
 import { SPECIES_KEY } from '../../../game/progress/species';
-import { readJournal } from '../../../game/progress/store';
+import { battleReport } from '../../../game/progress/events';
+import { applyProgress, readJournal } from '../../../game/progress/store';
+import { LESSON_KEY } from '../../../game/rpg/tutorial';
 import { makePartyMon } from '../../../game/rpg/party';
 import type { PartyMon } from '../../../game/rpg/rpg-types';
 
@@ -528,6 +531,206 @@ describe('RpgBattleComponent', () => {
       expect(adventure()).toEqual({ n: 1, w: 1 });
       expect(recent()).toEqual([]);
       expect(appStore.read(SPECIES_KEY, {})).toEqual({ 25: [1, 0, 0], 68: [0, 1, 1] });
+    });
+  });
+
+  describe('first battle', () => {
+    const state = () => appStore.read<string | null>(LESSON_KEY, null);
+    const hint = (f: ComponentFixture<unknown>) => el(f).querySelector('.rb-lesson p')?.textContent?.trim();
+    const marked = (f: ComponentFixture<unknown>) => el(f).querySelector('.cmd.marked')?.textContent?.trim();
+    /** The partner Oak just gave: nothing here tells of an earlier battle. */
+    const partner = (species = 'weakling', hp = 100) => mon(species, hp, { level: 5, xp: 125 });
+    type Inner = { tb: { active(side: 0 | 1): { currentHp: number }; mustSwitch(side: 0 | 1): boolean }; syncAll(): void };
+
+    it('explains it step by step in place of the log, which is back once there is nothing to say', async () => {
+      start([partner()]);
+      const f = await mount();
+      expect(hint(f)).toBe('Your turn! Press “Fight”.');
+      expect(marked(f)).toBe('Fight');
+      expect(el(f).querySelector('.rb-log')).toBeNull();
+      expect(el(f).querySelector('.rb-report')!.textContent).toContain('Press “Fight”');
+      await press(f, 'Fight');
+      expect(hint(f)).toContain('Pick a move.');
+      button(f, 'Pound')!.click();
+      f.detectChanges();
+      expect(el(f).querySelector('.rb-log')).not.toBeNull();
+      await run(f);
+      expect(hint(f)).toBeUndefined();
+      expect(marked(f)).toBeUndefined();
+      expect(el(f).querySelector('.rb-log')!.textContent).toContain('Pound');
+      expect(state()).toBe('wanted');
+    });
+
+    it('adds the first hint to a live region that is already there, so that it is read out', async () => {
+      start([partner()]);
+      const f = TestBed.createComponent(RpgBattleComponent);
+      f.detectChanges();
+      const report = el(f).querySelector('[aria-live].rb-report')!;
+      expect(el(f).querySelector('.rb-loading')).not.toBeNull();
+      expect(report.textContent!.trim()).toBe('');
+      await run(f, 3000);
+      expect(el(f).querySelector('.rb-report')).toBe(report);
+      expect(report.textContent).toContain('Press “Fight”');
+    });
+
+    it('suggests Potion and ball once each, when they help', async () => {
+      start([partner()]);
+      const f = await mount();
+      const inner = f.componentInstance as unknown as Inner;
+      inner.tb.active(0).currentHp = 30;
+      inner.tb.active(1).currentHp = 40;
+      inner.syncAll();
+      await run(f);
+      expect(hint(f)).toContain('Potion');
+      expect(marked(f)).toBe('Bag');
+      await press(f, 'Bag');
+      await press(f, 'Back');
+      expect(hint(f)).toContain('Poké Ball');
+      await press(f, 'Fight');
+      await press(f, 'Pound');
+      expect(hint(f)).toBeUndefined();
+    });
+
+    it('asks for another partner once, without saying it twice on screen', async () => {
+      start([partner('weakling', 1), partner('vulpix')], 'brute');
+      const f = await mount();
+      await press(f, 'Fight');
+      await press(f, 'Pound');
+      expect(hint(f)).toBe('Send out another Pokémon.');
+      expect(el(f).querySelector('.rb-prompt')).toBeNull();
+      expect(button(f, 'Vulpix')!.disabled).toBe(false);
+    });
+
+    it('goes away on request, for good, and leaves the focus on the commands', async () => {
+      start([partner()]);
+      const f = await mount();
+      document.body.append(f.nativeElement as HTMLElement);
+      const skip = button(f, 'Skip help')!;
+      skip.focus();
+      skip.click();
+      await run(f);
+      expect(hint(f)).toBeUndefined();
+      expect(document.activeElement).toBe(button(f, 'Fight'));
+      expect(state()).toBe('done');
+      f.destroy();
+      start([partner()]);
+      expect(hint(await mount())).toBeUndefined();
+    });
+
+    it.each(['won', 'ran', 'caught'])('is over when the battle is (%s)', async (how) => {
+      start([partner('brute')]);
+      throwing(0);
+      const f = await mount();
+      if (how === 'ran') await press(f, 'Run');
+      else await press(f, how === 'won' ? 'Fight' : 'Bag');
+      if (how !== 'ran') await press(f, how === 'won' ? 'Pound' : 'Poké Ball');
+      expect(button(f, 'Continue')).toBeDefined();
+      expect(state()).toBe('done');
+    });
+
+    it('goes on after leaving in the middle', async () => {
+      start([partner()]);
+      let f = await mount();
+      await press(f, 'Fight');
+      await press(f, 'Pound');
+      f.destroy();
+      svc.exitToTitle();
+      svc.battleSetup.set(null);
+      svc.continue(1);
+      f = await mount();
+      await press(f, 'Fight');
+      expect(hint(f)).toContain('Pick a move.');
+    });
+
+    it('waits until the versus screen of a trainer is gone', async () => {
+      svc.newGame('Ash', 1);
+      svc.game.set({ ...svc.game()!, party: [partner()], flags: { starter: true } });
+      svc.startTrainer({ name: 'Lass Mia', team: [{ species: 'dummy', level: 5 }], reward: 100, intro: 'Hi!', defeat: 'Oh no!', flag: 'beat-x' });
+      const f = TestBed.createComponent(RpgBattleComponent);
+      await run(f, 100);
+      expect(hint(f)).toBeUndefined();
+      el(f).querySelector<HTMLElement>('.vs')!.click();
+      await run(f);
+      expect(hint(f)).toBe('Your turn! Press “Fight”.');
+    });
+
+    it('still comes after deleting an adventure without a battle, or in the middle of the first one', async () => {
+      start([partner()]);
+      svc.exitToTitle();
+      svc.battleSetup.set(null);
+      svc.deleteSlot(1);
+      expect(state()).toBeNull();
+      start([partner()]);
+      let f = await mount();
+      await press(f, 'Fight');
+      await press(f, 'Pound');
+      f.destroy();
+      svc.exitToTitle();
+      svc.battleSetup.set(null);
+      svc.deleteSlot(1);
+      start([partner()]);
+      f = await mount();
+      expect(hint(f)).toBe('Your turn! Press “Fight”.');
+    });
+
+    describe('for someone who has played before', () => {
+      it('stays away, and does not come back with a new adventure', async () => {
+        start([mon('brute')]);
+        expect(hint(await mount())).toBeUndefined();
+        expect(state()).toBe('done');
+        start([partner()]);
+        expect(hint(await mount())).toBeUndefined();
+      });
+
+      it('stays away in a battle left before the hints existed', async () => {
+        start([partner()]);
+        const f = await mount();
+        await press(f, 'Fight');
+        await press(f, 'Pound');
+        f.destroy();
+        appStore.remove(LESSON_KEY);
+        svc.exitToTitle();
+        svc.battleSetup.set(null);
+        svc.continue(1);
+        expect(hint(await mount())).toBeUndefined();
+      });
+
+      it('knows the other save slots', async () => {
+        start([mon('brute')]);
+        svc.exitToTitle();
+        svc.newGame('Leaf', 2);
+        svc.game.set({ ...svc.game()!, party: [partner()], flags: { starter: true } });
+        svc.startEncounter({ kind: 'wild', foeSpecies: 'dummy', foeLevel: 5, foeCatchRate: 100 });
+        expect(hint(await mount())).toBeUndefined();
+      });
+
+      it.each(['deleted', 'lost as a Nuzlocke run'])('remembers a save that was %s', async (how) => {
+        const store = TestBed.inject(RpgStore);
+        svc.newGame('Ash', 1, true);
+        store.commit({ ...svc.game()!, party: [partner()], flags: { starter: true, 'beat-lass': true } });
+        if (how === 'deleted') {
+          svc.exitToTitle();
+          svc.deleteSlot(1);
+        } else store.endRun(1);
+        start([partner()]);
+        expect(hint(await mount())).toBeUndefined();
+      });
+
+      it('knows the battle diary', async () => {
+        applyProgress(
+          appStore,
+          battleReport({ mode: 'adventure', won: true, wild: true, turns: 1, used: [battler('brute')], foes: [battler('dummy')] }),
+          '2026-12-20',
+        );
+        start([partner()]);
+        expect(hint(await mount())).toBeUndefined();
+      });
+
+      it('comes when it was asked for', async () => {
+        appStore.write(LESSON_KEY, 'wanted');
+        start([mon('brute')]);
+        expect(hint(await mount())).toBe('Your turn! Press “Fight”.');
+      });
     });
   });
 });

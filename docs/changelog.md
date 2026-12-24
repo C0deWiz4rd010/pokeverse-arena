@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.12 — 2026-12-24
+
+**The first Adventure battle explains itself**
+
+- Your first battle in the Adventure now explains itself: short hints show you how to attack, heal, catch and switch.
+- You don't need them? Tap “Skip help” and they stay away.
+- Phones held sideways: the Back button of the move menu is no longer hidden behind the bottom bar at 640 x 360.
+
 ## v3.6.11 — 2026-12-24
 
 **Try a colour before you buy it**

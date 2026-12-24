@@ -1,4 +1,7 @@
 <div class="rb" [class.is-loading]="loading()">
+  <!-- one announcement per turn, once it has played, then the hint for the next one; here from the
+       start, because a live region is not read out for the text it is created with -->
+  <p class="sr-only rb-report" aria-live="polite">@for (line of turnReport(); track $index) { {{ line.text | t }} } @if (lesson.hint(); as hint) { <span>{{ hint.text | t }}</span> }</p>
   @if (loading()) {
     <div class="rb-loading">{{ (isWild() ? 'A wild Pokémon appeared…' : 'A Trainer wants to battle…') | t }}</div>
   } @else {
@@ -71,15 +74,21 @@
     </div>
 
     <div class="rb-bar">
-      <!-- focusable so keyboard users can scroll back through it -->
-      <ul #logLines class="rb-log" tabindex="0" [attr.aria-label]="'Battle log' | t">
-        @for (line of log(); track $index) { <li [attr.data-tone]="line.tone">{{ line.text | t }}</li> }
-      </ul>
+      @if (lesson.hint(); as hint) {
+        <!-- the text is read out with the turn report above -->
+        <div class="rb-lesson">
+          <p aria-hidden="true">{{ hint.text | t }}</p>
+          <button class="skip-help" type="button" (click)="lesson.finish()">{{ 'Skip help' | t }}</button>
+        </div>
+      } @else {
+        <!-- focusable so keyboard users can scroll back through it -->
+        <ul #logLines class="rb-log" tabindex="0" [attr.aria-label]="'Battle log' | t">
+          @for (line of log(); track $index) { <li [attr.data-tone]="line.tone">{{ line.text | t }}</li> }
+        </ul>
+      }
       <button class="chip speed-chip" type="button" (click)="cycleSpeed()" [attr.title]="'Battle speed' | t" [attr.aria-label]="'Battle speed {0}×' | t: [speed()]">{{ speed() }}×</button>
       <button class="chip skip-chip" type="button" [disabled]="!busy() || skipping()" (click)="fastForward()" [attr.title]="'Skip' | t" [attr.aria-label]="'Skip' | t">⏩</button>
     </div>
-    <!-- one announcement per turn, once it has played -->
-    <p class="sr-only rb-report" aria-live="polite">@for (line of turnReport(); track $index) { {{ line.text | t }} }</p>
 
     @if (done()) {
       <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -->
@@ -144,7 +153,10 @@
           </div>
         }
         }
-        <button class="cmd back" type="button" (click)="backToMain()">{{ '‹ Back' | t }}</button>
+        <div class="back-row">
+          <button class="cmd back" type="button" (click)="backToMain()">{{ '‹ Back' | t }}</button>
+          @if (lesson.hint(); as hint) { <p class="rb-tip" aria-hidden="true">{{ hint.text | t }}</p> }
+        </div>
       </div>
     } @else if (menu() === 'bag') {
       <div #panel class="rb-bag">
@@ -171,7 +183,7 @@
       </div>
     } @else if (menu() === 'pokemon') {
       <div #panel class="rb-party">
-        @if (forcedSwitch()) { <p class="rb-prompt">{{ 'Your Pokémon fainted — send out another!' | t }}</p> }
+        @if (forcedSwitch() && lesson.hint()?.id !== 'switch') { <p class="rb-prompt">{{ 'Your Pokémon fainted — send out another!' | t }}</p> }
         @if (reviveMode()) { <p class="rb-prompt">{{ 'Choose a Pokémon to revive!' | t }}</p> }
         @for (m of switchList(); track m.index) {
           <button
@@ -189,9 +201,9 @@
       </div>
     } @else {
       <div #panel class="rb-cmd" role="group" [attr.aria-label]="'Battle commands' | t">
-        <button class="cmd fight" type="button" [disabled]="busy()" (click)="openFight()">{{ 'Fight' | t }}</button>
+        <button class="cmd fight" type="button" [class.marked]="lesson.hint()?.mark === 'fight'" [disabled]="busy()" (click)="openFight()">{{ 'Fight' | t }}</button>
         <button class="cmd" type="button" [disabled]="busy() || switchList().length < 2" (click)="openPokemon()">{{ 'Pokémon' | t }}</button>
-        <button class="cmd" type="button" [disabled]="busy() || !bagSlots().length" (click)="openBag()">{{ 'Bag' | t }}</button>
+        <button class="cmd" type="button" [class.marked]="lesson.hint()?.mark === 'bag'" [disabled]="busy() || !bagSlots().length" (click)="openBag()">{{ 'Bag' | t }}</button>
         <button class="cmd" type="button" [disabled]="busy() || !isWild()" (click)="run()">{{ 'Run' | t }}</button>
       </div>
     }
