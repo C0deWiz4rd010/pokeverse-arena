@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { AttemptCounter, SeededRng } from '../../core/utils/rng';
 import type { Battler, ItemId } from '../../game/engine';
-import { HELD_ITEMS, omenRules } from '../../game/engine';
+import { itemName, omenRules } from '../../game/engine';
 import { fuseBattlers } from '../../game/fusion/fusion';
 import {
   LEVEL_CAP,
@@ -13,7 +13,6 @@ import {
   loadMeta,
   recordChimeraWin,
   recordRun,
-  relicById,
   type FoeSpec,
   type RelicId,
   type RewardOption,
@@ -22,15 +21,8 @@ import {
   type SpireMeta,
   type SpireNode,
 } from '../../game/spire';
+import { ITEM_SELL_VALUE } from '../../game/run/run-economy';
 import {
-  ITEM_SELL_VALUE,
-  coinsEarned,
-  firstFreeHolder,
-  giveItem,
-  grantRelic,
-} from '../../game/run/run-economy';
-import {
-  healFractions,
   playerTrainer,
   readBackHp,
   runFoe,
@@ -45,8 +37,9 @@ import {
   type DailyRunRecord,
 } from '../../game/run/daily-run';
 import { parseSpireRun, type SpireRunSnapshot } from '../../game/run/run-snapshot';
-import { healScale, sanitizePacts, type PactId } from '../../game/run/pacts';
+import { sanitizePacts, type PactId } from '../../game/run/pacts';
 import { RUN_RULESET, aceLast, spireBossScript } from '../../game/run/run-rules';
+import { RunBag } from '../run/run-bag';
 import { SealStore } from '../pacts/seal.store';
 import { dailyKey } from '../../game/daily/daily';
 import { tr } from '../../core/i18n/i18n-params';
@@ -59,7 +52,6 @@ import { DailyService } from '../battle/daily.service';
 import type { MatchOutcome, PlayerMatchSetup } from '../../game/tournament';
 
 const PLAYER_LEVEL = 65;
-const PARTY_CAP = 6;
 const DRAFT_POOL = 6;
 const DEX_MAX = 1025;
 const RUN_KEY = 'spire:run';
@@ -78,19 +70,6 @@ export interface ClimbPayout {
   readonly best: number;
 }
 
-/** Display name of a held item. */
-function itemName(id: ItemId): string {
-  return HELD_ITEMS.find((i) => i.id === id)?.name ?? id;
-}
-
-/** A held item waiting for its holder (the whole party already holds something). */
-export interface ItemChoice {
-  readonly item: ItemId;
-  readonly name: string;
-  /** What happens once it is placed: the floor ends ('advance') or the shop stays open. */
-  readonly then: 'advance' | 'stay';
-}
-
 /**
  * Ascension Spire run orchestration: a seeded climb of {@link TOTAL_FLOORS}
  * floors. The party persists with carried HP (no full heal — fainted members stay down
@@ -105,6 +84,11 @@ export interface ItemChoice {
  */
 @Injectable({ providedIn: 'root' })
 export class SpireService {
+  /** Party, coins, relics and items; first, because fields below show its signals. */
+  private readonly bag = new RunBag((relic) => [
+    'You already own {0} — it was turned into coins.',
+    [relic],
+  ]);
   private readonly battle = inject(BattlerFactory);
   private readonly save = inject(SaveService);
   private readonly dailyClock = inject(DailyService);
@@ -117,8 +101,8 @@ export class SpireService {
   readonly error = signal<string | null>(null);
 
   readonly floor = signal(0);
-  readonly coins = signal(0);
-  readonly relics = signal<RelicId[]>([]);
+  readonly coins = this.bag.coins;
+  readonly relics = this.bag.relics;
   readonly meta = signal<SpireMeta>(loadMeta());
   /** Our last write of {@link meta} failed, so memory is newer than storage. */
   private metaUnsaved = false;
@@ -142,22 +126,23 @@ export class SpireService {
   /** The run has boss phases and omens (false for runs saved before they existed). */
   readonly phased = signal(false);
   /** Pacts sworn for the running climb. */
-  readonly pacts = signal<readonly PactId[]>([]);
+  readonly pacts = this.bag.pacts;
 
   readonly draftPool = signal<Battler[]>([]);
   readonly choices = signal<SpireNode[]>([]);
   readonly rewards = signal<RewardOption[]>([]);
   readonly shop = signal<ShopEntry[]>([]);
   readonly setup = signal<PlayerMatchSetup | null>(null);
-  /** English source text plus its `{0}` parameters (the template translates it). */
-  readonly toast = signal<string | null>(null);
-  readonly toastParams = signal<readonly unknown[]>([]);
-  /** A held item waiting for the player to pick its holder. */
-  readonly itemChoice = signal<ItemChoice | null>(null);
+  readonly toast = this.bag.toast;
+  readonly toastParams = this.bag.toastParams;
+  readonly itemChoice = this.bag.itemChoice;
+  readonly relicList = this.bag.relicList;
+  readonly partyView = this.bag.partyView;
+  readonly partyMembers = this.bag.partyMembers;
+  readonly totalFloors = TOTAL_FLOORS;
 
-  /** Party members + carried HP fraction (0..1). */
-  private readonly party = signal<Battler[]>([]);
-  private readonly hpFraction = signal<number[]>([]);
+  private readonly party = this.bag.party;
+  private readonly hpFraction = this.bag.hpFraction;
   private seed = '';
   private dailyDay: string | null = null;
   private pendingNode: SpireNode | null = null;
@@ -177,18 +162,6 @@ export class SpireService {
   /** Recruits built while the reward draft is shown (dex → battler). */
   private readonly recruitCache = new Map<number, Battler>();
   private readonly attempts = new AttemptCounter();
-
-  readonly relicList = computed(() =>
-    this.relics()
-      .map((id) => relicById(id))
-      .filter((r) => !!r),
-  );
-  readonly partyView = computed(() =>
-    this.party().map((m, i) => ({ mon: m, hpPct: Math.round((this.hpFraction()[i] ?? 0) * 100) })),
-  );
-  /** The party as it stands (for the held-item picker). */
-  readonly partyMembers = this.party.asReadonly();
-  readonly totalFloors = TOTAL_FLOORS;
 
   /** Average party level — the foe curve is centred on it. */
   private partyLevel(): number {
@@ -254,13 +227,9 @@ export class SpireService {
       }
       this.setDaily(startDailyRun(this.daily(), this.dailyDay));
     }
-    this.pacts.set(this.isDaily() ? [] : sanitizePacts(pacts));
-    this.party.set(picks.slice(0, 3));
-    this.hpFraction.set(this.party().map(() => 1));
-    this.coins.set(0);
-    this.relics.set([]);
+    this.bag.start(picks.slice(0, 3), this.isDaily() ? [] : sanitizePacts(pacts));
     this.floor.set(0);
-    this.setToast(null);
+    this.bag.say(null);
     this.itemChoice.set(null);
     this.advanceFloor();
   }
@@ -299,30 +268,22 @@ export class SpireService {
     if (!run) return;
     this.newGeneration();
     this.seed = run.seed;
-    this.party.set(run.party);
-    this.hpFraction.set(run.hpFraction);
-    this.coins.set(run.coins);
-    this.relics.set(run.relics);
+    this.bag.restore(run);
     this.floor.set(run.floor);
     this.choices.set(run.choices);
     this.phased.set(run.ruleset === RUN_RULESET);
-    this.pacts.set(run.pacts ?? []);
     this.isDaily.set(!!run.isDaily);
     this.dailyDay = run.isDaily ? (run.dailyKey ?? dailyKey()) : null;
     this.ascension.set(run.isDaily ? 0 : (run.ascension ?? this.meta().ascension));
     this.pendingChimera = run.chimera ?? null;
     this.pendingNode = null;
     this.recruitCache.clear();
-    this.itemChoice.set(
-      run.pendingItem ? { ...run.pendingItem, name: itemName(run.pendingItem.item) } : null,
-    );
     this.setup.set(null);
-    this.setToast(null);
     this.error.set(null);
     if (run.stage === 'battle') {
       // Leaving mid-fight is a loss, never a free retry.
       this.endRun(false);
-      this.setToast('You left the fight — it counts as a loss.');
+      this.bag.say('You left the fight — it counts as a loss.');
       return;
     }
     if (run.stage === 'reward') {
@@ -367,7 +328,7 @@ export class SpireService {
     }
     this.setup.set(null);
     this.endRun(false);
-    this.setToast('You left the fight — it counts as a loss.');
+    this.bag.say('You left the fight — it counts as a loss.');
   }
 
   private persistRun(stage: NonNullable<SpireRunSnapshot['stage']>, rewardFor?: SpireNode['type']) {
@@ -375,10 +336,7 @@ export class SpireService {
     const snapshot: SpireRunSnapshot = {
       seed: this.seed,
       floor: this.floor(),
-      coins: this.coins(),
-      relics: this.relics(),
-      party: this.party(),
-      hpFraction: this.hpFraction(),
+      ...this.bag.contents(),
       choices: this.choices(),
       stage,
       ...(this.phased() ? { ruleset: RUN_RULESET } : {}),
@@ -414,8 +372,8 @@ export class SpireService {
         await this.startBattle(node);
         break;
       case 'rest':
-        this.healParty(0.5);
-        this.setToast('Your party rests and recovers.');
+        this.bag.heal(0.5);
+        this.bag.say('Your party rests and recovers.');
         this.advanceFloor();
         break;
       case 'treasure':
@@ -525,11 +483,11 @@ export class SpireService {
     const boss = kind === 'boss';
     const elite = kind === 'elite';
     const base = 25 + this.floor() * 6 + (boss ? 80 : elite ? 30 : 0);
-    this.addCoins(base);
+    this.bag.addCoins(base);
     if (boss) this.seals.earn('spire', this.pacts(), this.floor());
     if (this.pendingChimera) {
       this.updateMeta(recordChimeraWin);
-      this.addCoins(60);
+      this.bag.addCoins(60);
     }
     this.persistRun('reward', kind);
   }
@@ -638,8 +596,8 @@ export class SpireService {
       const joined = await this.recruit(dex);
       if (run !== this.generation) return;
       if (!joined) {
-        this.addCoins(RECRUIT_FALLBACK_COINS);
-        this.setToast('The recruit got lost on the way — you get coins instead.');
+        this.bag.addCoins(RECRUIT_FALLBACK_COINS);
+        this.bag.say('The recruit got lost on the way — you get coins instead.');
       }
       this.rewards.set([]);
       this.advanceFloor();
@@ -652,16 +610,16 @@ export class SpireService {
   private applyReward(option: RewardOption): boolean {
     switch (option.kind) {
       case 'coins':
-        this.addCoins(Number(option.payload));
+        this.bag.addCoins(Number(option.payload));
         return false;
       case 'heal':
-        this.healParty(Number(option.payload));
+        this.bag.heal(Number(option.payload));
         return false;
       case 'relic':
-        this.addRelic(option.payload as RelicId);
+        this.bag.addRelic(option.payload as RelicId);
         return false;
       case 'item':
-        return !this.offerItem(option.payload as ItemId, 'advance');
+        return !this.bag.offerItem(option.payload as ItemId, 'advance');
       case 'chimera':
         this.recruitChimera();
         return false;
@@ -672,51 +630,19 @@ export class SpireService {
 
   /* ---------------------------------------------------------- held items */
 
-  /**
-   * Give an item to the first member without one. When the whole party already holds
-   * something, the player picks whom to give it to (or sells it) — nothing is overwritten
-   * silently. Returns true when the item was placed right away.
-   */
-  private offerItem(item: ItemId, then: ItemChoice['then']): boolean {
-    const free = firstFreeHolder(this.party());
-    if (free >= 0) {
-      this.placeItem(free, item);
-      return true;
-    }
-    this.itemChoice.set({ item, name: itemName(item), then });
-    return false;
-  }
-
   /** The player picked the holder for the pending item (their old item is swapped out). */
   chooseItemHolder(index: number): void {
-    const choice = this.itemChoice();
-    if (!choice || index < 0 || index >= this.party().length) return;
-    this.itemChoice.set(null);
-    this.placeItem(index, choice.item);
-    if (choice.then === 'advance') this.advanceFloor();
-    else this.persistRun('shop');
+    this.afterChoice(this.bag.giveChoiceTo(index));
   }
 
   /** Keep the current items and sell the pending one for a few coins. */
   sellPendingItem(): void {
-    const choice = this.itemChoice();
-    if (!choice) return;
-    this.itemChoice.set(null);
-    this.addCoins(ITEM_SELL_VALUE);
-    this.setToast('Sold {0} for coins.', [tr(choice.name)]);
-    if (choice.then === 'advance') this.advanceFloor();
-    else this.persistRun('shop');
+    this.afterChoice(this.bag.sellChoice());
   }
 
-  private placeItem(index: number, item: ItemId): void {
-    const { party, replaced } = giveItem(this.party(), index, item);
-    this.party.set(party);
-    const name = tr(titleCase(party[index]!.name));
-    if (replaced) {
-      this.setToast('{0} swapped {1} for {2}.', [name, tr(itemName(replaced)), tr(itemName(item))]);
-    } else {
-      this.setToast('{0} now holds {1}.', [name, tr(itemName(item))]);
-    }
+  private afterChoice(then: 'advance' | 'stay' | null): void {
+    if (then === 'advance') this.advanceFloor();
+    else if (then === 'stay') this.persistRun('shop');
   }
 
   /* ----------------------------------------------------------------- shop */
@@ -729,13 +655,13 @@ export class SpireService {
     this.shop.update((s) => s.filter((e) => e !== entry));
     switch (entry.kind) {
       case 'item':
-        this.offerItem(entry.payload as ItemId, 'stay');
+        this.bag.offerItem(entry.payload as ItemId, 'stay');
         break;
       case 'relic':
-        this.addRelic(entry.payload as RelicId);
+        this.bag.addRelic(entry.payload as RelicId);
         break;
       case 'heal':
-        this.healParty(Number(entry.payload));
+        this.bag.heal(Number(entry.payload));
         break;
       case 'mon':
         // Saved once the recruit has arrived (or was refunded).
@@ -753,7 +679,7 @@ export class SpireService {
       if (run !== this.generation) return;
       if (!joined) {
         this.coins.update((c) => c + entry.cost);
-        this.setToast('The recruit got lost on the way — coins refunded.');
+        this.bag.say('The recruit got lost on the way — coins refunded.');
       }
       this.persistRun('shop');
     } finally {
@@ -842,47 +768,18 @@ export class SpireService {
     this.save.write(SPIRE_DAILY_KEY, rec);
   }
 
-  private setToast(text: string | null, params: readonly unknown[] = []): void {
-    this.toast.set(text);
-    this.toastParams.set(params);
-  }
-
-  /** Heal everyone by `fraction` (rests, potions and restores revive the fainted too). */
-  private healParty(fraction: number): void {
-    this.hpFraction.set(healFractions(this.hpFraction(), fraction * healScale(this.pacts())));
-  }
-
-  private addCoins(n: number): void {
-    const gain = coinsEarned(n, this.relics());
-    if (gain > 0) this.coins.update((c) => c + gain);
-  }
-
-  private addRelic(id: RelicId): void {
-    const grant = grantRelic(this.relics(), id);
-    if (grant.duplicate) {
-      this.addCoins(grant.refund); // duplicate relic refunds a little
-      this.setToast('You already own {0} — it was turned into coins.', [
-        tr(relicById(id)?.name ?? id),
-      ]);
-      return;
-    }
-    this.relics.set([...grant.relics]);
-    this.setToast('Relic gained: {0}', [tr(relicById(id)?.name ?? id)]);
-  }
-
   /** Add the beaten chimera boss ace to the party, fully healed and itemless. */
   private recruitChimera(): void {
     const chimera = this.pendingChimera;
     this.pendingChimera = null;
     if (!chimera) return;
-    if (this.party().length >= PARTY_CAP) {
-      this.addCoins(90);
-      this.setToast('Party full — the chimera dissolves into coins.');
+    if (this.bag.isFull()) {
+      this.bag.addCoins(90);
+      this.bag.say('Party full — the chimera dissolves into coins.');
       return;
     }
-    this.party.set([...this.party(), { ...chimera, item: undefined }]);
-    this.hpFraction.set([...this.hpFraction(), 1]);
-    this.setToast('{0} was tamed and joined your party!', [tr(chimera.name)]);
+    this.bag.join({ ...chimera, item: undefined });
+    this.bag.say('{0} was tamed and joined your party!', [tr(chimera.name)]);
   }
 
   /**
@@ -891,19 +788,18 @@ export class SpireService {
    */
   private async recruit(dex: number): Promise<boolean> {
     const run = this.generation;
-    if (this.party().length >= PARTY_CAP) {
-      this.addCoins(60);
-      this.setToast('Party full — recruit converted to coins.');
+    if (this.bag.isFull()) {
+      this.bag.addCoins(60);
+      this.bag.say('Party full — recruit converted to coins.');
       return true;
     }
     try {
       const mon = await this.recruitBattler(dex);
       // The run moved on while loading: the caller drops the result.
       if (run !== this.generation) return false;
-      this.party.set([...this.party(), mon]);
-      this.hpFraction.set([...this.hpFraction(), 1]);
+      this.bag.join(mon);
       this.collection.register(mon.id, { source: 'spire' });
-      this.setToast('{0} joined your party!', [tr(titleCase(mon.name))]);
+      this.bag.say('{0} joined your party!', [tr(titleCase(mon.name))]);
       return true;
     } catch {
       return false;
@@ -921,7 +817,7 @@ export class SpireService {
 
   private grantTreasure(): void {
     const rng = new SeededRng(`treasure-${this.seed}-${this.floor()}`);
-    this.addCoins(40 + this.floor() * 8);
+    this.bag.addCoins(40 + this.floor() * 8);
     const chest: RelicId[] = [
       'lucky-coin',
       'leftovers-aura',
@@ -932,35 +828,35 @@ export class SpireService {
     const relics = chest.filter((r) => !this.relics().includes(r));
     // Every treasure relic owned already: the chest holds extra coins instead.
     if (!relics.length) {
-      this.addCoins(40);
-      this.setToast('You find a cache of coins.');
+      this.bag.addCoins(40);
+      this.bag.say('You find a cache of coins.');
       return;
     }
-    this.addRelic(rng.pick(relics));
+    this.bag.addRelic(rng.pick(relics));
   }
 
   private runEvent(): void {
     const rng = new SeededRng(`event-${this.seed}-${this.floor()}`);
     const roll = rng.int(0, 2);
     if (roll === 0) {
-      this.healParty(0.35);
-      this.setToast('A hidden spring restores your party.');
+      this.bag.heal(0.35);
+      this.bag.say('A hidden spring restores your party.');
     } else if (roll === 1) {
-      this.addCoins(60);
-      this.setToast('You find a cache of coins.');
+      this.bag.addCoins(60);
+      this.bag.say('You find a cache of coins.');
     } else {
       const item = rng.pick<ItemId>(['leftovers', 'sitrus-berry', 'life-orb', 'choice-scarf']);
-      const free = firstFreeHolder(this.party());
-      if (free >= 0) {
-        this.placeItem(free, item);
-        this.setToast('A wandering merchant gifts {0} to {1}.', [
+      const holder = this.party().find((m) => !m.item);
+      if (holder) {
+        this.bag.offerItem(item, 'advance');
+        this.bag.say('A wandering merchant gifts {0} to {1}.', [
           tr(itemName(item)),
-          tr(titleCase(this.party()[free]!.name)),
+          tr(titleCase(holder.name)),
         ]);
       } else {
         // Nobody has a free hand: the merchant pays for it instead of taking someone's item.
-        this.addCoins(ITEM_SELL_VALUE);
-        this.setToast('A wandering merchant leaves you some coins.');
+        this.bag.addCoins(ITEM_SELL_VALUE);
+        this.bag.say('A wandering merchant leaves you some coins.');
       }
     }
   }

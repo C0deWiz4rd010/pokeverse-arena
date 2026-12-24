@@ -3,7 +3,6 @@ import type { Battler } from '../engine';
 import {
   DUPLICATE_RELIC_REFUND,
   coinsEarned,
-  equipFirstFree,
   firstFreeHolder,
   giveItem,
   grantRelic,
@@ -33,18 +32,6 @@ describe('run economy', () => {
     expect(again.relics).toEqual(['lucky-coin']);
   });
 
-  it('equips the first member without an item, else the lead', () => {
-    const party = [mon('a', 'leftovers'), mon('b')];
-    const r = equipFirstFree(party, 'life-orb');
-    expect(r.index).toBe(1);
-    expect(r.party[1]!.item).toBe('life-orb');
-    expect(party[1]!.item).toBeUndefined(); // input untouched
-
-    const full = equipFirstFree([mon('a', 'leftovers'), mon('b', 'leftovers')], 'life-orb');
-    expect(full.index).toBe(0);
-    expect(full.party[0]!.item).toBe('life-orb');
-  });
-
   it('finds a free hand and swaps items, reporting what left the party', () => {
     expect(firstFreeHolder([mon('a', 'leftovers'), mon('b')])).toBe(1);
     expect(firstFreeHolder([mon('a', 'leftovers')])).toBe(-1);
@@ -52,6 +39,9 @@ describe('run economy', () => {
     expect(swap.replaced).toBe('life-orb');
     expect(swap.party[1]!.item).toBe('choice-scarf');
     expect(swap.party[0]!.item).toBe('leftovers');
+    const party = [mon('b')];
+    expect(giveItem(party, 0, 'life-orb').replaced).toBeUndefined();
+    expect(party[0]!.item).toBeUndefined(); // input untouched
   });
 
   it('lists only relics that are not owned yet', () => {

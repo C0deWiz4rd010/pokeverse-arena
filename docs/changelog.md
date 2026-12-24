@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.24 — 2026-12-24
+
+**One bag for Spire and Odyssey**
+
+- Under the hood: Ascension Spire and Odyssey now share the same code for party, coins, relics and held items. Nothing
+  changes in how they play.
+
 ## v3.6.23 — 2026-12-24
 
 **Week stamps**

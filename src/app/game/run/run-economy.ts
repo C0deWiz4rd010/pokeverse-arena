@@ -1,7 +1,7 @@
 /**
  * Shared economy helpers for the roguelike modes (Ascension Spire, Odyssey): coin income with
- * relic multipliers, duplicate-relic refunds and held-item assignment. Pure — the services
- * keep the signals and toasts.
+ * relic multipliers, duplicate-relic refunds and held-item assignment. Pure — `RunBag`
+ * (features/run) keeps the signals and messages.
  */
 import type { Battler, ItemId } from '../engine';
 import { coinMultiplier, type RelicId } from '../spire/relics';
@@ -26,19 +26,6 @@ export interface RelicGrant {
 export function grantRelic(owned: readonly RelicId[], id: RelicId): RelicGrant {
   if (owned.includes(id)) return { relics: owned, refund: DUPLICATE_RELIC_REFUND, duplicate: true };
   return { relics: [...owned, id], refund: 0, duplicate: false };
-}
-
-/**
- * Give `item` to the first member without one (or the lead when everyone holds something).
- * Prefer {@link firstFreeHolder} + {@link giveItem} so a full party can choose whom to swap.
- */
-export function equipFirstFree(
-  party: readonly Battler[],
-  item: ItemId,
-): { readonly party: Battler[]; readonly index: number } {
-  const free = party.findIndex((m) => !m.item);
-  const index = free >= 0 ? free : 0;
-  return { party: party.map((m, i) => (i === index ? { ...m, item } : m)), index };
 }
 
 /** Index of the first member holding nothing, or -1 when everyone holds an item. */

@@ -38,6 +38,7 @@ src/app/
   features/     routed screens + their feature services (signals)
     home pokedex pokemon-detail type-lab team-builder battle arena tournaments spire odyssey
     world fusion contest showdown profile command-palette
+    run/        RunBag: party, coins, relics and held items of a run, shared by Spire & Odyssey
     battle/     presenter base, view helpers, chips; pixi/battle-fx.ts — GPU effects over the CSS arena
     tournaments/ the party match component + facade over roster / records services
     rpg/        Adventure: RpgService, overworld (canvas + Pixi renderers sharing input.ts), RPG battle, menus
