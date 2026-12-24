@@ -4,13 +4,16 @@
  */
 import {
   BOOSTABLE_STATS,
+  HAZARD_INFO,
   SCREEN_INFO,
+  type HazardKind,
   type BattleSide,
   type BoostableStat,
   type Field,
   type ScreenKind,
   type Stages,
 } from '../../game/engine';
+import type { SideCondition } from '../../core/ui/field-banner/field-banner';
 
 export interface StageChip {
   readonly label: string;
@@ -69,14 +72,9 @@ export function volatileChips(side: BattleSide | undefined): StateChip[] {
   return out;
 }
 
-export interface FieldChip {
-  readonly id: string;
-  readonly label: string;
-  readonly owner: 'you' | 'foe' | 'field';
-  readonly turns: number;
-}
+export type FieldChip = SideCondition;
 
-/** Screens, Tailwind and Trick Room currently in effect. */
+/** Screens, Tailwind, hazards (by the side they lie on) and Trick Room currently in effect. */
 export function fieldChips(field: Field): FieldChip[] {
   const out: FieldChip[] = [];
   const owners = ['you', 'foe'] as const;
@@ -99,6 +97,18 @@ export function fieldChips(field: Field): FieldChip[] {
         owner: owners[side],
         turns: field.tailwind[side],
       });
+    }
+    const hazards = field.hazards[side];
+    for (const kind of Object.keys(hazards) as HazardKind[]) {
+      if (hazards[kind] > 0) {
+        out.push({
+          id: `${kind}-${side}`,
+          label: HAZARD_INFO[kind].label,
+          owner: owners[side],
+          turns: 0,
+          layers: hazards[kind],
+        });
+      }
     }
   }
   if (field.trickRoom > 0) {

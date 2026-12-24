@@ -317,7 +317,8 @@
   padding: 0.28rem 0.6rem;
   border-radius: 999px;
   border: 1px solid var(--glass-border);
-  background: rgba(0, 0, 0, 0.45);
+  /* dark enough for 4.5:1 on a sunny sky */
+  background: rgba(0, 0, 0, 0.8);
   color: var(--text-dim);
   font-size: 0.74rem;
   font-weight: 800;
@@ -328,6 +329,10 @@
     color 0.15s ease,
     border-color 0.15s ease,
     box-shadow 0.2s ease;
+}
+/* with two or more field conditions their button takes the corner of the weather badge */
+.arena:has(pv-field-banner.many) .weather-badge {
+  display: none;
 }
 .speed-chip:hover {
   color: var(--accent);

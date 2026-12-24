@@ -57,19 +57,9 @@
         [terrain]="engTerrain()"
         [weatherTurns]="wTurns()"
         [terrainTurns]="tTurns()"
+        [sides]="fieldChips()"
+        [owners]="names()"
       />
-      @if (fieldChips().length) {
-        <ul class="chips" [attr.aria-label]="'Field conditions' | t">
-          @for (c of fieldChips(); track c.id) {
-            <li>
-              @if (c.owner !== 'field') {
-                <bdi>{{ names()[c.owner === 'you' ? 0 : 1] }}</bdi> ·
-              }
-              {{ c.label | t }} <small>{{ c.turns }}</small>
-            </li>
-          }
-        </ul>
-      }
     </div>
 
     @for (f of fighters(); track f.side) {

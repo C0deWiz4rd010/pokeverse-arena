@@ -498,6 +498,7 @@ export const DE_DATA_GAME: Readonly<Record<string, string>> = {
   'Toxic Maven': 'Giftkenner',
   'Toxic Orb': 'Toxik-Orb',
   'Toxic Spikes': 'Giftspitzen',
+  'Spikes': 'Stachler',
   'Tradition, towers and quiet magic.': 'Tradition, Türme und stille Magie.',
   'Type Lens': 'Typ-Linse',
   'Umbral Fang': 'Schattenzahn',

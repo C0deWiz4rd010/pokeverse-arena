@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.20',
+    date: '2026-12-24',
+    en: [
+      'Weather, screens and traps in battle no longer hide names or HP on phones.',
+      'Tap the field conditions button to see all of them, hazards included.',
+    ],
+    de: [
+      'Wetter, Schilde und Fallen verdecken im Kampf auf dem Handy keine Namen und KP mehr.',
+      'Tippe auf die Feldzustände, um alle zu sehen, auch die Fallen.',
+    ],
+  },
+  {
     version: '3.6.19',
     date: '2026-12-24',
     en: [

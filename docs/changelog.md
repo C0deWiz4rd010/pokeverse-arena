@@ -4,6 +4,16 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.20 — 2026-12-24
+
+**A clear view of the battlefield**
+
+- Weather, screens and traps in battle no longer cover names, levels or HP on phones; tap the field conditions button
+  to see them all.
+- Traps on the field (Stealth Rock, Spikes, Toxic Spikes) are now listed with the other field conditions.
+- In a Duel the arena no longer changes its height when conditions start or end.
+- The weather chips and the battle speed button are easier to read on bright skies.
+
 ## v3.6.19 — 2026-12-24
 
 **Catches and activities count**

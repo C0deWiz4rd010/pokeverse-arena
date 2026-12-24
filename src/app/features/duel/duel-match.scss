@@ -42,6 +42,8 @@ h2 {
 /* -------------------------------------------------------------- board */
 
 .arena {
+  --meta-w: 15rem;
+  --sprite-w: clamp(4.5rem, 20cqi, 9rem);
   position: relative;
   container-type: inline-size;
   display: grid;
@@ -83,25 +85,24 @@ h2 {
   justify-items: center;
   /* the speed buttons sit in the top corner */
   padding-inline: 0 6.5rem;
-  min-height: 1.6rem;
+  min-height: 1.75rem;
   pointer-events: none;
+
+  /* out of the flow, so that the arena keeps its height when conditions start or end */
+  pv-field-banner.many {
+    position: absolute;
+    inset: 0 0 auto;
+    /* the open list starts below the speed buttons */
+    gap: 1rem;
+  }
 }
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  margin: 0.25rem 0 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    padding: 0.05rem 0.5rem;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 999px;
-    background: rgba(10, 8, 30, 0.8);
-    font-size: var(--fs-xs);
-    font-weight: 700;
+/* the list fills the free corner beside Player 2 */
+@container (min-width: 36rem) {
+  .field pv-field-banner.many {
+    --field-list-width: 100%;
+    right: auto;
+    width: calc(100cqi - var(--meta-w) - var(--sprite-w) - 1.2rem);
+    padding-inline: 0;
   }
 }
 
@@ -123,10 +124,9 @@ h2 {
 }
 
 .sprite {
-  --s: clamp(4.5rem, 20cqi, 9rem);
   flex: none;
-  width: var(--s);
-  height: var(--s);
+  width: var(--sprite-w);
+  height: var(--sprite-w);
   object-fit: contain;
   filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
 
@@ -150,7 +150,7 @@ h2 {
 }
 
 .meta {
-  flex: 0 1 15rem;
+  flex: 0 1 var(--meta-w);
   min-width: 0;
   padding: 0.4rem 0.55rem;
   border: 1px solid var(--glass-border);

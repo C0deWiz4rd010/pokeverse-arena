@@ -32,7 +32,7 @@ import { StatusBadgeComponent } from '../../../core/ui/status-badge/status-badge
 import { FieldBannerComponent } from '../../../core/ui/field-banner/field-banner';
 import { MoveButtonComponent } from '../../../core/ui/move-button/move-button';
 import { BattleFxComponent } from '../../battle/pixi/battle-fx';
-import { FieldChipsComponent, StateChipsComponent } from '../../battle/state-chips';
+import { StateChipsComponent } from '../../battle/state-chips';
 import { BattlePresenterBase } from '../../battle/battle-presenter';
 import {
   pickWeather,
@@ -126,7 +126,6 @@ const NO_BOSS: BossView = { barrierAt: null, strike: null, recharging: false };
     BattleFxComponent,
     BattleSceneryComponent,
     StateChipsComponent,
-    FieldChipsComponent,
     SpeciesNamePipe,
     MoveNamePipe,
     IconComponent,

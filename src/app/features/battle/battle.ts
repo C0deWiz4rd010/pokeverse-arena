@@ -28,7 +28,7 @@ import { FieldBannerComponent } from '../../core/ui/field-banner/field-banner';
 import { MoveButtonComponent } from '../../core/ui/move-button/move-button';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { BattleFxComponent } from './pixi/battle-fx';
-import { FieldChipsComponent, StateChipsComponent } from './state-chips';
+import { StateChipsComponent } from './state-chips';
 import { HighlightRecorder, type ScoredMoment } from '../../game/battle/highlight';
 import { HighlightCardComponent } from './highlight/highlight-card';
 import { toFighterState } from './highlight/fighter-state';
@@ -66,7 +66,6 @@ type Phase = 'setup' | 'loading' | 'fighting' | 'done';
     IconComponent,
     BattleFxComponent,
     StateChipsComponent,
-    FieldChipsComponent,
     SpeciesNamePipe,
     LocaleDatePipe,
     HighlightCardComponent,

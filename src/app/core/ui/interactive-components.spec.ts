@@ -531,6 +531,111 @@ describe('FieldBannerComponent', () => {
     f.detectChanges();
     expect((f.nativeElement as HTMLElement).querySelectorAll('.chip')).toHaveLength(1);
   });
+
+  const reflect = { id: 'reflect-0', label: 'Reflect', owner: 'you', turns: 4 };
+  const spikes = { id: 'spikes-1', label: 'Spikes', owner: 'foe', turns: 0, layers: 3 };
+
+  it('shows a single condition without a button', () => {
+    const f = render({ weather: 'none', terrain: 'none', sides: [reflect] });
+    const el = f.nativeElement as HTMLElement;
+    expect(el.querySelector('button')).toBeNull();
+    expect(el.querySelector('li')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('You Reflect 4');
+  });
+
+  it('folds several conditions behind one button that Escape closes again', () => {
+    const f = render({ weather: 'rain', terrain: 'none', sides: [reflect, spikes] });
+    const el = f.nativeElement as HTMLElement;
+    const button = el.querySelector('button')!;
+    expect(button.textContent).toContain('3 field conditions');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('#' + button.getAttribute('aria-controls'))).not.toBeNull();
+    expect(el.querySelectorAll('li')[1]!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      'Foe Spikes ×3',
+    );
+    button.click();
+    f.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('keeps the focused button when the conditions run out, until the focus leaves', () => {
+    const f = render({ weather: 'rain', terrain: 'grassy' });
+    const el = f.nativeElement as HTMLElement;
+    const button = el.querySelector('button')!;
+    button.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    f.componentRef.setInput('terrain', 'none');
+    f.detectChanges();
+    expect(el.querySelector('button')).toBe(button);
+    button.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    f.detectChanges();
+    expect(el.querySelector('button')).toBeNull();
+  });
+
+  it('closes the open list when the keyboard focus moves on to something else', () => {
+    const f = render({ weather: 'rain', terrain: 'grassy' });
+    const el = f.nativeElement as HTMLElement;
+    const next = document.createElement('button');
+    document.body.append(el, next);
+    const button = el.querySelector('button')!;
+    button.focus();
+    button.click();
+    f.detectChanges();
+    el.querySelector<HTMLElement>('.list')!.focus();
+    f.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    next.focus();
+    f.detectChanges();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    next.remove();
+    el.remove();
+  });
+
+  it('starts folded again when a second condition comes back', () => {
+    const f = render({ weather: 'rain', terrain: 'grassy' });
+    const el = f.nativeElement as HTMLElement;
+    el.querySelector('button')!.click();
+    f.detectChanges();
+    expect(el.querySelector('.list.open')).not.toBeNull();
+    f.componentRef.setInput('terrain', 'none');
+    f.detectChanges();
+    f.componentRef.setInput('terrain', 'psychic');
+    f.detectChanges();
+    expect(el.querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('.list.open')).toBeNull();
+  });
+
+  it('keeps the focus on the named list even when every condition runs out', () => {
+    const f = render({ weather: 'rain', terrain: 'grassy' });
+    const el = f.nativeElement as HTMLElement;
+    document.body.append(el);
+    const list = el.querySelector<HTMLElement>('.list')!;
+    expect(list.getAttribute('role')).toBe('group');
+    expect(list.getAttribute('aria-label')).toBe('Field conditions');
+    list.focus();
+    f.componentRef.setInput('terrain', 'none');
+    f.detectChanges();
+    expect(document.activeElement).toBe(list);
+    f.componentRef.setInput('weather', 'none');
+    f.detectChanges();
+    expect(document.activeElement).toBe(list);
+    expect(list.textContent).toContain('0 field conditions');
+    list.blur();
+    f.detectChanges();
+    expect(el.querySelector('.list')).toBeNull();
+    el.remove();
+  });
+
+  it('names the owners of a duel by their names', () => {
+    const f = render({
+      weather: 'none',
+      terrain: 'none',
+      sides: [reflect],
+      owners: ['Mia', 'Ben'],
+    });
+    expect((f.nativeElement as HTMLElement).querySelector('li')!.textContent).toContain('Mia');
+  });
 });
 
 describe('InstallPromptComponent', () => {

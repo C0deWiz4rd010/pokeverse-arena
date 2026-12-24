@@ -1112,6 +1112,8 @@ export const DE_UI: Readonly<Record<string, string>> = {
   '🪨 Haggler −10 %': '🪨 Feilscher −10 %',
   'Struggle': 'Verzweifler',
   'Field conditions': 'Feldzustände',
+  '{0} field condition': '{0} Feldzustand',
+  '{0} field conditions': '{0} Feldzustände',
   'Terastallize': 'Terakristallisieren',
   'pivoted out — pick who takes over from your team above.': 'hat sich zurückgezogen – wähle oben, wer übernimmt.',
   'Foe': 'Gegner',

@@ -1,0 +1,133 @@
+:host,
+.list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.field-banner,
+.field-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.field-banner {
+  gap: 0.4rem;
+}
+.field-banner + .field-chips {
+  margin-top: 0.25rem;
+}
+.chip,
+li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  font-weight: 700;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(4px);
+}
+.chip {
+  padding: 0.18rem 0.6rem;
+  font-size: 0.72rem;
+  /* a dark base, so that the text stays readable on a bright sky or picture */
+  background:
+    linear-gradient(var(--tint, transparent) 0 0), rgba(10, 8, 30, var(--chip-shade, 0.7));
+}
+.chip.weather {
+  --tint: rgba(80, 140, 220, 0.32);
+}
+.chip.terrain {
+  --tint: rgba(120, 200, 120, 0.3);
+}
+li {
+  padding: 0.05rem 0.5rem;
+  font-size: var(--fs-xs);
+  background: rgba(10, 8, 30, 0.82);
+}
+li[data-owner='you'] {
+  border-color: rgba(80, 220, 140, 0.6);
+}
+li[data-owner='foe'] {
+  border-color: rgba(255, 110, 120, 0.6);
+}
+.who,
+small {
+  opacity: 0.85;
+}
+small {
+  font-weight: 600;
+}
+
+/* ---- two or more ---- */
+:host(.many) {
+  align-self: stretch;
+  justify-self: stretch;
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding-inline: 0.5rem;
+}
+.field-more {
+  position: relative;
+  min-height: 1.75rem;
+  padding: 0.15rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(10, 8, 30, 0.88);
+  color: #fff;
+  font: inherit;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+
+  /* 44 px to hit, without pushing the name plates down */
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -0.5rem 0;
+  }
+}
+:host(.many) .list {
+  display: none;
+  align-items: flex-start;
+  max-height: var(--field-list-height, 9rem);
+  overflow-y: auto;
+  pointer-events: auto;
+
+  &.open {
+    display: flex;
+    align-self: stretch;
+    padding: 0.5rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--glass-border);
+    background: #16142e;
+  }
+}
+:host(.many) .field-banner,
+:host(.many) .field-chips {
+  justify-content: flex-start;
+}
+
+/* a wide arena has room beside the opponent's name plate */
+@container (min-width: 36rem) {
+  .field-more {
+    display: none;
+  }
+  :host(.many) .list {
+    display: flex;
+    max-width: var(--field-list-width, 38%);
+    max-height: var(--field-list-height, 10rem);
+
+    &.open {
+      align-self: flex-start;
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+  }
+}

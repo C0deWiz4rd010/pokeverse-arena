@@ -90,4 +90,14 @@ describe('battle view helpers', () => {
       { id: 'trick-room', label: 'Trick Room', owner: 'field', turns: 5 },
     ]);
   });
+
+  it('lists hazards on the side they lie on, with their layers', () => {
+    const field = freshField();
+    field.hazards[1]['stealth-rock'] = 1;
+    field.hazards[1].spikes = 2;
+    expect(fieldChips(field)).toEqual([
+      { id: 'stealth-rock-1', label: 'Stealth Rock', owner: 'foe', turns: 0, layers: 1 },
+      { id: 'spikes-1', label: 'Spikes', owner: 'foe', turns: 0, layers: 2 },
+    ]);
+  });
 });

@@ -110,9 +110,6 @@
     &::after {
       display: none;
     }
-    .speed-chip {
-      background: rgba(0, 0, 0, 0.75);
-    }
     .dmg-float {
       paint-order: stroke;
       -webkit-text-stroke: 4px rgba(5, 5, 20, 0.85);
@@ -627,6 +624,11 @@
 /* ---- deep-engine HUD: field conditions, status, stat stages ---- */
 .arena {
   position: relative;
+
+  /* a strip for the field conditions, always there so that nothing jumps when one starts */
+  @include below(md) {
+    padding-top: 2.5rem;
+  }
 }
 .field-overlay {
   position: absolute;
