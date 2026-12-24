@@ -2,7 +2,7 @@
   <pv-page-header
     icon="gem"
     [title]="'Coin Shop' | t"
-    [subtitle]="'New colours and frames for your coins' | t"
+    [subtitle]="'Colours, frames and battle backgrounds for your coins' | t"
   />
 
   <div class="wallet">
@@ -63,7 +63,12 @@
   <!-- The box keeps the sample on screen while the frames below it are tried on. -->
   <div class="frames">
     <div class="sample" [class.trying]="triedFrame()">
-      <div class="card" [class.framed]="sample()" [style]="sample()?.style">
+      <div
+        class="card"
+        [class.framed]="sample()"
+        [style.--frame-lines]="sample()?.style?.['--frame-lines']"
+        [style.--frame-ornaments]="sample()?.style?.['--frame-ornaments']"
+      >
         <strong>{{ 'Your trainer card' | t }}</strong>
         <span role="status">{{ sample()?.item?.name ?? 'No frame' | t }}</span>
       </div>
@@ -78,11 +83,69 @@
             [worn]="c.worn"
             [trying]="triedFrame()?.item?.id === c.item.id"
             (buy)="buy(c.item)"
-            (wear)="wearFrame(c)"
-            (takeOff)="takeFrameOff()"
-            (tryOn)="tryFrame(c)"
+            (wear)="wearLook(c.item)"
+            (takeOff)="shop.takeOff('frame')"
+            (tryOn)="tryLook(c.item)"
           >
-            <span class="framed swatch" aria-hidden="true" [style]="c.style"></span>
+            <span
+              class="framed swatch"
+              aria-hidden="true"
+              [style.--frame-lines]="c.style['--frame-lines']"
+              [style.--frame-ornaments]="c.style['--frame-ornaments']"
+            ></span>
+          </pv-shop-item>
+        </li>
+      }
+    </ul>
+  </div>
+
+  <div class="head">
+    <h2>{{ 'Battle backgrounds' | t }}</h2>
+    <span class="count">{{ '{0} of {1}' | t: [ownedBackgrounds(), backgrounds().length] }}</span>
+  </div>
+  <p class="for">{{ 'For the Arena, cups, the Spire and the Odyssey' | t }}</p>
+  @if (!pictures) {
+    <p class="for">
+      {{ 'Data Saver or a slow connection: backgrounds stay off here and in battles.' | t }}
+    </p>
+  }
+  <div class="backgrounds">
+    <div class="sample" [class.trying]="triedBackground()">
+      <div class="stage">
+        @if (pictures && stage(); as c) {
+          @defer (on immediate) {
+            <pv-battle-scenery [background]="c.id" />
+          }
+        }
+        <div class="plate">
+          <strong>{{ 'Your battlefield' | t }}</strong>
+          <span role="status">{{ stage()?.item?.name ?? 'No background' | t }}</span>
+        </div>
+      </div>
+    </div>
+    <ul class="items">
+      @for (c of backgrounds(); track c.item.id) {
+        <li [attr.data-item]="c.item.id" [class.worn]="c.worn">
+          <pv-shop-item
+            [item]="c.item"
+            [balance]="shop.wallet().balance"
+            [owned]="c.owned"
+            [worn]="c.worn"
+            [trying]="triedBackground()?.item?.id === c.item.id"
+            (buy)="buy(c.item)"
+            (wear)="wearLook(c.item)"
+            (takeOff)="shop.takeOff('backdrop')"
+            (tryOn)="tryLook(c.item)"
+          >
+            @if (pictures) {
+              <div class="scene" aria-hidden="true">
+                @defer (on viewport) {
+                  <pv-battle-scenery [background]="c.id" />
+                } @placeholder {
+                  <span></span>
+                }
+              </div>
+            }
           </pv-shop-item>
         </li>
       }

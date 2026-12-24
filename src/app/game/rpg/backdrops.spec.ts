@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BACKDROP_SIZE, PLACES, backdropFor } from './backdrops';
+import { BACKDROP_SIZE, PLACES, backdropFor, sceneryBackdrop } from './backdrops';
 import { MAPS, getMap } from './maps';
 
 describe('backdropFor', () => {
@@ -39,5 +39,24 @@ describe('backdropFor', () => {
     expect(backdropFor(getMap('home-town'), 12, true).ground).toBe('water');
     expect(backdropFor(getMap('mistfall'), 12).weather).toBe('rain');
     expect(backdropFor(getMap('route-5'), 12).weather).toBe('snow');
+  });
+
+  it('makes every fifth floor of the depths darker than the others', () => {
+    const at = (floor: number) => backdropFor({ id: `depths:1:${floor}`, outdoor: false }, 12).tint;
+    expect(at(4)).toEqual({ color: '#4a5cd0', alpha: 0.35 });
+    expect(at(5)).toEqual({ color: '#4a5cd0', alpha: 0.45 });
+  });
+});
+
+describe('sceneryBackdrop', () => {
+  it('draws the scene of a map as the Adventure does', () => {
+    for (const [id, scenery] of [['home-town', 'meadow'], ['route-3', 'desert'], ['cave', 'cave'], ['elite-hall', 'league']] as const) {
+      for (const hour of [12, 18, 23]) expect(sceneryBackdrop(scenery, hour)).toEqual(backdropFor(getMap(id), hour));
+    }
+  });
+
+  it('is always dry, also where the map has snow', () => {
+    expect(backdropFor(getMap('route-5'), 22).weather).toBe('snow');
+    expect(sceneryBackdrop('peak', 22)).toMatchObject({ key: 'peak', weather: 'none', light: 'night' });
   });
 });

@@ -235,7 +235,7 @@ export const APP_PAGES: readonly AppPage[] = [
     navLabel: 'Coin Shop',
     title: 'Coin Shop',
     icon: 'gem',
-    hint: 'New colours and frames for your coins',
+    hint: 'Colours, frames and battle backgrounds for your coins',
     group: 'profile',
   },
 ];

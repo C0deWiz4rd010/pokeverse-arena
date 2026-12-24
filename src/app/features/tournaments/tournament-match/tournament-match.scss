@@ -102,6 +102,22 @@
     background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.13), transparent);
     pointer-events: none;
   }
+  /* A bought background brings its own horizon, and it is lighter than the plain field: chips and
+     damage numbers get a darker base of their own. */
+  &.scenic {
+    --chip-shade: 0.6;
+
+    &::after {
+      display: none;
+    }
+    .speed-chip {
+      background: rgba(0, 0, 0, 0.75);
+    }
+    .dmg-float {
+      paint-order: stroke;
+      -webkit-text-stroke: 4px rgba(5, 5, 20, 0.85);
+    }
+  }
 }
 
 .fighter {

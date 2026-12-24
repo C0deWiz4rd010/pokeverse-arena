@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.17 — 2026-12-24
+
+**Battle backgrounds in the shop**
+
+- Six battle backgrounds are new in the Coin Shop: beach, forest, desert, cave, mountains by night and the League
+  hall.
+- You see yours in Arena, cup, Spire and Odyssey fights. Names, HP bars and the log stay easy to read.
+- Try each one on in the shop before you buy it. With Data Saver on, backgrounds stay off.
+
 ## v3.6.16 — 2026-12-24
 
 **Research stars in the Pokédex**

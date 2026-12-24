@@ -8,7 +8,7 @@ import { ownsItem, type OwnedItems } from './owned';
 
 export const SHOP_WORN_KEY = 'shop:worn';
 
-export type WornKind = 'frame';
+export type WornKind = 'frame' | 'backdrop';
 
 /** Kind → item id. */
 export type Worn = Readonly<Partial<Record<WornKind, string>>>;

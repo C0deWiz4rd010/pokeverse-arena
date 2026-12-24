@@ -32,7 +32,7 @@ export type Ground = 'grass' | 'forest' | 'sand' | 'rock' | 'snow' | 'marsh' | '
 /** `open` is outdoors (sky, trees, pictures); the others are rooms drawn in CSS. */
 export type BackdropKind = 'open' | 'room' | 'gym' | 'league';
 
-type Scenery = 'meadow' | 'forest' | 'cave-mouth' | 'cave' | 'highland' | 'desert' | 'beach' | 'marsh' | 'peak' | 'city' | 'crater' | 'depths' | 'room' | 'gym' | 'league' | 'water';
+export type Scenery = 'meadow' | 'forest' | 'cave-mouth' | 'cave' | 'highland' | 'desert' | 'beach' | 'marsh' | 'peak' | 'city' | 'crater' | 'depths' | 'room' | 'gym' | 'league' | 'water';
 
 interface Place {
   readonly scenery: Scenery;
@@ -123,6 +123,29 @@ const LOOKS: Readonly<Record<Scenery, Look>> = {
 
 const hex = (color: number): string => `#${color.toString(16).padStart(6, '0')}`;
 
+function sceneAt({ scenery, accent }: Place, hour: number, weather: BattlePrecip): Backdrop {
+  const look = LOOKS[scenery];
+  const grade = look.enclosed ? look.grade ?? { color: 0xffffff, alpha: 0 } : dayGrade(hour);
+  return {
+    key: scenery,
+    kind: look.kind ?? 'open',
+    layers: look.layers,
+    sky: !!look.sky,
+    trees: !!look.trees,
+    ground: look.ground,
+    floor: !!look.floor,
+    accent,
+    weather: look.enclosed ? 'none' : weather,
+    light: look.enclosed ? 'day' : timeOfDay(Math.floor(hour)),
+    tint: { color: hex(grade.color), alpha: Math.round(grade.alpha * 100) / 100 },
+  };
+}
+
+/** A scene without a map, always in dry weather (the coin shop's battle backgrounds). */
+export function sceneryBackdrop(scenery: Scenery, hour: number): Backdrop {
+  return sceneAt({ scenery }, hour, 'none');
+}
+
 /** `hour` may carry minutes as a fraction, like the overworld's light. */
 export function backdropFor(
   map: Pick<MapDef, 'id' | 'outdoor' | 'weather' | 'encounter'> | null | undefined,
@@ -135,22 +158,7 @@ export function backdropFor(
     : fishing
       ? { scenery: 'water' }
       : (map && PLACES[map.id]) || { scenery: 'meadow' };
-  const look = LOOKS[place.scenery];
-  const light = look.enclosed ? 'day' : timeOfDay(Math.floor(hour));
-  let grade = look.enclosed ? look.grade ?? { color: 0xffffff, alpha: 0 } : dayGrade(hour);
+  const scene = sceneAt(place, hour, battleScene(map, 'day', fishing).weather);
   // every fifth floor is a Warden's arena: a shade deeper
-  if (depths && floorOf(map.id) % 5 === 0) grade = { ...grade, alpha: 0.45 };
-  return {
-    key: place.scenery,
-    kind: look.kind ?? 'open',
-    layers: look.layers,
-    sky: !!look.sky,
-    trees: !!look.trees,
-    ground: look.ground,
-    floor: !!look.floor,
-    accent: place.accent,
-    weather: look.enclosed ? 'none' : battleScene(map, 'day', fishing).weather,
-    light,
-    tint: { color: hex(grade.color), alpha: Math.round(grade.alpha * 100) / 100 },
-  };
+  return depths && floorOf(map.id) % 5 === 0 ? { ...scene, tint: { ...scene.tint, alpha: 0.45 } } : scene;
 }

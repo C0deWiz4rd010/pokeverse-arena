@@ -158,6 +158,47 @@ h2 {
   }
 }
 
+.backgrounds {
+  --sample-h: 9rem;
+
+  @include short {
+    --sample-h: 5.5rem;
+  }
+}
+.stage,
+.scene {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+/* Name on a plate, as in a battle, so it can be read on every picture. */
+.stage {
+  display: grid;
+  align-content: end;
+  justify-items: start;
+  min-height: var(--sample-h);
+  padding: var(--space-3);
+  border: 1px solid var(--glass-border);
+}
+.plate {
+  position: relative;
+  display: grid;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg) 75%, #000);
+}
+.scene {
+  height: 6rem;
+  border-radius: var(--radius-sm);
+
+  /* The scenes are made for a battlefield three times as large. */
+  pv-battle-scenery {
+    zoom: 0.35;
+  }
+}
+
 .framed {
   @include card-frame;
 }

@@ -36,16 +36,16 @@ describe('owned items', () => {
 });
 
 describe('coin shop catalogue', () => {
-  it('has unique ids and only the three price steps', () => {
+  it('has unique ids and only the four price steps', () => {
     expect(new Set(SHOP_ITEMS.map((i) => i.id)).size).toBe(SHOP_ITEMS.length);
-    for (const i of SHOP_ITEMS) expect([150, 400, 900]).toContain(i.price);
+    for (const i of SHOP_ITEMS) expect([150, 400, 900, 2000]).toContain(i.price);
   });
 
   it('knows whether the coins are enough for something not owned yet', () => {
     expect(canBuySomething({}, 149)).toBe(false);
     expect(canBuySomething({}, 150)).toBe(true);
-    const cheap = ['accent:lagoon', 'accent:meadow', 'frame:double', 'frame:dots'];
-    const bought = Object.fromEntries(cheap.map((id) => [id, 150]));
+    const cheap = SHOP_ITEMS.filter((i) => i.price === 150);
+    const bought = Object.fromEntries(cheap.map((i) => [i.id, 150]));
     expect(canBuySomething(bought, 399)).toBe(false);
     const all = Object.fromEntries(SHOP_ITEMS.map((i) => [i.id, i.price]));
     expect(canBuySomething(all, 9999)).toBe(false);

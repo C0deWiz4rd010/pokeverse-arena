@@ -18,9 +18,12 @@ import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { ToastService } from '../../core/ui/toast/toast.service';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
+import { BACKGROUND_IDS, backgroundItem, type BackgroundId } from '../../game/shop/backgrounds';
 import { SHOP_ITEMS, type ShopItem } from '../../game/shop/catalog';
-import { FRAME_IDS, frameItem, frameOf, frameStyle } from '../../game/shop/frames';
+import { FRAME_IDS, frameItem, frameStyle } from '../../game/shop/frames';
 import { accentItem, ownsItem } from '../../game/shop/owned';
+import { BattleSceneryComponent } from '../battle/battle-scenery';
 import { ShopItemComponent } from './shop-item';
 
 interface ShopCard {
@@ -38,7 +41,14 @@ interface FrameCard {
   readonly worn: boolean;
 }
 
-/** The coin shop: colours and card frames for coins won in the game. No real money, no chance. */
+interface BackgroundCard {
+  readonly item: ShopItem;
+  readonly id: BackgroundId;
+  readonly owned: boolean;
+  readonly worn: boolean;
+}
+
+/** The coin shop: colours, card frames and battle backgrounds for coins won in the game. No real money, no chance. */
 @Component({
   selector: 'pv-shop',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +58,7 @@ interface FrameCard {
     LocaleNumberPipe,
     PageHeaderComponent,
     IconComponent,
+    BattleSceneryComponent,
     ShopItemComponent,
   ],
   templateUrl: './shop.html',
@@ -89,7 +100,7 @@ export class ShopComponent {
     });
   });
   protected readonly ownedFrames = computed(() => this.frames().filter((c) => c.owned).length);
-  /** Frame tried on at the sample card; like a colour, it is never saved. */
+  /** Frame or background tried on in its sample; like a colour, it is never saved. */
   private readonly tried = signal<string | null>(null);
   protected readonly triedFrame = computed(
     () => this.frames().find((c) => c.item.id === this.tried() && !c.owned) ?? null,
@@ -98,6 +109,27 @@ export class ShopComponent {
   protected readonly sample = computed(
     () => this.triedFrame() ?? this.frames().find((c) => c.worn) ?? null,
   );
+
+  protected readonly backgrounds = computed<readonly BackgroundCard[]>(() => {
+    const owned = this.shop.owned();
+    const worn = this.shop.wornOf('backdrop');
+    return BACKGROUND_IDS.flatMap((id) => {
+      const item = SHOP_ITEMS.find((i) => i.id === backgroundItem(id));
+      return item ? [{ item, id, owned: ownsItem(owned, item.id), worn: worn === item.id }] : [];
+    });
+  });
+  protected readonly ownedBackgrounds = computed(
+    () => this.backgrounds().filter((c) => c.owned).length,
+  );
+  protected readonly triedBackground = computed(
+    () => this.backgrounds().find((c) => c.item.id === this.tried() && !c.owned) ?? null,
+  );
+  /** What the sample battlefield shows. */
+  protected readonly stage = computed(
+    () => this.triedBackground() ?? this.backgrounds().find((c) => c.worn) ?? null,
+  );
+  /** False on Data Saver: then the scenes stay off, here and in battles. */
+  protected readonly pictures = inject(HeavyAssetPolicy).decorPictures();
 
   constructor() {
     this.shop.refresh();
@@ -114,17 +146,16 @@ export class ShopComponent {
     this.theme.preview(this.theme.previewId() === theme.id ? null : theme.id);
   }
 
-  protected tryFrame({ item }: FrameCard): void {
-    this.tried.update((id) => (id === item.id ? null : item.id));
+  /** The same button ends the try of a frame or a background. */
+  protected tryLook(item: ShopItem): void {
+    const start = this.tried() !== item.id;
+    this.tried.set(start ? item.id : null);
+    if (start) this.afterRender(item.id, (card) => card.revealTry());
   }
 
-  protected wearFrame({ item }: FrameCard): void {
+  protected wearLook(item: ShopItem): void {
     this.tried.set(null);
     this.shop.wear(item.id);
-  }
-
-  protected takeFrameOff(): void {
-    this.shop.takeOff('frame');
   }
 
   /** Buy `item` after asking; what is bought is worn at once. */
@@ -162,28 +193,24 @@ export class ShopComponent {
               },
       );
     }
-    this.focusCard(item.id);
+    // While the dialog was open another tab may have spent the coins, and the button is gone.
+    this.afterRender(item.id, (card) => card.focus());
   }
 
-  private wearBought({ id, kind }: ShopItem): void {
-    if (kind === 'frame') {
-      if (frameOf(id)) this.shop.wear(id);
-      // Whatever was tried on: the card now shows the frame that was bought.
-      this.tried.set(null);
-      return;
-    }
-    const theme = this.theme.themes.find((t) => accentItem(t.id) === id);
+  private wearBought(item: ShopItem): void {
+    const theme = this.theme.themes.find((t) => accentItem(t.id) === item.id);
     if (theme) this.theme.setTheme(theme.id);
+    // Whatever was tried on: the sample now shows what was bought.
+    else this.wearLook(item);
   }
 
-  /** While the dialog was open another tab may have spent the coins, and the button is gone. */
-  private focusCard(id: string): void {
+  private afterRender(id: string, run: (card: ShopItemComponent) => void): void {
     if (this.destroyRef.destroyed) return;
     afterNextRender(
-      () =>
-        this.items()
-          .find((card) => card.item().id === id)
-          ?.focus(),
+      () => {
+        const card = this.items().find((c) => c.item().id === id);
+        if (card) run(card);
+      },
       { injector: this.injector },
     );
   }

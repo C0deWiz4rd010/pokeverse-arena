@@ -36,6 +36,19 @@ describe('ShopStore', () => {
     expect(appStore.read('shop:worn', null)).toEqual({});
   });
 
+  it('wears a frame and a battle background at the same time', () => {
+    appStore.write('shop:owned', { 'frame:dots': 150, 'backdrop:cave': 400 });
+    const shop = TestBed.inject(ShopStore);
+    expect(shop.wear('frame:dots')).toBe(true);
+    expect(shop.wear('backdrop:cave')).toBe(true);
+    expect(appStore.read('shop:worn', null)).toEqual({
+      frame: 'frame:dots',
+      backdrop: 'backdrop:cave',
+    });
+    expect(shop.takeOff('frame')).toBe(true);
+    expect(shop.wornOf('backdrop')).toBe('backdrop:cave');
+  });
+
   it('follows a frame worn in another tab', () => {
     appStore.write('shop:owned', { 'frame:stars': 400 });
     const shop = TestBed.inject(ShopStore);

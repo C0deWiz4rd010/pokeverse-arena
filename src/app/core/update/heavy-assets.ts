@@ -71,6 +71,11 @@ export function allowAnimatedSprites(hints: DeviceHints = readDeviceHints()): bo
   return !hints.reducedMotion && !isFrugalConnection(hints);
 }
 
+/** Pictures that are only decoration, such as bought battle backgrounds: not on Data Saver or 2G. */
+export function allowDecorPictures(hints: DeviceHints = readDeviceHints()): boolean {
+  return !isFrugalConnection(hints);
+}
+
 /** A modest device (4 cores or fewer, or 4 GB or less): render heavy scenes at lower quality. */
 export function isLeanDevice(hints: DeviceHints = readDeviceHints()): boolean {
   return (hints.hardwareConcurrency ?? 8) <= 4 || (hints.deviceMemory ?? 8) <= 4;
@@ -87,6 +92,11 @@ export class HeavyAssetPolicy {
   /** See {@link allowAnimatedSprites}. */
   animatedSprites(): boolean {
     return allowAnimatedSprites();
+  }
+
+  /** See {@link allowDecorPictures}. */
+  decorPictures(): boolean {
+    return allowDecorPictures();
   }
 
   /** See {@link isLeanDevice}. */

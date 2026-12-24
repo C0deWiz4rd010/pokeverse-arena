@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.17',
+    date: '2026-12-24',
+    en: [
+      'Fight at the beach, in the forest or in the League hall: six backgrounds are in the shop.',
+      'You see them in the Arena, in cups, in the Spire and in the Odyssey.',
+    ],
+    de: [
+      'Kämpfe am Strand, im Wald oder in der Ligahalle: Sechs Hintergründe gibt es im Münzladen.',
+      'Du siehst sie in der Arena, in Turnieren, im Turm und in der Odyssee.',
+    ],
+  },
+  {
     version: '3.6.16',
     date: '2026-12-24',
     en: ['The Pokédex now shows research stars. You can sort by them and find unfinished ones.'],

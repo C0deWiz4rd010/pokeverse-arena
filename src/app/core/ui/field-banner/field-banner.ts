@@ -48,14 +48,16 @@ interface Chip {
         font-size: 0.72rem;
         font-weight: 700;
         color: #fff;
+        /* --chip-shade: set by a field with a picture, so that the text stays readable on it */
+        background: linear-gradient(var(--tint) 0 0), rgba(10, 8, 30, var(--chip-shade, 0));
         backdrop-filter: blur(4px);
         border: 1px solid rgba(255, 255, 255, 0.18);
       }
       .chip.weather {
-        background: rgba(80, 140, 220, 0.32);
+        --tint: rgba(80, 140, 220, 0.32);
       }
       .chip.terrain {
-        background: rgba(120, 200, 120, 0.3);
+        --tint: rgba(120, 200, 120, 0.3);
       }
       .chip small {
         opacity: 0.75;

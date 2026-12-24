@@ -359,12 +359,12 @@ describe('CommandPaletteComponent', () => {
   it('finds the Coin Shop by what it sells, in both languages', async () => {
     vi.useRealTimers();
     await open();
-    for (const query of ['colours', 'frame', 'card frames']) {
+    for (const query of ['colours', 'frame', 'card frames', 'background']) {
       await type(query);
       expect(labels(), query).toContain('Coin Shop');
     }
     await useGerman();
-    for (const query of ['Farben', 'Rahmen', 'Kartenrahmen']) {
+    for (const query of ['Farben', 'Rahmen', 'Kartenrahmen', 'Hintergrund', 'Hintergründe']) {
       await type(query);
       expect(labels(), query).toContain('Münzladen');
     }

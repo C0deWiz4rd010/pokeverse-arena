@@ -57,8 +57,14 @@ import {
 } from '../../../game/battle/highlight';
 import { BattleJournal } from '../../../game/coach/record';
 import type { BattleRecord } from '../../../game/coach/types';
+import { appStore } from '../../../core/storage/envelope-store';
+import { HeavyAssetPolicy } from '../../../core/update/heavy-assets';
 import { recordProgress } from '../../../core/progress/record';
 import { battleReport, type BattleMode } from '../../../game/progress/events';
+import { backgroundOf } from '../../../game/shop/backgrounds';
+import { readOwned } from '../../../game/shop/owned';
+import { readWorn, wornItem } from '../../../game/shop/worn';
+import { BattleSceneryComponent } from '../../battle/battle-scenery';
 import { CoachCardComponent } from '../../battle/coach/coach-card';
 import { HighlightCardComponent } from '../../battle/highlight/highlight-card';
 import { toFighterState } from '../../battle/highlight/fighter-state';
@@ -118,6 +124,7 @@ const NO_BOSS: BossView = { barrierAt: null, strike: null, recharging: false };
     FieldBannerComponent,
     MoveButtonComponent,
     BattleFxComponent,
+    BattleSceneryComponent,
     StateChipsComponent,
     FieldChipsComponent,
     SpeciesNamePipe,
@@ -144,6 +151,11 @@ export class TournamentMatchComponent extends BattlePresenterBase {
   readonly settled = output<MatchOutcome>();
   /** The player left the result card: hosts navigate on. Same payload as {@link settled}. */
   readonly finished = output<MatchOutcome>();
+
+  /** The background bought in the coin shop, or null: none in use, or Data Saver is on. */
+  protected readonly background = inject(HeavyAssetPolicy).decorPictures()
+    ? backgroundOf(wornItem(readWorn(appStore), readOwned(appStore), 'backdrop'))
+    : null;
 
   protected readonly titleCase = titleCase;
   protected readonly abilityName = abilityName;

@@ -5,6 +5,7 @@ import { appStore } from '../../core/storage/envelope-store';
 import { ThemeService } from '../../core/theme/theme.service';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
 import { SHOP_ITEMS } from '../../game/shop/catalog';
 import { ShopComponent } from './shop';
 
@@ -38,9 +39,19 @@ describe('ShopComponent', () => {
     localStorage.clear();
     document.documentElement.removeAttribute('style');
     appStore.write('arena:coins', 420);
+    // jsdom has none: the small scenes on the cards never come into view.
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe = () => undefined;
+        unobserve = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
   });
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     fixture.destroy();
     el().remove();
   });
@@ -244,6 +255,77 @@ describe('ShopComponent', () => {
     await answer(true);
     expect(sampleText()).toBe('Your trainer card Double line');
     expect(text(frameButton('crystal', 'try'))).toBe('Try it on');
+  });
+
+  const background = (id: string, kind: 'act' | 'try') =>
+    el().querySelector<HTMLButtonElement>(`[data-item="backdrop:${id}"] .${kind}`)!;
+  const stage = () => el().querySelector<HTMLElement>('.stage')!;
+  const stageText = () => [...stage().querySelectorAll('strong, .plate span')].map(text).join(' ');
+  const scenery = async () => {
+    await fixture.whenStable();
+    return stage().querySelector('pv-battle-backdrop')?.getAttribute('data-scenery') ?? null;
+  };
+
+  it('tries a battle background on without saving it, also one that is too expensive', async () => {
+    await mount();
+    expect(stageText()).toBe('Your battlefield No background');
+    expect(await scenery()).toBeNull();
+    background('league', 'try').click();
+    await vi.waitFor(async () => expect(await scenery()).toBe('league'));
+    expect(stageText()).toBe('Your battlefield League hall');
+    background('league', 'try').click();
+    expect(await scenery()).toBeNull();
+    expect(localStorage.getItem('pv:shop:worn')).toBeNull();
+  });
+
+  it('scrolls the pressed button out from under the sample when a try starts', async () => {
+    const shown: Element[] = [];
+    // jsdom has no scrollIntoView.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this);
+    };
+    try {
+      await mount();
+      background('forest', 'try').click();
+      await fixture.whenStable();
+      expect(shown).toEqual([background('forest', 'try')]);
+      // The sample leaves again, so nothing has to move.
+      background('forest', 'try').click();
+      await fixture.whenStable();
+      expect(shown).toHaveLength(1);
+      frameButton('dots', 'try').click();
+      await fixture.whenStable();
+      expect(shown[1]).toBe(frameButton('dots', 'try'));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    }
+  });
+
+  it('sells a battle background and puts it on next to the frame', async () => {
+    appStore.write('shop:owned', { 'frame:dots': 0 });
+    appStore.write('shop:worn', { frame: 'frame:dots' });
+    await mount();
+    background('beach', 'act').click();
+    await answer(true);
+    const worn = { frame: 'frame:dots', backdrop: 'backdrop:beach' };
+    expect(appStore.read('shop:worn', null)).toEqual(worn);
+    expect(stageText()).toBe('Your battlefield Beach');
+    expect(themeId()).toBe('aurora');
+    const act = background('beach', 'act');
+    expect(document.activeElement).toBe(act);
+    act.click();
+    await fixture.whenStable();
+    expect(stageText()).toBe('Your battlefield No background');
+    expect(appStore.read('shop:worn', null)).toEqual({ frame: 'frame:dots' });
+  });
+
+  it('loads no scenes on Data Saver and says that battles stay plain', async () => {
+    vi.spyOn(TestBed.inject(HeavyAssetPolicy), 'decorPictures').mockReturnValue(false);
+    await mount();
+    background('beach', 'try').click();
+    expect(await scenery()).toBeNull();
+    expect(el().querySelector('.scene')).toBeNull();
+    expect(text(el())).toContain('backgrounds stay off here and in battles.');
   });
 
   it('tells how to get coins, closed at first', async () => {

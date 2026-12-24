@@ -40,7 +40,16 @@
     </div>
   </div>
 
-  <div class="arena" [class.quake]="(punch()?.impact?.power ?? 0) > 0.6">
+  <div
+    class="arena"
+    [class.scenic]="background"
+    [class.quake]="(punch()?.impact?.power ?? 0) > 0.6"
+  >
+    @if (background) {
+      @defer (on immediate) {
+        <pv-battle-scenery [background]="background" />
+      }
+    }
     <pv-weather-overlay [weather]="weather()" />
     <pv-battle-fx />
     <button

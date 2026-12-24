@@ -69,6 +69,11 @@ export class ShopItemComponent {
     )?.focus({ preventScroll: true });
   }
 
+  /** Scroll the button that ends the try out from under the sample, which now stays on top. */
+  revealTry(): void {
+    this.host.querySelector<HTMLElement>('.try')?.scrollIntoView?.({ block: 'nearest' });
+  }
+
   protected act(): void {
     if (!this.owned()) this.buy.emit();
     else if (this.worn()) this.takeOff.emit();

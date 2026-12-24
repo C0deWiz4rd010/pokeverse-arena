@@ -38,7 +38,7 @@ reach the wallet.
 | ----------------------------------------------------------------- | -------------------------------------------------------- |
 | Spire shop (items 40 + 4 × floor, relics 80 + 6 × floor, heal 50) | coins of the current climb, before they are banked       |
 | Odyssey trader                                                    | coins of the current march, which never reach the wallet |
-| Coin shop (5 colours, 5 card frames: 2000 each, 4000 in all)      | the wallet, see [features/shop.md](features/shop.md)     |
+| Coin shop (5 colours 2000, 5 frames 2000, 6 backgrounds 4250)     | the wallet, see [features/shop.md](features/shop.md)     |
 
 ## Measured income per Spire climb
 

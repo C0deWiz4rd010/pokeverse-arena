@@ -3,6 +3,7 @@ import {
   HeavyAssetPolicy,
   MIN_HEAVY_MEMORY_GB,
   allowAnimatedSprites,
+  allowDecorPictures,
   allowHeavyFx,
   isFrugalConnection,
   isLeanDevice,
@@ -54,6 +55,14 @@ describe('heavy-asset policy', () => {
     });
   });
 
+  describe('allowDecorPictures', () => {
+    it('only cares about the connection', () => {
+      expect(allowDecorPictures({ deviceMemory: 1, reducedMotion: true })).toBe(true);
+      expect(allowDecorPictures({ saveData: true })).toBe(false);
+      expect(allowDecorPictures({ effectiveType: '2g' })).toBe(false);
+    });
+  });
+
   describe('isLeanDevice', () => {
     it('flags few cores or little memory', () => {
       expect(isLeanDevice({})).toBe(false);
@@ -70,6 +79,7 @@ describe('heavy-asset policy', () => {
       expect(allowHeavyFx()).toBe(false);
       expect(new HeavyAssetPolicy().heavyFx()).toBe(false);
       expect(new HeavyAssetPolicy().animatedSprites()).toBe(false);
+      expect(new HeavyAssetPolicy().decorPictures()).toBe(true);
     });
 
     it('reports no reduced motion without matchMedia', () => {

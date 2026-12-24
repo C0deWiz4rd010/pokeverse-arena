@@ -1,5 +1,5 @@
 import { Component } from '@angular/core';
-import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { DeferBlockState, TestBed, type ComponentFixture } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { HapticsService } from '../../../core/haptics/haptics.service';
@@ -14,6 +14,7 @@ import { BattleFxComponent } from '../../battle/pixi/battle-fx';
 import { COACH_RUNNER } from '../../battle/coach/coach-card';
 import { TournamentMatchComponent } from './tournament-match';
 import { appStore } from '../../../core/storage/envelope-store';
+import { HeavyAssetPolicy } from '../../../core/update/heavy-assets';
 import { readJournal } from '../../../game/progress/store';
 
 /**
@@ -140,7 +141,7 @@ describe('TournamentMatchComponent', () => {
   let outcomes: MatchOutcome[];
   let play: Mock<(name: string) => void>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     localStorage.clear();
     vi.useFakeTimers();
     outcomes = [];
@@ -158,6 +159,8 @@ describe('TournamentMatchComponent', () => {
       remove: { imports: [BattleFxComponent] },
       add: { imports: [StubFx] },
     });
+    // The `@defer` block of the background needs it.
+    await TestBed.compileComponents();
   });
 
   afterEach(() => {
@@ -787,5 +790,42 @@ describe('TournamentMatchComponent', () => {
     await fightToTheEnd(c);
     const result = [...el().querySelector('.result')!.children].map((e) => e.tagName);
     expect(result).toEqual(['P', 'BUTTON', 'PV-COACH-CARD']);
+  });
+
+  describe('battle background', () => {
+    const wear = (id: string, owned: Record<string, number>) => {
+      appStore.write('shop:owned', owned);
+      appStore.write('shop:worn', { backdrop: id });
+    };
+    const scenery = async () => {
+      for (const block of await fixture.getDeferBlocks())
+        await block.render(DeferBlockState.Complete);
+      return el().querySelector('.arena pv-battle-backdrop')?.getAttribute('data-scenery') ?? null;
+    };
+    const duel = () => setupFor([bruiser('Alpha')], [wall('Gamma')]);
+
+    it('shows the one that is worn', async () => {
+      wear('backdrop:night-mountains', { 'backdrop:night-mountains': 900 });
+      mount(duel());
+      expect(await scenery()).toBe('peak');
+    });
+
+    it('stays plain with none in use, and with one that was not bought', async () => {
+      mount(duel());
+      expect(await scenery()).toBeNull();
+      fixture.destroy();
+      wear('backdrop:cave', { 'backdrop:beach': 150 });
+      mount(duel());
+      expect(await scenery()).toBeNull();
+      expect(el().querySelector('.arena.scenic')).toBeNull();
+    });
+
+    it('loads nothing on Data Saver', async () => {
+      wear('backdrop:beach', { 'backdrop:beach': 150 });
+      vi.spyOn(TestBed.inject(HeavyAssetPolicy), 'decorPictures').mockReturnValue(false);
+      mount(duel());
+      expect(await fixture.getDeferBlocks()).toHaveLength(0);
+      expect(await scenery()).toBeNull();
+    });
   });
 });
