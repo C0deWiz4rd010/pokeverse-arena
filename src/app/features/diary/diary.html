@@ -24,6 +24,66 @@
       </div>
     </dl>
 
+    <ul class="insights">
+      <li>
+        <h2>{{ 'Best partner' | t }}</h2>
+        @if (partner(); as p) {
+          <p class="partner">
+            <img decoding="async" width="56" height="56" alt="" [src]="spriteUrl(p.dex)" />
+            <span>
+              <strong>{{ (names()[p.dex - 1] | pvSpecies) || ('No. {0}' | t: [p.dex]) }}</strong>
+              <span class="detail">{{ '{0} wins together' | t: [p.wins | pvNumber] }}</span>
+            </span>
+          </p>
+        } @else {
+          <p class="detail">{{ 'Play a few more battles to see this.' | t }}</p>
+        }
+      </li>
+      <li>
+        <h2>{{ 'Tricky for you' | t }}</h2>
+        @if (tough(); as hard) {
+          <p><pv-type-badge [type]="hard.type" /></p>
+          <p class="detail">
+            {{
+              'Against this type you won {0} of {1} battles'
+                | t: [hard.w | pvNumber, hard.n | pvNumber]
+            }}
+          </p>
+        } @else {
+          <p class="detail">
+            @switch (outlook()) {
+              @case ('fine') {
+                {{ 'No type is giving you trouble right now.' | t }}
+              }
+              @case ('weak') {
+                {{ 'No type stands out yet. Practice helps you against all of them.' | t }}
+              }
+              @default {
+                {{ 'Play a few more battles to see this.' | t }}
+              }
+            }
+          </p>
+        }
+        @if (outlook() === 'weak') {
+          <a class="btn" routerLink="/type-lab" [queryParams]="{ tab: 'train' }">
+            <pv-icon name="target" /> {{ 'Practise in the Type Lab' | t }}
+          </a>
+        }
+      </li>
+      <li>
+        <h2>{{ 'Wins in a row' | t }}</h2>
+        @if (journal().best) {
+          <p class="streak">{{ journal().streak | pvNumber }}</p>
+          <p class="detail">{{ 'Best: {0}' | t: [journal().best | pvNumber] }}</p>
+        } @else {
+          <p class="detail">{{ 'It starts with your next win.' | t }}</p>
+        }
+        @if (journal().modes.adventure) {
+          <p class="detail">{{ 'Wild battles do not count here.' | t }}</p>
+        }
+      </li>
+    </ul>
+
     <div class="columns">
       <section>
         <h2>{{ 'By mode' | t }}</h2>

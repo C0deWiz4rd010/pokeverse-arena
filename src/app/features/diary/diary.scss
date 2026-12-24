@@ -45,8 +45,66 @@
   }
 }
 
+.insights {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+
+  @include up(md) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    background: var(--glass);
+    text-align: center;
+  }
+  h2,
+  p {
+    margin: 0;
+  }
+  .btn {
+    min-height: 44px;
+    margin-top: auto;
+  }
+}
+.partner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: left;
+  overflow-wrap: anywhere;
+
+  img {
+    flex: none;
+    image-rendering: pixelated;
+  }
+  span {
+    display: block;
+    min-width: 0;
+  }
+}
+.detail {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+.streak {
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
 // The numbers and an empty diary keep a readable width; only the two lists use all of it.
 .totals,
+.insights,
 pv-state {
   width: min(760px, 100%);
   margin-inline: auto;

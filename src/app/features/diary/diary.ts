@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { DEX_INDEX_LOADER } from '../../core/api/dex-index';
 import { SpeciesNamePipe } from '../../core/api/species-names';
 import {
@@ -23,10 +23,13 @@ import { IconComponent } from '../../core/ui/icon/icon';
 import type { IconName } from '../../core/ui/icon/icons.data';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { StateComponent } from '../../core/ui/state/state';
+import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { spriteUrl } from '../../core/utils/dex';
 import { BATTLE_MODES, type BattleMode } from '../../game/progress/events';
+import { bestPartner, toughType, typeOutlook } from '../../game/progress/insight';
 import { JOURNAL_KEY, totals, type Tally } from '../../game/progress/journal';
-import { readJournal } from '../../game/progress/store';
+import { SPECIES_KEY } from '../../game/progress/species';
+import { readJournal, readSpecies } from '../../game/progress/store';
 
 /** How the diary shows each mode (English source text). */
 export const DIARY_MODES: Readonly<Record<BattleMode, { label: string; icon: IconName }>> = {
@@ -43,11 +46,12 @@ export const DIARY_MODES: Readonly<Record<BattleMode, { label: string; icon: Ico
 /** Whole percent as a fraction, rounded down: 100 % means that every battle was won. */
 const rate = ({ n, w }: Tally) => (n ? Math.floor((w * 100) / n) / 100 : 0);
 
-/** The battle diary: battles and wins since counting began, mode by mode, and the last battles. */
+/** The battle diary: battles and wins since counting began, what they show, and the last ones. */
 @Component({
   selector: 'pv-diary',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
     TranslatePipe,
     LocaleDatePipe,
     LocaleNumberPipe,
@@ -56,6 +60,7 @@ const rate = ({ n, w }: Tally) => (n ? Math.floor((w * 100) / n) / 100 : 0);
     SpeciesNamePipe,
     PageHeaderComponent,
     StateComponent,
+    TypeBadgeComponent,
     IconComponent,
   ],
   templateUrl: './diary.html',
@@ -67,6 +72,10 @@ export class DiaryComponent {
   private readonly loadDexIndex = inject(DEX_INDEX_LOADER);
 
   protected readonly journal = signal(readJournal(this.save));
+  private readonly species = signal(readSpecies(this.save));
+  protected readonly partner = computed(() => bestPartner(this.species()));
+  protected readonly tough = computed(() => toughType(this.journal()));
+  protected readonly outlook = computed(() => typeOutlook(this.journal()));
   protected readonly total = computed(() => totals(this.journal()));
   protected readonly winRate = computed(() => rate(this.total()));
   protected readonly modes = computed(() =>
@@ -90,13 +99,19 @@ export class DiaryComponent {
 
   constructor() {
     effect(() => {
-      if (this.recent().length) untracked(() => this.loadNames());
+      if (this.recent().length || this.partner()) untracked(() => this.loadNames());
     });
     // A battle fought in another tab shows up here at once.
+    const destroyRef = inject(DestroyRef);
     this.save.onExternalChange(
       JOURNAL_KEY,
       () => this.journal.set(readJournal(this.save)),
-      inject(DestroyRef),
+      destroyRef,
+    );
+    this.save.onExternalChange(
+      SPECIES_KEY,
+      () => this.species.set(readSpecies(this.save)),
+      destroyRef,
     );
   }
 

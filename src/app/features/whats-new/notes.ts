@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.18',
+    date: '2026-12-24',
+    en: [
+      'Your Battle Diary now shows your best partner and your wins in a row.',
+      'It also tells you which type is hard for you, so you can practise.',
+    ],
+    de: [
+      'Dein Kampf-Tagebuch zeigt jetzt deinen besten Partner und deine Siege in Folge.',
+      'Es sagt dir auch, welcher Typ dir schwerfällt, damit du üben kannst.',
+    ],
+  },
+  {
     version: '3.6.17',
     date: '2026-12-24',
     en: [

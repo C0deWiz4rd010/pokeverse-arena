@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.18 — 2026-12-24
+
+**What your battles say about you**
+
+- The Battle Diary now shows your best partner and your wins in a row.
+- It also tells you which opposing type is hard for you, with a shortcut to practise in the Type Lab.
+
 ## v3.6.17 — 2026-12-24
 
 **Battle backgrounds in the shop**

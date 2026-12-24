@@ -134,6 +134,81 @@ describe('DiaryComponent', () => {
     expect(texts('.totals dd')[2]).toBe('99%');
   });
 
+  /** The words of each card, with a space between its elements. */
+  const cards = () =>
+    [...el().querySelectorAll('.insights li')].map((card) =>
+      [...card.querySelectorAll('h2, strong, span.detail, p:not(.partner), a')]
+        .map((e) => e.textContent!.replace(/\s+/g, ' ').trim())
+        .join(' '),
+    );
+  const book = (won: boolean, times: number, foe: 'water' | 'fire') => {
+    const battle = battleReport({
+      mode: 'quick',
+      won,
+      turns: 1,
+      used: [{ id: 3, types: [] }],
+      foes: [{ id: 2, types: [foe] }],
+    });
+    for (let i = 0; i < times; i++) applyProgress(appStore, battle, '2026-12-23');
+  };
+
+  it('says on each card that more battles are needed', () => {
+    fight('quick', false);
+    mount();
+    expect(cards()).toEqual([
+      'Best partner Play a few more battles to see this.',
+      'Tricky for you Play a few more battles to see this.',
+      'Wins in a row It starts with your next win.',
+    ]);
+  });
+
+  it('names the best partner, the hard type with a way to practise, and the wins in a row', async () => {
+    book(false, 4, 'water');
+    book(false, 1, 'fire');
+    book(true, 6, 'fire');
+    book(true, 1, 'water');
+    mount();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(cards()).toEqual([
+      'Best partner Venusaur 7 wins together',
+      'Tricky for you Water Against this type you won 1 of 5 battles Practise in the Type Lab',
+      'Wins in a row 7 Best: 7',
+    ]);
+    expect(el().querySelector('.insights a')!.getAttribute('href')).toBe('/type-lab?tab=train');
+  });
+
+  it('says that no type is a problem only while none is below half', () => {
+    book(true, 5, 'water');
+    mount();
+    expect(cards()[1]).toBe('Tricky for you No type is giving you trouble right now.');
+    expect(el().querySelector('.insights a')).toBeNull();
+  });
+
+  it('offers practice, not praise, to a player who loses against every type', () => {
+    book(false, 6, 'water');
+    book(false, 6, 'fire');
+    mount();
+    expect(cards()[1]).toBe(
+      'Tricky for you No type stands out yet. Practice helps you against all of them. Practise in the Type Lab',
+    );
+  });
+
+  it('says that wild battles do not count for the wins in a row', () => {
+    const adventure = (wild: boolean) => {
+      const battle = { mode: 'adventure', won: true, wild, turns: 1, used: [], foes: [] } as const;
+      applyProgress(appStore, battleReport(battle), '2026-12-23');
+    };
+    adventure(true);
+    mount();
+    expect(cards()[2]).toBe(
+      'Wins in a row It starts with your next win. Wild battles do not count here.',
+    );
+    adventure(false);
+    mount();
+    expect(cards()[2]).toBe('Wins in a row 1 Best: 1 Wild battles do not count here.');
+  });
+
   it('follows a battle that ends in another tab', () => {
     mount();
     fight('arena', true);
