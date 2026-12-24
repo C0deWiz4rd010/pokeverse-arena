@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.22 — 2026-12-24
+
+**Recorded runs guard Spire and Odyssey**
+
+- Behind the scenes: the Ascension Spire and the Odyssey are now guarded by recorded runs, so upcoming clean-up work
+  cannot change your climbs, marches or saves by accident. Nothing changes in the game.
+
 ## v3.6.21 — 2026-12-24
 
 **The week pass**
