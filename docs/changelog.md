@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.7.0 — 2026-12-24
+
+**Groundwork for Rift Hunter**
+
+- Behind the scenes: the core of a new real-time mode, Rift Hunter. It moves in fixed steps and whole numbers, so the
+  same start and the same inputs always give the same run. There is nothing to play yet.
+
 ## v3.6.25 — 2026-12-24
 
 **One daily attempt for Spire and Odyssey**

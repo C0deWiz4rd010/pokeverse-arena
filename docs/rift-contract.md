@@ -155,6 +155,9 @@ export type InputLog = readonly (readonly [input: number, ticks: number])[];   /
 ```
 
 **Collision:** circles (hero 300 u, small foes 320, Wächter 480, bosses 900) against a tile bitmap, x then y, with corner sliding. Broad phase: 2-tile grid, counting sort into preallocated arrays, 3×3 lookup. Separation pushes at most 64 u per tick. The fastest shot moves 171 u per tick, so no sweep is needed.
+A blocked step is led around the corner within the same tick, never against the push.
+
+**Settled in D-1:** `Mods` percentages count from 100 (−10 % is 90). `spawn` and `holes` are tile coordinates; outside the room is wall. The dodge cooldown runs from start to start and the direction is fixed during the roll. Foes never push or block you. `evN` restarts every tick, so read events after each tick. `layout.ts` holds the columns and `World`; `world.ts` exports them. After foes moved, call `fillGrid` again before looking up neighbours. A foe pushed dead centre at a pillar can stand still, so the foe AI (D-4) steers around pillars. A room without waves never clears.
 
 **Random streams:** ``new SeededRng(`${seed}:${stream}:${room}`)`` with `map` (doors and families, room 0), `waves` (fixed before entry), `fight` (AI, crits, rolls), `offers`, `shop`, `riddle`. Fight luck never changes later rooms. `Session.rng` stays unused.
 
