@@ -370,6 +370,20 @@ describe('CommandPaletteComponent', () => {
     }
     localStorage.clear();
   });
+  it('finds the Play page by the week pass and its stamps, in both languages', async () => {
+    vi.useRealTimers();
+    await open();
+    for (const query of ['week pass', 'stamp', 'My stamps']) {
+      await type(query);
+      expect(labels(), query).toContain('Play');
+    }
+    await useGerman();
+    for (const query of ['Wochenpass', 'Stempel', 'Meine Stempel']) {
+      await type(query);
+      expect(labels(), query).toContain('Spielen');
+    }
+    localStorage.clear();
+  });
   it('leads to the settings page, not the profile, for everything about the save', async () => {
     vi.useRealTimers();
     await open();

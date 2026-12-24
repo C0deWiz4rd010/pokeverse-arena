@@ -6,13 +6,16 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { LocaleDatePipe } from '../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { SaveService } from '../../core/storage/save.service';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { dailyKey } from '../../game/daily/daily';
 import { JOURNAL_KEY } from '../../game/progress/journal';
+import { STAMPS_KEY, STAMP_NEEDS, settleWeeks } from '../../game/progress/stamps';
 import { MODE_CARDS, type ModeCard } from './mode-cards';
 import {
   adventureNews,
@@ -23,7 +26,7 @@ import {
   type TodayStatus,
 } from './mode-status';
 import { peek } from './peek';
-import { weekPass } from './week-pass';
+import { weekPass, weekStamps } from './week-pass';
 
 interface TodayCard {
   readonly mode: ModeCard;
@@ -37,6 +40,8 @@ interface ContinueRow {
 
 /** How often the countdown moves on. */
 const TICK_MS = 15_000;
+/** Stamps shown at once; older ones are folded away. */
+const NEW_STAMPS = 6;
 
 const STATE_LABEL: Record<DailyState, string> = {
   open: 'Open',
@@ -49,11 +54,21 @@ const STATE_ACTION: Record<DailyState, string> = {
   done: 'View',
 };
 
-/** The hub of all modes: today's counted attempts, the week's tasks, unfinished runs and every mode. */
+/**
+ * The hub of all modes: today's counted attempts, unfinished runs, the week's tasks with their
+ * stamps and every mode.
+ */
 @Component({
   selector: 'pv-play',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, RouterLink, IconComponent, PageHeaderComponent],
+  imports: [
+    TranslatePipe,
+    LocaleDatePipe,
+    NgTemplateOutlet,
+    RouterLink,
+    IconComponent,
+    PageHeaderComponent,
+  ],
   templateUrl: './play.html',
   styleUrl: './play.scss',
 })
@@ -61,7 +76,10 @@ export class PlayComponent {
   protected readonly modes = MODE_CARDS;
   protected readonly stateLabel = STATE_LABEL;
   protected readonly stateAction = STATE_ACTION;
+  /** Bronze, silver, gold. */
+  protected readonly stampNeeds = STAMP_NEEDS.map(([, need]) => need).reverse();
 
+  private readonly save = inject(SaveService);
   private readonly now = signal(Date.now());
   /** Bumped when the saves may have changed, so they are read again. */
   private readonly revision = signal(0);
@@ -86,6 +104,10 @@ export class PlayComponent {
 
   protected readonly week = computed(() => weekPass(this.context()));
 
+  private readonly stamps = computed(() => weekStamps(this.context().peek));
+  protected readonly newStamps = computed(() => this.stamps().slice(0, NEW_STAMPS));
+  protected readonly oldStamps = computed(() => this.stamps().slice(NEW_STAMPS));
+
   protected readonly runs = computed<ContinueRow[]>(() => {
     const context = this.context();
     return MODE_CARDS.flatMap((mode) =>
@@ -109,9 +131,10 @@ export class PlayComponent {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    const save = inject(SaveService);
-    for (const key of new Set([JOURNAL_KEY, ...MODE_CARDS.flatMap((m) => m.keys ?? [])]))
-      save.onExternalChange(key, () => this.refresh(), destroyRef);
+    settleWeeks(this.save);
+    const keys = [JOURNAL_KEY, STAMPS_KEY, ...MODE_CARDS.flatMap((m) => m.keys ?? [])];
+    for (const key of new Set(keys))
+      this.save.onExternalChange(key, () => this.refresh(), destroyRef);
 
     const onReturn = () => this.refresh();
     document.addEventListener('visibilitychange', onReturn);
@@ -126,6 +149,7 @@ export class PlayComponent {
   }
 
   private refresh(): void {
+    settleWeeks(this.save);
     this.now.set(Date.now());
     this.revision.update((r) => r + 1);
     void this.readLocks();

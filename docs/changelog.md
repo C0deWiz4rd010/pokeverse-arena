@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.23 — 2026-12-24
+
+**Week stamps**
+
+- Week stamps: finish 3, 5 or 7 week pass tasks for a bronze, silver or gold stamp.
+- Your stamps are kept on the Play page, below the week pass, also for earlier weeks your diary still remembers.
+
 ## v3.6.22 — 2026-12-24
 
 **Recorded runs guard Spire and Odyssey**

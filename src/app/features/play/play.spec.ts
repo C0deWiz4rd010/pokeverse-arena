@@ -3,8 +3,10 @@ import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DE_C3_PROGRESS } from '../../core/i18n/de.c3-progress';
 import { pageByPath } from '../../core/pages/app-pages';
+import { appStore } from '../../core/storage/envelope-store';
 import { EMPTY_JOURNAL, JOURNAL_KEY, type DayStat } from '../../game/progress/journal';
 import { weekDays, weekKey, weekTasks } from '../../game/progress/week';
+import { STAMPS_KEY } from '../../game/progress/stamps';
 import { sanitizeSave } from '../../game/rpg/save';
 import { parseOdysseyRun, parseSpireRun } from '../../game/run/run-snapshot';
 import { MODE_CARDS } from './mode-cards';
@@ -315,6 +317,53 @@ describe('PlayComponent', () => {
     await fixture.whenStable();
     expect(section.textContent).toContain('7 of 7 done');
     expect(section.textContent).toContain('You did all seven tasks.');
+  });
+
+  const stampsOf = (el: HTMLElement) =>
+    [...el.querySelectorAll('.stamp')].map((s) => [
+      s.querySelector('strong')!.textContent,
+      s.querySelectorAll('pv-icon').length,
+    ]);
+  const external = (key: string, data: unknown) => {
+    const newValue = JSON.stringify({ v: 1, data });
+    localStorage.setItem(`pv:${key}`, newValue);
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: `pv:${key}`, newValue, storageArea: localStorage }),
+    );
+  };
+
+  it('settles past weeks when the page opens and shows the newest stamp first', async () => {
+    const days = [busyDay('2026-12-01'), busyDay('2026-12-22')];
+    appStore.write(JOURNAL_KEY, { ...EMPTY_JOURNAL, days });
+    appStore.write(STAMPS_KEY, { '2025-W10': 3 });
+    const { el } = await create();
+    expect(stampsOf(el)).toEqual([
+      ['Gold stamp', 3],
+      ['Gold stamp', 3],
+      ['Bronze stamp', 1],
+    ]);
+    expect(el.querySelector('.stamp .when')!.textContent).toContain('21');
+    expect(appStore.read(STAMPS_KEY, {})).toEqual({ '2025-W10': 3, '2026-W49': 7, '2026-W52': 7 });
+  });
+
+  it('takes over stamps of another tab and folds old ones away', async () => {
+    const { fixture, el } = await create();
+    expect(stampsOf(el)).toEqual([]);
+    expect(el.querySelector('details')).toBeNull();
+    const weeks = Array.from({ length: 8 }, (_, i) => [`2026-W1${i}`, 5]);
+    external(STAMPS_KEY, Object.fromEntries(weeks));
+    await fixture.whenStable();
+    expect(el.querySelectorAll('.stamp')).toHaveLength(8);
+    expect(el.querySelectorAll('details .stamp')).toHaveLength(2);
+    expect(el.querySelector('summary')!.textContent).toContain('Older stamps (2)');
+  });
+
+  it('settles what another tab counted while the page is open', async () => {
+    const { fixture, el } = await create();
+    external(JOURNAL_KEY, { ...EMPTY_JOURNAL, days: [busyDay('2026-12-22')] });
+    await fixture.whenStable();
+    expect(stampsOf(el)).toEqual([['Gold stamp', 3]]);
+    expect(appStore.read(STAMPS_KEY, {})).toEqual({ '2026-W52': 7 });
   });
 
   it('keeps the focus on every task when a new week begins', async () => {

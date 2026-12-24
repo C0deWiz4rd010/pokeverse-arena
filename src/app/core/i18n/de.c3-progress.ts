@@ -61,4 +61,11 @@ export const DE_C3_PROGRESS: Readonly<Record<string, string>> = {
   'Finish a Daybook page': 'Schaff eine Seite im Tagesheft',
   'Join a contest': 'Mach bei einem Wettbewerb mit',
   'Do a round of type training': 'Mach eine Runde Typen-Training',
+  'My stamps': 'Meine Stempel',
+  'A week with {0} tasks done earns a bronze stamp, {1} silver, {2} gold.': 'Für {0} Aufgaben in einer Woche gibt es Bronze, für {1} Silber und für {2} Gold.',
+  'Bronze stamp': 'Bronze-Stempel',
+  'Silver stamp': 'Silber-Stempel',
+  'Gold stamp': 'Gold-Stempel',
+  'Week of {0}': 'Woche vom {0}',
+  'Older stamps ({0})': 'Ältere Stempel ({0})',
 };

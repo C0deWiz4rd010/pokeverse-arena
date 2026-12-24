@@ -151,6 +151,35 @@
         </li>
       }
     </ul>
+
+    <h3 class="stamps-title">{{ 'My stamps' | t }}</h3>
+    <p class="intro">
+      {{ 'A week with {0} tasks done earns a bronze stamp, {1} silver, {2} gold.' | t: stampNeeds }}
+    </p>
+    <ng-template #stampList let-stamps>
+      <ul class="stamps">
+        @for (s of stamps; track s.week) {
+          <li class="glass glass--flat stamp" [class]="'is-' + s.rank">
+            <span class="stars" aria-hidden="true">
+              @for (star of s.stars; track star) {
+                <pv-icon name="star" />
+              }
+            </span>
+            <strong>{{ s.label | t }}</strong>
+            <span class="when">{{ 'Week of {0}' | t: [s.monday | pvDate] }}</span>
+          </li>
+        }
+      </ul>
+    </ng-template>
+    @if (newStamps().length) {
+      <ng-container *ngTemplateOutlet="stampList; context: { $implicit: newStamps() }" />
+    }
+    @if (oldStamps().length) {
+      <details class="older">
+        <summary>{{ 'Older stamps ({0})' | t: [oldStamps().length] }}</summary>
+        <ng-container *ngTemplateOutlet="stampList; context: { $implicit: oldStamps() }" />
+      </details>
+    }
   </section>
 
   <section aria-labelledby="play-modes">

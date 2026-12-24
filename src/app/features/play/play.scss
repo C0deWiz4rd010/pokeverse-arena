@@ -278,6 +278,65 @@ li {
   }
 }
 
+.stamps-title {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--fs-md);
+}
+.stamps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+@include up(md) {
+  .stamps {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+.stamp {
+  --tone: #d08a52;
+
+  justify-items: center;
+  align-content: start;
+  gap: 0.2rem;
+  padding: var(--space-3) var(--space-1);
+  text-align: center;
+  border: 2px solid color-mix(in srgb, var(--tone) 65%, transparent);
+  overflow-wrap: anywhere;
+
+  &.is-silver {
+    --tone: #c3cfe0;
+  }
+  &.is-gold {
+    --tone: #f2c14e;
+  }
+  .stars {
+    display: flex;
+    gap: 0.1rem;
+    color: var(--tone);
+  }
+  strong {
+    font-size: var(--fs-xs);
+  }
+  .when {
+    font-size: var(--fs-xs);
+    color: var(--text-dim);
+  }
+}
+.older {
+  margin-top: var(--space-2);
+
+  /* a list item keeps the triangle that says it opens */
+  summary {
+    display: list-item;
+    min-height: var(--tap);
+    margin-bottom: var(--space-2);
+    padding-inline: var(--space-2);
+    line-height: var(--tap);
+    cursor: pointer;
+    font-size: var(--fs-sm);
+    font-weight: 700;
+  }
+}
+
 /* ------------------------------------------------------------- continue */
 @include up(md) {
   .runs {

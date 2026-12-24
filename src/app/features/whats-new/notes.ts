@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.23',
+    date: '2026-12-24',
+    en: [
+      'Week stamps: 3 week pass tasks earn bronze, 5 silver and 7 gold.',
+      'Find your stamps on the Play page, below the week pass.',
+    ],
+    de: [
+      'Wochen-Stempel: 3 Aufgaben im Wochenpass geben Bronze, 5 Silber und 7 Gold.',
+      'Deine Stempel findest du auf der Seite „Spielen“, unter dem Wochenpass.',
+    ],
+  },
+  {
     version: '3.6.21',
     date: '2026-12-24',
     en: [

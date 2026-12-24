@@ -1,6 +1,13 @@
 import { titleCase } from '../../core/ui/format';
 import { EMPTY_JOURNAL, JOURNAL_KEY, asJournal } from '../../game/progress/journal';
 import {
+  STAMPS_KEY,
+  asStamps,
+  stampRank,
+  weekMonday,
+  type StampRank,
+} from '../../game/progress/stamps';
+import {
   taskProgress,
   weekKey,
   weekStats,
@@ -10,6 +17,7 @@ import {
   type WeekTaskId,
 } from '../../game/progress/week';
 import type { Line, ReadContext } from './mode-status';
+import type { Peek } from './peek';
 
 interface TaskView {
   readonly text: string;
@@ -66,4 +74,32 @@ export function weekPass({ peek, day }: ReadContext): WeekPass {
     ...taskProgress(task, days),
   }));
   return { rows, done: rows.filter((row) => row.done).length };
+}
+
+/** The word and the number of stars of each stamp, so that the colour is never needed. */
+const STAMP_VIEWS: Readonly<Record<StampRank, { label: string; stars: number }>> = {
+  bronze: { label: 'Bronze stamp', stars: 1 },
+  silver: { label: 'Silver stamp', stars: 2 },
+  gold: { label: 'Gold stamp', stars: 3 },
+};
+
+export interface StampView {
+  readonly week: string;
+  readonly monday: string;
+  readonly rank: StampRank;
+  readonly label: string;
+  readonly stars: readonly number[];
+}
+
+/** The stored stamps, newest first. */
+export function weekStamps(peek: Peek): StampView[] {
+  return Object.entries(asStamps(peek(STAMPS_KEY)) ?? {})
+    .reverse()
+    .flatMap(([week, done]) => {
+      const rank = stampRank(done);
+      if (!rank) return [];
+      const { label, stars } = STAMP_VIEWS[rank];
+      const places = Array.from({ length: stars }, (_, i) => i);
+      return [{ week, monday: weekMonday(week), rank, label, stars: places }];
+    });
 }

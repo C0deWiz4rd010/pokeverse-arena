@@ -145,7 +145,7 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
     },
   },
   '/play': {
-    keywords: 'daily today week pass tasks continue resume modes games hub',
+    keywords: 'daily today week pass tasks my stamps continue resume modes games hub',
     home: {
       title: 'Play',
       text: "Today's challenges, your unfinished runs and every mode in one place.",
