@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { CryService } from '../../core/audio/cry.service';
 import { MusicService } from '../../core/audio/music.service';
 import { SfxService } from '../../core/audio/sfx.service';
@@ -26,6 +27,7 @@ import { SaveDataComponent } from './save-data';
   selector: 'pv-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
     TranslatePipe,
     PageHeaderComponent,
     IconComponent,

@@ -59,9 +59,6 @@ h2 {
   list-style: none;
 
   li {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
     padding: var(--space-3);
     border: 1px solid var(--glass-border);
     border-radius: var(--radius);
@@ -69,6 +66,37 @@ h2 {
   }
   .worn {
     border-color: var(--c1);
+  }
+}
+
+.earn {
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: var(--tap);
+    font-weight: 700;
+    cursor: pointer;
+
+    &::after {
+      content: '\25BE';
+      content: '\25BE' / '';
+    }
+  }
+  &[open] summary::after {
+    content: '\25B4';
+    content: '\25B4' / '';
+  }
+  ul {
+    width: fit-content;
+    margin: 0 auto;
+    padding-left: 1.2rem;
+    font-size: var(--fs-sm);
+    text-align: left;
+  }
+  li + li {
+    margin-top: var(--space-2);
   }
 }
 
@@ -94,44 +122,4 @@ h2 {
     width: 0.8rem;
     height: 0.8rem;
   }
-}
-
-.text {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 var(--space-3);
-
-  p {
-    margin: 0;
-  }
-}
-h3 {
-  margin: 0;
-  font-size: var(--fs-md);
-}
-.price,
-.state {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: var(--fs-sm);
-  font-weight: 700;
-}
-.price pv-icon {
-  color: var(--accent-3);
-}
-
-/* As high as the button, so the cards of a row keep one line. */
-.missing {
-  display: grid;
-  place-items: center;
-  min-height: var(--tap);
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-dim);
-}
-.btn {
-  min-height: var(--tap);
 }

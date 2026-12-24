@@ -119,13 +119,23 @@
   <h2 class="h">{{ 'Records' | t }}</h2>
   <div class="records">
     @for (r of records(); track r.label) {
-      <div class="record">
-        <span class="rec-icon"><pv-icon [name]="r.icon" /></span>
-        <span class="rec-val">{{ r.value | t }}</span>
-        <span class="rec-label">{{ r.label | t }}</span>
-      </div>
+      @if (r.link) {
+        <a class="record" [routerLink]="r.link">
+          <ng-container *ngTemplateOutlet="record; context: { $implicit: r }" />
+          <span class="rec-link">{{ 'Coin Shop' | t }} <span aria-hidden="true">→</span></span>
+        </a>
+      } @else {
+        <div class="record">
+          <ng-container *ngTemplateOutlet="record; context: { $implicit: r }" />
+        </div>
+      }
     }
   </div>
+  <ng-template #record let-r>
+    <span class="rec-icon"><pv-icon [name]="r.icon" /></span>
+    <span class="rec-val">{{ r.value | t }}</span>
+    <span class="rec-label">{{ r.label | t }}</span>
+  </ng-template>
 
   <a class="settings-card" routerLink="/diary">
     <span class="settings-icon" aria-hidden="true"><pv-icon name="clipboard-list" /></span>

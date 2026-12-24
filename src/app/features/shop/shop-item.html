@@ -1,0 +1,42 @@
+<ng-content />
+<div class="text">
+  <h3 [id]="item().id" tabindex="-1">{{ item().name | t }}</h3>
+  @if (worn()) {
+    <p class="state"><pv-icon name="check" /> {{ 'Worn' | t }}</p>
+  } @else if (owned()) {
+    <p class="state">{{ 'Yours' | t }}</p>
+  } @else {
+    <p class="price"><pv-icon name="gem" /> {{ '{0} coins' | t: [item().price | pvNumber] }}</p>
+  }
+</div>
+@if (!owned() && missing()) {
+  <p class="missing">
+    {{ missing() | tn: '{0} coin missing' : '{0} coins missing' : [missing() | pvNumber] }}
+  </p>
+}
+<div class="actions">
+  @if (!owned()) {
+    <button
+      type="button"
+      class="btn try"
+      [id]="item().id + ':try'"
+      [attr.aria-labelledby]="item().id + ':try ' + item().id"
+      (click)="tryOn.emit()"
+    >
+      {{ (trying() ? 'Stop trying' : 'Try it on') | t }}
+    </button>
+  }
+  <!-- One button for buy, wear and take off: it keeps the focus when the label changes. -->
+  @if (owned() || !missing()) {
+    <button
+      type="button"
+      class="btn act"
+      [class.btn-primary]="!owned()"
+      [id]="item().id + ':act'"
+      [attr.aria-labelledby]="item().id + ':act ' + item().id"
+      (click)="act()"
+    >
+      {{ (!owned() ? 'Buy' : worn() ? 'Take off' : 'Wear') | t }}
+    </button>
+  }
+</div>

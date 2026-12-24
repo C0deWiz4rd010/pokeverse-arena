@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.11 — 2026-12-24
+
+**Try a colour before you buy it**
+
+- Try a new colour on in the Coin Shop before you buy it.
+- The shop now tells you how to get coins.
+- You can reach the shop from your profile, from Settings, and after a climb or cup when you can afford something.
+
 ## v3.6.10 — 2026-12-24
 
 **Safety copies by themselves**

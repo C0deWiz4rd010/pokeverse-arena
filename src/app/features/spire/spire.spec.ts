@@ -1,5 +1,6 @@
 import { Component, input, output } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -75,6 +76,7 @@ describe('SpireComponent', () => {
   function configure(): void {
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         {
           provide: BattlerFactory,
           useValue: { buildBattler: (id: number) => Promise.resolve(mon(id)) },
@@ -204,6 +206,7 @@ describe('SpireComponent', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         {
           provide: BattlerFactory,
           useValue: { buildBattler: () => Promise.reject(new Error('offline')) },

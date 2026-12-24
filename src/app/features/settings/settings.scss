@@ -48,6 +48,11 @@
   letter-spacing: 0.05em;
 }
 
+.shop-link {
+  min-height: var(--tap);
+  margin-top: 0.8rem;
+}
+
 .feel .setting-row + .setting-row {
   margin-top: 0.6rem;
 }

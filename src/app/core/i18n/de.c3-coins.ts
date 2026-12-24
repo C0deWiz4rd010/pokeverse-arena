@@ -46,4 +46,12 @@ export const DE_C3_COINS: Readonly<Record<string, string>> = {
   'You already have {0}. Nothing was paid.': '{0} hast du schon. Du hast nichts bezahlt.',
   'You do not have enough coins. Nothing was bought.': 'Deine Münzen reichen nicht. Es wurde nichts gekauft.',
   'Could not be saved. Nothing was bought.': 'Das ließ sich nicht speichern. Es wurde nichts gekauft.',
+  'Try it on': 'Anprobieren',
+  'Stop trying': 'Anprobe beenden',
+  'How do I get coins?': 'Wie bekomme ich Münzen?',
+  'Solve the Daybook: 40 to 60 coins a day': 'Löse das Tagesheft: 40 bis 60 Münzen am Tag',
+  'Climb the Spire: your best climb of the day counts': 'Steig auf den Turm: Dein bester Aufstieg des Tages zählt',
+  'Play a cup: your best cup of the day counts': 'Spiel ein Turnier: Dein bestes Turnier des Tages zählt',
+  'Beat gyms and the Champion Gauntlet in the Arena': 'Besiege Arenen und den Champion-Gauntlet',
+  'Go to the Coin Shop': 'Zum Münzladen',
 };

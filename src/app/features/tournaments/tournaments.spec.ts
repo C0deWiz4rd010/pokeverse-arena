@@ -1,6 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { BattlerFactory } from '../../core/battle/battler-factory';
@@ -59,6 +60,7 @@ describe('TournamentsComponent', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         {
           provide: PokeApiClient,
           useValue: {
@@ -396,6 +398,7 @@ describe('TournamentsComponent', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         {
           provide: PokeApiClient,
           useValue: {

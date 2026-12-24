@@ -113,6 +113,42 @@ describe('ThemeService', () => {
     });
   });
 
+  describe('trying a colour on', () => {
+    it('shows it without saving, and puts the worn one back', () => {
+      const t = create();
+      t.setTheme('ember');
+      t.preview('moonlight');
+      expect(prop('--accent')).toBe('#d7def5');
+      expect([t.themeId(), t.previewId()]).toEqual(['ember', 'moonlight']);
+      expect(JSON.parse(localStorage.getItem('pv:theme:accent')!).data).toBe('ember');
+      expect(create().themeId()).toBe('ember');
+      expect(prop('--accent')).toBe('#ff9d55');
+    });
+
+    it('ends with null, and with a colour that is chosen', () => {
+      const t = create();
+      t.preview('peach');
+      t.preview(null);
+      expect(prop('--accent')).toBe('');
+      t.preview('peach');
+      t.setTheme('aurora');
+      expect(t.previewId()).toBeNull();
+      expect(prop('--accent')).toBe('');
+    });
+
+    it('stays when another tab buys something else, and ends when it buys this one', () => {
+      const t = create();
+      t.preview('peach');
+      own('lagoon');
+      appStore.handleStorageEvent({ key: 'pv:shop:owned' });
+      expect(prop('--accent')).toBe('#ffb59e');
+      own('peach');
+      appStore.handleStorageEvent({ key: 'pv:shop:owned' });
+      expect(t.previewId()).toBeNull();
+      expect(prop('--accent')).toBe('');
+    });
+  });
+
   // Accents are both text on the dark background and the ground under dark button text.
   it.each(ACCENT_THEMES.map((t) => [t.id, t] as const))('is easy to read: %s', (_id, t) => {
     const luminance = (hex: string) => {

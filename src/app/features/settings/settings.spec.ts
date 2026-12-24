@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MusicService } from '../../core/audio/music.service';
 import { SfxService } from '../../core/audio/sfx.service';
@@ -72,6 +73,7 @@ describe('SettingsComponent', () => {
     };
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         { provide: SfxService, useValue: sfx },
         { provide: MusicService, useValue: music },
         { provide: HapticsService, useValue: haptics },
@@ -110,6 +112,11 @@ describe('SettingsComponent', () => {
     const row = root().querySelector<HTMLButtonElement>('.music-row')!;
     expect(row.getAttribute('aria-describedby')).toBe('music-data-hint');
     expect(row.textContent).toContain('save data');
+  });
+
+  it('leads from the colours to the coin shop', async () => {
+    await mount();
+    expect(root().querySelector('.colours a')!.getAttribute('href')).toBe('/shop');
   });
 
   it('switches the single-key shortcuts off and on', async () => {

@@ -15,7 +15,9 @@ describe('ShopComponent', () => {
   const card = (id: string) => el().querySelector(`[data-item="accent:${id}"]`)!;
   const cardText = (id: string) =>
     [...card(id).querySelectorAll('h3, p, button')].map(text).join(' ');
-  const button = (id: string) => card(id).querySelector('button')!;
+  const button = (id: string) => card(id).querySelector<HTMLButtonElement>('.act')!;
+  const tryButton = (id: string) => card(id).querySelector<HTMLButtonElement>('.try')!;
+  const accent = () => document.documentElement.style.getPropertyValue('--accent');
   const themeId = () => TestBed.inject(ThemeService).themeId();
   const toasts = () =>
     TestBed.inject(ToastService)
@@ -34,6 +36,7 @@ describe('ShopComponent', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    document.documentElement.removeAttribute('style');
     appStore.write('arena:coins', 420);
   });
   afterEach(() => {
@@ -51,10 +54,10 @@ describe('ShopComponent', () => {
     expect(['lagoon', 'meadow', 'peach', 'moonlight'].map(cardText)).toEqual([
       'Lagoon Yours Wear',
       'Meadow Worn Take off',
-      'Peach 400 coins Buy',
-      'Moonlight 900 coins 500 coins missing',
+      'Peach 400 coins Try it on Buy',
+      'Moonlight 900 coins 500 coins missing Try it on',
     ]);
-    expect(card('moonlight').querySelector('button')).toBeNull();
+    expect(button('moonlight')).toBeNull();
   });
 
   it('asks before it buys, wears the colour at once and keeps the focus on the card', async () => {
@@ -69,7 +72,7 @@ describe('ShopComponent', () => {
     expect(appStore.read('shop:owned', null)).toEqual({ 'accent:lagoon': 150 });
     expect(cardText('lagoon')).toBe('Lagoon Worn Take off');
     expect(text(el().querySelector('.balance'))).toBe('You have 270 coins');
-    expect(cardText('peach')).toBe('Peach 400 coins 130 coins missing');
+    expect(cardText('peach')).toBe('Peach 400 coins 130 coins missing Try it on');
     expect(themeId()).toBe('lagoon');
     expect(toasts()).toEqual(['Lagoon is yours now!']);
     expect(document.activeElement).toBe(button('lagoon'));
@@ -80,7 +83,7 @@ describe('ShopComponent', () => {
     button('lagoon').click();
     await answer(false);
     expect(appStore.read('shop:owned', null)).toBeNull();
-    expect(cardText('lagoon')).toBe('Lagoon 150 coins Buy');
+    expect(cardText('lagoon')).toBe('Lagoon 150 coins Try it on Buy');
     expect(toasts()).toEqual([]);
   });
 
@@ -105,9 +108,33 @@ describe('ShopComponent', () => {
     await answer(true);
     expect(appStore.read('shop:owned', null)).toEqual({ 'accent:lagoon': 150 });
     expect(toasts()).toEqual(['You do not have enough coins. Nothing was bought.']);
-    expect(cardText('peach')).toBe('Peach 400 coins 130 coins missing');
+    expect(cardText('peach')).toBe('Peach 400 coins 130 coins missing Try it on');
     expect(document.activeElement).toBe(card('peach').querySelector('h3'));
     expect(themeId()).toBe('aurora');
+  });
+
+  it('keeps the focus on the card when a purchase in another tab takes its button away', async () => {
+    const buyElsewhere = async (owned: Record<string, number>): Promise<void> => {
+      appStore.write('shop:owned', owned);
+      appStore.handleStorageEvent({ key: 'pv:shop:owned' });
+      await fixture.whenStable();
+    };
+    await mount();
+    tryButton('peach').focus();
+    tryButton('peach').click();
+    await fixture.whenStable();
+    await buyElsewhere({ 'accent:peach': 100 });
+    expect(cardText('peach')).toBe('Peach Yours Wear');
+    expect(document.activeElement).toBe(button('peach'));
+    // The coins are gone, and with them the button to buy it.
+    button('lagoon').focus();
+    await buyElsewhere({ 'accent:peach': 400 });
+    expect(button('lagoon')).toBeNull();
+    expect(document.activeElement).toBe(card('lagoon').querySelector('h3'));
+    // A button that stays keeps the focus.
+    tryButton('orchid').focus();
+    await buyElsewhere({ 'accent:peach': 410 });
+    expect(document.activeElement).toBe(tryButton('orchid'));
   });
 
   it('says so when it cannot be saved', async () => {
@@ -118,8 +145,56 @@ describe('ShopComponent', () => {
     });
     await answer(true);
     expect(toasts()).toContain('Could not be saved. Nothing was bought.');
-    expect(cardText('lagoon')).toBe('Lagoon 150 coins Buy');
+    expect(cardText('lagoon')).toBe('Lagoon 150 coins Try it on Buy');
     expect(themeId()).toBe('aurora');
+  });
+
+  it('shows a colour on trial without saving it, one at a time', async () => {
+    await mount();
+    tryButton('moonlight').click();
+    await fixture.whenStable();
+    expect(accent()).toBe('#d7def5');
+    expect(themeId()).toBe('aurora');
+    expect(text(tryButton('moonlight'))).toBe('Stop trying');
+    tryButton('peach').click();
+    await fixture.whenStable();
+    expect(accent()).toBe('#ffb59e');
+    expect(text(tryButton('moonlight'))).toBe('Try it on');
+    tryButton('peach').click();
+    expect(accent()).toBe('');
+    expect(localStorage.getItem('pv:theme:accent')).toBeNull();
+  });
+
+  it('takes the trial off when the page is left', async () => {
+    appStore.write('shop:owned', { 'accent:meadow': 150 });
+    TestBed.inject(ThemeService).setTheme('meadow');
+    await mount();
+    tryButton('lagoon').click();
+    expect(accent()).toBe('#4fe3d0');
+    fixture.destroy();
+    expect(accent()).toBe('#b9e86b');
+  });
+
+  it('keeps the trial after "Cancel" and ends it with the purchase', async () => {
+    await mount();
+    tryButton('lagoon').click();
+    button('lagoon').click();
+    await answer(false);
+    expect(accent()).toBe('#4fe3d0');
+    button('lagoon').click();
+    await answer(true);
+    expect(themeId()).toBe('lagoon');
+    expect(TestBed.inject(ThemeService).previewId()).toBeNull();
+    expect(tryButton('lagoon')).toBeNull();
+  });
+
+  it('tells how to get coins, closed at first', async () => {
+    await mount();
+    const earn = el().querySelector('details')!;
+    expect(earn.open).toBe(false);
+    expect(text(earn.querySelector('summary'))).toBe('How do I get coins?');
+    for (const line of earn.querySelectorAll('li')) expect(DE[text(line)]).toBeTruthy();
+    expect(earn.querySelectorAll('li')).toHaveLength(4);
   });
 
   // The names reach the pipe as data, so the i18n check does not see them.

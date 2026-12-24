@@ -45,11 +45,13 @@ import {
   TranslatePartsPipe,
 } from '../../core/i18n/i18n.pipes';
 import { SpeciesNamePipe } from '../../core/api/species-names';
+import { ShopLinkComponent } from '../shop/shop-link';
 
 @Component({
   selector: 'pv-tournaments',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ShopLinkComponent,
     TranslatePipe,
     NgTemplateOutlet,
     TournamentMatchComponent,

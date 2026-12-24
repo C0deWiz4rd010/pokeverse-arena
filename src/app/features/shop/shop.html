@@ -14,6 +14,15 @@
       }}
     </p>
     <p class="fair">{{ 'Only looks. Nothing here makes you stronger.' | t }}</p>
+    <details class="earn">
+      <summary>{{ 'How do I get coins?' | t }}</summary>
+      <ul>
+        <li>{{ 'Solve the Daybook: 40 to 60 coins a day' | t }}</li>
+        <li>{{ 'Climb the Spire: your best climb of the day counts' | t }}</li>
+        <li>{{ 'Play a cup: your best cup of the day counts' | t }}</li>
+        <li>{{ 'Beat gyms and the Champion Gauntlet in the Arena' | t }}</li>
+      </ul>
+    </details>
   </div>
 
   <div class="head">
@@ -24,44 +33,24 @@
     @for (c of cards(); track c.item.id) {
       <li
         [attr.data-item]="c.item.id"
-        [class.worn]="c.state === 'worn'"
+        [class.worn]="c.worn"
         [style.--c1]="c.theme.accent"
         [style.--c2]="c.theme.accent2"
         [style.--c3]="c.theme.accent3"
       >
-        <span class="look" aria-hidden="true"><span></span><span></span></span>
-        <div class="text">
-          <h3 [id]="c.item.id" tabindex="-1">{{ c.item.name | t }}</h3>
-          @switch (c.state) {
-            @case ('worn') {
-              <p class="state"><pv-icon name="check" /> {{ 'Worn' | t }}</p>
-            }
-            @case ('owned') {
-              <p class="state">{{ 'Yours' | t }}</p>
-            }
-            @default {
-              <p class="price">
-                <pv-icon name="gem" /> {{ '{0} coins' | t: [c.item.price | pvNumber] }}
-              </p>
-            }
-          }
-        </div>
-        @if (c.state === 'short') {
-          <p class="missing">
-            {{ c.missing | tn: '{0} coin missing' : '{0} coins missing' : [c.missing | pvNumber] }}
-          </p>
-        } @else {
-          <button
-            type="button"
-            class="btn"
-            [class.btn-primary]="c.state === 'affordable'"
-            [id]="c.item.id + ':act'"
-            [attr.aria-labelledby]="c.item.id + ':act ' + c.item.id"
-            (click)="act(c)"
-          >
-            {{ (c.state === 'affordable' ? 'Buy' : c.state === 'worn' ? 'Take off' : 'Wear') | t }}
-          </button>
-        }
+        <pv-shop-item
+          [item]="c.item"
+          [balance]="shop.wallet().balance"
+          [owned]="c.owned"
+          [worn]="c.worn"
+          [trying]="theme.previewId() === c.theme.id"
+          (buy)="buy(c)"
+          (wear)="theme.setTheme(c.theme.id)"
+          (takeOff)="takeOff()"
+          (tryOn)="tryOn(c)"
+        >
+          <span class="look" aria-hidden="true"><span></span><span></span></span>
+        </pv-shop-item>
       </li>
     }
   </ul>

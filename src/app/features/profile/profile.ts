@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ProfileService } from './profile.service';
@@ -24,7 +25,7 @@ const MAX_ASCENSION = 10;
 @Component({
   selector: 'pv-profile',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, TranslatePipe, PageHeaderComponent, IconComponent],
+  imports: [NgTemplateOutlet, RouterLink, TranslatePipe, PageHeaderComponent, IconComponent],
   templateUrl: './profile.html',
   styleUrl: './profile.scss',
 })
@@ -54,6 +55,7 @@ export class ProfileComponent {
         icon: 'gem' as const,
         label: 'Coins banked',
         value: this.i18n.t('{0} coins', [trNum(s.balance)]),
+        link: '/shop',
       },
       { icon: 'clipboard-list' as const, label: 'Tournament runs', value: `${s.tournamentRuns}` },
       { icon: 'map' as const, label: 'Adventure badges', value: `${s.adventureBadges}` },

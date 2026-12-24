@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { appStore } from '../../core/storage/envelope-store';
-import { SHOP_ITEMS, buyItem } from './catalog';
+import { SHOP_ITEMS, buyItem, canBuySomething } from './catalog';
 import { asOwned, ownsItem, readOwned, spentOn } from './owned';
 
 describe('owned items', () => {
@@ -39,6 +39,14 @@ describe('coin shop catalogue', () => {
   it('has unique ids and only the three price steps', () => {
     expect(new Set(SHOP_ITEMS.map((i) => i.id)).size).toBe(SHOP_ITEMS.length);
     for (const i of SHOP_ITEMS) expect([150, 400, 900]).toContain(i.price);
+  });
+
+  it('knows whether the coins are enough for something not owned yet', () => {
+    expect(canBuySomething({}, 149)).toBe(false);
+    expect(canBuySomething({}, 150)).toBe(true);
+    expect(canBuySomething({ 'accent:lagoon': 150, 'accent:meadow': 150 }, 399)).toBe(false);
+    const all = Object.fromEntries(SHOP_ITEMS.map((i) => [i.id, i.price]));
+    expect(canBuySomething(all, 9999)).toBe(false);
   });
 
   it('sells an item once, for exactly its price', () => {

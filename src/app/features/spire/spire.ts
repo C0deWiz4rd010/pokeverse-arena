@@ -20,11 +20,13 @@ import { trNum } from '../../core/i18n/i18n-params';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { LocaleNumberPipe, LocalePercentPipe, PluralPipe } from '../../core/i18n/i18n.pipes';
 import { SpeciesNamePipe } from '../../core/api/species-names';
+import { ShopLinkComponent } from '../shop/shop-link';
 
 @Component({
   selector: 'pv-spire',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ShopLinkComponent,
     NgTemplateOutlet,
     TranslatePipe,
     PageHeaderComponent,

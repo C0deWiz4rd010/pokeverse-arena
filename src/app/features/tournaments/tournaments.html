@@ -252,6 +252,7 @@
             }
           }
           <button class="btn" type="button" (click)="restart()">{{ 'New tournament' | t }}</button>
+          <pv-shop-link />
         </div>
       } @else if (svc.currentMatchSetup(); as setup) {
         <div class="cta" [class.rival-up]="foeIsRival()">

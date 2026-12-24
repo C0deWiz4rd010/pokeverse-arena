@@ -145,6 +145,7 @@
         </p>
         <ng-container [ngTemplateOutlet]="payout" />
         <button class="btn" type="button" (click)="svc.backToHub()">{{ 'Return' | t }}</button>
+        <pv-shop-link />
       </div>
     }
     @case ('lost') {
@@ -159,6 +160,7 @@
           {{ 'The climb ends here — but your records stand. Try a new run.' | t }}
         </p>
         <button class="btn" type="button" (click)="svc.backToHub()">{{ 'Return' | t }}</button>
+        <pv-shop-link />
       </div>
     }
 

@@ -32,3 +32,8 @@ export function buyItem(owned: OwnedItems, id: string, balance: number): BuyResu
   if (balance < item.price) return { ok: false, why: 'coins' };
   return { ok: true, owned: { ...owned, [id]: item.price } };
 }
+
+/** True when `balance` coins are enough for something that is not owned yet. */
+export function canBuySomething(owned: OwnedItems, balance: number): boolean {
+  return SHOP_ITEMS.some((i) => !ownsItem(owned, i.id) && balance >= i.price);
+}

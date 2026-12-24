@@ -93,6 +93,15 @@ describe('ProfileComponent', () => {
     expect(root().querySelector('.ring-label strong')!.textContent).toContain('%');
   });
 
+  it('leads from the coins record to the coin shop', async () => {
+    await mount();
+    const links = root().querySelectorAll('a.record');
+    expect(links).toHaveLength(1);
+    expect(links[0]!.getAttribute('href')).toBe('/shop');
+    expect(links[0]!.textContent).toContain('Coins banked');
+    expect(links[0]!.textContent).toContain('Coin Shop');
+  });
+
   it('measures mastery against the real maxima (Spire 15 floors, ascension 10)', async () => {
     TestBed.inject(SaveService).write('spire:meta', {
       bestDepth: 12,

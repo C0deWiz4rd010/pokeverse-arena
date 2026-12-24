@@ -93,16 +93,27 @@ export class ThemeService {
     () => this.choices().find((t) => t.id === this.chosen()) ?? ACCENT_THEMES[0]!,
   );
   readonly themeId = computed(() => this.current().id);
+  /** Tried on in the coin shop: shown instead of the worn palette, and never saved. */
+  private readonly previewed = signal<AccentTheme | null>(null);
+  readonly previewId = computed(() => this.previewed()?.id ?? null);
 
   constructor() {
-    this.applyToDom(this.current());
+    this.paint();
     this.save.onExternalChange(SHOP_OWNED_KEY, () => this.refreshOwned());
   }
 
   /** Read the purchases again, after buying something here or in another tab. */
   refreshOwned(): void {
     this.owned.set(readOwned(this.save));
-    this.applyToDom(this.current());
+    // What was tried on and is owned now needs no preview: the shop offers to wear it instead.
+    if (this.choices().some((t) => t.id === this.previewId())) this.previewed.set(null);
+    this.paint();
+  }
+
+  /** Try palette `id` on without saving it; `null` shows the worn one again. */
+  preview(id: string | null): void {
+    this.previewed.set(ACCENT_THEMES.find((t) => t.id === id) ?? null);
+    this.paint();
   }
 
   /** Wear palette `id`; unknown ones and ones that were not bought are refused. */
@@ -110,10 +121,12 @@ export class ThemeService {
     if (!this.choices().some((t) => t.id === id)) return;
     this.chosen.set(id);
     this.save.write(KEY, id);
-    this.applyToDom(this.current());
+    this.previewed.set(null);
+    this.paint();
   }
 
-  private applyToDom(theme: AccentTheme): void {
+  private paint(): void {
+    const theme = this.previewed() ?? this.current();
     const root = document.documentElement.style;
     if (theme.id === DEFAULT_THEME) {
       // Default palette lives in theme.scss — drop the overrides entirely.
