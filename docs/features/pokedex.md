@@ -6,8 +6,9 @@ Browse all ~1025 Pokémon with instant search, filtering, a quick view, comparis
 
 - Shows a grid of cards (official artwork, type badges, dex number) with **infinite scroll**: 48 entries are revealed at a time as the sentinel scrolls into view.
 - **Search** matches name, `#id` / bare id, an id range (`#1-151`) or a type name.
-- **Filters**: multi-select type chips with an Any/All (OR/AND) switch (shown once two or more types are selected), a generation select (1-9), and a favourites-only toggle. A badge on the Filter button counts active filters; on phones the filter panel starts collapsed.
-- **Sort**: # lowest, # highest, name A-Z, generation, type, favourites, shuffle.
+- **Filters**: multi-select type chips with an Any/All (OR/AND) switch (shown once two or more types are selected), a generation select (1-9), a favourites-only toggle and "Started, not finished" (1 to 4 research stars). A badge on the Filter button counts active filters; on phones the filter panel starts collapsed.
+- **Sort**: # lowest, # highest, name A-Z, generation, type, favourites, research stars, shuffle.
+- **Research stars**: a card with stars shows a chip with their number, with a crown at five. The page header counts the fully researched species (phones hide its subtitle, so the count has its own line there). `PokedexService` computes the stars of all species in one map (`starCounts` in `game/progress/species.ts`), so no card reads the storage.
 - **View modes**: Gallery, Compact, List. Sort, view and shiny mode persist; the rest of the state is carried in the URL.
 - **Shiny mode** toggle (also key `s`) swaps card and quick-view art to shiny artwork. A mute toggle controls Pokémon cries.
 - **Favourites and caught**: a heart on every card (persisted), and a check mark for species caught in the World expedition. A progress HUD shows favourite and caught counts plus per-generation pips; clicking a generation filters to it.
@@ -41,7 +42,7 @@ Browse all ~1025 Pokémon with instant search, filtering, a quick view, comparis
 2. `enrichIndex()` then fetches the 18 type lists and 9 generation lists (cache-first, about 27 calls) and stamps every entry with `types` and `gen`. It is non-fatal: without it the grid works but has no badges, type filter or generation filter; a hint shows while it runs.
 3. `filtered` is a `computed` that runs `applyDexFilters` and `sortDex` over the in-memory index; `visible` slices it to the page size. Changing any filter resets paging to 48. Shuffle uses a seeded RNG, so the order is stable across re-renders.
 4. The sentinel is observed inside an `effect` with an `onCleanup` that disconnects the `IntersectionObserver`, so it re-attaches whenever the list re-renders.
-5. URL sync: `restoreFromUrl()` reads `q`, `types`, `mode`, `gen`, `sort`, `view`, `shiny`, `fav` once at start; an `effect` writes them back with `replaceUrl` (defaults omitted).
+5. URL sync: `restoreFromUrl()` reads `q`, `types`, `mode`, `gen`, `sort`, `view`, `shiny`, `fav`, `unfinished` once at start; an `effect` writes them back with `replaceUrl` (defaults omitted).
 6. Persistence goes through `SaveService` (`pv:` envelopes): `pokedex:sort`, `pokedex:view`, `pokedex:shiny`, `pokedex:favorites`. The caught set (written by World Explorer) is read once at startup with `SaveService.read('world:caught')`, so both features share the same `pv:world:caught` entry; the Pokédex only reads it.
 7. Quick view, compare and showcase call `PokedexDetailService.load`, which caches mapped view-models and dedupes in-flight requests; the species call is optional flavour and failure is ignored.
 

@@ -94,6 +94,25 @@ describe('filtering', () => {
   });
 });
 
+describe('research stars', () => {
+  const STARS = new Map([
+    [4, 2],
+    [25, 5],
+    [133, 4],
+  ]);
+  const stars = (id: number) => STARS.get(id) ?? 0;
+
+  it('keeps only species that are started and not finished', () => {
+    const out = applyDexFilters(DEX, crit({ unfinishedOnly: true, stars }));
+    expect(out.map((x) => x.id)).toEqual([4, 133]);
+  });
+
+  it('sorts the most stars first, then by number', () => {
+    const out = sortDex(DEX, 'research', new Set(), 0, undefined, undefined, stars);
+    expect(out.map((x) => x.id)).toEqual([25, 133, 4, 1, 7, 152]);
+  });
+});
+
 describe('sorting', () => {
   it('sorts by id, id-desc, name, gen and favourites', () => {
     expect(sortDex(DEX, 'id-desc', new Set())[0]!.id).toBe(152);
@@ -109,6 +128,7 @@ describe('sorting', () => {
 describe('coercion helpers', () => {
   it('coerces sort/view and parses types', () => {
     expect(asSort('name')).toBe('name');
+    expect(asSort('research')).toBe('research');
     expect(asSort('bogus')).toBe('id');
     expect(asView('list')).toBe('list');
     expect(asView(null)).toBe('gallery');

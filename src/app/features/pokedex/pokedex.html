@@ -3,10 +3,20 @@
     icon="book"
     [title]="'Pokédex' | t"
     [subtitle]="
-      '{0} of {1} Pokémon · search, filter and dive in.'
-        | t: [store.total() | pvNumber, store.count() | pvNumber]
+      ('{0} of {1} Pokémon · search, filter and dive in.'
+        | t: [store.total() | pvNumber, store.count() | pvNumber]) +
+      (store.researchedCount()
+        ? ' · ' + ('{0} Pokémon fully researched' | t: [store.researchedCount() | pvNumber])
+        : '')
     "
   />
+  @if (store.researchedCount()) {
+    <!-- Phones hide the subtitle of the page header, so the count gets its own line there. -->
+    <p class="researched">
+      <pv-icon name="crown" />
+      {{ '{0} Pokémon fully researched' | t: [store.researchedCount() | pvNumber] }}
+    </p>
+  }
 
   @if (filtersOpen()) {
     <div class="dex-hud glass">
@@ -170,6 +180,15 @@
         >
           <pv-icon name="heart" /> {{ store.favorites().size }}
         </button>
+        <button
+          class="btn toggle unfinished-filter"
+          type="button"
+          [class.on]="store.unfinishedOnly()"
+          [attr.aria-pressed]="store.unfinishedOnly()"
+          (click)="store.toggleUnfinishedOnly()"
+        >
+          <pv-icon name="star" /> {{ 'Started, not finished' | t }}
+        </button>
         @if (store.activeFilterCount() > 0) {
           <button class="btn clear" type="button" (click)="clear()">{{ 'Reset' | t }}</button>
         }
@@ -279,6 +298,7 @@
           [layout]="store.view()"
           [favorite]="store.isFavorite(entry.id)"
           [caught]="store.isCaught(entry.id)"
+          [stars]="store.starsOf(entry.id)"
           [inCompare]="store.inCompare(entry.id)"
           (quickview)="openQuickview($event)"
           (favoriteToggle)="onFavorite($event)"

@@ -5,6 +5,8 @@
   display: block;
   content-visibility: auto;
   contain-intrinsic-size: auto 230px;
+  /* A list row lays itself out by its own width: two rows share the line from 768px up. */
+  container-type: inline-size;
   /* Paint containment would clip the hover lift and glow; give them room. */
   overflow-clip-margin: 48px;
 }
@@ -147,6 +149,26 @@
 .dot.caught {
   color: #0b0a1f;
   background: #5be08a;
+}
+/* Top left, under the number, in the free corner above the artwork. */
+.stars {
+  position: absolute;
+  z-index: 2;
+  top: 1.85rem;
+  left: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid color-mix(in srgb, var(--accent-3) 60%, transparent);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--accent-3);
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 .fav-btn {
   position: absolute;
@@ -465,6 +487,12 @@
   gap: 0.35rem;
   flex: none;
 }
+/* In the row the chip would squeeze the name: it sits under the picture instead. */
+.card.list .stars {
+  top: auto;
+  bottom: 0.2rem;
+  left: 0.5rem;
+}
 .card.list .dot,
 .card.list .fav-btn,
 .card.list .info,
@@ -473,8 +501,8 @@
   inset: auto;
 }
 
-/* phones: types and number move under the name, so the three actions keep their room */
-@include below(sm) {
+/* narrow rows: types and number move under the name, so the three actions keep their room */
+@container (max-width: 35rem) {
   .card.list {
     gap: 0.35rem;
     padding-inline: 0.5rem 0.35rem;

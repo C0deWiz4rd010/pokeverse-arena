@@ -467,6 +467,30 @@ describe('PokedexComponent', () => {
       expect(q('.hud-stat.caught strong')?.textContent).toBe('2');
     });
 
+    it('shows research stars, sorts by them and filters the unfinished ones', async () => {
+      localStorage.setItem('pv:world:caught', JSON.stringify({ v: 1, data: [4, 25] }));
+      localStorage.setItem(
+        'pv:progress:species',
+        JSON.stringify({ v: 1, data: { 25: [0, 9, 5] } }),
+      );
+      const { q, qa, names, settle, store, fixture, goTo } = await setup();
+      await settle();
+      expect(qa('.card .stars').map((n) => n.textContent?.trim())).toEqual(['★ 2', '★ 5']);
+      // In the subtitle, and on a line of its own for phones, which hide the subtitle.
+      expect(q('pv-page-header')?.textContent).toContain('1 Pokémon fully researched');
+      expect(q('.researched')?.textContent?.trim()).toBe('1 Pokémon fully researched');
+      store.setSort('research');
+      fixture.detectChanges();
+      expect(names().slice(0, 2)).toEqual(['Pikachu', 'Charmander']);
+      q('.unfinished-filter')!.click();
+      fixture.detectChanges();
+      expect(names()).toEqual(['Charmander']);
+      expect(q('.unfinished-filter')?.getAttribute('aria-pressed')).toBe('true');
+      // A link without the filter switches it off again.
+      goTo({});
+      expect(names()).toHaveLength(4);
+    });
+
     it('fills the generation pip bars from caught progress', async () => {
       localStorage.setItem('pv:world:caught', JSON.stringify({ v: 1, data: [1] }));
       const { qa, settle, enriched } = await setup();

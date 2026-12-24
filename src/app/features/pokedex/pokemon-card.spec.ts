@@ -102,6 +102,17 @@ describe('PokemonCardComponent', () => {
     expect((await setup({ caught: true })).el.querySelector('.dot.caught')).not.toBeNull();
   });
 
+  it('shows the research stars as a named chip, with a crown when all are earned', async () => {
+    expect((await setup()).el.querySelector('.stars')).toBeNull();
+    TestBed.resetTestingModule();
+    const some = (await setup({ stars: 3 })).el.querySelector('.stars')!;
+    expect(some.textContent?.trim()).toBe('★ 3');
+    expect(some.getAttribute('aria-label')).toBe('3 of 5 stars');
+    expect(some.querySelector('pv-icon')).toBeNull();
+    TestBed.resetTestingModule();
+    expect((await setup({ stars: 5 })).el.querySelector('.stars pv-icon')).not.toBeNull();
+  });
+
   it('emits favourite, compare and quickview without navigating', async () => {
     const { fixture, el } = await setup();
     const cmp = fixture.componentInstance;

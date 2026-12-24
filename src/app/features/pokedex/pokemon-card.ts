@@ -21,6 +21,7 @@ import { TypeBadgeComponent } from '../../core/ui/type-badge/type-badge';
 import { IconComponent } from '../../core/ui/icon/icon';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { STAR_COUNT } from '../../game/progress/species';
 
 const REDUCED_MOTION =
   typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -123,6 +124,14 @@ export interface QuickviewRequest {
         }
       </a>
 
+      @if (stars(); as n) {
+        <span class="stars" role="img" [attr.aria-label]="'{0} of {1} stars' | t: [n, maxStars]">
+          @if (n >= maxStars) {
+            <pv-icon name="crown" />
+          }
+          ★ {{ n }}
+        </span>
+      }
       @if (caught()) {
         <span
           class="dot caught"
@@ -175,10 +184,13 @@ export class PokemonCardComponent {
   readonly favorite = input<boolean>(false);
   readonly caught = input<boolean>(false);
   readonly inCompare = input<boolean>(false);
+  /** Research stars earned; no chip without any. */
+  readonly stars = input(0);
   readonly quickview = output<QuickviewRequest>();
   readonly favoriteToggle = output<number>();
   readonly compareToggle = output<number>();
 
+  protected readonly maxStars = STAR_COUNT;
   protected readonly loaded = signal(false);
   private readonly near = signal(false);
   protected eager = () => this.index() < EAGER_CARDS;

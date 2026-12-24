@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { battleReport } from './events';
-import { EVOLVED, SEEN, addToSpecies, asSpeciesLog, starsOf, type SpeciesRec } from './species';
+import {
+  EVOLVED,
+  SEEN,
+  addToSpecies,
+  asSpeciesLog,
+  starCounts,
+  starsOf,
+  type SpeciesRec,
+} from './species';
 
 const battle = (won: boolean, used: number[], foes: number[]) =>
   battleReport({
@@ -83,5 +91,18 @@ describe('research stars', () => {
     expect(trained([0, 4, 2])).toMatchObject({ have: 2, need: 5 });
     expect(trained([0, 40, 30])).toMatchObject({ have: 5, need: 5 });
     expect(trained([EVOLVED, 1, 1])).toMatchObject({ have: 5, need: 5 });
+  });
+});
+
+describe('starCounts', () => {
+  it('counts the stars of every known or caught species and leaves out the rest', () => {
+    const counts = starCounts({ 6: [SEEN, 0, 0], 25: [0, 9, 5] }, new Set([25, 150]));
+    expect(counts).toEqual(
+      new Map([
+        [6, 1],
+        [25, 5],
+        [150, 2],
+      ]),
+    );
   });
 });

@@ -7,8 +7,9 @@ import { SeededRng } from '../../core/utils/rng';
 import type { PokedexEntry } from '../../core/models/pokemon.model';
 import { isPokemonType, type PokemonType } from '../../core/utils/type-chart';
 import { bestMatchRank, normalizePokemonQuery } from '../../core/utils/search';
+import { STAR_COUNT } from '../../game/progress/species';
 
-export type DexSort = 'id' | 'id-desc' | 'name' | 'gen' | 'type' | 'fav' | 'random';
+export type DexSort = 'id' | 'id-desc' | 'name' | 'gen' | 'type' | 'fav' | 'research' | 'random';
 export type DexView = 'gallery' | 'compact' | 'list';
 export type TypeMode = 'or' | 'and';
 
@@ -19,6 +20,10 @@ export interface DexCriteria {
   readonly gen: number | null;
   readonly favOnly: boolean;
   readonly favorites: ReadonlySet<number>;
+  /** Only species with some research stars, but not all of them. */
+  readonly unfinishedOnly?: boolean;
+  /** Research stars earned by a species; none when left out. */
+  readonly stars?: (id: number) => number;
   /** Extra normalised name keys per dex id (the German name), see `SpeciesNamesService`. */
   readonly aliases?: (id: number) => readonly string[];
   /** The type label shown in the UI ("Feuer"), so a type search works in every language. */
@@ -66,11 +71,16 @@ export function matchesQuery(
   );
 }
 
+function isUnfinished(stars: number): boolean {
+  return stars > 0 && stars < STAR_COUNT;
+}
+
 /** Apply every active filter to the index. */
 export function applyDexFilters(index: readonly PokedexEntry[], c: DexCriteria): PokedexEntry[] {
   return index.filter((e) => {
     if (c.favOnly && !c.favorites.has(e.id)) return false;
     if (c.gen != null && e.gen !== c.gen) return false;
+    if (c.unfinishedOnly && !isUnfinished(c.stars?.(e.id) ?? 0)) return false;
     if (c.types.length) {
       const ok =
         c.typeMode === 'and'
@@ -94,6 +104,7 @@ export function sortDex(
   seed = 0,
   nameOf: (e: PokedexEntry) => string = (e) => e.name,
   locale?: string,
+  stars: (id: number) => number = () => 0,
 ): PokedexEntry[] {
   const out = [...entries];
   switch (sort) {
@@ -113,6 +124,8 @@ export function sortDex(
       return out.sort(
         (a, b) => Number(favorites.has(b.id)) - Number(favorites.has(a.id)) || a.id - b.id,
       );
+    case 'research':
+      return out.sort((a, b) => stars(b.id) - stars(a.id) || a.id - b.id);
     case 'random':
       return new SeededRng(`dex-${seed}`).shuffle(out);
     default:
@@ -122,7 +135,7 @@ export function sortDex(
 
 /** Coerce an arbitrary string to a known sort id (for URL/state restore). */
 export function asSort(value: string | null): DexSort {
-  const all: DexSort[] = ['id', 'id-desc', 'name', 'gen', 'type', 'fav', 'random'];
+  const all: DexSort[] = ['id', 'id-desc', 'name', 'gen', 'type', 'fav', 'research', 'random'];
   return all.includes(value as DexSort) ? (value as DexSort) : 'id';
 }
 

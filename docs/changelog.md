@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.16 — 2026-12-24
+
+**Research stars in the Pokédex**
+
+- The Pokédex now shows the research stars on every card, with a crown for five stars.
+- You can sort by research stars and show only Pokémon you started but have not finished.
+- The top of the Pokédex counts your fully researched Pokémon.
+- In the list view, names and types no longer cover each other on tablets.
+
 ## v3.6.15 — 2026-12-24
 
 **Battle help when you want it**

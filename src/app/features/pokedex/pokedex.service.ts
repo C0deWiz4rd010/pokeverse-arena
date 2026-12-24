@@ -12,6 +12,8 @@ import { DEX_INDEX_LOADER } from '../../core/api/dex-index';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { titleCase } from '../../core/ui/format';
 import { GENERATION_COUNT, generationOfDexId } from '../../core/utils/dex';
+import { SPECIES_KEY, STAR_COUNT, starCounts } from '../../game/progress/species';
+import { readSpecies } from '../../game/progress/store';
 import {
   applyDexFilters,
   asSort,
@@ -71,6 +73,13 @@ export class PokedexService {
   readonly favorites = signal<ReadonlySet<number>>(new Set(this.readIds('pokedex:favorites')));
   /** The living dex — the one shared collection signal every mode registers its catches in. */
   readonly caught = this.collection.caught;
+  readonly unfinishedOnly = signal(false);
+  private readonly speciesLog = signal(readSpecies(this.save));
+  /** Research stars of every species at once, so that no card reads the storage itself. */
+  private readonly stars = computed(() => starCounts(this.speciesLog(), this.caught()));
+  readonly researchedCount = computed(
+    () => [...this.stars().values()].filter((n) => n === STAR_COUNT).length,
+  );
   private readonly shuffleSeed = signal(0);
   private readonly visibleCount = signal(PAGE_SIZE);
 
@@ -82,6 +91,8 @@ export class PokedexService {
   /** Entries matching every active filter, then sorted. */
   readonly filtered = computed<PokedexEntry[]>(() => {
     const german = this.i18n.isGerman();
+    // Read only when a filter or the sort asks, so new stars do not rebuild other lists.
+    const stars = (id: number) => this.starsOf(id);
     const list = applyDexFilters(this.index(), {
       query: this.query(),
       types: [...this.typeFilters()],
@@ -89,6 +100,8 @@ export class PokedexService {
       gen: this.generationFilter(),
       favOnly: this.favOnly(),
       favorites: this.favorites(),
+      unfinishedOnly: this.unfinishedOnly(),
+      stars,
       aliases: (id) => this.species.searchKeys(id),
       typeLabel: (type) => this.i18n.t(titleCase(type)),
     });
@@ -100,6 +113,7 @@ export class PokedexService {
       this.shuffleSeed(),
       german ? (e) => this.species.name(e.name) : undefined,
       german ? 'de' : undefined,
+      stars,
     );
   });
 
@@ -111,6 +125,7 @@ export class PokedexService {
     this.save.onExternalChange('pokedex:favorites', () =>
       this.favorites.set(new Set(this.readIds('pokedex:favorites'))),
     );
+    this.save.onExternalChange(SPECIES_KEY, () => this.speciesLog.set(readSpecies(this.save)));
     // Back online: finish a type enrichment that failed while offline.
     if (typeof window !== 'undefined') {
       const online = () => {
@@ -125,9 +140,14 @@ export class PokedexService {
     return this.save.read<number[]>(key, [], asIdList);
   }
 
-  /** Re-read catches made elsewhere in this session (pages call it when they open). */
+  /** Re-read catches and research made elsewhere in this session (pages call it on open). */
   refreshCollection(): void {
     this.collection.refresh();
+    this.speciesLog.set(readSpecies(this.save));
+  }
+
+  starsOf(id: number): number {
+    return this.stars().get(id) ?? 0;
   }
   readonly hasMore = computed(() => this.visibleCount() < this.total());
   readonly activeFilterCount = computed(
@@ -135,6 +155,7 @@ export class PokedexService {
       this.typeFilters().size +
       (this.generationFilter() ? 1 : 0) +
       (this.favOnly() ? 1 : 0) +
+      (this.unfinishedOnly() ? 1 : 0) +
       (this.query() ? 1 : 0),
   );
 
@@ -351,6 +372,16 @@ export class PokedexService {
     this.resetPaging();
   }
 
+  toggleUnfinishedOnly(): void {
+    this.setUnfinishedOnly(!this.unfinishedOnly());
+  }
+
+  setUnfinishedOnly(on: boolean): void {
+    if (on === this.unfinishedOnly()) return;
+    this.unfinishedOnly.set(on);
+    this.resetPaging();
+  }
+
   toggleFavorite(id: number): void {
     const next = new Set(this.favorites());
     if (next.has(id)) next.delete(id);
@@ -395,6 +426,7 @@ export class PokedexService {
     this.typeFilters.set(new Set());
     this.generationFilter.set(null);
     this.favOnly.set(false);
+    this.unfinishedOnly.set(false);
     this.resetPaging();
   }
 

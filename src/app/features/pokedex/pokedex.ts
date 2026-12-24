@@ -42,6 +42,7 @@ const SORTS: SortOption[] = [
   { id: 'gen', label: 'Generation' },
   { id: 'type', label: 'Type' },
   { id: 'fav', label: 'Favorites' },
+  { id: 'research', label: 'Research stars' },
   { id: 'random', label: 'Shuffle' },
 ];
 /** Cards a phone renders in its first frame on a cold load; the rest follow while idle. */
@@ -336,6 +337,7 @@ export class PokedexComponent {
       this.store.setTypeMode(p.get('mode') === 'and' ? 'and' : 'or');
       this.store.setGeneration(asGeneration(p.get('gen')));
       this.store.setFavOnly(p.get('fav') === '1');
+      this.store.setUnfinishedOnly(p.get('unfinished') === '1');
       const sort = p.get('sort');
       // `random` reshuffles on every set, so only apply a different sort.
       if (sort !== null && asSort(sort) !== this.store.sort()) this.store.setSort(asSort(sort));
@@ -355,6 +357,7 @@ export class PokedexComponent {
     const view = this.store.view();
     const shiny = this.store.shiny();
     const fav = this.store.favOnly();
+    const unfinished = this.store.unfinishedOnly();
     if (!this.restored) return;
     const queryParams = {
       q: q || null,
@@ -365,6 +368,7 @@ export class PokedexComponent {
       view: view === 'gallery' ? null : view,
       shiny: shiny ? '1' : null,
       fav: fav ? '1' : null,
+      unfinished: unfinished ? '1' : null,
     };
     const serialized = serializeParams(queryParams);
     if (serialized === serializeParams(this.route.snapshot.queryParamMap)) return;
@@ -373,7 +377,17 @@ export class PokedexComponent {
   }
 }
 
-const URL_KEYS = ['q', 'types', 'mode', 'gen', 'sort', 'view', 'shiny', 'fav'] as const;
+const URL_KEYS = [
+  'q',
+  'types',
+  'mode',
+  'gen',
+  'sort',
+  'view',
+  'shiny',
+  'fav',
+  'unfinished',
+] as const;
 
 /** Stable string of the Pokédex query params (from a ParamMap or the params to write). */
 function serializeParams(p: ParamMap | Readonly<Record<string, string | number | null>>): string {

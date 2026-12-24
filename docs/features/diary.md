@@ -7,6 +7,10 @@ How many battles the player fought and won, at `#/diary`.
 - Shows since when it counts, the number of battles, wins and the win rate, and the wins of every mode played so far.
 - Counts quick battles, the Daily Challenge, Arena, Champion Gauntlet, tournaments, Spire, Odyssey and the Adventure
   (Crystal Depths included). Duels (two people) are not counted; the page says so.
+- Three cards above the lists: the best partner (most wins, at least 3), a type that is hard for the player (at least 5
+  battles against it, fewer than half won and fewer than overall; with a link to the Type Lab's training) and the wins in a
+  row, now and at best, without wild battles. A card without enough data says so. "No type is giving you trouble" appears only
+  while no type with 5 battles is below half; who loses everywhere reads that no type stands out and gets the same link.
 - Lists the last 30 battles, newest first: won or lost, mode, day, turns and the Pokémon of both sides. Wild battles in the
   Adventure count in the numbers only; a caught Pokémon is a won battle, running away is none.
 - There is no backfill: battles from before v3.6.5 (Adventure: v3.6.7) were never stored. An empty diary says that it counts from now on.
@@ -21,7 +25,8 @@ palette.
 | `src/app/features/diary/diary.ts`, `diary.html`, `diary.scss` | Page; `DIARY_MODES` holds the name and icon of each mode. |
 | `src/app/game/progress/events.ts` | `BattleReport`, the list of modes, `battleReport()`; `seen` and `evolve` events, which touch the species log only. |
 | `src/app/game/progress/journal.ts` | `Journal`, `addBattle()`, `totals()` and the shape guard. |
-| `src/app/game/progress/species.ts` | Per species: met, evolved into, battles, wins. Shown as research stars on the [Pokémon page](pokemon-detail.md). |
+| `src/app/game/progress/species.ts` | Per species: met, evolved into, battles, wins. Shown as research stars on the [Pokémon page](pokemon-detail.md) and in the [Pokédex](pokedex.md). |
+| `src/app/game/progress/insight.ts` | `bestPartner()`, `toughType()`, `typeOutlook()`: what the three cards say. |
 | `src/app/game/progress/store.ts` | `applyProgress()`: read, change, write. |
 | `src/app/core/progress/record.ts` | `recordProgress()`: the app's store and today's date (UTC). `isRecorded()`: was this mode counted on that day? |
 
@@ -44,7 +49,7 @@ palette.
 
 ## Tests
 
-- `src/app/game/progress/journal.spec.ts`, `species.spec.ts`, `store.spec.ts`: totals, limits, streak, damaged and newer data.
-- `src/app/features/diary/diary.spec.ts`: empty and filled page, last battles, wild battles, another tab.
+- `src/app/game/progress/journal.spec.ts`, `insight.spec.ts`, `species.spec.ts`, `store.spec.ts`: totals, limits, streak, damaged and newer data.
+- `src/app/features/diary/diary.spec.ts`: empty and filled page, the three cards, last battles, wild battles, another tab.
 - `tournament-match.spec.ts`, `battle.spec.ts`, `rpg-battle.spec.ts`: counted once, with the right mode and Pokémon.
 - `arena.spec.ts`, `spire.spec.ts`, `odyssey.spec.ts`: the mode each host passes.

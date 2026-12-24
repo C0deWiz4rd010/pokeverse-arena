@@ -6,6 +6,12 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.16',
+    date: '2026-12-24',
+    en: ['The Pokédex now shows research stars. You can sort by them and find unfinished ones.'],
+    de: ['Der Pokédex zeigt jetzt Forschungssterne. Du kannst danach sortieren und filtern.'],
+  },
+  {
     version: '3.6.15',
     date: '2026-12-24',
     en: ['Want the battle hints again? Settings can explain your next Adventure battle.'],

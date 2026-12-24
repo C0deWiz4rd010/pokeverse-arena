@@ -93,6 +93,22 @@ export function starsOf(rec: SpeciesRec | undefined, caught: boolean): readonly 
   ];
 }
 
+/** How many stars a species can have. */
+export const STAR_COUNT = 5;
+
+/** Stars earned by every species at once, for lists. A species without any is left out. */
+export function starCounts(
+  log: SpeciesLog,
+  caught: ReadonlySet<number>,
+): ReadonlyMap<number, number> {
+  const counts = new Map<number, number>();
+  for (const id of new Set([...Object.keys(log).map(Number), ...caught])) {
+    const done = starsOf(log[id], caught.has(id)).filter((star) => star.done).length;
+    if (done) counts.set(id, done);
+  }
+  return counts;
+}
+
 /* ---------------------------------------------------------------- guards */
 
 const asRec: Guard<SpeciesRec> = (v) => {
