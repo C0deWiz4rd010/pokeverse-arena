@@ -68,6 +68,7 @@ More in [docs/acceptance.md](docs/acceptance.md).
 - Once per clone: `git config gitflow.branch.master main`, `git config gitflow.branch.develop develop`,
   `git config gitflow.prefix.versiontag v`, then `git flow init -d`.
 - One step is one `feature/<step>` branch with one commit, fast-forwarded into `develop` (`git flow feature finish`).
+  Work in the project folder itself: no git worktrees, no second copy.
 - After a big part: `git flow release start X.Y.Z`, `git flow release finish X.Y.Z`. Both branches publish the same site,
   so push `main` and the tag first, wait for its run, then push `develop`.
 

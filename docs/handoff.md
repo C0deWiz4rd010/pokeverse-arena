@@ -118,6 +118,10 @@ der Team-QR-Code mit einer echten Handykamera.
 
 ## Arbeitsweise
 
+**Keine Git-Worktrees und keine zweite Kopie des Projekts** (Wunsch vom 2026-12-24, spart Platz auf der Platte). Gearbeitet
+und geprüft wird direkt im Projektordner auf `feature/<schritt>`, danach geht es nach `develop`. Beim Aufräumen nie
+angefangene Arbeit löschen.
+
 ### Ein Schritt
 
 1. **Vertrag:** Umfang in wenigen Sätzen, betroffene Dateien, was nicht dazugehört. Große Teile bekommen vorher einen
