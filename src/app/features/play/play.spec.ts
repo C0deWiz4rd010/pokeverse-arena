@@ -1,7 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DE_C3_PROGRESS } from '../../core/i18n/de.c3-progress';
 import { pageByPath } from '../../core/pages/app-pages';
+import { EMPTY_JOURNAL, JOURNAL_KEY, type DayStat } from '../../game/progress/journal';
+import { weekDays, weekKey, weekTasks } from '../../game/progress/week';
 import { sanitizeSave } from '../../game/rpg/save';
 import { parseOdysseyRun, parseSpireRun } from '../../game/run/run-snapshot';
 import { MODE_CARDS } from './mode-cards';
@@ -19,6 +22,7 @@ import {
 } from './mode-status';
 import { peek, type Peek } from './peek';
 import { PlayComponent } from './play';
+import { TASK_VIEWS, weekPass } from './week-pass';
 
 const DAY = '2026-12-23';
 
@@ -187,6 +191,53 @@ describe('mode status', () => {
   });
 });
 
+/** A day that finishes any week on its own. */
+const busyDay = (d: string): DayStat => ({
+  d,
+  n: 9,
+  w: 9,
+  modes: ['quick', 'daily'],
+  types: (1 << 18) - 1,
+  used: [1, 2, 3, 4, 5, 6],
+  c: 9,
+  acts: ['daybook', 'contest', 'type-train'],
+});
+
+describe('week pass', () => {
+  const pass = (days: readonly DayStat[], day = DAY) =>
+    weekPass({ ...context({ [JOURNAL_KEY]: { ...EMPTY_JOURNAL, days } }), day });
+
+  it('shows the seven tasks of the week, open on an empty or a damaged diary', () => {
+    for (const data of [{}, { [JOURNAL_KEY]: 'nonsense' }, { [JOURNAL_KEY]: { days: [7] } }]) {
+      const { rows, done } = weekPass(context(data));
+      expect(rows.map((row) => row.id)).toEqual(weekTasks(weekKey(DAY)).map((task) => task.id));
+      expect(done).toBe(0);
+    }
+  });
+
+  it('counts from Monday to Sunday and starts again on the next Monday', () => {
+    const [monday, , , , , , sunday] = weekDays(DAY);
+    expect(pass([busyDay(monday!)], sunday).done).toBe(7);
+    expect(pass([busyDay(sunday!)], '2026-12-28').done).toBe(0);
+  });
+
+  it('leads the task of a type to the Pokémon of that type', () => {
+    const day = Array.from({ length: 60 }, (_, i) =>
+      new Date(Date.UTC(2027, 0, 4 + i * 7)).toISOString().slice(0, 10),
+    ).find((d) => weekTasks(weekKey(d)).some((task) => task.type))!;
+    const type = weekTasks(weekKey(day)).find((task) => task.type)!.type;
+    const row = pass([], day).rows.find((r) => r.id === 'type');
+    expect(row).toMatchObject({ path: '/pokedex', queryParams: { types: type } });
+  });
+
+  it('has a page and a German text for every task', () => {
+    for (const { text, path } of Object.values(TASK_VIEWS)) {
+      expect(pageByPath(path), path).toBeDefined();
+      expect(DE_C3_PROGRESS[text], text).toBeDefined();
+    }
+  });
+});
+
 describe('peek', () => {
   afterEach(() => localStorage.clear());
 
@@ -224,10 +275,12 @@ describe('PlayComponent', () => {
     expect([...el.querySelectorAll('h2')].map((h) => h.textContent)).toEqual([
       'Today',
       'Continue',
+      'Week pass',
       'All modes',
     ]);
     expect(el.textContent).toContain('New in 2 h 30 min');
     expect(el.textContent).toContain('0 of 4 done');
+    expect(el.textContent).toContain('0 of 7 done');
     expect(el.textContent).toContain('Nothing unfinished.');
     expect(localStorage.length).toBe(0);
   });
@@ -238,6 +291,57 @@ describe('PlayComponent', () => {
     const record = { lastKey: DAY, lastWonKey: DAY, streak: 1, best: 1, wins: 1, plays: 1 };
     localStorage.setItem('pv:daily:record', JSON.stringify({ v: 1, data: record }));
     expect(card((await create()).el).getAttribute('href')).toBe('/battle');
+  });
+
+  it('shows what the diary counted this week, also when another tab counts on', async () => {
+    const store = (days: DayStat[]) => {
+      const newValue = JSON.stringify({ v: 1, data: { ...EMPTY_JOURNAL, days } });
+      localStorage.setItem(`pv:${JOURNAL_KEY}`, newValue);
+      return newValue;
+    };
+    store([{ ...busyDay('2026-12-20') }]);
+    const { fixture, el } = await create();
+    const section = el.querySelector('[aria-labelledby="play-week"]')!;
+    expect(section.querySelectorAll('a')).toHaveLength(7);
+    expect(section.textContent).toContain('0 of 7 done');
+    const newValue = store([busyDay('2026-12-22')]);
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: `pv:${JOURNAL_KEY}`,
+        newValue,
+        storageArea: localStorage,
+      }),
+    );
+    await fixture.whenStable();
+    expect(section.textContent).toContain('7 of 7 done');
+    expect(section.textContent).toContain('You did all seven tasks.');
+  });
+
+  it('keeps the focus on every task when a new week begins', async () => {
+    const sunday = new Date('2026-12-27T23:59:00Z');
+    const monday = new Date('2026-12-28T00:01:00Z');
+    vi.setSystemTime(sunday);
+    const { fixture, el } = await create();
+    const links = () => [...el.querySelectorAll<HTMLAnchorElement>('a.task')];
+    const names = () => links().map((a) => a.querySelector('.copy')!.textContent);
+    const at = async (time: Date) => {
+      vi.setSystemTime(time);
+      window.dispatchEvent(new Event('focus'));
+      await fixture.whenStable();
+    };
+    const before = names();
+    for (const link of links()) {
+      await at(sunday);
+      link.focus();
+      expect(document.activeElement).toBe(link);
+      await at(monday);
+      expect(names()).not.toEqual(before);
+      expect(document.activeElement).toBe(link);
+    }
+    const { rows } = weekPass({ ...context({}), day: '2026-12-28' });
+    expect(links().map((a) => a.getAttribute('href')!.split('?')[0])).toEqual(
+      rows.map((row) => row.path),
+    );
   });
 
   it('moves to the new day when the tab returns after midnight', async () => {

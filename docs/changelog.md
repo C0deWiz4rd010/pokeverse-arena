@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.21 — 2026-12-24
+
+**The week pass**
+
+- New on the Play page: the week pass with seven small tasks, new every Monday.
+- All seven are open until Sunday, in any order. Battles, catches, the Daybook, contests and type training count.
+- Every task takes you to a page where you can do it.
+
 ## v3.6.20 — 2026-12-24
 
 **A clear view of the battlefield**

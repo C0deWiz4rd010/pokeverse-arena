@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.21',
+    date: '2026-12-24',
+    en: [
+      'New on the Play page: the week pass with seven small tasks, new every Monday.',
+      'All seven are open until Sunday, so do them in any order you like.',
+    ],
+    de: [
+      'Neu auf der Seite „Spielen“: der Wochenpass mit sieben Aufgaben, jeden Montag neu.',
+      'Alle sieben sind bis Sonntag offen. Du suchst dir die Reihenfolge aus.',
+    ],
+  },
+  {
     version: '3.6.20',
     date: '2026-12-24',
     en: [

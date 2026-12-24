@@ -12,6 +12,7 @@ import { SaveService } from '../../core/storage/save.service';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { dailyKey } from '../../game/daily/daily';
+import { JOURNAL_KEY } from '../../game/progress/journal';
 import { MODE_CARDS, type ModeCard } from './mode-cards';
 import {
   adventureNews,
@@ -22,6 +23,7 @@ import {
   type TodayStatus,
 } from './mode-status';
 import { peek } from './peek';
+import { weekPass } from './week-pass';
 
 interface TodayCard {
   readonly mode: ModeCard;
@@ -47,7 +49,7 @@ const STATE_ACTION: Record<DailyState, string> = {
   done: 'View',
 };
 
-/** The hub of all modes: today's counted attempts, unfinished runs and every mode. */
+/** The hub of all modes: today's counted attempts, the week's tasks, unfinished runs and every mode. */
 @Component({
   selector: 'pv-play',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -82,6 +84,8 @@ export class PlayComponent {
     () => this.today().filter((c) => c.status.state === 'done').length,
   );
 
+  protected readonly week = computed(() => weekPass(this.context()));
+
   protected readonly runs = computed<ContinueRow[]>(() => {
     const context = this.context();
     return MODE_CARDS.flatMap((mode) =>
@@ -106,7 +110,7 @@ export class PlayComponent {
   constructor() {
     const destroyRef = inject(DestroyRef);
     const save = inject(SaveService);
-    for (const key of new Set(MODE_CARDS.flatMap((m) => m.keys ?? [])))
+    for (const key of new Set([JOURNAL_KEY, ...MODE_CARDS.flatMap((m) => m.keys ?? [])]))
       save.onExternalChange(key, () => this.refresh(), destroyRef);
 
     const onReturn = () => this.refresh();

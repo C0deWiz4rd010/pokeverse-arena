@@ -212,6 +212,11 @@ export function foughtOn(journal: Journal, mode: BattleMode, day: string): boole
   return dayStat(journal, day).modes.includes(mode);
 }
 
+/** Whether one of the player's Pokémon in that day's battles had this type. */
+export function usedType(stat: DayStat, type: PokemonType): boolean {
+  return (stat.types & typeBits([type])) !== 0;
+}
+
 /** The oldest day the diary still knows, to stand in for a lost `since`. */
 const oldestDay = ({ days, recent }: Journal): string =>
   [...days, ...recent].reduce((day, { d }) => (day && day < d ? day : d), '');

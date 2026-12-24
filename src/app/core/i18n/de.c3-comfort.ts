@@ -99,6 +99,6 @@ export const DE_C3_COMFORT: Readonly<Record<string, string>> = {
   'damage calc ko hits': 'schaden rechner k.o. treffer',
   'two players versus friend local multiplayer hotseat': 'zwei spieler gegeneinander freund duell mehrspieler ein gerät',
   'mega alola galar hisui paldea form variant compare': 'mega alola galar hisui paldea form variante vergleichen',
-  'daily today continue resume modes games hub': 'täglich heute weiterspielen fortsetzen modi spiele übersicht',
+  'daily today week pass tasks continue resume modes games hub': 'täglich heute woche wochenpass aufgaben weiterspielen fortsetzen modi spiele übersicht',
   'daily puzzle quiz riddle cry silhouette': 'täglich rätsel quiz ruf schattenriss silhouette',
 };

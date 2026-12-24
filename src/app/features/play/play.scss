@@ -65,6 +65,7 @@ li {
 
 /* every link card: tinted by its mode, lifting under a mouse */
 .today,
+.task,
 .run,
 .mode {
   min-width: 0;
@@ -218,6 +219,65 @@ li {
   min-width: 0;
 }
 
+/* ----------------------------------------------------------------- week */
+.intro {
+  margin: calc(-1 * var(--space-1)) 0 var(--space-3);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+.tasks {
+  gap: var(--space-2);
+}
+@include up(md) {
+  .tasks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    /* seven tasks: the last one closes the grid */
+    li:last-child {
+      grid-column: 1 / -1;
+    }
+  }
+}
+.task {
+  --tone: var(--accent);
+
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+
+  .mark {
+    flex: none;
+    color: var(--text-dim);
+  }
+  .copy {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--fs-sm);
+    overflow-wrap: anywhere;
+  }
+  .count {
+    flex: none;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .arrow {
+    flex: none;
+    color: var(--tone);
+  }
+  &.is-done {
+    --tone: var(--success);
+
+    .mark,
+    .count {
+      color: var(--success);
+    }
+  }
+}
+
 /* ------------------------------------------------------------- continue */
 @include up(md) {
   .runs {
@@ -311,6 +371,7 @@ li {
 
 @media (prefers-reduced-motion: no-preference) {
   .today-grid li,
+  .tasks li,
   .runs li,
   .modes li {
     animation: rise 0.45s ease backwards;

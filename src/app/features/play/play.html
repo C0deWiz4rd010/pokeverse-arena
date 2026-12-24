@@ -113,6 +113,46 @@
     }
   </section>
 
+  <section aria-labelledby="play-week">
+    <div class="head">
+      <h2 id="play-week">{{ 'Week pass' | t }}</h2>
+      <p class="tally">{{ '{0} of {1} done' | t: [week().done, week().rows.length] }}</p>
+    </div>
+    <p class="intro">
+      @if (week().done === week().rows.length) {
+        {{ 'You did all seven tasks. Well done! New ones start on Monday.' | t }}
+      } @else {
+        {{ 'Seven tasks. Take your time, they stay open until Sunday.' | t }}
+      }
+    </p>
+    <ul class="tasks">
+      <!-- By place, not by task: a new week must not take the focused link away. -->
+      @for (task of week().rows; track $index) {
+        <li>
+          <a
+            class="glass glass--flat task"
+            [class.is-done]="task.done"
+            [routerLink]="task.path"
+            [queryParams]="task.queryParams"
+          >
+            <pv-icon class="mark" [name]="task.done ? 'check' : 'circle'" />
+            <span class="copy">{{
+              task.line.text | t: task.line.params : task.line.translate
+            }}</span>
+            <span class="count">
+              @if (task.done) {
+                {{ 'Done' | t }}
+              } @else {
+                {{ '{0} of {1}' | t: [task.have, task.need] }}
+              }
+            </span>
+            <pv-icon class="arrow" name="arrow-right" />
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+
   <section aria-labelledby="play-modes">
     <div class="head">
       <h2 id="play-modes">{{ 'All modes' | t }}</h2>
