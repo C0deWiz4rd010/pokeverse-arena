@@ -6,6 +6,9 @@ import { BattleService } from '../battle/battle.service';
 import { SeededRng } from '../../core/utils/rng';
 import { ledgeLanding } from '../../game/rpg/movement';
 import { getMap } from '../../game/rpg/maps';
+import { appStore } from '../../core/storage/envelope-store';
+import { EVOLVED } from '../../game/progress/species';
+import { readSpecies } from '../../game/progress/store';
 import { forageDay } from '../../game/rpg/forage';
 import { makePartyMon } from '../../game/rpg/party';
 import type { Direction, PartyMon, RpgSave, ScriptNode, TrainerDef } from '../../game/rpg/rpg-types';
@@ -611,6 +614,7 @@ describe('RpgService behaviour', () => {
       await svc.applyEvolution(m.uid, 'charmeleon', 5);
       expect(svc.party()[0]).toMatchObject({ species: 'charmeleon', dexId: 5, maxHp: 60, currentHp: 30 });
       expect(svc.game()!.caught).toContain(5);
+      expect(readSpecies(appStore)).toEqual({ 5: [EVOLVED, 0, 0] });
       svc.finishEvolutions();
       expect(svc.evolutions()).toEqual([]);
       expect(svc.phase()).toBe('overworld');

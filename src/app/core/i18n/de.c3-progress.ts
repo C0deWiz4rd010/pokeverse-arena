@@ -20,4 +20,12 @@ export const DE_C3_PROGRESS: Readonly<Record<string, string>> = {
   '{0} turn': '{0} Runde',
   '{0} turns': '{0} Runden',
   'Wild battles only count in the numbers.': 'Wilde Kämpfe zählen nur bei den Zahlen mit.',
+  'Research': 'Forschung',
+  '{0} of {1} stars': '{0} von {1} Sternen',
+  'Not yet': 'Noch nicht',
+  'Fought with it': 'Mit ihm gekämpft',
+  'Won with it': 'Mit ihm gewonnen',
+  'Trained': 'Gut trainiert',
+  '{0} of {1} wins': '{0} von {1} Siegen',
+  'Win {0} battles with it, or evolve a Pokémon into it': 'Gewinne {0} Kämpfe mit ihm oder entwickle ein Pokémon dazu',
 };

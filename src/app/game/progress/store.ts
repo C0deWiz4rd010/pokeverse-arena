@@ -7,12 +7,18 @@ export function readJournal(store: KeyValueStore): Journal {
   return store.read(JOURNAL_KEY, EMPTY_JOURNAL, asJournal);
 }
 
+export function readSpecies(store: KeyValueStore): SpeciesLog {
+  return store.read<SpeciesLog>(SPECIES_KEY, {}, asSpeciesLog);
+}
+
 /**
  * Book one event that happened on `day`. The stored values are read again every time, so two
  * tabs add up instead of overwriting each other.
  */
 export function applyProgress(store: KeyValueStore, event: ProgressEvent, day: string): void {
-  store.write(JOURNAL_KEY, addBattle(readJournal(store), event, day));
-  const species = store.read<SpeciesLog>(SPECIES_KEY, {}, asSpeciesLog);
-  store.write(SPECIES_KEY, addToSpecies(species, event));
+  if (event.kind === 'battle') store.write(JOURNAL_KEY, addBattle(readJournal(store), event, day));
+  const species = readSpecies(store);
+  const next = addToSpecies(species, event);
+  // Pages report every visit: write only what is new.
+  if (next !== species) store.write(SPECIES_KEY, next);
 }

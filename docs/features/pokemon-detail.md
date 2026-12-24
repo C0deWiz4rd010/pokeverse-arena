@@ -12,6 +12,7 @@ A rich profile page for a single Pokémon, at `#/pokemon/:id`.
 - **Base stats**: six labelled meter bars plus the hexagonal stat radar; both grow in after load.
 - **Abilities** (normal and hidden): tap to expand the short effect, fetched on demand.
 - **Profile**: gender split (or genderless), catch rate, friendship, generation, egg groups, colour, habitat, and legendary / mythical / baby flags.
+- **Research**: five stars per species, in any order: seen, caught, fought with it, won with it, trained (5 wins, or something evolved into it). Opening the page earns the first one. Forms have no panel, because battles with them do not count for the species.
 - **Evolution tree**: the whole chain with triggers, current Pokémon highlighted, each node links to its page; a message is shown for Pokémon that do not evolve.
 - **Moves**: tabs for level-up, TM/HM, egg and tutor; tap a move to load type, stats and effect on demand.
 - Visiting a page records the Pokémon in the "recent" list used by the command palette.
@@ -26,6 +27,8 @@ A rich profile page for a single Pokémon, at `#/pokemon/:id`.
 | `src/app/core/ui/stat-radar/stat-radar.ts`, `radar-geometry.ts` | `pv-stat-radar` component and the shared radar geometry. |
 | `src/app/core/ui/stat-bar/stat-bar.ts` | `pv-stat-bar` meter used for the six stats. |
 | `src/app/core/models/pokemon.model.ts` | DTO-to-model mappers (`mapPokemon`, `mapSpecies`, `mapEvolutionChain`, `mapAbility`, `mapMoveInfo`). |
+| `src/app/core/ui/research-stars/research-stars.ts` | `pv-research-stars`: filled and empty stars with the number next to them. |
+| `src/app/game/progress/species.ts` | `starsOf()`: the five goals from the stored species log and the collection. |
 | `src/app/core/recent/recent-pokemon.service.ts` | Rolling list of the last 8 visited Pokémon (`recent:pokemon`). |
 | `src/app/core/utils/type-chart.ts` | `groupDefenses` for the matchup block. |
 
@@ -36,6 +39,7 @@ A rich profile page for a single Pokémon, at `#/pokemon/:id`.
 - Abilities and moves are fetched only when expanded, and cached in component signals keyed by name.
 - Stats start at zero and are swapped for the real values on the next frame (about 40 ms), which animates bars and radar. The BST count-up runs on `requestAnimationFrame`; the reveal timer and the frame are cancelled via `DestroyRef`.
 - Swipe is wired with `onSwipe` (threshold 60 px) after first render and gives haptic feedback; it mirrors the arrow keys. Keyboard shortcuts are ignored while typing in a field.
+- `load()` reports `seen` to the progress log; the page reads the log again afterwards, because `onExternalChange` tells about other tabs only. The other stars come from the battle hooks (see [diary.md](diary.md)), the collection and `evolve` events from Adventure and Odyssey.
 - Learnable moves are filtered by `method` for the active tab.
 
 ## Key decisions

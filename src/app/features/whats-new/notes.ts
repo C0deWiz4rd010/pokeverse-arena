@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.14',
+    date: '2026-12-24',
+    en: [
+      'Each Pokémon now has five research stars. You find them on its page in the Pokédex.',
+      'See it, catch it, fight with it, win with it and train it.',
+    ],
+    de: [
+      'Jedes Pokémon hat jetzt fünf Forschungssterne. Du findest sie auf seiner Seite im Pokédex.',
+      'Sehen, fangen, mit ihm kämpfen, gewinnen und trainieren: Für alles gibt es einen Stern.',
+    ],
+  },
+  {
     version: '3.6.13',
     date: '2026-12-24',
     en: [

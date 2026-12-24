@@ -19,9 +19,9 @@ palette.
 | Path | Responsibility |
 | ---- | -------------- |
 | `src/app/features/diary/diary.ts`, `diary.html`, `diary.scss` | Page; `DIARY_MODES` holds the name and icon of each mode. |
-| `src/app/game/progress/events.ts` | `BattleReport`, the list of modes, `battleReport()`. |
+| `src/app/game/progress/events.ts` | `BattleReport`, the list of modes, `battleReport()`; `seen` and `evolve` events, which touch the species log only. |
 | `src/app/game/progress/journal.ts` | `Journal`, `addBattle()`, `totals()` and the shape guard. |
-| `src/app/game/progress/species.ts` | Per species: met, battles, wins. Recorded for the research stars, not shown yet. |
+| `src/app/game/progress/species.ts` | Per species: met, evolved into, battles, wins. Shown as research stars on the [Pokémon page](pokemon-detail.md). |
 | `src/app/game/progress/store.ts` | `applyProgress()`: read, change, write. |
 | `src/app/core/progress/record.ts` | `recordProgress()`: the app's store and today's date (UTC). `isRecorded()`: was this mode counted on that day? |
 

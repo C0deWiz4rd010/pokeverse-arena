@@ -29,8 +29,20 @@ export interface BattleReport {
   readonly foeTypes: readonly PokemonType[];
 }
 
-/** What a mode reports the moment something is decided. */
-export type ProgressEvent = BattleReport;
+/** The player opened the page of a species. */
+export interface SeenReport {
+  readonly kind: 'seen';
+  readonly dex: number;
+}
+
+/** A Pokémon of the player evolved into this species. */
+export interface EvolveReport {
+  readonly kind: 'evolve';
+  readonly to: number;
+}
+
+/** What a page or a mode reports the moment something is decided. */
+export type ProgressEvent = BattleReport | SeenReport | EvolveReport;
 
 interface Fighter {
   readonly id: number;

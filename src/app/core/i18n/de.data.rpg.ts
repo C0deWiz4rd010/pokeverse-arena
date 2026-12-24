@@ -90,7 +90,6 @@ export const DE_DATA_RPG: Readonly<Record<string, string>> = {
   '⭐ The star has come to rest. Blue is your friend again.': '⭐ Der Stern ist zur Ruhe gekommen. Blau ist wieder dein Freund.',
   'Careful: in a Nuzlocke run this can cost you partners.': 'Vorsicht: Im Nuzlocke kann dich das Partner kosten.',
   'Battle now?': 'Jetzt kämpfen?',
-  'Not yet': 'Noch nicht',
   'Rival Blue: Fine. I can wait. Not long, though.': 'Rivale Blau: Na gut. Ich kann warten. Aber nicht ewig.',
   'Rival Blue: Rematch? I never say no.': 'Rivale Blau: Revanche? Da sag ich nie Nein.',
   'Oak here! Lower a wild Pokémon’s HP first. Sleep or paralysis helps the ball too.': 'Eich hier! Senk zuerst die KP eines wilden Pokémon. Schlaf oder Paralyse helfen dem Ball zusätzlich.',

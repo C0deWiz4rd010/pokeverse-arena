@@ -39,6 +39,7 @@ import { SaveService } from '../../core/storage/save.service';
 import { DailyService } from '../battle/daily.service';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { CollectionService } from '../../core/collection/collection.service';
+import { recordProgress } from '../../core/progress/record';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { idFromUrl, officialArtwork } from '../../core/api/pokeapi-endpoints';
 import { evolutionAt, levelUpEvolutions } from '../../game/evolution/evolution';
@@ -73,6 +74,18 @@ export type OdysseyPhase =
   | 'reward'
   | 'shop'
   | 'lost';
+
+interface Evolution {
+  readonly to: string;
+  readonly toId: number;
+}
+
+/** A member after gaining levels, and what it evolved into on the way. */
+interface Rebuilt {
+  readonly mon: Battler;
+  readonly from: string;
+  readonly evolvedTo: Evolution | null;
+}
 
 const PARTY_CAP = 6;
 const START_LEVEL = 15;
@@ -791,10 +804,11 @@ export class OdysseyService {
     );
     if (run !== this.generation) return;
     this.party.set(party.map((m, i) => results[i]?.mon ?? m));
+    for (const r of results) this.recordEvolution(r);
     // Nested messages, so every species name in the list is translated.
     const evolved = results.reduce<I18nText | null>((list, r) => {
       if (!r.evolvedTo) return list;
-      const step = tr('{0} → {1}', [tr(titleCase(r.from)), tr(titleCase(r.evolvedTo))]);
+      const step = tr('{0} → {1}', [tr(titleCase(r.from)), tr(titleCase(r.evolvedTo.to))]);
       return list ? tr('{0}, {1}', [list, step]) : step;
     }, null);
     if (evolved) this.setToast('✨ Evolved: {0}', [evolved]);
@@ -808,22 +822,24 @@ export class OdysseyService {
     const r = await this.rebuiltMember(mon, level);
     if (run !== this.generation) return;
     this.party.set(this.party().map((m, i) => (i === index ? r.mon : m)));
+    this.recordEvolution(r);
     if (r.evolvedTo)
-      this.setToast(`✨ ${titleCase(mon.name)} evolved into ${titleCase(r.evolvedTo)}!`);
+      this.setToast(`✨ ${titleCase(mon.name)} evolved into ${titleCase(r.evolvedTo.to)}!`);
   }
 
-  private async rebuiltMember(
-    mon: Battler,
-    level: number,
-  ): Promise<{ mon: Battler; from: string; evolvedTo: string | null }> {
+  private recordEvolution({ evolvedTo }: Rebuilt): void {
+    if (evolvedTo) recordProgress({ kind: 'evolve', to: evolvedTo.toId });
+  }
+
+  private async rebuiltMember(mon: Battler, level: number): Promise<Rebuilt> {
     const run = this.generation;
     let species = mon.name;
-    let evolvedTo: string | null = null;
+    let evolvedTo: Evolution | null = null;
     try {
       const evo = await this.evolutionFor(mon.name, level);
       if (evo) {
         species = evo.to;
-        evolvedTo = evo.to;
+        evolvedTo = evo;
       }
     } catch {
       /* stay unevolved */
@@ -840,10 +856,7 @@ export class OdysseyService {
     }
   }
 
-  private async evolutionFor(
-    species: string,
-    level: number,
-  ): Promise<{ to: string; toId: number } | null> {
+  private async evolutionFor(species: string, level: number): Promise<Evolution | null> {
     const sp = await this.api.species(species);
     const chain = await this.api.evolutionChain(idFromUrl(sp.evolution_chain.url));
     return evolutionAt(levelUpEvolutions(chain), species, level);

@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
 import { RecentPokemonService } from '../../core/recent/recent-pokemon.service';
+import { appStore } from '../../core/storage/envelope-store';
+import { readSpecies } from '../../game/progress/store';
 import { PokemonDetailService } from './pokemon-detail.service';
 
 const res = (name: string) => ({ name, url: '' });
@@ -113,6 +115,17 @@ describe('PokemonDetailService', () => {
     expect(api['species']!).toHaveBeenCalledWith(25);
     expect(api['evolutionChain']!).toHaveBeenCalledWith(10);
     expect(record).toHaveBeenCalledWith(25, 'pikachu');
+  });
+
+  it('marks the species on screen as seen, but not a form or an overtaken load', async () => {
+    const svc = TestBed.inject(PokemonDetailService);
+    api['pokemon']!.mockResolvedValueOnce({ ...pokemonDto, id: 1, name: 'bulbasaur' });
+    const overtaken = svc.load('bulbasaur');
+    await svc.load('pikachu');
+    await overtaken;
+    api['pokemon']!.mockResolvedValueOnce({ ...pokemonDto, id: 10080, name: 'pikachu-rock-star' });
+    await svc.load(10080);
+    expect(readSpecies(appStore)).toEqual({ 25: [1, 0, 0] });
   });
 
   it('sets an error and clears state when loading fails', async () => {

@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CryService } from '../../core/audio/cry.service';
+import { CollectionService } from '../../core/collection/collection.service';
 import { PageTitleService } from '../../core/i18n/translated-title.strategy';
 import type {
   AbilityInfo,
@@ -12,6 +13,9 @@ import type {
   Pokemon,
   SpeciesInfo,
 } from '../../core/models/pokemon.model';
+import { recordProgress } from '../../core/progress/record';
+import { appStore } from '../../core/storage/envelope-store';
+import { SPECIES_KEY } from '../../game/progress/species';
 import { PokedexService } from '../pokedex/pokedex.service';
 import { TeamBuilderService } from '../team-builder/team-builder.service';
 import { PokemonDetailComponent } from './pokemon-detail';
@@ -672,6 +676,73 @@ describe('PokemonDetailComponent', () => {
     button.click();
     await render(ctx);
     expect(ctx.el.textContent).not.toContain('Added!');
+  });
+});
+
+describe('research on the detail page', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.unstubAllGlobals());
+
+  const goals = (el: HTMLElement) =>
+    qa(el, '.goals li:not(.hint)').map(
+      (li) =>
+        `${q(li, 'svg')!.getAttribute('aria-label')}: ${li.textContent!.trim().replace(/\s+/g, ' ')}`,
+    );
+  const summary = (el: HTMLElement) => q(el, 'pv-research-stars')?.textContent?.trim();
+
+  it('shows the star for this visit without a reload', async () => {
+    const ctx = setup();
+    const load = ctx.store.load.getMockImplementation()!;
+    ctx.store.load.mockImplementation(async () => {
+      const shown = await load();
+      recordProgress({ kind: 'seen', dex: 6 });
+      return shown;
+    });
+    await render(ctx);
+    await vi.waitFor(() => {
+      ctx.fixture.detectChanges();
+      expect(summary(ctx.el)).toBe('1 of 5 stars');
+    });
+    expect(qa(ctx.el, 'pv-research-stars svg.on')).toHaveLength(1);
+    expect(goals(ctx.el)).toEqual([
+      'Done: Seen',
+      'Not yet: Caught',
+      'Not yet: Fought with it',
+      'Not yet: Won with it',
+      'Not yet: Trained 0 of 5 wins',
+    ]);
+    expect(q(ctx.el, '.goals .hint')?.textContent).toContain('Win 5 battles with it');
+  });
+
+  it('follows a catch and wins from another tab', async () => {
+    const ctx = setup();
+    await render(ctx);
+    TestBed.inject(CollectionService).register(6);
+    appStore.write(SPECIES_KEY, { 6: [1, 8, 5] });
+    appStore.handleStorageEvent({ key: `pv:${SPECIES_KEY}` });
+    ctx.fixture.detectChanges();
+    expect(summary(ctx.el)).toBe('5 of 5 stars');
+    expect(goals(ctx.el).at(-1)).toBe('Done: Trained');
+    expect(q(ctx.el, '.goals .hint')).toBeNull();
+  });
+
+  it('has no panel for a form, whose battles do not count for the species', async () => {
+    const ctx = setup({
+      pokemon: { ...POKEMON, id: 10034, name: 'charizard-mega-x' },
+      species: SPECIES,
+      evolution: EVO,
+    });
+    await render(ctx);
+    expect(q(ctx.el, '.research')).toBeNull();
+  });
+
+  it('speaks German', async () => {
+    const ctx = setup();
+    await german();
+    await render(ctx);
+    expect(q(ctx.el, '.research h2')?.textContent).toBe('Forschung');
+    expect(summary(ctx.el)).toBe('0 von 5 Sternen');
+    expect(goals(ctx.el).at(-1)).toBe('Noch nicht: Gut trainiert 0 von 5 Siegen');
   });
 });
 

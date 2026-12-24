@@ -369,6 +369,9 @@
 .card.reveal:nth-child(6) {
   animation-delay: 0.3s;
 }
+.card.reveal:nth-child(7) {
+  animation-delay: 0.35s;
+}
 .card h2 {
   font-size: 1.15rem;
   margin-bottom: 0.8rem;
@@ -641,6 +644,36 @@
   background: #ff9ec4;
 }
 .small {
+  font-size: 0.82rem;
+}
+
+/* ---- research ---- */
+.goals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.5rem 1rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.goals li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-dim);
+}
+.goals li.done {
+  color: var(--text);
+  pv-icon {
+    color: var(--accent-3);
+  }
+}
+.goals small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.goals .hint {
+  grid-column: 1 / -1;
   font-size: 0.82rem;
 }
 

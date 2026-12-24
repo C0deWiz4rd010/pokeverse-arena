@@ -1,5 +1,10 @@
 import { I18nService } from '../../core/i18n/i18n.service';
 import { StateComponent } from '../../core/ui/state/state';
+import { ResearchStarsComponent } from '../../core/ui/research-stars/research-stars';
+import { CollectionService } from '../../core/collection/collection.service';
+import { SaveService } from '../../core/storage/save.service';
+import { SPECIES_KEY, starsOf, type Star } from '../../game/progress/species';
+import { readSpecies } from '../../game/progress/store';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -59,6 +64,15 @@ const ZERO_STATS: PokemonStats = {
 };
 const DEX_MAX = NATIONAL_DEX_MAX;
 
+/** What to do for each research star. */
+const RESEARCH_GOALS: Readonly<Record<Star['id'], string>> = {
+  seen: 'Seen',
+  caught: 'Caught',
+  used: 'Fought with it',
+  won: 'Won with it',
+  trained: 'Trained',
+};
+
 /** Egg-group slugs whose title-cased form is not the games' name. */
 const EGG_GROUP_LABELS: Readonly<Record<string, string>> = {
   ground: 'Field',
@@ -80,6 +94,7 @@ const EGG_GROUP_LABELS: Readonly<Record<string, string>> = {
     LocaleNumberPipe,
     LocalePercentPipe,
     StateComponent,
+    ResearchStarsComponent,
     StatRadarComponent,
     EvolutionTreeComponent,
     StatBarComponent,
@@ -103,6 +118,8 @@ export class PokemonDetailComponent {
   private readonly location = inject(Location);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly save = inject(SaveService);
+  private readonly collection = inject(CollectionService);
   private readonly haptics = inject(HapticsService);
   protected readonly names = inject(SpeciesNamesService);
   /** Reduced motion, Data Saver and 2G keep the still sprite (no GIF download). */
@@ -134,6 +151,18 @@ export class PokemonDetailComponent {
   protected readonly formsSlug = computed(() => {
     const id = this.pokemon()?.speciesId;
     return this.forms().find((e) => e.species === id)?.slug ?? null;
+  });
+
+  private readonly speciesLog = signal(readSpecies(this.save));
+  /** Research stars; null for a form, whose battles do not count for its species. */
+  protected readonly research = computed(() => {
+    const id = this.pokemon()?.id;
+    if (!id || !isNationalDexId(id)) return null;
+    const goals = starsOf(this.speciesLog()[id], this.collection.isCaught(id)).map((star) => ({
+      ...star,
+      label: RESEARCH_GOALS[star.id],
+    }));
+    return { goals, done: goals.filter((goal) => goal.done).length };
   });
 
   protected readonly titleCase = titleCase;
@@ -280,10 +309,17 @@ export class PokemonDetailComponent {
     this.versionGroup.set((event.target as HTMLSelectElement).value || null);
   }
 
+  private readonly destroyRef = inject(DestroyRef);
   private revealTimer: ReturnType<typeof setTimeout> | undefined;
   private countUpFrame = 0;
 
   constructor() {
+    // A battle won in another tab shows up here at once.
+    this.save.onExternalChange(
+      SPECIES_KEY,
+      () => this.speciesLog.set(readSpecies(this.save)),
+      this.destroyRef,
+    );
     // Document title carries the Pokémon's name ("Pikachu · Pokémon · PokéVerse Arena").
     const pageTitle = inject(PageTitleService);
     inject(FORM_INDEX_LOADER)().then(
@@ -350,8 +386,6 @@ export class PokemonDetailComponent {
     });
   }
 
-  private readonly destroyRef = inject(DestroyRef);
-
   protected reload(): void {
     void this.store.load(this.id().toLowerCase()).then((shown) => {
       if (shown) this.onLoaded();
@@ -359,6 +393,8 @@ export class PokemonDetailComponent {
   }
 
   private onLoaded(): void {
+    // The load has just marked this species as seen.
+    this.speciesLog.set(readSpecies(this.save));
     // Trigger the stat-bar / radar grow-in on the next frame.
     clearTimeout(this.revealTimer);
     this.revealTimer = setTimeout(() => this.revealed.set(true), 40);

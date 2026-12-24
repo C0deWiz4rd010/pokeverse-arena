@@ -4,6 +4,7 @@ import { idFromUrl } from '../../../core/api/pokeapi-endpoints';
 import { SpeciesNamesService } from '../../../core/api/species-names';
 import { CollectionService } from '../../../core/collection/collection.service';
 import { I18nService, tr, type I18nText } from '../../../core/i18n/i18n.service';
+import { recordProgress } from '../../../core/progress/record';
 import { titleCase } from '../../../core/ui/format';
 import { addCatch, buryParty, evolveMon, healAtCenter, placeMon, withoutBattle } from '../../../game/rpg/battle-outcome';
 import { evolutionAt, friendshipAt, friendshipEvolutions, levelUpEvolutions } from '../../../game/rpg/evolution';
@@ -263,6 +264,7 @@ export class PartyService {
     if (!next) return;
     this.collection.register(toId, { shiny: !!mon.shiny, source: 'adventure' });
     this.store.commit(next);
+    recordProgress({ kind: 'evolve', to: toId });
     await this.individuals.afterEvolution(mon);
   }
 }

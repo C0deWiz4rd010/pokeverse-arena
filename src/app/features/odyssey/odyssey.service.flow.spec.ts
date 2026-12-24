@@ -6,6 +6,7 @@ import { plainResolver } from '../../core/i18n/i18n-params';
 import { BattlerFactory } from '../../core/battle/battler-factory';
 import { CollectionService } from '../../core/collection/collection.service';
 import type { EvolutionChainDto } from '../../core/dto/pokeapi.dto';
+import { appStore } from '../../core/storage/envelope-store';
 import type { Battler } from '../../game/engine';
 import {
   WAVES_PER_BIOME,
@@ -13,6 +14,8 @@ import {
   waveSpec,
   type OdysseyReward,
 } from '../../game/odyssey/odyssey';
+import { EVOLVED } from '../../game/progress/species';
+import { readSpecies } from '../../game/progress/store';
 import { OdysseyService, type DazeState } from './odyssey.service';
 import { flatStats, makeBattler } from '../../../testing/battle';
 
@@ -83,6 +86,24 @@ describe('OdysseyService battle flow', () => {
   function setWave(svc: OdysseyService, wave: number): void {
     svc.wave.set(wave);
     svc.spec.set(waveSpec(wave, 'flow-seed'));
+  }
+
+  /** The starter is a Charmander, which evolves at level 16; names and numbers are its own. */
+  function charmanderStarter(): void {
+    buildBattler.mockImplementation((id: number | string, level = 15) =>
+      Promise.resolve(
+        typeof id === 'string'
+          ? mon(id, level)
+          : mon(id, level, id === 25 ? 'charmander' : undefined),
+      ),
+    );
+    api.species.mockResolvedValue({
+      evolution_chain: { url: 'https://pokeapi.co/api/v2/evolution-chain/2/' },
+    });
+    api.evolutionChain.mockResolvedValue({
+      id: 2,
+      chain: link('charmander', 4, null, [link('charmeleon', 5, 16)]),
+    } as unknown as EvolutionChainDto);
   }
 
   beforeEach(() => {
@@ -220,21 +241,7 @@ describe('OdysseyService battle flow', () => {
     });
 
     it('evolves a team member that crosses its evolution level', async () => {
-      buildBattler.mockImplementation((id: number | string, level = 15) =>
-        Promise.resolve(
-          typeof id === 'string'
-            ? mon(id, level)
-            : mon(id, level, id === 25 ? 'charmander' : undefined),
-        ),
-      );
-      api.species.mockResolvedValue({
-        evolution_chain: { url: 'https://pokeapi.co/api/v2/evolution-chain/2/' },
-      });
-      api.evolutionChain.mockResolvedValue({
-        id: 2,
-        chain: link('charmander', 4, null, [link('charmeleon', 5, 16)]),
-      } as unknown as EvolutionChainDto);
-
+      charmanderStarter();
       const svc = await started();
       await svc.fight();
       svc.onBattleFinished({ playerWon: true, playerFinalHp: [100] });
@@ -244,6 +251,7 @@ describe('OdysseyService battle flow', () => {
       // Evolutions are announced together in one summary toast.
       expect(svc.toast()).toContain('Evolved');
       expect(plainResolver(svc.toastParams()[0], '0')).toBe('Charmander → Charmeleon');
+      expect(readSpecies(appStore)).toEqual({ 5: [EVOLVED, 0, 0] });
     });
 
     it('a fainted member stays fainted until a heal revives it', async () => {
@@ -423,6 +431,24 @@ describe('OdysseyService battle flow', () => {
       expect(svc.partyView()[lowest]!.mon.level).toBe(before[lowest]! + 3);
       expect(svc.busy()).toBe(false);
       expect(svc.wave()).toBe(2);
+    });
+
+    it('an evolution through a rare candy earns the research star', async () => {
+      charmanderStarter();
+      const svc = await started();
+      expect(readSpecies(appStore)).toEqual({});
+      await svc.chooseReward(reward('candy', 3));
+      expect(svc.partyView()[0]!.mon.name).toBe('charmeleon');
+      expect(readSpecies(appStore)).toEqual({ 5: [EVOLVED, 0, 0] });
+    });
+
+    it('a candy for a run that was left meanwhile earns nothing', async () => {
+      charmanderStarter();
+      const svc = await started();
+      const pending = svc.chooseReward(reward('candy', 3));
+      svc.abandon();
+      await pending;
+      expect(readSpecies(appStore)).toEqual({});
     });
 
     it('healing is capped at full HP and coins are scaled by relics', async () => {

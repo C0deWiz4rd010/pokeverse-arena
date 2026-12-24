@@ -401,6 +401,35 @@
           </div>
         </div>
 
+        <!-- Research -->
+        @if (research(); as r) {
+          <div class="card glass reveal research">
+            <h2>{{ 'Research' | t }}</h2>
+            <pv-research-stars [stars]="r.done" [of]="r.goals.length" />
+            <ul class="goals">
+              @for (goal of r.goals; track goal.id) {
+                <li [class.done]="goal.done">
+                  <pv-icon
+                    [name]="goal.done ? 'check' : 'circle'"
+                    [label]="(goal.done ? 'Done' : 'Not yet') | t"
+                  />
+                  <span>
+                    {{ goal.label | t }}
+                    @if (goal.id === 'trained' && !goal.done) {
+                      <small>{{ '{0} of {1} wins' | t: [goal.have, goal.need] }}</small>
+                    }
+                  </span>
+                </li>
+                @if (goal.id === 'trained' && !goal.done) {
+                  <li class="hint">
+                    {{ 'Win {0} battles with it, or evolve a Pokémon into it' | t: [goal.need] }}
+                  </li>
+                }
+              }
+            </ul>
+          </div>
+        }
+
         <!-- Evolution -->
         <div class="card glass reveal">
           <h2>{{ 'Evolution' | t }}</h2>

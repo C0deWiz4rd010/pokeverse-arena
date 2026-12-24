@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EnvelopeStore } from '../../core/storage/envelope-store';
 import { battleReport } from './events';
-import { applyProgress, readJournal } from './store';
+import { applyProgress, readJournal, readSpecies } from './store';
 
 const DAY = '2026-12-23';
 const win = battleReport({
@@ -27,6 +27,16 @@ describe('progress store', () => {
       v: 1,
       data: { 6: [0, 3, 3], 9: [1, 0, 0] },
     });
+  });
+
+  it('books a visit once and leaves the diary alone', () => {
+    const store = new EnvelopeStore();
+    const write = vi.spyOn(store, 'write');
+    applyProgress(store, { kind: 'seen', dex: 25 }, DAY);
+    applyProgress(store, { kind: 'seen', dex: 25 }, DAY);
+    expect(write).toHaveBeenCalledOnce();
+    expect(readSpecies(store)).toEqual({ 25: [1, 0, 0] });
+    expect(stored('progress:journal')).toBeNull();
   });
 
   it('starts anew over an unreadable diary and keeps a copy of it', () => {

@@ -1,5 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { PokeApiClient } from '../../core/api/pokeapi.client';
+import { recordProgress } from '../../core/progress/record';
 import { RecentPokemonService } from '../../core/recent/recent-pokemon.service';
 import {
   mapAbility,
@@ -49,6 +50,7 @@ export class PokemonDetailService {
       if (run !== this.seq) return false;
       this.state.set({ pokemon, species, evolution });
       this.recent.record(pokemon.id, pokemon.name);
+      recordProgress({ kind: 'seen', dex: pokemon.id });
       return true;
     } catch {
       if (run !== this.seq) return false;

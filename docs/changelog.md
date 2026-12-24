@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.14 — 2026-12-24
+
+**Research stars for every Pokémon**
+
+- Every Pokémon now has five research stars on its page: see it, catch it, fight with it, win with it and train it.
+- The last star needs five wins with the Pokémon, or a Pokémon that evolves into it in the Adventure or in Odyssey.
+- Pokémon you have already caught get their first two stars right away.
+
 ## v3.6.13 — 2026-12-24
 
 **Frames for the trainer card**
