@@ -1,0 +1,477 @@
+# Rissjäger (`rift`): D-0 contract, revision 2
+
+Checked against `origin/develop` 4ce55e2 (v3.6.25). **Nothing has been simulated yet.** D-3b to D-6b may retune constants inside the bands in section 13. Types, formulas and rules stay.
+
+Approved by the user on 2026-12-24. The step status is in [handoff.md](handoff.md).
+
+Paths: **G** = `src/app/game/rift/`, **F** = `src/app/features/rift/`.
+
+## 1. What the code says
+
+- No data file holds move power, accuracy or ailments, so D-3a needs a generator.
+- `InputHub.onKeyUp` loses releases of J/K/L/I and 1–4. `PadState` is digital, without Y, RB or Start.
+- `InputHub` ignores Space while a button has focus, so the run layer takes focus back after every tap or dialog.
+- An open overlay blocks `INPUT_HUB`. The run is not a `pvModal`; pause and choices are.
+- `ModesStore` has one run slot per mode, and `MODE_IDS` has no `rift`.
+- Coverage in `angular.json` includes F. Plain Node cannot load G, because game code imports without file extensions.
+- There is no top-down Pokémon art. Rift uses the remote front sprites.
+
+## 2. Clock and numbers
+
+- **60 ticks/s, fixed.** Rendering interpolates `px,py → x,y`. A frame runs at most 4 ticks and drops the rest. Tempo scales only the accumulator.
+- **State is integers only.** 1 tile = 1024 u, 1 art pixel = 64 u. Rooms are 15–21 tiles per side, so squared distances fit int32.
+- 256 angles, 0 = right, clockwise. Committed tables: quarter sine (65 entries, ×16384) and arctangent (65).
+- Banned in G by a source-scan spec: `Math.sin/cos/tan/atan/atan2/pow/hypot/sqrt/exp/log/random`, `**`, `Date`, `performance`. `computeDamage` and `SeededRng` are allowed.
+
+```ts
+// G/fixed.ts
+export const TICK_RATE = 60, TILE = 1024, ART_PX = 64, TURN = 256;
+export function sin256(a: number): number;               // ×16384
+export function cos256(a: number): number;
+export function headingOf(dx: number, dy: number): number;
+export function along(speed: number, trig: number): number; // trunc(speed*trig/16384)
+export function idiv(a: number, b: number): number;      // Math.trunc(a / b)
+export function isqrt(n: number): number;                // integer Newton
+```
+
+## 3. Types and world
+
+`G/types.ts` is type-only and complete in D-1. Later steps add logic, not types.
+
+```ts
+// G/types.ts (PokemonType and StatKey come from core/utils)
+export type AilmentId = 'burn'|'poison'|'toxic'|'paralysis'|'freeze'|'sleep'|'confusion';
+export type ArchetypeId = 'swarmer'|'runner'|'shooter'|'thrower'|'guard'|'caller';
+export type BossId = 'snorlax'|'steelix'|'giratina';
+export type FamilyId = 'fire'|'electric'|'ice'|'water'|'grass'|'rock';
+export type BoonId = `${FamilyId}-${'first'|'others'|'dodge'|'passive'}`;
+export type ItemId = 'life-orb'|'leftovers'|'scope-lens'|'focus-sash'|'quick-claw'|'wide-lens'|'shell-bell'|'metronome';
+export type MoveShape = 'shot'|'fan'|'cone'|'lane'|'blast'|'ring'|'dash'|'patch';
+export type RoomKind = 'fight'|'elite'|'boss'|'shop'|'rest'|'riddle';
+export type RiskLevel = 0|1|2|3|4|5;
+export type Outcome = 'running'|'cleared'|'down';
+export type Offer = { readonly t: 'boon'; readonly id: BoonId; readonly rank: 1|2 }
+  | { readonly t: 'item'; readonly id: ItemId } | { readonly t: 'heal'; readonly pct: number };
+export interface RawMove { readonly slug: string; readonly type: PokemonType; readonly special: boolean;
+  readonly power: number; readonly accuracy: number; readonly priority: number;
+  readonly hits100: number;                                 // mean hits × 100
+  readonly drain: number;                                   // percent; negative = recoil
+  readonly ailment?: AilmentId; readonly chance: number }
+export interface RiftMove { readonly slug: string; readonly type: PokemonType; readonly special: boolean;
+  readonly power: number; readonly shape: MoveShape; readonly cooldown: number; readonly windup: number;
+  readonly homing: boolean; readonly ailment?: { readonly id: AilmentId; readonly chance: number };
+  readonly drain: number; readonly recoil: number }
+export interface Kit { readonly species: number; readonly types: readonly PokemonType[];
+  readonly stats: Readonly<Record<StatKey, number>>; readonly moves: readonly RiftMove[] }
+export interface Mods { readonly boons: Readonly<Partial<Record<BoonId, 1|2>>>;
+  readonly sets: Readonly<Partial<Record<FamilyId, 2|4>>>; readonly items: readonly ItemId[];
+  readonly hpPct: number; readonly damagePct: number; readonly cooldownPct: number; readonly areaPct: number;
+  readonly takenPct: number; readonly healPct: number; readonly critPct: number }
+export interface HeroSpec extends Kit { readonly mods: Mods; readonly hp: number; readonly revived: boolean }
+export interface Wave { readonly foes: readonly { readonly kind: ArchetypeId; readonly species: number;
+  readonly hole: number }[] }
+export interface RoomSpec { readonly room: number; readonly zone: 0|1|2; readonly kind: 'fight'|'elite'|'boss';
+  readonly w: number; readonly h: number; readonly solid: Uint8Array;
+  readonly spawn: readonly [number, number]; readonly holes: readonly (readonly [number, number])[];
+  readonly waves: readonly Wave[]; readonly boss?: BossId; readonly risk: RiskLevel; readonly warnPct: number }
+export interface Build { readonly boons: readonly { readonly id: BoonId; readonly rank: 1|2 }[];
+  readonly items: readonly ItemId[] }
+export interface Assist { readonly tempo: 70|85|100; readonly warnPct: 100|130|160; readonly damagePct: 100|70|40 }
+export interface Perks { readonly hp: 0|1|2|3; readonly rerolls: 0|1|2|3; readonly sparks: 0|1|2|3;
+  readonly items: readonly ItemId[] }
+export interface RiftState { readonly rev: number; readonly daily: boolean;
+  readonly phase: 'fork'|'room'|'offer'|'shop'|'rest'|'riddle'|'end';
+  readonly room: number; readonly path: readonly number[]; readonly species: number; readonly hp: number;
+  readonly sparks: number; readonly build: Build; readonly risk: RiskLevel; readonly perks: Perks;
+  readonly assist: Assist; readonly eased: Assist;          // eased = strongest help used in this run
+  readonly revived: boolean; readonly rerolled: number; readonly restarts: number; readonly roomRestarts: number;
+  readonly ticks: number; readonly kills: number; readonly shards: number; readonly won: boolean }
+export type RiftAction =
+  | { readonly t: 'cleared'; readonly hp: number; readonly revived: boolean; readonly ticks: number; readonly kills: number }
+  | { readonly t: 'down'; readonly ticks: number; readonly kills: number }
+  | { readonly t: 'door'|'pick'|'buy'|'rest'|'answer'; readonly i: number }
+  | { readonly t: 'reroll'|'skip'|'resume'|'quit' } | { readonly t: 'assist'; readonly assist: Assist };
+export interface RiftMap { readonly families: readonly FamilyId[]; readonly doors: readonly (readonly RoomKind[])[] }
+```
+
+All simulation state lives in one `Int32Array` of 6,376 values. `stepWorld` allocates nothing.
+
+```ts
+// G/world.ts
+export const FOE_CAP = 96, SHOT_CAP = 128, AREA_CAP = 48;
+export const HEAD = ['tick','outcome','prevInput','hp','maxHp','x','y','px','py','heading','moveH','dodgeT',
+ 'dodgeCd','dashT','invulnT','bufferBits','bufferT','castSlot','castT','cd0','cd1','cd2','cd3','perfectCd',
+ 'burnT','poisonT','toxic','slowT','slowPct','chill','chillT','shield','healFrac','hits','streak','streakT',
+ 'nextHit','castCount','lastSlot','sameCount','beltUsed','revived','wave','waveT','spawnI','alive','pointsLeft',
+ 'nextId','rngFight','taken','dealt','kills','spare0','spare1','spare2','spare3'] as const;            // 56
+export const FOE = ['kind','species','id','x','y','px','py','heading','hp','maxHp','state','t','cd','elite',
+ 'shield','burnT','poisonT','toxic','slowT','slowPct','chill','chillT','freezeT','stunT','sleepT','confuseT',
+ 'immuneT','crackT','weakT','pushH','pushT','pattern','phase','step','spare0','spare1'] as const;      // 36
+export const SHOT = ['kind','owner','slot','x','y','px','py','vx','vy','r','life','pierce','homing','power',
+ 'type','lastHit'] as const;                                                                           // 16
+export const AREA = ['shape','owner','source','x','y','heading','a','b','windup','windupMax','active','every',
+ 'power','type','hit0','hit1','hit2'] as const;                                                        // 17
+export type Cols<K extends readonly string[]> = Readonly<Record<K[number], Int32Array>>;
+export interface World {
+  readonly m: Int32Array;                 // everything below is a view into m
+  readonly h: Int32Array;                 // header, indexed by position in HEAD
+  readonly foe: Cols<typeof FOE>; readonly shot: Cols<typeof SHOT>; readonly area: Cols<typeof AREA>;
+  readonly room: RoomSpec; readonly hero: HeroSpec;     // immutable input, not hashed
+  readonly rng: SeededRng;                // 'fight'; snapshot copied to h.rngFight each tick
+  readonly ev: Int32Array; evN: number;   // 64×5 events for picture and sound, not hashed
+}
+export function createWorld(room: RoomSpec, hero: HeroSpec, seed: string): World;
+export function stepWorld(w: World, input: number): void;  // exactly one tick; the only mutator
+export function cloneWorld(w: World): World;
+export function hashWorld(w: World): string;               // FNV-1a over m, 8 hex digits
+export function outcome(w: World): Outcome;
+```
+
+| Rule | Columns |
+|---|---|
+| Slow strength | `slowPct`; the stronger slow wins |
+| Frozen or stunned foe | `freezeT`, `stunT` |
+| Chill, Drache row | `chill`+`chillT` (180 ticks); `streak`+`streakT` (120 ticks) |
+| Elektro dodge, Wasser Set 4 | `nextHit`, `castCount` |
+| Metronom, Fokusgurt, Pflanze Set 4 | `lastSlot`+`sameCount`, `beltUsed`, `revived` |
+| Heals below 1 HP | `healFrac`, hundredths |
+| Dodge, dash, push | `moveH`, `dashT`; `pushH`, `pushT` |
+| Elite, boss | `elite`, `shield`; `pattern`, `phase`, `step` |
+| Waiting spawns | `spawnI` |
+
+- A layout change alters every golden hash. After D-1 use a spare column; anything else needs a reason in the commit.
+- `kind` or `shape` 0 means free. Allocate the lowest free index and iterate ascending; this order is a rule.
+- **Full pools:** spawns wait, foes do not start the attack, and your cast does not start and costs no cooldown.
+- **Tick order:** input → timers → hero → foe AI → movement and walls → separation → shots → areas → status → waves → outcome.
+
+**Input: one uint16 per tick.** Bits 0–7 angle, 8 moving, 9 dodge, 10–13 attacks 1–4, 14–15 reserved. Edges come from `prevInput`. Held attacks repeat when ready. Presses are buffered for 8 ticks. No manual aim, no analog speed.
+
+```ts
+// G/input.ts
+export interface InputParts { angle: number; moving: boolean; dodge: boolean; attacks: number }
+export function encodeInput(p: InputParts): number;
+export function decodeInput(i: number): InputParts;
+export type InputLog = readonly (readonly [input: number, ticks: number])[];   // tests only
+```
+
+**Collision:** circles (hero 300 u, small foes 320, Wächter 480, bosses 900) against a tile bitmap, x then y, with corner sliding. Broad phase: 2-tile grid, counting sort into preallocated arrays, 3×3 lookup. Separation pushes at most 64 u per tick. The fastest shot moves 171 u per tick, so no sweep is needed.
+
+**Random streams:** ``new SeededRng(`${seed}:${stream}:${room}`)`` with `map` (doors and families, room 0), `waves` (fixed before entry), `fight` (AI, crits, rolls), `offers`, `shop`, `riddle`. Fight luck never changes later rooms. `Session.rng` stays unused.
+
+## 4. From real data to real time
+
+**Roster:** 18 curated Pokémon whose first types cover all 18 types, plus about 20 foe species.
+
+**Stats:** scale base stats to a total of 480, clamp each to 50–120, then `quickStats(…, 50)`. HP is 125–195, all other stats 70–140.
+
+| Value | Formula |
+|---|---|
+| Walk speed | `75 + idiv((speed−70)*27, 70)` u/tick = 4.4–6.0 tiles/s |
+| Damage | `computeDamage`, level 50, power × mean hits, STAB, 1/24 crit, roll |
+| Type effect | foes: clamp 0.25–2; **bosses: clamp 0.67–1.5** |
+| Damage to you | no STAB, effect clamp 0.5–1.5, modifier 0.6 × zone 1/1.2/1.4 |
+| Attack 1 | damaging STAB move, power 35–60; cooldown `clamp(14+idiv(power*2,5),24,48)` ticks |
+| Attacks 2–4 | cooldown `clamp(90+(power−40)*3,120,420)`; priority moves −20 % |
+| Wind-up | `4+idiv(100−accuracy,4)` ticks; no random misses; accuracy 0 = homing |
+| Cone, ring, dash | damage ×1.15 |
+| Drain, recoil | same fraction; drain at most 4 % of max HP per hit |
+| After a hit | 40 ticks invulnerable |
+
+At attack = defence = 100, power 40 with STAB deals about 26, power 90 about 56, and a foe with power 60 in zone 1 about 15.
+
+**Boss clamp:** at 0.25–2, Stahlos would last 198 s against electric but 25 s against water. In addition, **every kit has a damaging move of at least neutral effect on each boss** (spec).
+
+**Auto-aim:** nearest foe in range. Foes within ±45° of the walking direction count at half distance. Ties go to the lower index.
+
+**Dodge:** 12 ticks at 205 u (2.4 tiles), invulnerable on ticks 1–9, cooldown 54. It cancels wind-ups. Without a direction you roll away from the nearest foe. A hit avoided this way shows „Perfekt!“ and takes 30 ticks off all cooldowns, at most every 120 ticks.
+
+**Shapes:** shot 6 tiles at 171 u/tick; fan 3 shots, 40 % each; cone 90°, 2.5 tiles; lane 6 × 0.8; blast radius 1.5 at the target; ring radius 3, hole 50 %; dash 2.5; patch radius 1.2, 180 ticks, 25 % every 30 ticks.
+
+```ts
+export function toRiftMove(raw: RawMove, shape: MoveShape, slot: 0|1|2|3): RiftMove;                    // G/kit.ts, D-3a
+export function heroFromKit(kit: Kit, mods: Mods, hp: number, revived: boolean): HeroSpec;              // G/kit.ts, D-3a
+export function foldMods(s: Pick<RiftState, 'build'|'perks'|'assist'|'risk'>): Mods;                    // G/mods.ts, D-5
+export function heroSpec(state: RiftState): HeroSpec;                                                   // G/run.ts, D-6a
+```
+
+**Data:** `tools/gen-rift-data.mjs` (using `csvColumns`) reads the slugs in `G/data/kits.ts`, checks that each Pokémon can learn its moves, and writes `G/data/rift-data.json` (moves, base stats, types; at most 12 kB). It is imported into the lazy chunk: no loader, no `sw.js` change. A spec compares its stats with `traits.json`.
+
+**Type identities.** `kits.ts` sets the shape per move; the table shows the default. The effect applies to every damaging move of that type.
+
+| Type | Shape | Effect |
+|---|---|---|
+| Normal | cone | every 4th hit crits |
+| Feuer | cone | burns |
+| Wasser | lane | pushes 1.5 tiles |
+| Elektro | shot | jumps to 2 foes within 3 tiles, 50 % |
+| Pflanze | patch | slows 30 %, heals 6 % of damage (drain cap) |
+| Eis | fan | chill |
+| Kampf | dash | interrupts wind-ups |
+| Gift | patch | poisons |
+| Boden | ring | slows 30 %, 60 ticks |
+| Flug | dash | passes through foes, dodge cooldown −10 |
+| Psycho | shot | homing, confuses 60 ticks |
+| Käfer | fan | homing, pierces 1 |
+| Gestein | blast | crack: +15 % damage taken, 180 ticks |
+| Geist | lane | ignores walls |
+| Drache | lane | +6 % per hit in a row, at most 5 |
+| Unlicht | cone | +50 % on foes winding up |
+| Stahl | cone | shield 3 % max HP per cast, at most 15 % |
+| Fee | ring | target deals −25 %, 120 ticks |
+
+| Status | Foe | You |
+|---|---|---|
+| Burn | maxHp/96 every 30 ticks for 180; deals −20 % | same loss only |
+| Poison / toxic | maxHp/96 or /64 every 30 ticks for 360 | same |
+| Paralysis | 50 % slower, 180 ticks | 30 % slower |
+| Freeze (3 chill) | stopped 60 ticks | 40 % slower, 90 ticks |
+| Sleep | 120 ticks, ends on hit, that hit ×1.5 | not used |
+| Confusion | wanders | not used |
+
+- Each loss is at least 1 HP and falls on `(tick + index) % 30 = 0`, so refreshing never delays it. Statuses refresh, never stack.
+- After a full stop, a foe is immune to stops for 240 ticks.
+- **Bosses:** a quarter of the damage over time, no stops, at most 30 % slower.
+- **You never lose control.** Type immunities come from `canApplyStatus(status, types, 'none')`.
+
+## 5. Foes, warnings, waves
+
+| Archetype (from zone) | Points | HP | Speed u | Attack, power | Warning / pause in ticks |
+|---|---|---|---|---|---|
+| Schwärmer (1) | 1 | 60 | 60 | circle 0.8, 40 | 36 / 90 |
+| Renner (1) | 2 | 140 | 56 | lane 5×1, charges, 70 | 42 / 120 |
+| Schütze (1) | 2 | 110 | 40 | shot 85 u/tick with aim line, 50 | 36 / 120 |
+| Werfer (2) | 3 | 150 | 36 | circle 1.5 on your spot, 70 | 54 / 150 |
+| Wächter (2) | 4 | 320 | 32 | cone 90°, 90; frontal damage −60 % | 48 / 120 |
+| Rufer (3) | 5 | 220 | 36 | calls 3 Schwärmer | 72 / 300 |
+
+HP per zone ×1 / 1.4 / 1.8.
+
+- **Central rule:** each area is both the picture of the warning and the hit test. **No contact damage.** Only announced attacks and visible shots hurt, and no warning is shorter than 30 ticks.
+- **Fairness:** foes start attacks only within ±4.75 tiles horizontally and ±4.25 vertically of you, a box visible at 320 px and in landscape. At most 2/3/4 foes wind up at once per zone, plus one Schwärmer.
+- **Waves:** `36 + 3*room` points (room 0–14) in three waves. The next starts at ≤ 20 % of its points left or after 720 ticks. Spawn rifts show for 45 ticks, at least 3 tiles away.
+- **Alive at once:** 10/14/18; swarm rooms in zones 2 and 3: 28. Eighty is only the engine and probe requirement.
+- **Elite room:** 60 % of the budget plus one Renner or Wächter with HP ×4 and one modifier (faster warnings, shield, or splits into Schwärmer).
+- **AI** thinks every 4th tick, staggered by index. It has no path search, so templates may not have dead-end pockets (spec).
+- **Look:** foe areas are orange-red with a white-and-dark outline, hatching and a fill that grows until the hit. Yours are pale blue, dotted, unhatched. The attacker shows „!“, and a sound plays.
+
+```ts
+// G/rooms.ts, D-4: needs neither RiftState nor buildMap
+export function roomSpec(o: Pick<RoomSpec, 'room'|'kind'|'risk'|'warnPct'>, seed: string): RoomSpec;
+```
+
+## 6. Boons and items
+
+`buildMap` picks four of six families per run. Boons are data with a closed effect list, not callbacks. A duplicate raises a boon to ★2 (×1.5). Sets count different boons of one family.
+
+| Family | Attack 1 | Attacks 2–4 | Dodge | Passive | Set 2 | Set 4 |
+|---|---|---|---|---|---|---|
+| Feuer | burns | leave a fire patch | fire trail | +20 % vs burning | burn twice as long | burning foes burst on defeat |
+| Elektro | +1 jump | +2 jumps | next hit paralyses | cooldowns −10 % | jumps deal 100 % | bolt every 300 ticks |
+| Eis | +1 chill | +2 chill | ice ring | +25 % vs slowed | freeze +30 ticks | frozen foes shatter |
+| Wasser | pushes | +25 % area | wave behind you | wall hit +20 damage | push ×1.5 | every 3rd attack sends a wave |
+| Pflanze | heals 1 per hit | slow 45 ticks | seed patch | max HP +12 % | healing +30 % | once per run: back up at 30 % |
+| Gestein | +15 % damage | stun 20 ticks | 5 % shield | damage taken −10 % | shield +5 % | broken shield stuns nearby |
+
+**Items** (up to four, each once)
+
+- Leben-Orb: damage +20 %, −1 HP per attack 2–4
+- Überreste: 1 % per 5 s
+- Scope-Linse: crit chance doubled
+- Fokusgurt: once per room, stay at 1 HP
+- Flinkklaue: cooldowns −10 %
+- Großlinse: area +20 %
+- Schalenglocke: heals 3 % of damage (drain cap)
+- Metronom: same attack +8 %, up to 5×
+
+**Offer:** one boon from a family you own, one from another, one item. The third becomes a 25 % heal below 40 % HP, or a boon once four items are held. Every card shows icon, family name, one sentence and „Set 1/2“. Nine offers follow fights, two follow bosses (★2), special rooms add up to three.
+
+```ts
+// G/offers.ts, D-5
+export function rollOffer(s: RiftState, families: readonly FamilyId[], seed: string): readonly [Offer, Offer, Offer];
+```
+
+## 7. Run
+
+| Zone | Theme | Boss, HP | Patterns (warning ticks) | Below 50 % |
+|---|---|---|---|---|
+| Blütenwiese | `route-1` | Relaxo, 3000 | circle 2.5 (66); ring (72) | slams twice |
+| Kristallhöhle | `DEPTHS` | Stahlos, 5400 | three lanes (60); cone 120° (54) | crossed lanes |
+| Sternenkrater | `starfall-crater` | Giratina, 8000 | lanes (54); rings with changing hole (66); calls 4 Schwärmer | two patterns, 30 ticks apart |
+
+- Boss patterns have power 90–110 and are followed by a 60-tick opening. A phase change clears areas and shots. A test proves a reachable safe tile for every pattern.
+- **Zone path:** fight → door (fight or elite) → door (two of shop, rest, riddle) → door (fight or elite) → boss. Doors show icon, word and reward.
+- **Shop:** „Funken“ (fight 10, elite 20, boss 30) buy a boon (30), a 30 % heal (20) or a new offer (10). They end with the run.
+- **Rest:** heal 35 % or raise one boon.
+- **Riddle:** „Welcher Typ trifft Wasser doppelt?“ Three answers, no timer. Right gives a boon, wrong 10 Funken.
+- Doors, shop, rest and riddle are DOM cards, not simulation.
+
+| Time budget | Seconds |
+|---|---|
+| Fights, 40 + 50 + 50 per zone | 420 |
+| Bosses, 55 + 65 + 80 | 200 |
+| **Simulated: 37,200 ticks** | **620 = 10:20** |
+| Cards per zone: special room 20, offers 24, doors 12, transitions 10 | 198 |
+| **Run** | **818 = 13:38** |
+
+Wave health is about 2,200–2,800, 4,400–5,200 and 7,400–8,400 HP per fight. The starting kit deals about 84 damage per second on paper. Builds must reach about ×1.3 in zone 2 and ×2 in zone 3; D-5 and D-6b confirm this first.
+
+```ts
+// G/map.ts, G/run.ts, G/parse-run.ts, D-6a
+export function buildMap(seed: string): RiftMap;
+export function newRun(o: Pick<RiftState, 'species'|'risk'|'assist'|'perks'|'daily'>): RiftState;
+export function reduceRun(s: RiftState, a: RiftAction, seed: string): RiftState;   // every change raises rev
+export function parseRun(raw: unknown): RiftState | null;
+```
+
+## 8. Saving
+
+- `Session<RiftState>`, `v: 1`, under 2 kB. Save on entering a room and after every action, never mid-room.
+- **Two slots:** free runs use `modes:rift:run`, the Tageslauf a new `modes:rift:dayrun`. `run`, `saveRun` and `clearRun` in `ModesStore` get an optional last parameter `slot: 'run'|'dayrun' = 'run'`; other modes do not change.
+- **Other tabs:** as in `daybook.service.ts`, a stored run with another seed or a higher `rev` wins, and the page says so. A missing stored run was ended elsewhere.
+- **Run id = `Session.seed`.** Free seeds are random, from the service.
+- **Settling**, under one Web Lock. A crash can lose coins once, but never pays twice:
+  1. Tageslauf only: `finishDaily`; if true, `award`.
+  2. One `updateMeta` write adds Risssplitter, wins and the seed to `settled` (last 16), unless it is there already.
+  3. `clearRun`.
+- **Reload:** same room, waves and entry HP; `restarts` shows in the result. `resume` is saved before the room starts.
+- **Tageslauf reload:** the first restart of a room is free, since phones close tabs. The second starts at half the entry HP, the third is a defeat. The resume dialog says so. `roomRestarts` resets in the next room.
+- **Yesterday's Tageslauf** can be finished until a new one starts. Starting one asks first, then closes the old run: Risssplitter are banked, no coins.
+- Maps, waves and offers are derived, not stored. An unknown boon or item id is dropped; an unknown species ends the run cleanly.
+- A hidden tab, blur or lost WebGL context pauses at once. Resuming counts 3-2-1.
+
+## 9. Picture
+
+```ts
+// F/render/rift-view.ts
+export interface RiftView { mount(host: HTMLElement): Promise<void>; load(zone: 0|1|2, species: readonly number[]): Promise<void>;
+  setRoom(room: RoomSpec): void; draw(w: World, alpha: number): void; resize(): void; destroy(): void }
+```
+
+- Pixi types never enter G. Copy the lifecycle of `pixi-overworld.ts`: lazy `pixi.js/unsafe-eval`, context loss, hidden pause.
+- `F/room-map.ts` (pure, tested) turns a `RoomSpec` into a `MapDef`. `buildScene` gets an optional third parameter `theme`; `DEPTHS` is exported.
+- **Coverage:** only `src/app/features/rift/render/**` joins `coverageExclude`. Loop, controls, service and pages stay measured.
+- **Layers:** room `below` → area fills → shadows → y-sorted figures → room `above` → shots and effects → area outlines (60 %) → numbers (at most 24).
+- Zoom `clamp(floor(min(w,h)/160),2,4)`: 11.7 tiles wide at 375 px, 10 at 320 px.
+- **Figures:** front sprites cropped into one canvas atlas per zone; mirrored, with shadow, 2-px hop, lean during wind-up and white flash on hit. Bosses are double size. If missing after 4 s or offline: a drawn blob with type colour, type symbol and archetype sign.
+- Areas are pre-rendered textures on sprites. No `Graphics` is rebuilt per frame.
+- `HeavyAssetPolicy.lean()` sets resolution 1. Slow frames drop particles, then numbers, then resolution, never warnings.
+- Reduced motion: no shake, flash, hop or particles. Without WebGL, `<pv-state>` explains it and links to „Spielen“.
+
+**Budget (375×812, 4× CPU, 80 foes):** simulation ≤ 1.5 ms per tick, average ≥ 58 fps, frame p95 ≤ 20 ms. Lazy route ≤ 120 kB without Pixi. Start bundle limits do not change.
+
+## 10. Controls and HUD
+
+The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (100). Header, footer and navigation are `inert`, scrolling is locked, `touch-action` is `none`.
+
+| | Move | Attacks 1–4 | Dodge | Pause |
+|---|---|---|---|---|
+| Keyboard | WASD / arrows | J K L I or 1–4 | Space | Esc |
+| Gamepad | left stick / d-pad | A X Y RB | B | Start |
+| Touch | floating stick | 4 buttons | button | top right |
+
+**Touch cluster** (px from the right and bottom safe edges, gaps at least 12 px). It is 170 × 208 px, so 320 px leaves 150 px for the stick.
+
+| Control | Diameter | Centre |
+|---|---|---|
+| Attack 1 | 76 | 58, 78 |
+| Dodge | 60 | 134, 52 |
+| Attack 2 | 56 | 142, 122 |
+| Attack 3 | 56 | 104, 180 |
+| Attack 4 | 56 | 36, 172 |
+
+- **Stick:** left 45 % of the lower 55 %, ring 112 px, dead zone 10 px. One pointer per control, with `setPointerCapture`.
+- **Camera:** you stand at 40 % height in portrait, so the fairness box stays above the buttons; 50 % in landscape.
+- „Seiten tauschen“ mirrors everything. Safe areas are respected.
+- Attack 1 fires automatically by default on touch, not on keyboard. The host sets the input bit.
+- **HUD (DOM):** HP bar with number, room dots, Funken, 44-px pause button, boss bar, status icons with text. Attack buttons show type symbol, sweep and seconds. At most 10 updates per second.
+- **Additive input changes:** `InputContext.releaseKey?(key: string)`; `PadState.ax`, `ay`, `held` (button bitmask). `RiftInput` registers at level `overworld`.
+
+## 11. Accessibility
+
+- **Options:** tempo 70/85/100 %; warnings 100/130/160 %; damage taken 100/70/40 %; auto attack; swap sides; calm view; strong outlines; vibration. Warnings and damage change from the next room, the rest at once.
+- Pause, choices and results are normal DOM with focus handling. A polite live region reports room, boss and result.
+- The fight itself is not playable by screen reader; the help says so.
+
+## 12. Progress, rewards and names
+
+- **Risssplitter:** 2 per fight, 4 per elite, 10/15/20 per boss. A win gives 63–75. A lost or quit run keeps them. They never become coins.
+- **Lager:** 6 of 18 Pokémon free, 12 for 30 each. Four items from the start, two packs of two for 60 each. Three comforts with three levels (20/40/60): max HP +5 %, one more new offer, 10 starting Funken. **Total 840, finite.**
+- **Risk 1–5, cumulative:** foe HP +15 %; warnings −15 % (never below 30 ticks); one more attacker at once; healing halved; bosses start in phase 2. Risssplitter +10 % per level.
+- **Tageslauf:** seed `rift-${dailyKey()}`, built by the service. Same Pokémon, map and waves for everyone; the same choices in the same situation give the same offers. All items unlocked, no comforts, risk 1. Assists are allowed; the result shows `eased`, including the lowest tempo.
+- **Coins:** only the scored Tageslauf: 20 per cleared zone plus 20 for winning, inside the shared 150 cap, with a message when the cap applies. **Quitting pays no coins and uses up the attempt;** a defeat pays the cleared zones.
+- **First win, any run:** `milestone('rift:first-win', 100)`. The cap can cut it, so the page asks again on every opening while `meta.wins > 0`.
+- **Sammelbuch** lists seen boons, foes and bosses. Rift does not register catches.
+
+**Names.** The English text is the i18n key. Route `rift`, title `Rift Hunter · PokéVerse Arena`. A star marks keys already in the dictionary.
+
+| Group | English → German |
+|---|---|
+| Mode | Rift Hunter → Rissjäger; Rift shards → Risssplitter (code `riftShards`); Sparks → Funken; Rift Camp → Lager; Daily Run* → Tageslauf |
+| Families | Fire*, Electric*, Ice*, Water*, Grass*, Rock* |
+| Foes | Swarmer, Runner, Shooter, Thrower, Guard, Caller, in the order of section 5 |
+| Zones | Blossom Meadow, Crystal Cave, Starfall Crater*, in the order of section 7 |
+| Rooms | Battle* → Kampf; Elite*; Boss; Trader → Händler; Rest* → Rast; Riddle → Rätsel |
+| Items | Life Orb*, Leftovers*, Scope Lens, Focus Sash*, Quick Claw, Wide Lens, Shell Bell, Metronome, in the order of section 6 |
+
+- `Fight` is taken („Kämpfen“).
+- Ice, Water, Grass, Rock and Starfall Crater must leave `de.data.rpg.ts`, because `i18n:check` rejects their use outside the Adventure.
+- A spec checks every data text in G for a German entry.
+- Check the official German item names in D-5; the repo has none for the four without a star.
+
+## 13. Steps, in build order
+
+| Step | Files | Done when |
+|---|---|---|
+| **D-1** Core | G `types, fixed, input, world, hero, collide, grid, hash` with movement and dodge; `src/testing/rift-replay.ts` with fixture room and hero | 3 golden replays; clone at tick N = uninterrupted run; banned-word scan; 80 foes: median ≤ 1 ms per tick in CI, value logged |
+| **D-2a** Picture | F `rift.ts, rift-loop.ts, room-map.ts, render/*`; `scene.ts` parameter; unlisted route; `coverageExclude`; `tools/perf-rift.mjs` | 30/60/144 Hz give the same hash; section 9 budget; context loss handled; `verify` green |
+| **D-2b** Controls | hub and gamepad additions; F `controls/*`, HUD basics, pause; test shot only | two pointers at once; old input specs green; 320, 375, landscape |
+| **D-3a** Data | generator, `rift-data.json`, `kits.ts`, `kit.ts` | generator twice identical; 18 valid kits; boss coverage spec |
+| **D-3b** Combat | G `attack, areas, shots, effects, status` | table tests; 18 types pairwise different; neutral damage per type within ±25 % of the median |
+| **D-4** Foes | G `foes, ai, waves, rooms`; `src/testing/rift-bot.ts`; `tools/rift-sim.mjs` | no damage without warning; attacker limit holds; simple bot survives 5 zone-1 fights in 70–90 % |
+| **D-5** Boons | G `boons, items, mods, offers`; F `offer.ts` | on 40 fixed fights each boon and item changes damage dealt or taken by 3–30 % against none; no set above 60 % |
+| **D-6a** Path | G `map, run, riddle, parse-run`, elites; F `fork, shop, rest, riddle` | 1,000 seeds valid; reducer tables; damaged states |
+| **D-6b** Bosses | G `bosses`; F boss bar | list below |
+| **D-8** Comfort | F `options`, outlines, calm view | axe green; greyscale readable; damage 40 % raises simple-bot wins by ≥ 15 points |
+| **D-7** Public | F `rift.service.ts, result, help, tutorial`; G `meta`; `MODE_IDS`, page registry, play card and status, i18n, diary, docs, first-win bonus | reload in every phase; crash after each settling write; two tabs on one run; damaged and older save |
+| **D-9** Lager | G `camp`; F `camp.ts` | spending tests; full runs earn more per minute than early quits; `economy.md` |
+| **D-10** Daily | G `daily, risk`; F `codex`; `dayrun` slot, `storage.md`; achievements | two profiles get the same day; second attempt pays 0; free run and Tageslauf coexist; restart, quit and stale-day tests |
+
+**D-6b is done when:**
+
+- Median fight time of won runs is 9–11.5 min. The estimated 198 s for cards brings that to about 12–15 min.
+- The simple bot wins 15–35 %, the good bot 60–80 % (at least 500 seeds).
+- **Each of the 18 starters** has a win rate within 15 points of the good bot's average and a boss time of at most 1.6 × the median. Each can be the daily Pokémon.
+- **Boons and items:** 300 paired seeds each (standard error about 2.6 points); none above +12 points, no set above +20. There is no lower bound, because D-5 catches useless ones.
+- The safe tile test passes.
+
+**Notes**
+
+- **Lead only:** `angular.json` and `src/testing/`.
+- **Unlisted route:** `data: { unlisted: true }`. The two registry checks in `app-pages.spec.ts` skip it until D-7. `app.routes.spec.ts` and the German title change in D-2a.
+- **`tools/rift-sim.mjs`** bundles G in memory with esbuild (0.28.2 in the lock file, not a direct dependency) and imports the result.
+- **Bots:** the simple bot walks away and uses ready attacks. The good bot also dodges with a 12-tick reaction.
+- **CI** simulates at most 20 full runs or 20 s; larger sweeps run locally. Golden replays use fixture constants, so tuning does not break them.
+- Before D-7: run the replays once in Firefox and WebKit, and play one real session on a phone.
+
+## 14. Changes to `docs/handoff.md` (applied)
+
+1. **D-2, D-3 and D-6 are split.** Each mixes two risks.
+2. **D-1** also gets dodge, all types and the full state layout.
+3. **D-2a** adds the render folder to `coverageExclude`. Hatching, pause and reduced motion start in D-2.
+4. **D-4** builds the simulation tool. Win rates for boons move from D-5 to D-6b, which also checks every starter.
+5. **D-8 comes before D-7,** so nothing goes public before it is accessible.
+6. **D-7** banks Risssplitter (was D-9), with `rev`, run id and settled list. It adds the first-win bonus and a skippable 40-second tutorial.
+7. **D-10** adds the second run slot and the rules for restarts, quitting and stale days. The week pass stays unchanged.
+8. **Correct `plan-v3.2.md`:** move data is not in the existing data base.
+
+## 15. Risks
+
+| Risk | Answer |
+|---|---|
+| Frame budget missed | D-2a decides go or no-go. Cut particles, numbers, resolution, then foes alive. Never the tick rate |
+| Front sprites look flat from above | decide on D-2a screenshots |
+| Thumbs hide foes | fairness box and camera; real phone after D-2b |
+| Builds do not reach ×2 | lower zone HP first, then the wave budget |
+| A starter fails its band | change its kit first, then the boss clamp |
+| Bots are not children | wide bands, assists, real play before D-7 |
+| Not checked yet | sprite sizes, real Pixi cost, iOS multi-touch, other gamepad layouts, sweep run time, learnsets for the boss coverage rule |

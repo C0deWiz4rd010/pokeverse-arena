@@ -62,6 +62,15 @@ More in [docs/acceptance.md](docs/acceptance.md).
 4. Add German texts for names and dialogue to `de.data.rpg.ts`.
 5. `npm test`: `maps.spec.ts` and `integrity.spec.ts` check sizes, warp targets and that everything is reachable.
 
+## Branches (Git Flow)
+
+- `develop` is the integration branch, `main` is production. Tags are `vX.Y.Z`.
+- Once per clone: `git config gitflow.branch.master main`, `git config gitflow.branch.develop develop`,
+  `git config gitflow.prefix.versiontag v`, then `git flow init -d`.
+- One step is one `feature/<step>` branch with one commit, fast-forwarded into `develop` (`git flow feature finish`).
+- After a big part: `git flow release start X.Y.Z`, `git flow release finish X.Y.Z`. Both branches publish the same site,
+  so push `main` and the tag first, wait for its run, then push `develop`.
+
 ## Release
 
 1. Set the same version in `package.json`, `package-lock.json` (`npm install --package-lock-only`) and

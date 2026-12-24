@@ -1,7 +1,8 @@
 # Übergabe – Restplan nach Teil C
 
 *Stand: 2026-12-24.* Teil A, B und C sowie E0 und E1 aus [plan-v3.2.md](plan-v3.2.md) sind fertig und live
-(zuletzt v3.6.25). **Hier ist bewusst Pause.** Offen sind Teil D (Rissjäger) und E2–E4 (Safari, Dex-Poker, Brutstätte).
+(v3.6.25). Teil D (Rissjäger) und E2–E4 (Safari, Dex-Poker, Brutstätte) werden seit dem 2026-12-24 ohne Pause gebaut.
+Was schon fertig ist, zeigt die Spalte „Stand“ im Restplan.
 
 Diese Datei hat drei Teile: den [Prompt für die neue Sitzung](#prompt-für-die-neue-sitzung), den
 [Restplan in kleinen Schritten](#restplan) und die [Arbeitsweise](#arbeitsweise), die sich bewährt hat.
@@ -17,11 +18,11 @@ Arbeite weiter an PokéVerse Arena (https://github.com/C0deWiz4rd010/pokeverse-a
 
 1. Arbeite in einem frischen Klon von GitHub auf Laufwerk C:. Die Kopie auf Laufwerk D: ist veraltet und die
    Festplatte ist defekt: dort nichts schreiben und nichts daraus übernehmen.
-2. Lies zuerst docs/handoff.md ganz, dann docs/plan-v3.2.md (Teil D und E), CONTRIBUTING.md, docs/architecture.md
-   und docs/storage.md. Prüfe mit git log und docs/changelog.md, welcher Schritt zuletzt live ging.
-3. Mach mit dem ersten offenen Schritt aus dem Restplan in docs/handoff.md weiter: Teil D (Rissjäger), danach
-   E2 Safari, E3 Dex-Poker, E4 Brutstätte. Beginne Teil D mit dem Entwurf (D-0) und zeig ihn mir kurz,
-   bevor du baust.
+2. Lies zuerst docs/handoff.md ganz, dann docs/rift-contract.md, docs/plan-v3.2.md (Teil E), CONTRIBUTING.md,
+   docs/architecture.md und docs/storage.md. Prüfe mit git log und docs/changelog.md, welcher Schritt zuletzt live ging.
+3. Mach mit dem ersten offenen Schritt aus dem Restplan in docs/handoff.md weiter, in der Reihenfolge der Tabellen.
+   Der Entwurf für Teil D ist abgenommen. Frag nur nach, wenn ein Spielstand in Gefahr ist oder ein Schritt nach
+   drei Anläufen rot bleibt.
 4. Arbeite in kleinen Schritten ohne Pause: bauen, gegenlesen, beheben, alle Prüfungen grün, dann je Schritt
    ein Commit und Push auf develop. Danach das GitHub-Ergebnis lesen und die Seite live öffnen.
 5. Subagents nur mit Sonnet, Effort medium (klar beschriebene Arbeit), oder Opus, Effort high (schwierige Logik,
@@ -33,66 +34,68 @@ Arbeite weiter an PokéVerse Arena (https://github.com/C0deWiz4rd010/pokeverse-a
 
 ## Restplan
 
-Jeder Schritt ist ein Commit und eine Version. Die Nummern sind ein Vorschlag. Die Zahlen und Regeln von E2–E4
-stehen vollständig in [plan-v3.2.md](plan-v3.2.md); hier steht nur die Aufteilung. Die Aufteilung von Teil D ist neu
-und noch nicht gegengeprüft. D-0 darf sie ändern.
+Jeder Schritt ist ein Commit und eine Version. Die Regeln von E2–E4 stehen in [plan-v3.2.md](plan-v3.2.md), die
+ergänzten Entscheidungen unten.
 
 ### Teil D – Rissjäger (v3.7.x)
 
-Echtzeit-Roguelite von oben: Du steuerst ein Pokémon selbst. Konzept: Teil D in plan-v3.2.md.
+Echtzeit-Roguelite von oben: Du steuerst ein Pokémon selbst. **Vertrag mit allen Regeln, Zahlen und Typen:
+[rift-contract.md](rift-contract.md)** (vom Nutzer am 2026-12-24 abgenommen). Was je Schritt „fertig“ heißt, steht dort in
+Abschnitt 13. Zahlen dürfen sich in den dort genannten Bändern ändern, Regeln nicht. Reihenfolge = Baureihenfolge.
 
-| Schritt | Inhalt | Fertig heißt |
+| Schritt | Inhalt | Stand |
 |---|---|---|
-| D-0 | **Entwurf**, kein Spielcode: Regeln, Zahlen, Typen, Dateiaufteilung, Bedienung auf 375 px; ein Kritiker prüft ihn. Dem Nutzer kurz zeigen | Vertrag liegt vor, offene Fragen unten beantwortet |
-| D-1 | Kern in `game/rift/`: fester Takt, Bewegung, Kollision, Zufall über `SeededRng`, Eingaben als Daten. Ohne Grafik | gleicher Seed + gleiche Eingaben = gleicher Hash; 80 Gegner je Takt gemessen |
-| D-2 | Spielbarer Raum: Pixi zeichnet nur, Steuerung mit Tastatur, Gamepad und zwei Daumen, Pause. Seite noch nicht verlinkt | auf 375 px spielbar; 60 fps bei 4-facher Drosselung |
-| D-3 | Vier Attacken mit Abklingzeit aus echten Attackendaten, Typwirkung, Statuseffekte, Ausweichen | Tabellen-Tests; jeder Typ spielt sich erkennbar anders |
-| D-4 | Gegner-Verhalten und Wellen, angesagte Angriffe (Form **und** Farbe) | Simulation: einfacher Spieler schafft Zone 1 in einem festen Band |
-| D-5 | Gaben: eine von dreien nach jedem Raum, Sets, Items | keine Gabe ist nie oder immer die beste (Simulation) |
-| D-6 | Drei Zonen mit Weggabelung, Händler, Rast, Rätsel; ein Boss je Zone | Lauf dauert 12–15 Minuten |
-| D-7 | Speichern und Fortsetzen, Ende mit Auswertung, Eintrag auf „Spielen“, Hilfe, Tagebuch. **Ab hier öffentlich** | Lauf übersteht Neuladen; alter Spielstand lädt |
-| D-8 | Zugänglichkeit: Tempo, Treffer-Hilfe, reduzierte Bewegung | axe grün, ohne Farbe spielbar |
-| D-9 | Lager und Splitter: Freischaltungen, auch ein verlorener Lauf bringt etwas | keine Münz-Farm (siehe [economy.md](economy.md)) |
-| D-10 | Risikostufen, Tageslauf, Sammelbuch, Erfolge | Tageslauf für alle gleich, ein gewerteter Versuch |
+| D-0 | Vertrag und dieser Restplan | ✅ |
+| D-1 | Kern in `game/rift/`: Takt, Bewegung, Ausweichen, Kollision, Hash, Messung mit 80 Gegnern | offen |
+| D-2a | Bild und Tempo; Seite noch nicht verlinkt. **Entscheidungspunkt:** 60 fps bei 4-facher Drosselung | offen |
+| D-2b | Steuerung (Tastatur, Gamepad, zwei Daumen), Anzeige, Pause | offen |
+| D-3a | `tools/gen-rift-data.mjs`: Attackenwerte für 18 Pokémon (gibt es offline noch nicht) | offen |
+| D-3b | Attacken, 18 Typen, Statuseffekte | offen |
+| D-4 | Gegner, Wellen, Räume, Test-Bots, `tools/rift-sim.mjs` | offen |
+| D-5 | Gaben, Sets, Items, Angebote | offen |
+| D-6a | Weg mit Türen, Händler, Rast, Rätsel, Elite-Räume | offen |
+| D-6b | Drei Bosse und Balance je Starter | offen |
+| D-8 | Zugänglichkeit (vor D-7, damit nichts Unfertiges öffentlich wird) | offen |
+| D-7 | Fortsetzen, Ergebnis, Hilfe, Tagebuch, Eintrag auf „Spielen“. **Ab hier öffentlich** | offen |
+| D-9 | Lager und Risssplitter | offen |
+| D-10 | Risikostufen, Tageslauf, Sammelbuch, Erfolge; danach Release auf `main` | offen |
 
-Vorhanden und wiederverwendbar: `core/input/` (Tastatur, Touch, Gamepad), `features/rpg/overworld/` (Atlas, Kamera,
-Karten-Bau, Effekte), `game/run/` (`session.ts`, Pakte, Tageslauf), `features/run/`, `public/rpg/` (Grafik, Musik),
-`HeavyAssetPolicy`, `CollectionService`.
+### Teil E – vor jedem Modus ein kurzer Vertrag mit Kritiker
 
-### Teil E2 – Safari-Expedition (v3.8.x)
+| Schritt | Inhalt | Stand |
+|---|---|---|
+| E-0 (v3.8.0) | Gemeinsames zuerst: Lauf-Ablauf aus `daybook.service.ts` herauslösen, abgeleitete Zufallsströme (`seed:strom:runde`), gemeinsame Merkmal-Namen | offen |
+| E2-1 | `tools/gen-safari.mjs`, `public/data/safari/*` (Unterordner in `tools/lib/data.mjs`), Loader, Offline je Region; Gen-9-Gebiete prüfen, sonst ausblenden | offen |
+| E2-2 | Regeln in `game/modes/safari/` mit Simulation; Sterne mit Köder neu eichen | offen |
+| E2-3 | Seite, Bedienung mit einer Hand, Fortsetzen, Eintrag auf „Spielen“ | offen |
+| E2-4 | Tageslauf, Belohnungen, Fangbuch, Ausrüstung, Erfolge; danach Release auf `main` | offen |
+| E3-1 (v3.9.0) | Kombos, Punkte, Deck in `game/modes/poker/` mit Tabellen-Tests | offen |
+| E3-2a | Laden, 24 Glücksbringer, Boss-Regeln | offen |
+| E3-2b | Balance per Simulation (Gewinnquote 30–60 % je Startdeck), Punktziele neu | offen |
+| E3-3 | Seite: 8 Karten auf 320 px ohne Querscrollen, Vorschau, Fortsetzen | offen |
+| E3-4 | Tageslauf, Starterdecks, Sammelbuch, Einsatz-Stufen, Erfolge; danach Release auf `main` | offen |
+| E4-1a (v3.10.0) | `tools/gen-breeding.mjs`, `public/data/breeding.json` (Zucht- und Level-up-Attacken), Loader, Hinweis-Sätze | offen |
+| E4-1b | Passen und Vererben mit Tabellen-Tests | offen |
+| E4-2 | Aufträge und Lösbarkeitssuche: 200 Seeds nachweislich lösbar | offen |
+| E4-3 | Seite: Stall, Pension, Aufträge, Fortsetzen | offen |
+| E4-4 | Ruf, Erbe, Ahnentafel, Tageslauf, Erfolge; danach Release auf `main` | offen |
 
-| Schritt | Inhalt |
-|---|---|
-| E2-1 | `tools/gen-safari.mjs` und `public/data/safari/*`; Gen-9-Gebiete prüfen, sonst ausblenden |
-| E2-2 | Regeln in `game/modes/safari/` mit Simulation; Sterne mit Köder neu eichen |
-| E2-3 | Seite, Bedienung mit einer Hand, Fortsetzen, Eintrag auf „Spielen“ |
-| E2-4 | Tageslauf, Belohnungen, Fangbuch, Ausrüstung, Erfolge |
+**Lücken in [plan-v3.2.md](plan-v3.2.md), so entschieden:**
 
-### Teil E3 – Dex-Poker (v3.9.x)
-
-| Schritt | Inhalt |
-|---|---|
-| E3-1 | Kombos, Punkte, Deck in `game/modes/poker/` mit Tabellen-Tests |
-| E3-2 | Laden, Glücksbringer, Boss-Regeln; Balance per Simulation (Gewinnquote 30–60 %) |
-| E3-3 | Seite: 8 Karten auf 320 px ohne Querscrollen, Vorschau, Fortsetzen |
-| E3-4 | Tageslauf, Starterdecks, Sammelbuch, Einsatz-Stufen, Erfolge |
-
-### Teil E4 – Brutstätte (v3.10.x)
-
-| Schritt | Inhalt |
-|---|---|
-| E4-1 | `tools/gen-breeding.mjs`, `public/data/breeding.json`, Passen und Vererben mit Tabellen-Tests |
-| E4-2 | Aufträge und Lösbarkeitssuche: 200 Seeds nachweislich lösbar |
-| E4-3 | Seite: Stall, Pension, Aufträge, Fortsetzen |
-| E4-4 | Ruf, Erbe, Ahnentafel, Tageslauf, Erfolge |
+- **E2:** Endphase = letzte 5 Schritte statt „Minute 7“. Ein Fehlwurf kostet nur den Ball. Köder = +2 Prozentpunkte
+  Unruhe. Eine Punkteformel für alle Arten, weil es Pal-Park-Werte nur für 493 gibt.
+- **E3:** Die Grenze 450 gilt je Karte. Ein leerer Stapel wird neu gemischt. Die zwei besten Boni müssen verschiedene
+  Merkmale sein. „Keine Eier“ ist keine Kombo.
+- **E4:** Das Kind ist die erste züchtbare Stufe der Kette. Mit Ditto zählt der andere Elternteil. Die
+  Lösbarkeitssuche verlässt sich nur auf Sicheres, nie auf Glück.
+- **Münzen:** Jeder Modus meldet, wenn der gemeinsame Tagesdeckel von 150 greift.
 
 ### Offene Fragen an den Nutzer
 
-1. Rissjäger: Bleiben Name und Konzept (Echtzeit, ein Pokémon, 12–15 Minuten)?
-2. Nach Teil D gleich alle drei Modi aus Teil E, oder nach E2 erst einmal schauen?
-3. Soll das Repo eine Lizenz bekommen? Es hat noch keine.
+1. Soll das Repo eine Lizenz bekommen? Es hat noch keine.
 
-Schon entschieden: Neue Modi stehen auf „Spielen“ in der Gruppe „Abenteuer“; alle E-Modi zusammen zahlen höchstens
+Schon entschieden: Name und Konzept „Rissjäger“ bleiben; D und E2–E4 kommen am Stück; `main` ist der Produktionszweig
+(Gitflow). Neue Modi stehen auf „Spielen“ in der Gruppe „Abenteuer“; alle E-Modi zusammen zahlen höchstens
 150 Münzen am Tag.
 
 ### Bekannte Kleinigkeiten

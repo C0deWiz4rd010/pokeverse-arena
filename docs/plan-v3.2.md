@@ -32,11 +32,11 @@ Auftrag: das ganze Projekt prüfen, jeden Punkt im Detail verbessern, neue Featu
 | C1 Kampf | v3.4.0 | ✅ |
 | C2 Wissen & Teilen | v3.5.0 | ✅ |
 | C3 Fortschritt & Komfort (30 kleine Schritte) | v3.5.1–v3.6.25 | ✅ |
-| D1–D2 Roguelite-Modus „Rissjäger“ (neu) | v3.7.0–v3.7.1 | ⏳ |
-| E2–E4 Safari, Dex-Poker, Brutstätte (Wunsch) | v3.8.0–v3.10.0 | ⏳ |
+| D Roguelite-Modus „Rissjäger“ (neu) | v3.7.x | ⏳ |
+| E2–E4 Safari, Dex-Poker, Brutstätte (Wunsch) | v3.8.x–v3.10.x | ⏳ |
 
-**Pause nach Teil C (Wunsch vom 2026-12-24).** Der Restplan in kleinen Schritten und der Prompt für eine neue
-Sitzung stehen in [handoff.md](handoff.md).
+**Seit 2026-12-24 geht es ohne Pause weiter.** Restplan mit Stand, Entscheidungen zu Lücken in Teil E und der Prompt
+für eine neue Sitzung stehen in [handoff.md](handoff.md).
 
 ## Arbeitsweise
 
@@ -204,12 +204,14 @@ Die Ideen aus K1–K6 bleiben gültig (Details in `docs/audit/2026-12-ideas.md`)
 # Teil D – Neuer Roguelite-Modus „Rissjäger“ (v3.7.0 → v3.7.1)
 
 *Wunsch vom 2026-12-22, bewusst erst nach Teil C.* Spire (15 Etagen) und Odyssey (endlos) sind Rundenkämpfe, die
-Kristalltiefen (B4) gehören zum Adventure. Der neue Modus soll sich deshalb klar anders spielen: **in Echtzeit, von oben,
+Kristalltiefen (B4) gehören zum Adventure. **Verbindlich ist [rift-contract.md](rift-contract.md);** dieser Abschnitt ist die
+ursprüngliche Idee. Der neue Modus soll sich deshalb klar anders spielen: **in Echtzeit, von oben,
 in der Grafik des Adventures.** Der Name ist ein Arbeitstitel, das Konzept darf vor D1 noch umgeworfen werden.
 
 **D1 – Kern (v3.7.0)**
 - Du steuerst **ein Pokémon selbst** durch geseedete Räume (12–15 Minuten je Lauf): laufen, ausweichen, vier Attacken mit
-  Abklingzeit. Typen, Werte und Attackendaten kommen aus der vorhandenen Datenbasis, Feuer brennt, Elektro springt über.
+  Abklingzeit. Typen und Werte kommen aus der vorhandenen Datenbasis, Attackendaten aus einem neuen Generator (offline gibt es sie
+  noch nicht), Feuer brennt, Elektro springt über.
 - **Nach jedem Raum eine von drei Gaben**; Gaben desselben Typs verstärken sich (Sets), Items verändern Attacken.
 - **Drei Zonen** mit Weggabelung (Kampf, Elite, Händler, Rast, Rätsel) und je einem Boss mit angesagten Angriffsmustern.
 - Reine Simulation mit festem Takt in `game/rift/` (Seed + Eingaben = gleicher Lauf), Pixi zeichnet nur. Dadurch testbar,
