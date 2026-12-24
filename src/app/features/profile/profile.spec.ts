@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appStore } from '../../core/storage/envelope-store';
 import { SaveService } from '../../core/storage/save.service';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { PokedexService } from '../pokedex/pokedex.service';
@@ -100,6 +101,19 @@ describe('ProfileComponent', () => {
     expect(links[0]!.getAttribute('href')).toBe('/shop');
     expect(links[0]!.textContent).toContain('Coins banked');
     expect(links[0]!.textContent).toContain('Coin Shop');
+  });
+
+  it('frames the card only with a frame that was bought', async () => {
+    const card = () =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.id-card')!;
+    localStorage.setItem('pv:shop:worn', '{"v":1,"data":{"frame":"frame:stars"}}');
+    await mount();
+    expect(card().classList).not.toContain('framed');
+    appStore.write('shop:owned', { 'frame:stars': 400 });
+    appStore.handleStorageEvent({ key: 'pv:shop:owned' });
+    await fixture.whenStable();
+    expect(card().classList).toContain('framed');
+    expect(card().style.getPropertyValue('--frame-lines')).toContain('data:image/svg+xml');
   });
 
   it('measures mastery against the real maxima (Spire 15 floors, ascension 10)', async () => {

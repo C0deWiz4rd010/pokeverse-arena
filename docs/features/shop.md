@@ -1,6 +1,6 @@
 # Coin Shop
 
-Accent colours for the coins won in the game, at `#/shop`.
+Accent colours and frames for the trainer card, for the coins won in the game, at `#/shop`.
 
 ## What it does
 
@@ -8,6 +8,8 @@ Accent colours for the coins won in the game, at `#/shop`.
 - **Buy** asks first and names the price and the coins left afterwards. A bought colour is worn at once.
 - **Wear** and **Take off** switch a bought colour on and off; without one the app is back on Aurora.
 - A colour that is too expensive has no button but says how many coins are missing.
+- Five card frames (150, 150, 400, 400, 900) in the current accent colours. A bought frame is worn at once and shows on
+  the [profile](profile.md) card and on the shared picture. **Try it on** puts it on a sample card, which stays in view.
 - No chance, no offers that end, no real money.
 
 The page is reached from the Profile group of the navigation and the command palette. Settings offers the free colours and the
@@ -21,6 +23,8 @@ ones already bought.
 | `src/app/core/shop/shop.store.ts`                         | `ShopStore`: purchases and wallet as signals, `buy()`.         |
 | `src/app/game/shop/catalog.ts`                            | `SHOP_ITEMS` with prices, `buyItem()`.                         |
 | `src/app/game/shop/owned.ts`                              | Shape of `shop:owned`, its guard, `spentOn()`.                 |
+| `src/app/game/shop/worn.ts`                               | Shape of `shop:worn`: the bought looks in use.                 |
+| `src/app/game/shop/frames.ts`                             | The frame tiles (SVG), one for page and picture.               |
 | `src/app/game/run/wallet.ts`                              | `readWallet()`: `total` (ever earned), `spent`, `balance`.     |
 | `src/app/core/theme/theme.service.ts`                     | The palettes; those marked `shop` can only be worn when owned. |
 
@@ -34,6 +38,9 @@ ones already bought.
   achievement is never lost by buying. The Spire page shows what the Spire paid so far and calls it "Coins earned here".
 - "Reset all progress" deletes the coins and the purchases, and its question says so. It keeps the chosen
   colour (a setting); `ThemeService` then falls back to Aurora.
+- A frame is one 120 x 120 tile with corners of 40. The picture draws it 10 to 50 px from the edge before any text. The page
+  lays it over the card as two `border-image` layers (mixin `card-frame`): lines are stretched, ornaments repeated, because
+  repeated edges have hairline gaps that would cut a line into dashes. Without a frame the picture is as before.
 - Never rename an item id. An id this version does not know is kept and still counts as paid.
 - `ThemeService` is in the start bundle, so it may import `owned.ts` but not the catalogue or the store.
 

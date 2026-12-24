@@ -65,7 +65,7 @@ h2 {
     background: var(--surface);
   }
   .worn {
-    border-color: var(--c1);
+    border-color: var(--c1, var(--accent));
   }
 }
 
@@ -122,4 +122,48 @@ h2 {
     width: 0.8rem;
     height: 0.8rem;
   }
+}
+
+.for {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.sample {
+  margin-bottom: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--bg);
+
+  /* Only while trying: a worn frame needs no room on the screen all the time. */
+  &.trying {
+    position: sticky;
+    top: calc(var(--header-h, 64px) + var(--space-3));
+    z-index: var(--z-sticky);
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 5.5rem;
+    padding: var(--space-3) 1.5rem;
+    border-radius: var(--radius);
+    background: var(--surface);
+    text-align: center;
+  }
+  span {
+    font-size: var(--fs-sm);
+    color: var(--text-dim);
+  }
+}
+
+.framed {
+  @include card-frame;
+}
+.swatch {
+  display: block;
+  height: 4.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
 }

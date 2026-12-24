@@ -13,6 +13,8 @@ import { APP_VERSION } from '../../core/version';
 import { dailyFusionPair } from '../../game/fusion/fusion';
 import { dailySeed } from '../../core/utils/rng';
 import { renderTrainerCard } from './trainer-card';
+import { ShopStore } from '../../core/shop/shop.store';
+import { frameOf, frameStyle, frameTile } from '../../game/shop/frames';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { shareOrCopy } from '../../core/ui/share';
 import { NATIONAL_DEX_MAX } from '../../core/utils/dex';
@@ -38,9 +40,20 @@ export class ProfileComponent {
   protected readonly nameDraft = signal('');
   protected readonly titleDraft = signal('');
 
+  private readonly shop = inject(ShopStore);
+
   constructor() {
     this.svc.refresh();
+    this.shop.refresh();
   }
+
+  /** The worn card frame; null for a plain card. */
+  private readonly frame = computed(() => frameOf(this.shop.wornOf('frame')));
+  protected readonly frameStyle = computed(() => {
+    const id = this.frame();
+    const { accent, accent2 } = this.theme.current();
+    return id && frameStyle(id, accent, accent2);
+  });
 
   protected readonly records = computed(() => {
     const s = this.svc.state();
@@ -171,6 +184,7 @@ export class ProfileComponent {
     try {
       const s = this.svc.state();
       const t = this.theme.current();
+      const frame = this.frame();
       const special = dailyFusionPair(dailySeed('fusion'));
       const blob = await renderTrainerCard({
         name: this.svc.identity().name,
@@ -192,6 +206,7 @@ export class ProfileComponent {
         accent2: t.accent2,
         accent3: t.accent3,
         version: APP_VERSION,
+        frame: frame ? frameTile(frame, t.accent, t.accent2) : undefined,
       });
       if (!blob) throw new Error('canvas unavailable');
 

@@ -23,6 +23,27 @@ describe('ShopStore', () => {
     expect(stored()).toEqual({ 'accent:lagoon': 150 });
   });
 
+  it('wears only a frame that was bought, and takes it off again', () => {
+    const shop = TestBed.inject(ShopStore);
+    expect(shop.wear('frame:dots')).toBe(false);
+    expect(shop.buy('frame:dots')).toBe('bought');
+    expect(shop.wornOf('frame')).toBeNull();
+    expect(shop.wear('frame:dots')).toBe(true);
+    expect(shop.wornOf('frame')).toBe('frame:dots');
+    expect(appStore.read('shop:worn', null)).toEqual({ frame: 'frame:dots' });
+    expect(shop.takeOff('frame')).toBe(true);
+    expect(shop.wornOf('frame')).toBeNull();
+    expect(appStore.read('shop:worn', null)).toEqual({});
+  });
+
+  it('follows a frame worn in another tab', () => {
+    appStore.write('shop:owned', { 'frame:stars': 400 });
+    const shop = TestBed.inject(ShopStore);
+    appStore.write('shop:worn', { frame: 'frame:stars' });
+    appStore.handleStorageEvent({ key: 'pv:shop:worn' });
+    expect(shop.wornOf('frame')).toBe('frame:stars');
+  });
+
   it('lets the theme service wear the colour at once', () => {
     const theme = TestBed.inject(ThemeService);
     TestBed.inject(ShopStore).buy('accent:lagoon');
@@ -68,7 +89,8 @@ describe('ShopStore', () => {
   });
 
   it('sells exactly the colours that are not free, under the same name', () => {
-    expect(SHOP_ITEMS.map((i) => [i.id, i.name])).toEqual(
+    const colours = SHOP_ITEMS.filter((i) => i.kind === 'accent');
+    expect(colours.map((i) => [i.id, i.name])).toEqual(
       ACCENT_THEMES.filter((t) => t.shop).map((t) => [accentItem(t.id), t.name]),
     );
   });

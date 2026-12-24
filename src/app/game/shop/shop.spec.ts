@@ -44,7 +44,9 @@ describe('coin shop catalogue', () => {
   it('knows whether the coins are enough for something not owned yet', () => {
     expect(canBuySomething({}, 149)).toBe(false);
     expect(canBuySomething({}, 150)).toBe(true);
-    expect(canBuySomething({ 'accent:lagoon': 150, 'accent:meadow': 150 }, 399)).toBe(false);
+    const cheap = ['accent:lagoon', 'accent:meadow', 'frame:double', 'frame:dots'];
+    const bought = Object.fromEntries(cheap.map((id) => [id, 150]));
+    expect(canBuySomething(bought, 399)).toBe(false);
     const all = Object.fromEntries(SHOP_ITEMS.map((i) => [i.id, i.price]));
     expect(canBuySomething(all, 9999)).toBe(false);
   });

@@ -334,15 +334,39 @@ describe('CommandPaletteComponent', () => {
     vi.useRealTimers();
     await open();
     const english = ['language', 'music', 'colour', 'color', 'theme'];
-    for (const query of [...english, 'Speed', 'Coach', 'cry', 'cries', 'backup']) {
+    const help = ['battle help', 'hints', 'explain', 'tutorial'];
+    for (const query of [...english, ...help, 'Speed', 'Coach', 'cry', 'cries', 'backup']) {
       await type(query);
       expect(labels(), query).toContain('Settings');
     }
     await useGerman();
     const german = ['Sprache', 'Musik', 'Ton', 'Lautst', 'Farbe', 'Vibration', 'Tasten'];
-    for (const query of [...german, 'Tempo', 'Geschwindigkeit', 'Coach', 'Rufe', 'Backup']) {
+    const hilfe = ['Kampfhilfe', 'Tipps', 'Hilfe', 'erklären'];
+    for (const query of [
+      ...german,
+      ...hilfe,
+      'Tempo',
+      'Geschwindigkeit',
+      'Coach',
+      'Rufe',
+      'Backup',
+    ]) {
       await type(query);
       expect(labels(), query).toContain('Einstellungen');
+    }
+    localStorage.clear();
+  });
+  it('finds the Coin Shop by what it sells, in both languages', async () => {
+    vi.useRealTimers();
+    await open();
+    for (const query of ['colours', 'frame', 'card frames']) {
+      await type(query);
+      expect(labels(), query).toContain('Coin Shop');
+    }
+    await useGerman();
+    for (const query of ['Farben', 'Rahmen', 'Kartenrahmen']) {
+      await type(query);
+      expect(labels(), query).toContain('Münzladen');
     }
     localStorage.clear();
   });

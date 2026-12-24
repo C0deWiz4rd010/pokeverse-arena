@@ -1,4 +1,5 @@
 import { SPRITE_BASE, officialArtwork } from '../../core/api/pokeapi-endpoints';
+import { FRAME_SLICE, FRAME_TILE, frameUrl } from '../../game/shop/frames';
 
 /**
  * Trainer Card renderer — draws a shareable 1200×630 PNG of the trainer's
@@ -22,6 +23,8 @@ export interface TrainerCardData {
   readonly accent2: string;
   readonly accent3: string;
   readonly version: string;
+  /** Tile of a frame from the coin shop (SVG text, see game/shop/frames). */
+  readonly frame?: string;
   /** Translates the card's fixed captions (defaults to English). */
   readonly t?: (text: string, params?: readonly unknown[]) => string;
 }
@@ -30,6 +33,8 @@ const W = 1200;
 const H = 630;
 /** Width available for the name and title left of the favourite-Pokémon artwork. */
 const NAME_MAX_W = 560;
+/** Distance of a frame from the edge of the picture. */
+const FRAME_AT = 10;
 
 /**
  * Set the font so `text` fits `maxWidth`: step the size down from `maxPx` to `minPx`, then
@@ -77,6 +82,35 @@ function roundedPath(
   ctx.roundRect(x, y, w, h, r);
 }
 
+/**
+ * Cut the tile in eight and lay it around the card. The edges repeat a whole number of times,
+ * like `border-image: round` on the page, so no dot or leaf is stretched into a line.
+ */
+export function drawFrame(ctx: CanvasRenderingContext2D, tile: CanvasImageSource): void {
+  const s = FRAME_SLICE;
+  const far = FRAME_TILE - s;
+  const [left, top, right, bottom] = [FRAME_AT, FRAME_AT, W - FRAME_AT - s, H - FRAME_AT - s];
+  const part = (sx: number, sy: number, x: number, y: number, w: number, h: number) =>
+    ctx.drawImage(tile, sx, sy, s, s, x, y, w, h);
+  const repeat = (from: number, to: number, draw: (at: number, size: number) => void) => {
+    const n = Math.round((to - from) / s);
+    const edge = (i: number) => from + Math.round((i * (to - from)) / n);
+    for (let i = 0; i < n; i++) draw(edge(i), edge(i + 1) - edge(i));
+  };
+  repeat(left + s, right, (x, w) => {
+    part(s, 0, x, top, w, s);
+    part(s, far, x, bottom, w, s);
+  });
+  repeat(top + s, bottom, (y, h) => {
+    part(0, s, left, y, s, h);
+    part(far, s, right, y, s, h);
+  });
+  part(0, 0, left, top, s, s);
+  part(far, 0, right, top, s, s);
+  part(far, far, right, bottom, s, s);
+  part(0, far, left, bottom, s, s);
+}
+
 /** Render the card and return it as a PNG blob (null when canvas is unavailable). */
 export async function renderTrainerCard(data: TrainerCardData): Promise<Blob | null> {
   const T = (text: string, params?: readonly unknown[]): string =>
@@ -111,6 +145,10 @@ export async function renderTrainerCard(data: TrainerCardData): Promise<Blob | n
   ctx.lineWidth = 6;
   roundedPath(ctx, 14, 14, W - 28, H - 28, 30);
   ctx.stroke();
+
+  // Before the text, so nothing is ever covered. A frame that fails to load is left out.
+  const tile = data.frame ? await loadImage(frameUrl(data.frame)) : null;
+  if (tile) drawFrame(ctx, tile);
 
   /* ---- header: brand + rank pill ---- */
   ctx.textBaseline = 'alphabetic';

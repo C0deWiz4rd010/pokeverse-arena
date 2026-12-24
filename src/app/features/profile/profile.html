@@ -5,7 +5,7 @@
     [subtitle]="'Your journey across every arena, cup and climb.' | t"
   />
 
-  <header class="id-card">
+  <header class="id-card" [class.framed]="frameStyle()" [style]="frameStyle()">
     <div class="id-avatar" [attr.data-rank]="svc.rank()">
       <pv-icon name="crown" />
     </div>

@@ -80,6 +80,27 @@ $breakpoints: (
 
 /* ------------------------------------------------------------ shared surfaces */
 
+/* A card frame from the coin shop: lies over the edge, so it takes no room. Set the style that
+   frameStyle() in game/shop/frames.ts gives, and use this only while there is a frame. */
+@mixin card-frame {
+  position: relative;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border: 22px solid transparent;
+    pointer-events: none;
+  }
+  &::before {
+    border-image: var(--frame-lines) 40 stretch;
+  }
+  &::after {
+    border-image: var(--frame-ornaments) 40 round;
+  }
+}
+
 @mixin glass-card($pad: var(--space-4)) {
   background: var(--glass);
   border: 1px solid var(--glass-border);

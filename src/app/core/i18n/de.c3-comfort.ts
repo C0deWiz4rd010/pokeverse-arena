@@ -1,8 +1,13 @@
 /** German for settings, save capsules, what's new and the battle lesson. One entry per line. */
 export const DE_C3_COMFORT: Readonly<Record<string, string>> = {
   'Settings': 'Einstellungen',
+  'Battle help': 'Kampfhilfe',
+  'Hints while you play your next Adventure battle.': 'Tipps, während du deinen nächsten Abenteuer-Kampf spielst.',
+  'Explain my next battle': 'Erklär mir den nächsten Kampf',
+  'Your next Adventure battle will be explained.': 'Dein nächster Abenteuer-Kampf wird erklärt.',
+  'Open the Adventure': 'Zum Abenteuer',
   'Settings · PokéVerse Arena': 'Einstellungen · PokéVerse Arena',
-  'settings options sound music volume language colour color theme vibration shortcuts battle speed coach cry cries backup export import save reset save capsules safety copy copies restore file': 'einstellungen optionen ton sound musik lautstärke sprache farben design vibration tasten kürzel kampftempo geschwindigkeit kampf-coach rufe backup sicherung spielstand exportieren importieren zurücksetzen spielstand-kapseln sicherheitskopie kopien zurückholen wiederherstellen datei',
+  'settings options sound music volume language colour color theme vibration shortcuts battle speed coach battle help hints explain tutorial cry cries backup export import save reset save capsules safety copy copies restore file': 'einstellungen optionen ton sound musik lautstärke sprache farben design vibration tasten kürzel kampftempo geschwindigkeit kampf-coach kampfhilfe tipps hilfe erklären tutorial rufe backup sicherung spielstand exportieren importieren zurücksetzen spielstand-kapseln sicherheitskopie kopien zurückholen wiederherstellen datei',
   'Everything you can change, in one place.': 'Alles, was du ändern kannst, an einem Ort.',
   'Language, sound and more': 'Sprache, Ton und mehr',
   'Change language, sound, colours and more.': 'Ändere Sprache, Ton, Farben und mehr.',
@@ -67,7 +72,7 @@ export const DE_C3_COMFORT: Readonly<Record<string, string>> = {
   'The file was not saved': 'Die Datei wurde nicht gesichert',
   'Your browser did not allow the download.': 'Dein Browser hat den Download nicht erlaubt.',
   'It holds {0} saved entries and replaces all progress on this device. First we keep a safety copy of your game under “Save capsules”.': 'Es enthält {0} gespeicherte Einträge und ersetzt den gesamten Fortschritt auf diesem Gerät. Vorher speichern wir eine Sicherheitskopie von deinem Spiel bei den „Spielstand-Kapseln“.',
-  'Badges, runs, records, your team, every collection, your coins and the colours you bought are deleted on this device. Settings like language and sound stay, and so do your save capsules. First we keep a safety copy there.': 'Orden, Läufe, Rekorde, dein Team, alle Sammlungen, deine Münzen und deine gekauften Farben werden auf diesem Gerät gelöscht. Einstellungen wie Sprache und Ton bleiben erhalten, deine Spielstand-Kapseln auch. Vorher speichern wir dort eine Sicherheitskopie.',
+  'Badges, runs, records, your team, every collection, your coins and everything you bought with them are deleted on this device. Settings like language and sound stay, and so do your save capsules. First we keep a safety copy there.': 'Orden, Läufe, Rekorde, dein Team, alle Sammlungen, deine Münzen und alles, was du damit gekauft hast, werden auf diesem Gerät gelöscht. Einstellungen wie Sprache und Ton bleiben erhalten, deine Spielstand-Kapseln auch. Vorher speichern wir dort eine Sicherheitskopie.',
   'The reset did not work': 'Das Zurücksetzen hat nicht geklappt',
   'Go on without a safety copy?': 'Ohne Sicherheitskopie weitermachen?',
   'There is no room for the safety copy. If you go on, your game is gone for good. To keep it, stop here and delete an old capsule first.': 'Für die Sicherheitskopie ist kein Platz. Machst du weiter, ist dein Spiel für immer weg. Willst du es behalten, hör hier auf und lösche zuerst eine alte Kapsel.',

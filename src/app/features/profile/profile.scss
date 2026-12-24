@@ -75,6 +75,9 @@
     var(--glass);
   border: 1px solid var(--glass-border);
 }
+.id-card.framed {
+  @include card-frame;
+}
 @include up(sm) {
   .id-card {
     grid-template-columns: auto 1fr auto;
@@ -102,6 +105,8 @@
 .id-main {
   min-width: 0;
   display: grid;
+  // The name fields must not push the card wider than the screen.
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.4rem;
 }
 .id-name {
@@ -111,9 +116,11 @@
   flex-wrap: wrap;
 }
 .id-name strong {
+  overflow-wrap: anywhere;
   font-size: 1.5rem;
 }
 .id-title {
+  overflow-wrap: anywhere;
   color: var(--accent-2);
   font-weight: 600;
 }
@@ -124,6 +131,9 @@
   align-items: center;
 }
 .id-edit input {
+  max-width: 100%;
+  // Not min-height: the shared rule for inputs in theme.scss would win.
+  height: var(--tap);
   padding: 0.45rem 0.7rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--glass-border);
@@ -465,6 +475,13 @@ a.record {
   align-items: center;
   gap: 0.25rem;
   font-size: 0.82rem;
+  min-height: var(--tap);
+  min-width: var(--tap);
+}
+// The shared .btn is only 40px high.
+.id-edit .btn,
+.card-btn {
+  min-height: var(--tap);
 }
 @include hover-capable {
   .link:hover {
@@ -478,6 +495,8 @@ a.record {
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
+  // Narrow enough for the longest German word beside the avatar at 320px.
+  padding-inline: 0.7rem;
   margin-top: 0.2rem;
   transition:
     transform 0.15s ease,

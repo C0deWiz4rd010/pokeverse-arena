@@ -48,4 +48,6 @@ h3 {
 .btn {
   flex: 1 1 auto;
   min-height: var(--tap);
+  /* Not under the sample card that stays on top while a frame is tried on. */
+  scroll-margin-top: calc(var(--header-h, 64px) + 7rem);
 }

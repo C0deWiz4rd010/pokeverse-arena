@@ -2,7 +2,7 @@
   <pv-page-header
     icon="gem"
     [title]="'Coin Shop' | t"
-    [subtitle]="'New colours for your coins' | t"
+    [subtitle]="'New colours and frames for your coins' | t"
   />
 
   <div class="wallet">
@@ -44,7 +44,7 @@
           [owned]="c.owned"
           [worn]="c.worn"
           [trying]="theme.previewId() === c.theme.id"
-          (buy)="buy(c)"
+          (buy)="buy(c.item)"
           (wear)="theme.setTheme(c.theme.id)"
           (takeOff)="takeOff()"
           (tryOn)="tryOn(c)"
@@ -54,4 +54,38 @@
       </li>
     }
   </ul>
+
+  <div class="head">
+    <h2>{{ 'Card frames' | t }}</h2>
+    <span class="count">{{ '{0} of {1}' | t: [ownedFrames(), frames().length] }}</span>
+  </div>
+  <p class="for">{{ 'For your trainer card and its picture' | t }}</p>
+  <!-- The box keeps the sample on screen while the frames below it are tried on. -->
+  <div class="frames">
+    <div class="sample" [class.trying]="triedFrame()">
+      <div class="card" [class.framed]="sample()" [style]="sample()?.style">
+        <strong>{{ 'Your trainer card' | t }}</strong>
+        <span role="status">{{ sample()?.item?.name ?? 'No frame' | t }}</span>
+      </div>
+    </div>
+    <ul class="items">
+      @for (c of frames(); track c.item.id) {
+        <li [attr.data-item]="c.item.id" [class.worn]="c.worn">
+          <pv-shop-item
+            [item]="c.item"
+            [balance]="shop.wallet().balance"
+            [owned]="c.owned"
+            [worn]="c.worn"
+            [trying]="triedFrame()?.item?.id === c.item.id"
+            (buy)="buy(c.item)"
+            (wear)="wearFrame(c)"
+            (takeOff)="takeFrameOff()"
+            (tryOn)="tryFrame(c)"
+          >
+            <span class="framed swatch" aria-hidden="true" [style]="c.style"></span>
+          </pv-shop-item>
+        </li>
+      }
+    </ul>
+  </div>
 </section>

@@ -188,6 +188,64 @@ describe('ShopComponent', () => {
     expect(tryButton('lagoon')).toBeNull();
   });
 
+  const frame = (id: string) => el().querySelector(`[data-item="frame:${id}"]`)!;
+  const frameButton = (id: string, kind: 'act' | 'try') =>
+    frame(id).querySelector<HTMLButtonElement>(`.${kind}`)!;
+  const sample = () => el().querySelector<HTMLElement>('.sample .card')!;
+  const sampleFrame = () => sample().style.getPropertyValue('--frame-ornaments');
+  const sampleText = () => [...sample().children].map(text).join(' ');
+
+  it('tries a frame on at the sample card, in the colour on screen, without saving', async () => {
+    await mount();
+    expect(sampleText()).toBe('Your trainer card No frame');
+    expect(sampleFrame()).toBe('');
+    // Without a picture the border of the frame would show in forced colours.
+    expect(sample().classList).not.toContain('framed');
+    frameButton('crystal', 'try').click();
+    await fixture.whenStable();
+    expect(sampleText()).toBe('Your trainer card Crystal edge');
+    expect(sampleFrame()).toContain('%236ce0ff');
+    tryButton('peach').click();
+    await fixture.whenStable();
+    expect(sampleFrame()).toContain('%23ffb59e');
+    frameButton('crystal', 'try').click();
+    await fixture.whenStable();
+    expect(sampleFrame()).toBe('');
+    expect(localStorage.getItem('pv:shop:worn')).toBeNull();
+  });
+
+  it('sells a frame, puts it on at once and takes it off with the same button', async () => {
+    await mount();
+    frameButton('double', 'try').click();
+    frameButton('double', 'act').click();
+    await answer(true);
+    expect(appStore.read('shop:owned', null)).toEqual({ 'frame:double': 150 });
+    expect(appStore.read('shop:worn', null)).toEqual({ frame: 'frame:double' });
+    expect(sampleText()).toBe('Your trainer card Double line');
+    expect(toasts()).toEqual(['Double line is yours now!']);
+    const act = frameButton('double', 'act');
+    expect(document.activeElement).toBe(act);
+    expect(text(act)).toBe('Take off');
+    act.click();
+    await fixture.whenStable();
+    expect(sampleText()).toBe('Your trainer card No frame');
+    expect(text(act)).toBe('Wear');
+    expect(themeId()).toBe('aurora');
+  });
+
+  it('ends the try of another frame with the purchase', async () => {
+    await mount();
+    frameButton('crystal', 'try').click();
+    await fixture.whenStable();
+    frameButton('double', 'act').click();
+    await answer(false);
+    expect(sampleText()).toBe('Your trainer card Crystal edge');
+    frameButton('double', 'act').click();
+    await answer(true);
+    expect(sampleText()).toBe('Your trainer card Double line');
+    expect(text(frameButton('crystal', 'try'))).toBe('Try it on');
+  });
+
   it('tells how to get coins, closed at first', async () => {
     await mount();
     const earn = el().querySelector('details')!;

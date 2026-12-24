@@ -1,7 +1,8 @@
 /** Everything the coin shop sells. Only looks, at fixed prices: no chance and no offers that end. */
+import { frameItem } from './frames';
 import { accentItem, ownsItem, type OwnedItems } from './owned';
 
-export type ShopKind = 'accent';
+export type ShopKind = 'accent' | 'frame';
 
 export interface ShopItem {
   /** `accent:lagoon` – stored with the purchase, so never rename it. */
@@ -18,6 +19,11 @@ export const SHOP_ITEMS: readonly ShopItem[] = [
   { id: accentItem('peach'), kind: 'accent', name: 'Peach', price: 400 },
   { id: accentItem('orchid'), kind: 'accent', name: 'Orchid', price: 400 },
   { id: accentItem('moonlight'), kind: 'accent', name: 'Moonlight', price: 900 },
+  { id: frameItem('double'), kind: 'frame', name: 'Double line', price: 150 },
+  { id: frameItem('dots'), kind: 'frame', name: 'Dotted trail', price: 150 },
+  { id: frameItem('leaves'), kind: 'frame', name: 'Leaf corners', price: 400 },
+  { id: frameItem('stars'), kind: 'frame', name: 'Star corners', price: 400 },
+  { id: frameItem('crystal'), kind: 'frame', name: 'Crystal edge', price: 900 },
 ];
 
 export type BuyResult =

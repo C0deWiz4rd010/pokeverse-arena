@@ -170,13 +170,13 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
   },
   '/settings': {
     keywords:
-      'settings options sound music volume language colour color theme vibration shortcuts battle speed coach cry cries backup export import save reset save capsules safety copy copies restore file',
+      'settings options sound music volume language colour color theme vibration shortcuts battle speed coach battle help hints explain tutorial cry cries backup export import save reset save capsules safety copy copies restore file',
   },
   '/diary': {
     keywords: 'diary history statistics stats battles fights wins won win rate',
   },
   '/shop': {
-    keywords: 'coin shop store buy coins wallet colours colors theme looks',
+    keywords: 'coin shop store buy coins wallet colours colors card frames theme looks',
   },
 };
 

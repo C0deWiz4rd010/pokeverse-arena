@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.13 — 2026-12-24
+
+**Frames for the trainer card**
+
+- Frames for your trainer card: five new ones in the Coin Shop, from Double line to Crystal edge.
+- Try a frame on before you buy it. It shows on your profile and on the card picture you share.
+
 ## v3.6.12 — 2026-12-24
 
 **The first Adventure battle explains itself**

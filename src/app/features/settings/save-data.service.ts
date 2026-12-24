@@ -187,7 +187,7 @@ export class SaveDataService {
   private async runReset(): Promise<void> {
     const yes = await this.confirm.ask({
       title: 'Reset all progress?',
-      text: 'Badges, runs, records, your team, every collection, your coins and the colours you bought are deleted on this device. Settings like language and sound stay, and so do your save capsules. First we keep a safety copy there.',
+      text: 'Badges, runs, records, your team, every collection, your coins and everything you bought with them are deleted on this device. Settings like language and sound stay, and so do your save capsules. First we keep a safety copy there.',
       confirm: 'Reset everything',
       danger: true,
     });

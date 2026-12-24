@@ -324,7 +324,9 @@ describe('SaveDataComponent', () => {
       button('reset').click();
       await vi.waitFor(() => expect(ask).toHaveBeenCalled());
       await fixture.whenStable();
-      expect(ask.mock.lastCall![0].text).toContain('your coins and the colours you bought');
+      expect(ask.mock.lastCall![0].text).toContain(
+        'your coins and everything you bought with them',
+      );
       expect(ask.mock.lastCall![0].text).not.toContain('cannot be undone');
       expect(localStorage.getItem(COINS)).toBe(FIVE);
       expect(reload).not.toHaveBeenCalled();

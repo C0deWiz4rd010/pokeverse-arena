@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.13',
+    date: '2026-12-24',
+    en: [
+      'Your trainer card can wear a frame now: five new ones are in the Coin Shop.',
+      'The frame shows on your profile and on the card picture you share.',
+    ],
+    de: [
+      'Deine Trainerkarte kann jetzt einen Rahmen tragen: Fünf neue gibt es im Münzladen.',
+      'Du siehst ihn in deinem Profil und auf dem Bild deiner Karte.',
+    ],
+  },
+  {
     version: '3.6.11',
     date: '2026-12-24',
     en: [
