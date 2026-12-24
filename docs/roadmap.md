@@ -1,7 +1,9 @@
 # Roadmap — PokéVerse Arena
 
 The current plan is **[plan-v3.2.md](plan-v3.2.md)** (German): first fix everything found in the December review, then
-expand the Adventure, then the other modes. Its status table says which phase is done. Release notes are in the
+expand the Adventure, then the other modes. Its status table says which phase is done. Parts
+A to C are done; the remaining work, split into small steps, and a prompt to continue it in a new session are in
+**[handoff.md](handoff.md)** (German). Release notes are in the
 [changelog](changelog.md), per-feature documentation in [features/](features/README.md).
 
 ## Done
