@@ -6,6 +6,12 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.6.15',
+    date: '2026-12-24',
+    en: ['Want the battle hints again? Settings can explain your next Adventure battle.'],
+    de: ['Noch mal Kampftipps? Die Einstellungen erklären dir den nächsten Abenteuer-Kampf.'],
+  },
+  {
     version: '3.6.14',
     date: '2026-12-24',
     en: [

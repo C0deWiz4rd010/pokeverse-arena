@@ -240,6 +240,36 @@
         </span>
         <span class="switch" aria-hidden="true"><span class="knob"></span></span>
       </button>
+      <div class="help-row">
+        <div class="help-text">
+          <strong id="pv-battle-help">{{ 'Battle help' | t }}</strong>
+          <span class="setting-sub" role="status">
+            @if (explaining()) {
+              <pv-icon name="check" />
+              {{ 'Your next Adventure battle will be explained.' | t }}
+            } @else {
+              {{ 'Hints while you play your next Adventure battle.' | t }}
+            }
+          </span>
+        </div>
+        <div class="help-actions">
+          @if (explaining()) {
+            <a #helpLink class="btn open-adventure" routerLink="/adventure">
+              {{ 'Open the Adventure' | t }}
+            </a>
+          }
+          <!-- One button for both ways, so it keeps the focus. -->
+          <button
+            #helpButton
+            type="button"
+            class="btn ghost help-btn"
+            aria-describedby="pv-battle-help"
+            (click)="toggleLesson()"
+          >
+            {{ (explaining() ? 'Cancel' : 'Explain my next battle') | t }}
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 

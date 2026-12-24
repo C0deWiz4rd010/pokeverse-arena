@@ -6,8 +6,10 @@ import { MusicService } from '../../core/audio/music.service';
 import { SfxService } from '../../core/audio/sfx.service';
 import { HapticsService } from '../../core/haptics/haptics.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { appStore } from '../../core/storage/envelope-store';
 import { ThemeService } from '../../core/theme/theme.service';
 import { ShortcutsService } from '../../core/ui/keyboard';
+import { LESSON_KEY } from '../../game/rpg/tutorial';
 import { SettingsComponent } from './settings';
 
 describe('SettingsComponent', () => {
@@ -224,6 +226,48 @@ describe('SettingsComponent', () => {
     row().click();
     await flush();
     expect(localStorage.getItem('pv:battle:coach')).toBe('on');
+  });
+
+  it('has the next Adventure battle explained again, and takes that back', async () => {
+    const stored = () => appStore.read<string | null>(LESSON_KEY, null);
+    appStore.write(LESSON_KEY, 'done');
+    await mount();
+    const button = () => root().querySelector<HTMLButtonElement>('.help-btn')!;
+    const link = () => root().querySelector('.open-adventure');
+    const status = () => root().querySelector('.help-row [role="status"]')!.textContent;
+    expect(button().textContent?.trim()).toBe('Explain my next battle');
+    expect(link()).toBeNull();
+
+    const first = button();
+    first.focus();
+    first.click();
+    await flush();
+    expect(stored()).toBe('wanted');
+    expect(status()).toContain('will be explained');
+    expect(link()!.getAttribute('href')).toBe('/adventure');
+    expect(button()).toBe(first);
+    expect(document.activeElement).toBe(first);
+
+    button().click();
+    await flush();
+    // Not 'done': that would also take the hints of the very first battle from a newcomer.
+    expect(stored()).toBeNull();
+    expect(button().textContent?.trim()).toBe('Explain my next battle');
+    expect(link()).toBeNull();
+  });
+
+  it('follows a battle in another tab that used the help up', async () => {
+    appStore.write(LESSON_KEY, 'wanted');
+    await mount();
+    document.body.appendChild(root());
+    root().querySelector<HTMLAnchorElement>('.open-adventure')!.focus();
+
+    appStore.write(LESSON_KEY, 'done');
+    appStore.handleStorageEvent({ key: `pv:${LESSON_KEY}` });
+    await flush();
+    expect(root().querySelector('.open-adventure')).toBeNull();
+    expect(document.activeElement).toBe(root().querySelector('.help-btn'));
+    root().remove();
   });
 
   it('holds backup and reset', async () => {

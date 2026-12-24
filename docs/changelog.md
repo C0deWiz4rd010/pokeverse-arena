@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.6.15 — 2026-12-24
+
+**Battle help when you want it**
+
+- Settings can explain your next Adventure battle again, and you can cancel that before the battle starts.
+- On the trainer profile, the Edit link, the name fields and the buttons are now easier to tap, and the name fields
+  fit on small phones.
+
 ## v3.6.14 — 2026-12-24
 
 **Research stars for every Pokémon**
