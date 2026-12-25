@@ -1,0 +1,91 @@
+{
+  "note": "Written by the Daybook of v3.7.5 — an old save, never to be recorded again.",
+  "now": "2026-12-24T12:00:00Z",
+  "saves": {
+    "pv:modes:coins": {
+      "v": 1,
+      "data": { "total": 60, "day": "2026-12-23", "today": 60, "milestones": {} }
+    },
+    "pv:modes:daybook:daily": {
+      "v": 1,
+      "data": {
+        "key": "2026-12-24",
+        "result": 0,
+        "finished": false,
+        "best": 400,
+        "days": 2,
+        "streak": 2
+      }
+    },
+    "pv:modes:daybook:meta": {
+      "v": 1,
+      "data": {
+        "v": 1,
+        "history": [{ "day": "2026-12-23", "scores": [100, 100, 100, 100], "complete": true }],
+        "lastDay": "2026-12-23",
+        "streak": 1,
+        "best": 1,
+        "pages": 1,
+        "perfect": 1,
+        "shortBridges": 1
+      }
+    },
+    "pv:modes:daybook:run": {
+      "v": 1,
+      "data": {
+        "v": 1,
+        "mode": "daybook",
+        "seed": "daybook:2026-12-24",
+        "rng": 3107746709,
+        "state": {
+          "gen": 1,
+          "rev": 9,
+          "date": "2026-12-24",
+          "step": 2,
+          "screen": "solve",
+          "dossier": {
+            "answer": 51,
+            "textLang": "en",
+            "hints": 1,
+            "guesses": [25, 51],
+            "status": "solved"
+          },
+          "cry": { "answer": 56, "guesses": [143, 56], "mode": "card", "status": "solved" },
+          "lineup": {
+            "key": "h",
+            "ids": [667, 522, 571, 151, 45],
+            "order": [667, 522, 571, 151, 45],
+            "first": [667, 522, 571, 151, 45],
+            "checks": 1,
+            "status": "open"
+          },
+          "bridge": { "start": 220, "goal": 15, "path": [220], "undos": 0, "status": "open" }
+        },
+        "day": "2026-12-24"
+      }
+    },
+    "pv:progress:journal": {
+      "v": 1,
+      "data": {
+        "since": "2026-12-23",
+        "recent": [],
+        "modes": {},
+        "vsType": {},
+        "streak": 0,
+        "best": 0,
+        "days": [
+          {
+            "n": 0,
+            "w": 0,
+            "modes": [],
+            "types": 0,
+            "used": [],
+            "c": 0,
+            "acts": ["daybook"],
+            "d": "2026-12-23"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -68,7 +68,7 @@ heißt, steht dort in Abschnitt 9.
 
 | Schritt | Inhalt | Stand |
 |---|---|---|
-| E-0a | Aufzeichnung des Tagebuchs mit dem **unveränderten** Dienst: 3 Tage, dazu ein gespeicherter Lauf aus v3.7.x | offen |
+| E-0a | Aufzeichnung des Tagebuchs mit dem **unveränderten** Dienst: 3 Tage, dazu ein gespeicherter Lauf aus v3.7.x | ✅ |
 | E-0b (v3.8.0) | Gemeinsames zuerst: Lauf-Ablauf aus `daybook.service.ts` herauslösen, abgeleitete Zufallsströme (`seed:strom:runde`), gemeinsame Merkmal-Namen, Zeile für den Münzdeckel | offen |
 | E2-1 | `tools/gen-safari.mjs`, `public/data/safari/*`, Loader, Offline je Region. 8 Regionen; Generation 9 hat keine Fundorte und wird nicht gezeigt | offen |
 | E2-2 | Regeln in `game/modes/safari/` mit Simulation | offen |

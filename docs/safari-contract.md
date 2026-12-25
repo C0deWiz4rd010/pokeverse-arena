@@ -150,6 +150,18 @@ export interface SafariMeta { readonly v: 1; readonly settled: string | null; re
 | `G/score.ts` | `pointsFor(c)`, `bagValue(bag)`, `stars(points)`, `dailyCoins(stars)`, `kitFor(stars)` |
 | `G/reduce.ts`, `G/state.ts`, `G/meta.ts` | `startSafari`, `reduce(state, action, seed, ctx)`, `parseSafariState`, `asSafariMeta`, `applyRun`, `addToBook`, `peekSafari` |
 | `F/safari.service.ts`, `F/safari.ts`, `F/start.ts`, `F/trail.ts`, `F/camp.ts`, `F/result.ts`, `F/book.ts`; `src/testing/safari-bot.ts`, `G/sim.spec.ts` | page, one component per screen; the strategies of table 2.7 |
+### What the trace of E-0a showed about the real service (E-0b keeps all of it)
+1. **Empty slot:** if the slot is empty but the tab has a run, `dispatch` and `refresh` set the run to null and give the notice; `dispatch` also drops the action.
+2. **`today`:** `dispatch` does not move it when it adopts another tab's run; only `refresh` and `start` do.
+3. **`ready()` false:** `dispatch` returns before it looks at the other tab. `start` still adopts a stored page of today and returns `'started'`.
+4. **`settle` returning null** must not clear a payout that is already shown. After a crash between booking and meta it still writes `daily` and `meta`.
+5. **`settleStored()`** settles the run in memory and does not read the slot again.
+6. **A start** settles an adopted page without waiting, so `'started'` can come before the settlement ends.
+7. **Refused saves:** the action still counts in the tab, 'unsaved' is announced, and a filled page is settled and paid anyway; `moved` runs in that case too.
+8. **Notices:** `refresh` gives none while a practice page is open or when the tab had no run before. **`resume()`** changes neither `today` nor meta and gives no notice.
+9. **Stays as it is:** if a dated old page is open and booking fails, the old page is closed and its slot empty (`'blocked'`). A tab that dies between `finishDaily` and `award` never pays those coins, but never pays twice.
+
+Record again only for an intended change; how, stands in the head of `daybook.trace.spec.ts`.
 ## 4. Random streams
 - `seed:areas:0` → the three areas · `seed:risk:n` → scare · `seed:meet:n` → species, then level · `seed:throw:n.t` → catch · `seed:flee:n.t` → flight. `n` = number of the step (`walks`), `t` = throws already made in this meeting.
 - Seeds: `safari:2027-01-15` (daily), `safari:free:<base 36>` from `crypto` (free). `Session.rng` stays at its start value; Safari never reads it. Measured over 4,000 seeds × 30 rounds: chi² (19 degrees) at most 41, correlation between neighbouring rounds 0.013 on average (0.013 expected by chance).
