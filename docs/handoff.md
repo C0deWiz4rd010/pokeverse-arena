@@ -62,23 +62,35 @@ Abschnitt 13. Zahlen dürfen sich in den dort genannten Bändern ändern, Regeln
 
 ### Teil E – vor jedem Modus ein kurzer Vertrag mit Kritiker
 
+Die Verträge sind geschrieben und gegengelesen: [Safari und E-0](safari-contract.md), [Dex-Poker](poker-contract.md),
+[Brutstätte](hatchery-contract.md). Alle Zahlen darin kommen aus Simulationen mit echten Daten. Was je Schritt „fertig“
+heißt, steht dort in Abschnitt 9.
+
 | Schritt | Inhalt | Stand |
 |---|---|---|
-| E-0 (v3.8.0) | Gemeinsames zuerst: Lauf-Ablauf aus `daybook.service.ts` herauslösen, abgeleitete Zufallsströme (`seed:strom:runde`), gemeinsame Merkmal-Namen | offen |
-| E2-1 | `tools/gen-safari.mjs`, `public/data/safari/*` (Unterordner in `tools/lib/data.mjs`), Loader, Offline je Region; Gen-9-Gebiete prüfen, sonst ausblenden | offen |
-| E2-2 | Regeln in `game/modes/safari/` mit Simulation; Sterne mit Köder neu eichen | offen |
-| E2-3 | Seite, Bedienung mit einer Hand, Fortsetzen, Eintrag auf „Spielen“ | offen |
-| E2-4 | Tageslauf, Belohnungen, Fangbuch, Ausrüstung, Erfolge; danach Release auf `main` | offen |
-| E3-1 (v3.9.0) | Kombos, Punkte, Deck in `game/modes/poker/` mit Tabellen-Tests | offen |
-| E3-2a | Laden, 24 Glücksbringer, Boss-Regeln | offen |
-| E3-2b | Balance per Simulation (Gewinnquote 30–60 % je Startdeck), Punktziele neu | offen |
-| E3-3 | Seite: 8 Karten auf 320 px ohne Querscrollen, Vorschau, Fortsetzen | offen |
-| E3-4 | Tageslauf, Starterdecks, Sammelbuch, Einsatz-Stufen, Erfolge; danach Release auf `main` | offen |
+| E-0a | Aufzeichnung des Tagebuchs mit dem **unveränderten** Dienst: 3 Tage, dazu ein gespeicherter Lauf aus v3.7.x | offen |
+| E-0b (v3.8.0) | Gemeinsames zuerst: Lauf-Ablauf aus `daybook.service.ts` herauslösen, abgeleitete Zufallsströme (`seed:strom:runde`), gemeinsame Merkmal-Namen, Zeile für den Münzdeckel | offen |
+| E2-1 | `tools/gen-safari.mjs`, `public/data/safari/*`, Loader, Offline je Region. 8 Regionen; Generation 9 hat keine Fundorte und wird nicht gezeigt | offen |
+| E2-2 | Regeln in `game/modes/safari/` mit Simulation | offen |
+| E2-3 | Seite, Bedienung mit einer Hand, Fortsetzen, Eintrag auf „Spielen“. **Ab hier öffentlich** | offen |
+| E2-4a | Tageslauf, Münzen, Wochenpass, Tagebuch | offen |
+| E2-4b | Ränge, Ausrüstung, Fangbuch, Erfolge; danach Release auf `main` | offen |
+| E3-1 (v3.9.0) | Kombos, Punkte, Decks in `game/modes/poker/` mit Tabellen-Tests | offen |
+| E3-2a1 | 24 Glücksbringer und Boss-Regeln | offen |
+| E3-2a2 | Laden, Ablauf eines Laufs, sicheres Laden alter Stände | offen |
+| E3-2b | Balance per Simulation, Werkzeug `tools/poker-sim.mjs` | offen |
+| E3-3a | Tisch: 8 Karten auf 320 px ohne Scrollen, Vorschau, Fortsetzen; noch nicht verlinkt | offen |
+| E3-3b | Laden, Entwickeln, Freilassen, Deck-Ansicht, Gamepad, Ton, Hinweise | offen |
+| E3-4a | Tageslauf, Freischaltungen, Münzen, Eintrag auf „Spielen“. **Ab hier öffentlich** | offen |
+| E3-4b | Sammelbuch, Einsatz-Stufen, Erfolge; danach Release auf `main` | offen |
 | E4-1a (v3.10.0) | `tools/gen-breeding.mjs`, `public/data/breeding.json` (Zucht- und Level-up-Attacken), Loader, Hinweis-Sätze | offen |
 | E4-1b | Passen und Vererben mit Tabellen-Tests | offen |
-| E4-2 | Aufträge und Lösbarkeitssuche: 200 Seeds nachweislich lösbar | offen |
-| E4-3 | Seite: Stall, Pension, Aufträge, Fortsetzen | offen |
-| E4-4 | Ruf, Erbe, Ahnentafel, Tageslauf, Erfolge; danach Release auf `main` | offen |
+| E4-2a | Aufträge, unabhängiger Prüfer und Lösbarkeitssuche | offen |
+| E4-2b | Ablauf der 12 Wochen, Zettel, Simulation: 200 Seeds nachweislich lösbar | offen |
+| E4-3a | Seite: Stall, Nest, Aufträge, Wochenbericht; noch nicht verlinkt | offen |
+| E4-3b | Steckbrief, Ergebnis, Tastatur, Gamepad, Texte, Eintrag auf „Spielen“. **Ab hier öffentlich** | offen |
+| E4-4a | Tageslauf, Münzen, Tagebuch | offen |
+| E4-4b | Ruf, Erbe, Ahnentafel, Erfolge; danach Release auf `main` | offen |
 
 **Lücken in [plan-v3.2.md](plan-v3.2.md), so entschieden:**
 
