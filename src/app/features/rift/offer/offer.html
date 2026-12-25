@@ -1,65 +1,28 @@
-<section class="offer" aria-labelledby="rift-offer">
-  <header>
-    <pv-icon class="spark" name="sparkles" />
+<section aria-labelledby="rift-offer">
+  <header class="cards-title">
+    <pv-icon name="sparkles" />
     <h2 #heading id="rift-offer" tabindex="-1">{{ 'Choose a card' | t }}</h2>
     <p>{{ 'Only one of the three comes with you.' | t }}</p>
   </header>
 
   <ul class="cards" [attr.aria-label]="'Cards to choose from' | t">
-    @for (card of cards(); track card) {
+    @for (card of cards(); track offers()[$index]) {
       <li [style.--i]="$index">
         <button
           type="button"
           class="card"
           pvAnyFinger
-          [style.--c]="colorOf(card)"
+          [style.--c]="card.color"
           [attr.aria-disabled]="ready() ? null : true"
           (click)="choose($index)"
         >
-          <span class="head">
-            <span class="sign"><pv-icon [name]="card.icon" /></span>
-            <span class="who">
-              <span class="name">{{ card.name | t }}</span>
-              @if (card.part) {
-                <span class="part">{{ card.part | t }}</span>
-              }
-              @if (card.place; as place) {
-                <span class="part">{{ place.text | t: place.params }}</span>
-              }
-            </span>
-            @if (card.rank; as rank) {
-              <span class="rank">
-                <span aria-hidden="true">★</span>
-                <span>{{ rank.text | t: rank.params }}</span>
-              </span>
-            }
-          </span>
-          <span class="text">{{ card.text.text | t: card.text.params }}</span>
-          @if (card.limit; as limit) {
-            <span class="limit">{{ limit.text | t: limit.params }}</span>
-          }
-          @if (card.set; as set) {
-            <span class="set" [class.new]="set.step === 'new'">
-              <span class="step">
-                <span class="dots" aria-hidden="true">
-                  @for (full of dotsOf(set); track $index) {
-                    <span [class.full]="full"></span>
-                  }
-                </span>
-                {{ 'Set {0}/{1}' | t: [set.have, set.goal] }}
-                @if (set.step === 'new') {
-                  <pv-icon name="check" [strokeWidth]="3" />
-                }
-              </span>
-              <span>{{ set.text.text | t: set.text.params }}</span>
-            </span>
-          }
+          <pv-rift-face [face]="card" />
         </button>
       </li>
     }
   </ul>
 
-  <div class="actions">
+  <div class="cards-actions">
     @if (rerolls(); as again) {
       @if ('price' in again) {
         <button
@@ -74,8 +37,8 @@
           <pv-icon name="refresh-cw" />
           {{ 'New cards for {0} Sparks' | t: [again.price] }}
         </button>
-        <span id="rift-sparks" class="sparks">{{
-          'You have {0} Sparks.' | t: [again.sparks]
+        <span id="rift-sparks" class="cards-note">{{
+          again.sparks | tn: 'You have {0} Spark.' : 'You have {0} Sparks.'
         }}</span>
       } @else if (again.left > 0) {
         <button
@@ -90,14 +53,16 @@
         </button>
       }
     }
-    <button
-      type="button"
-      class="btn btn-ghost"
-      pvAnyFinger
-      [attr.aria-disabled]="ready() ? null : true"
-      (click)="leave()"
-    >
-      {{ 'Take nothing' | t }}
-    </button>
+    @if (skippable()) {
+      <button
+        type="button"
+        class="btn btn-ghost"
+        pvAnyFinger
+        [attr.aria-disabled]="ready() ? null : true"
+        (click)="leave()"
+      >
+        {{ 'Take nothing' | t }}
+      </button>
+    }
   </div>
 </section>

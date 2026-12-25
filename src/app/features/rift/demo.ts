@@ -1,7 +1,8 @@
-/** Real rooms to play in and a crowded one to measure, until the real run comes with D-6a. */
-import type { PokemonType } from '../../core/utils/type-chart';
+/**
+ * Rooms to try things out in: the real ones of one zone with a build from the address, and a
+ * crowded one to measure. Only `demo-course.ts` and specs need it, so it is not in the page's chunk.
+ */
 import { BOON_IDS } from '../../game/rift/boons';
-import { speciesBase } from '../../game/rift/data/rift-data';
 import { TICK_RATE, idiv } from '../../game/rift/fixed';
 import { speciesIn } from '../../game/rift/foes';
 import { ITEM_CAP, ITEM_IDS } from '../../game/rift/items';
@@ -18,6 +19,7 @@ import {
   tileCentre,
   type World,
 } from '../../game/rift/world';
+import type { Course } from './course';
 
 type Zone = RoomSpec['zone'];
 
@@ -44,30 +46,24 @@ const ROOM = [
 
 const HERO = 25;
 /** One species per kind of foe, and the boss of each zone. */
-const FOES: readonly (readonly [kind: number, species: number, type: PokemonType])[] = [
-  [KIND.swarmer, 10, 'bug'],
-  [KIND.runner, 19, 'normal'],
-  [KIND.shooter, 60, 'water'],
-  [KIND.thrower, 41, 'poison'],
-  [KIND.guard, 74, 'rock'],
-  [KIND.caller, 92, 'ghost'],
+const FOES: readonly (readonly [kind: number, species: number])[] = [
+  [KIND.swarmer, 10],
+  [KIND.runner, 19],
+  [KIND.shooter, 60],
+  [KIND.thrower, 41],
+  [KIND.guard, 74],
+  [KIND.caller, 36],
 ];
-const BOSSES: readonly (readonly [kind: number, species: number, type: PokemonType])[] = [
-  [KIND.snorlax, 143, 'normal'],
-  [KIND.steelix, 208, 'steel'],
-  [KIND.giratina, 487, 'ghost'],
+const BOSSES: readonly (readonly [kind: number, species: number])[] = [
+  [KIND.snorlax, 143],
+  [KIND.steelix, 208],
+  [KIND.giratina, 487],
 ];
 const FOE_HP = 60;
 
 /** Everybody on the stage of this zone, for the picture to load. */
 export function demoSpecies(zone: Zone, hero = HERO): number[] {
   return [hero, ...FOES.map(([, species]) => species), BOSSES[zone]![1]];
-}
-
-/** The main type of the species above. */
-export function demoType(species: number): PokemonType {
-  const foe = [...FOES, ...BOSSES].find((one) => one[1] === species);
-  return foe?.[2] ?? speciesBase(species)?.types[0] ?? 'normal';
 }
 
 /**
@@ -135,15 +131,20 @@ const ROOMS_PER_ZONE = 5;
 const LOOK_BACK = 1.25 * TICK_RATE;
 
 /** Plays the real rooms of a zone one after the other, always with full HP and without an end. */
-export class DemoRun {
+export class DemoRun implements Course {
+  readonly resting = false;
   private rooms = 0;
   private left = LOOK_BACK;
   private down = false;
 
   constructor(
-    private readonly zone: Zone,
+    readonly zone: Zone,
     private readonly hero: HeroSpec,
   ) {}
+
+  get kit(): HeroSpec {
+    return this.hero;
+  }
 
   /** Everybody who can appear in it, for the picture to load. */
   get species(): number[] {
@@ -176,6 +177,9 @@ export class DemoRun {
   get over(): boolean {
     return this.down || this.left <= 0;
   }
+
+  /** Nothing is kept: every room begins with full HP. */
+  leave(): void {}
 }
 
 function populate(w: World, count: number, withBoss: boolean): World {

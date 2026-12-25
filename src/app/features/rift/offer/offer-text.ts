@@ -235,7 +235,7 @@ export interface OfferText {
   readonly limit: I18nText | null;
 }
 
-export function offerText(offer: Offer): OfferText {
+export function offerText(offer: Exclude<Offer, { t: 'heal' }>): OfferText {
   switch (offer.t) {
     case 'boon': {
       const family = familyOf(offer.id);
@@ -255,13 +255,16 @@ export function offerText(offer: Offer): OfferText {
         text: itemText(offer.id),
         limit: null,
       };
-    case 'heal':
-      return {
-        icon: 'heart',
-        name: 'Healing',
-        part: null,
-        text: tr('You get back {0}% of your maximum HP.', [offer.pct]),
-        limit: null,
-      };
   }
+}
+
+/** A heal in HP: nobody can weigh a percentage against two other cards. `hp` is what you have now. */
+export function healText(gain: number, hp: number, maxHp: number): OfferText {
+  return {
+    icon: 'heart',
+    name: 'Healing',
+    part: null,
+    text: gain ? tr('You get back {0} HP.', [gain]) : tr('Your HP are full.'),
+    limit: gain ? tr('Then you have {0} of {1} HP.', [hp + gain, maxHp]) : null,
+  };
 }

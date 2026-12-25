@@ -5,10 +5,11 @@ import { SfxService } from '../../../core/audio/sfx.service';
 import { INPUT_HUB } from '../../../core/input/input-hub';
 import type { PadState } from '../../../core/input/gamepad';
 import { OverlayService } from '../../../core/ui/modal/overlay.service';
-import type { Build, Offer } from '../../../game/rift/types';
+import type { Offer, RiftState } from '../../../game/rift/types';
 import { german } from '../../../../testing/german';
 import { RIFT_VIEWS } from '../render/rift-view';
 import { RiftComponent } from '../rift';
+import { startRun } from '../run/rift-run';
 import { RiftOfferComponent, type Reroll } from './offer';
 import { RiftOfferDemoComponent, demoState } from './offer-demo';
 import { SETTLE_MOST_MS, SETTLE_MS } from './settle';
@@ -28,7 +29,7 @@ const SECOND: readonly Offer[] = [
   imports: [RiftOfferComponent],
   template: `<pv-rift-offer
     [offers]="offers()"
-    [build]="build()"
+    [state]="state()"
     [rerolls]="rerolls()"
     (pick)="log.push('pick ' + $event)"
     (reroll)="log.push('reroll')"
@@ -37,7 +38,11 @@ const SECOND: readonly Offer[] = [
 })
 class HostComponent {
   readonly offers = signal(FIRST);
-  readonly build = signal<Build>({ boons: [{ id: 'fire-first', rank: 1 }], items: [] });
+  readonly state = signal<RiftState>({
+    ...startRun('a').state(),
+    hp: 40,
+    build: { boons: [{ id: 'fire-first', rank: 1 }], items: [] },
+  });
   readonly rerolls = signal<Reroll | null>({ left: 1 });
   readonly log: string[] = [];
 }
@@ -108,7 +113,19 @@ describe('the cards of an offer', () => {
     fixture.componentInstance.offers.set(SECOND);
     fixture.detectChanges();
     expect(document.activeElement).toBe(heading);
-    expect(textOf(cards()[2]!)).toContain('Healing');
+    expect(textOf(cards()[2]!)).toMatch(
+      /^Healing ?You get back \d+ HP\. ?Then you have \d+ of \d+ HP\.$/,
+    );
+  });
+
+  it('keep the focus when only something about you changes', () => {
+    settled();
+    const [first] = cards();
+    first!.focus();
+    fixture.componentInstance.state.update((state) => ({ ...state, sparks: 5 }));
+    fixture.detectChanges();
+    expect(cards()[0]).toBe(first);
+    expect(document.activeElement).toBe(first);
   });
 
   it('leave the focus to a dialog that lies over them', () => {
@@ -395,12 +412,12 @@ describe('the preview', () => {
       return el.querySelector('.cards')!.textContent;
     };
     const before = el.querySelector('.cards')!.textContent;
-    const rerolled = click('.actions .btn');
+    const rerolled = click('.cards-actions .btn');
     expect(rerolled).not.toBe(before);
-    expect(el.querySelector('.actions')!.textContent).toContain('(1 left)');
+    expect(el.querySelector('.cards-actions')!.textContent).toContain('(1 left)');
     // The first boon starts a set, and the next room offers something of its family.
     expect(click('.card')).not.toBe(rerolled);
     expect(el.querySelector('.card .step')!.textContent).toMatch(/2\/2|1\/2/);
-    expect(el.querySelector('.actions')!.textContent).toContain('(2 left)');
+    expect(el.querySelector('.cards-actions')!.textContent).toContain('(2 left)');
   });
 });

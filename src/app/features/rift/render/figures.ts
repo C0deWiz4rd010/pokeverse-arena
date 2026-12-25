@@ -2,7 +2,7 @@
 import { FOE_RADIUS, HERO_RADIUS } from '../../../game/rift/collide';
 import { ART_PX, TURN } from '../../../game/rift/fixed';
 import { FOE_CAP, H, KIND, type World } from '../../../game/rift/world';
-import type { Pixi, PContainer, PSprite } from '../../rpg/overworld/pixi-types';
+import type { Pixi, PContainer, PSprite, PTexture } from '../../rpg/overworld/pixi-types';
 import { DETAIL, type EffectSheet } from './effect-sheet';
 import { BESIDE_MARKS, EliteMarks } from './elite-marks';
 import type { FigureAtlas } from './figure-atlas';
@@ -92,6 +92,7 @@ export class Figures {
   /** `y` of a free place is infinite, so where somebody fell is kept here. */
   private readonly lastY = new Float32Array(COUNT);
   private wasDodging = false;
+  private readonly nobody: PTexture;
 
   constructor(
     PIXI: Pixi,
@@ -100,6 +101,7 @@ export class Figures {
     private readonly numbers: Numbers,
     private readonly puffs: Puffs,
   ) {
+    this.nobody = PIXI.Texture.EMPTY;
     const pool = (layer: PContainer, texture = PIXI.Texture.EMPTY): PSprite[] =>
       Array.from({ length: COUNT }, () => {
         const s = new PIXI.Sprite(texture);
@@ -129,8 +131,13 @@ export class Figures {
     this.heroArrow.scale.set(1 / DETAIL);
   }
 
-  /** A new room: nobody in it was there before. */
+  /**
+   * A new room: nobody in it was there before. Parked sprites are drawn too, so none may keep a
+   * texture of an atlas that is about to go.
+   */
   clear(): void {
+    for (const body of this.bodies) body.texture = this.nobody;
+    this.heroBody.texture = this.nobody;
     this.id.fill(0);
     this.flash.fill(0);
     this.rest.fill(0);

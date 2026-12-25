@@ -1,0 +1,73 @@
+<section aria-labelledby="rift-riddle">
+  <header class="cards-title">
+    <span class="target" [style.--c]="target().color">
+      <pv-icon [name]="target().icon" />
+    </span>
+    @if (result(); as answered) {
+      <h2 #heading id="rift-riddle" tabindex="-1" aria-describedby="rift-truth">
+        {{ (solved() ? 'Right!' : 'That was not it.') | t }}
+      </h2>
+      <div id="rift-truth">
+        <p class="truth">{{ truth().text | t: truth().params }}</p>
+        @if (solved()) {
+          <p>{{ 'Now you may choose a card.' | t }}</p>
+        } @else if (answered.sparks) {
+          <p>
+            {{ answered.sparks | tn: 'You still get {0} Spark.' : 'You still get {0} Sparks.' }}
+          </p>
+        }
+      </div>
+    } @else {
+      <h2 #heading id="rift-riddle" tabindex="-1">{{ question().text | t: question().params }}</h2>
+      <p>{{ 'Take your time.' | t }}</p>
+    }
+  </header>
+
+  <ul class="cards">
+    @for (one of answers(); track $index) {
+      <li [style.--i]="$index">
+        @if (result()) {
+          <div
+            class="card told"
+            [class.right]="one.right"
+            [class.other]="!one.right"
+            [style.--c]="one.color"
+          >
+            <pv-rift-face [face]="one.face" />
+            @if (one.right || one.chosen) {
+              <span class="mark">
+                <pv-icon [name]="one.right ? 'check' : 'x'" [strokeWidth]="3" />
+                {{ (one.right ? 'Right answer' : 'Your answer') | t }}
+              </span>
+            }
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="card"
+            pvAnyFinger
+            [style.--c]="one.color"
+            [attr.aria-disabled]="page.ready() ? null : true"
+            (click)="choose($index)"
+          >
+            <pv-rift-face [face]="one.face" />
+          </button>
+        }
+      </li>
+    }
+  </ul>
+
+  @if (result()) {
+    <div class="cards-actions">
+      <button
+        type="button"
+        class="btn btn-primary"
+        pvAnyFinger
+        [attr.aria-disabled]="page.ready() ? null : true"
+        (click)="leave()"
+      >
+        {{ 'Continue' | t }}
+      </button>
+    </div>
+  }
+</section>

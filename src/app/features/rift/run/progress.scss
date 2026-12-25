@@ -1,0 +1,84 @@
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.6rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: var(--glass-solid);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.spark {
+  color: var(--accent-3);
+}
+
+.dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Told apart by shape: a full disc with a check, a large ring with a point, a small empty ring. */
+.dot {
+  display: grid;
+  box-sizing: border-box;
+  place-items: center;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid var(--text-dim);
+  border-radius: 50%;
+  font-size: 0.6rem;
+}
+
+.done {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-color: var(--success);
+  background: var(--success);
+  color: var(--bg-deep);
+}
+
+.here {
+  width: 1.05rem;
+  height: 1.05rem;
+  border-color: var(--accent-3);
+
+  &:not(.boss)::after {
+    width: 0.35rem;
+    height: 0.35rem;
+    border-radius: 50%;
+    background: var(--accent-3);
+    content: '';
+  }
+}
+
+.boss:not(.done) {
+  width: 1.15rem;
+  height: 1.15rem;
+  font-size: 0.75rem;
+}
+
+.boss.here {
+  color: var(--accent-3);
+}
+
+@media (forced-colors: active) {
+  .done,
+  .here::after {
+    background: CanvasText;
+    color: Canvas;
+    forced-color-adjust: none;
+  }
+}

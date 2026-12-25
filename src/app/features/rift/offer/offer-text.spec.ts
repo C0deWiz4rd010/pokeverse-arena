@@ -20,6 +20,7 @@ import {
   ITEM_NAMES,
   PART_NAMES,
   boonText,
+  healText,
   itemText,
   offerText,
   setText,
@@ -43,7 +44,8 @@ const SENTENCES: readonly (readonly [string, I18nText])[] = [
     ([2, 4] as const).map((size) => [`${family} ${size}`, setText(family, size)] as const),
   ),
   ...ITEM_IDS.map((id) => [id, itemText(id)] as const),
-  ['heal', offerText({ t: 'heal', pct: 25 }).text],
+  ['heal', healText(37, 54, 138).text],
+  ['HP after the heal', healText(37, 54, 138).limit!],
   ['pause of the dodge', pauseOf('fire-dodge')!],
 ];
 
@@ -53,7 +55,7 @@ const WRONG_PLURAL =
 
 describe('the sentences on the cards', () => {
   it('are there for all boons at both ranks, all sets, all items and the heal', () => {
-    expect(SENTENCES).toHaveLength(24 * 2 + 12 + 8 + 1 + 1);
+    expect(SENTENCES).toHaveLength(24 * 2 + 12 + 8 + 2 + 1);
   });
 
   it.each(SENTENCES)('%s is a whole sentence in both languages', (_, text) => {
@@ -174,7 +176,17 @@ describe('the sentences on the cards', () => {
       }
     }
     expect(offerText({ t: 'item', id: 'leftovers' }).limit).toBeNull();
-    expect(offerText({ t: 'heal', pct: 25 }).limit).toBeNull();
+  });
+
+  it('tell what a heal really gives, or that it gives nothing', () => {
+    const { text, limit } = healText(37, 54, 138);
+    expect([en(text), en(limit!)]).toEqual(['You get back 37 HP.', 'Then you have 91 of 138 HP.']);
+    expect([de(text), de(limit!)]).toEqual([
+      'Du bekommst 37 KP zurück.',
+      'Dann hast Du 91 von 138 KP.',
+    ]);
+    const none = healText(0, 138, 138);
+    expect([de(none.text), none.limit]).toEqual(['Deine KP sind voll.', null]);
   });
 });
 
@@ -193,7 +205,7 @@ describe('the names on the cards', () => {
     );
     expect(boons).toEqual(FAMILY_SIGNS);
     const items = ITEM_IDS.map((id) => offerText({ t: 'item', id }).icon);
-    const all = [...boons, ...items, offerText({ t: 'heal', pct: 25 }).icon];
+    const all = [...boons, ...items, healText(1, 1, 2).icon];
     expect(new Set(all).size).toBe(all.length);
   });
 

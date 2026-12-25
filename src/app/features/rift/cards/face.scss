@@ -1,0 +1,136 @@
+/* The lines inside are blocks, which also puts a pause between them when the card is read out. */
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.sign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 2px solid var(--c);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 18%, var(--bg-deep));
+  /* Some types are dark, and a sign has to be seen on dark ground. */
+  color: color-mix(in srgb, var(--c) 60%, white);
+  font-size: 1.4rem;
+}
+
+.who {
+  display: grid;
+  flex: 1 1 5rem;
+  min-width: 0;
+}
+
+.name {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.part {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--accent-3);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-3) 12%, var(--bg-deep));
+  color: var(--accent-3);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.text {
+  line-height: 1.4;
+}
+
+.limit {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+/* At the bottom, so that the sets of three cards side by side are on one line. */
+.set {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: auto;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--glass-border);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+
+  &.new {
+    color: var(--text);
+
+    .step {
+      color: var(--accent-3);
+    }
+  }
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.dots {
+  display: inline-flex;
+  gap: 3px;
+
+  span {
+    box-sizing: border-box;
+    width: 0.65rem;
+    height: 0.65rem;
+    border: 2px solid var(--c);
+    border-radius: 50%;
+  }
+
+  .full {
+    background: var(--c);
+  }
+}
+
+/* System colours take away every background, and with it what tells full from empty. */
+@media (forced-colors: active) {
+  .dots .full {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+
+/* Side by side on a small screen every card is narrow. */
+@media (min-width: 34em) and (max-width: 47.99em) {
+  .head {
+    column-gap: var(--space-2);
+  }
+
+  .sign {
+    width: 2.25rem;
+    height: 2.25rem;
+    font-size: 1.15rem;
+  }
+
+  .text {
+    font-size: var(--fs-sm);
+  }
+}

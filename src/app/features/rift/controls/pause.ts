@@ -18,6 +18,8 @@ export const COUNT_MS = 600;
 export interface PauseHost {
   /** Whether there is a game that could stand still. */
   live(): boolean;
+  /** Whether it can be seen now. Nobody can get ready for a room without its picture. */
+  seen(): boolean;
   /** The game stands still (true) or goes on. */
   hold(on: boolean): void;
 }
@@ -69,8 +71,15 @@ export class Pause {
       return;
     }
     if (!this.enter('count')) return;
+    this.recount();
+  }
+
+  /** The picture went away or came back: a countdown waits for it and then begins anew. */
+  recount(): void {
+    if (this.now() !== 'count') return;
+    clearTimeout(this.timer);
     this.left.set(COUNT_FROM);
-    this.step();
+    if (this.host.seen()) this.step();
   }
 
   /** There is no game any more, or a new picture of it: nothing holds it from here. */

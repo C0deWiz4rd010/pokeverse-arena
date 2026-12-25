@@ -5,11 +5,10 @@
  */
 import { SeededRng } from '../../core/utils/rng';
 import { BOON_IDS, familyOf } from './boons';
-import { idiv } from './fixed';
 import { ITEM_CAP, ITEM_IDS } from './items';
 import { kitOf } from './kit';
-import { foldMods } from './mods';
 import { zoneOf } from './rooms';
+import { maxHpOf } from './run-hero';
 import type { BoonId, Build, FamilyId, ItemId, Kit, Offer, RiftState } from './types';
 
 type BoonOffer = Extract<Offer, { t: 'boon' }>;
@@ -119,8 +118,7 @@ export function possibleItems({
 
 /** Of the maximum that the next room starts with. */
 function isHurt(s: RiftState): boolean {
-  const kit = kitOf(s.species);
-  return !!kit && s.hp * 100 < idiv(kit.stats.hp * foldMods(s).hpPct, 100) * HURT_PCT;
+  return !!kitOf(s.species) && s.hp * 100 < maxHpOf(s) * HURT_PCT;
 }
 
 /* --------------------------------------------------------------- the cards */
@@ -131,14 +129,15 @@ const keyOf = (offer: Offer): string => (offer.t === 'heal' ? `heal ${offer.pct}
 /**
  * One boon of a family you own, one of another family, one item. Each place has a list of wishes,
  * and the first that can be met without a card of this offer or of `before` wins; when nothing new
- * is left, cards of `before` may come again.
+ * is left, cards of `before` may come again. `heal` takes the third place from the start.
  */
 function deal(
   rng: SeededRng,
-  s: RiftState,
+  { build }: Pick<RiftState, 'build'>,
   boons: readonly BoonOffer[],
   items: readonly Offer[],
   before: ReadonlySet<string>,
+  heal: Offer | null,
 ): Offers {
   const taken = new Set<string>();
   const draw = (...wishes: readonly (readonly Offer[])[]): Offer => {
@@ -157,8 +156,8 @@ function deal(
   };
 
   // First of all, so that no last resort can take its place: whoever is hurt always finds the heal.
-  const heal = isHurt(s) ? take({ t: 'heal', pct: HEAL_PCT }) : null;
-  const owned = new Set(s.build.boons.map(({ id }) => familyOf(id)));
+  if (heal) take(heal);
+  const owned = new Set(build.boons.map(({ id }) => familyOf(id)));
   const first = draw(
     boons.filter(({ id }) => owned.has(familyOf(id))),
     boons,
@@ -172,19 +171,38 @@ function deal(
   return [first, second, heal ?? draw(items, boons)];
 }
 
+/** Lays out cards, and as many new ones as were asked for, each time without the cards before. */
+function layOut(
+  s: RiftState,
+  families: readonly FamilyId[],
+  stream: string,
+  heal: Offer | null,
+): Offers {
+  const rng = new SeededRng(stream);
+  const boons = possibleBoons(s, families);
+  const items = possibleItems(s);
+  let offer = deal(rng, s, boons, items, new Set(), heal);
+  for (let n = 0; n < Math.min(s.rerolled, REROLLS_MOST); n++) {
+    offer = deal(rng, s, boons, items, new Set(offer.map(keyOf)), heal);
+  }
+  return offer;
+}
+
 /**
  * The offer for this state. `families` are the four of the run. A new offer (`s.rerolled`) has other
  * cards than the one before it, apart from the heal of the hurt.
  */
 export function rollOffer(s: RiftState, families: readonly FamilyId[], seed: string): Offers {
-  const rng = new SeededRng(`${seed}:offers:${s.room}`);
-  const boons = possibleBoons(s, families);
-  const items = possibleItems(s);
-  let offer = deal(rng, s, boons, items, new Set());
-  for (let n = 0; n < Math.min(s.rerolled, REROLLS_MOST); n++) {
-    offer = deal(rng, s, boons, items, new Set(offer.map(keyOf)));
-  }
-  return offer;
+  const heal: Offer | null = isHurt(s) ? { t: 'heal', pct: HEAL_PCT } : null;
+  return layOut(s, families, `${seed}:offers:${s.room}`, heal);
+}
+
+/**
+ * The cards of the trader: boons and items, whatever your HP, because the heal has a place and a
+ * price of its own there. Only when no three of them are left does a last resort fill the gap.
+ */
+export function rollShop(s: RiftState, families: readonly FamilyId[], seed: string): Offers {
+  return layOut(s, families, `${seed}:shop:${s.room}`, null);
 }
 
 /* ------------------------------------------------------------- taking a card */

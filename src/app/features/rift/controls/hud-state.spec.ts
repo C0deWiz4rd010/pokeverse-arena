@@ -1,7 +1,7 @@
 import { H, stepWorld } from '../../../game/rift/world';
 import { encodeInput } from '../../../game/rift/input';
 import { demoWorld } from '../demo';
-import { HudFeed, readHud } from './hud-state';
+import { HudFeed, isLow, readHud } from './hud-state';
 
 const press = (attacks: number, dodge = false) =>
   encodeInput({ angle: 0, moving: false, dodge, attacks });
@@ -12,11 +12,10 @@ describe('readHud', () => {
     const { hp, maxHp } = readHud(w);
     expect(hp).toBe(w.h[H.maxHp]);
     expect(maxHp).toBe(hp);
-    expect(readHud(w)).toMatchObject({ low: false, statuses: [] });
-    w.h[H.hp] = Math.floor(maxHp / 4);
-    expect(readHud(w).low).toBe(true);
-    w.h[H.hp] = w.h[H.hp]! + 1;
-    expect(readHud(w).low).toBe(false);
+    expect(readHud(w).statuses).toEqual([]);
+    expect(isLow(hp, maxHp)).toBe(false);
+    const quarter = Math.floor(maxHp / 4);
+    expect([isLow(quarter, maxHp), isLow(quarter + 1, maxHp)]).toEqual([true, false]);
   });
 
   it('has five buttons that are ready at first and run out after use', () => {

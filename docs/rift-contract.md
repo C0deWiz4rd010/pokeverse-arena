@@ -374,6 +374,20 @@ export function parseRun(raw: unknown): RiftState | null;
 - **Actions that do not fit the phase,** cost more than you have or point nowhere return the same object and leave `rev` alone.
 - **`resume`** counts `restarts` and `roomRestarts` in phase `room` only. In the Tageslauf the second restart of a room halves the HP you entered with (at least 1), the third is a defeat.
 
+**Settled in D-6a:**
+
+- **`path.length === room + 1` in every phase,** also in `fork`, because the state still has the room that is done.
+- **Loading takes two steps:** `parseRun(raw)` repairs what is possible in that room and gives null for a wrong phase, room, path or species. `fitToSeed(s, seed)` then sets the exact Risssplitter, drops boons of foreign families and limits the HP; null means there is no run. D-7 calls both. A `rev` above `COUNT_MOST` becomes `room`, so a damaged save never beats a good one in another tab.
+- **`skip`** leaves the shop and a rest. After a fight you must take a card. The shop refuses a heal at full HP; `rest` 0 is accepted there, so nobody gets stuck.
+- **Free new cards** count in every `offer` phase, also after a right riddle, never in the shop.
+- **Riddles:** the seed decides which zone asks which of the three questions, so none repeats in a run. "Half" never offers a type without effect.
+- **Every heal is shown in HP,** before and after. The door of a rest says when it would bring nothing.
+- **A countdown also runs after a new picture,** and it waits while the picture is gone. Open for D-8: a picture that comes back by itself within 5 s in a fight still goes on without one.
+- **During a run the page never reloads by itself,** because nothing is saved yet. D-7 can change that in `onFailure` of `rift.ts`.
+- **Not built yet:** the bonus of the risk levels on Risssplitter (when settling, D-10). In boss rooms an elite room stands in until D-6b (`withFoes()` in `run/run-course.ts`).
+- `tools/rift-sim.mjs --runs` plays whole runs through all 15 rooms.
+- **Size:** about 112 of 120 kB transferred for the whole route. D-6b and D-7 must save elsewhere what they add, or load it later.
+
 ## 8. Saving
 
 - `Session<RiftState>`, `v: 1`, under 2 kB. Save on entering a room and after every action, never mid-room.

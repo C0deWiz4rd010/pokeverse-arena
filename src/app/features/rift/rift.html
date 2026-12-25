@@ -10,10 +10,11 @@
 
   @switch (phase()) {
     @case ('loading') {
-      <div class="note">
+      <!-- Most of the time it is over before anybody could read this, so it comes a moment later. -->
+      <div class="note late">
         <pv-state kind="loading" [title]="'Opening the rift…'" [card]="false" />
       </div>
-      <a class="btn leave" routerLink="/play">{{ 'Back to Play' | t }}</a>
+      <a class="btn leave late" routerLink="/play">{{ 'Back to Play' | t }}</a>
     }
     @case ('running') {
       <pv-rift-controls
@@ -27,7 +28,18 @@
         [mode]="input.mode()"
         [swap]="swap()"
         (pause)="pause.open()"
-      />
+      >
+        @if (run(); as r) {
+          <pv-rift-progress [state]="r.state()" />
+        }
+      </pv-rift-hud>
+      @if (words.word(); as word) {
+        @if (pause.state() === 'off') {
+          <p class="word" [class.swap]="swap()">
+            <pv-icon [name]="word.icon" />{{ word.text | t }}
+          </p>
+        }
+      }
       @if (!input.walked()) {
         @switch (input.mode()) {
           @case ('keys') {
@@ -42,9 +54,22 @@
         <pv-rift-pause [buttons]="buttons()" [mode]="input.mode()" (goOn)="goOn()" />
       }
     }
-    @case ('offer') {
+    @case ('cards') {
       <!-- Nobody needs the cards before the first fight is over. This block would stay empty for good
-           if its chunk could not be fetched, so `openCards` has fetched it before. -->
+           if its chunk could not be fetched, so `enter` has fetched it before. -->
+      @defer (on immediate) {
+        <pv-rift-cards
+          [run]="run()!"
+          [mode]="input.mode()"
+          (enter)="nextRoom()"
+          (playAgain)="playAgain()"
+        />
+      }
+      @if (cardMenu()) {
+        <pv-rift-pause [buttons]="buttons()" [mode]="input.mode()" (goOn)="goOn()" />
+      }
+    }
+    @case ('offer') {
       @defer (on immediate) {
         <pv-rift-offer-demo [seed]="offer()!" />
       }
@@ -68,11 +93,21 @@
           [text]="
             pictureLost()
               ? 'Your device has not brought it back. Try again: your room is still there.'
-              : 'Check your connection and try again.'
+              : stuck()
+                ? 'Try again first: your run is still there. If that does not help, load the page anew. Then your run starts from the beginning.'
+                : run()?.state()?.rev
+                  ? 'Check your connection and try again. Your run is still there.'
+                  : 'Check your connection and try again.'
           "
           [actionLabel]="'Try again'"
           (action)="retry()"
         />
+        @if (stuck()) {
+          <button type="button" class="btn to-play" (click)="loadAnew()">
+            <pv-icon name="refresh-cw" />
+            {{ 'Load the page anew' | t }}
+          </button>
+        }
         <a class="btn btn-ghost to-play" routerLink="/play">{{ 'Back to Play' | t }}</a>
       </div>
     }
@@ -80,6 +115,9 @@
 
   <div aria-live="polite">
     @if (phase() === 'running') {
+      @if (place(); as where) {
+        <p class="sr-only">{{ where.text | t: where.params }}</p>
+      }
       @if (pictureLost()) {
         <p class="banner">
           {{ 'The picture is gone for a moment and will be right back.' | t }}

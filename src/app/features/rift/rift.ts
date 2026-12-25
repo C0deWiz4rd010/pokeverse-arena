@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  Injector,
   OnDestroy,
   afterNextRender,
   computed,
@@ -15,15 +14,20 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SfxService } from '../../core/audio/sfx.service';
+import { tr } from '../../core/i18n/i18n-params';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { GamepadPoller } from '../../core/input/gamepad';
 import { INPUT_HUB } from '../../core/input/input-hub';
+import { IconComponent } from '../../core/ui/icon/icon';
 import { OverlayService } from '../../core/ui/modal/overlay.service';
 import { StateComponent } from '../../core/ui/state/state';
 import { HeavyAssetPolicy, readDeviceHints } from '../../core/update/heavy-assets';
 import { UpdateService } from '../../core/update/update.service';
-import type { RoomSpec } from '../../game/rift/types';
-import { AREA_CAP, H, SHOT_CAP, type World } from '../../game/rift/world';
+import { ROOMS_PER_ZONE } from '../../game/rift/map';
+import { zoneOf } from '../../game/rift/rooms';
+import { H, type World } from '../../game/rift/world';
+import { CardMenu } from './cards/card-menu';
+import { RiftCardsComponent } from './cards/run-cards';
 import { RiftControlsComponent } from './controls/controls';
 import { RiftHudComponent } from './controls/hud';
 import { HudFeed } from './controls/hud-state';
@@ -32,93 +36,116 @@ import { PadRouter } from './controls/pad-router';
 import { Pause } from './controls/pause';
 import { RiftPauseComponent } from './controls/pause-dialog';
 import { RiftInput } from './controls/rift-input';
+import { WordFeed } from './controls/words';
+import type { Course } from './course';
 import { coverPage } from './cover-page';
-import { DemoRun, demoBuild, demoHero, demoSpecies, demoType, demoWorld } from './demo';
-import type { DemoAttacks } from './demo-attacks';
-import { FrameStats } from './frame-stats';
 import { LOAD_CARDS } from './offer/load-cards';
 import { RiftOfferDemoComponent } from './offer/offer-demo';
-import { Patience } from './patience';
+import { openCourse, type RiftAddress } from './open-course';
+import { PageFocus } from './page-focus';
 import { RIFT_VIEWS, type RiftView } from './render/rift-view';
 import { RiftLoop } from './rift-loop';
 import { RiftSound } from './rift-sound';
+import { ZONE_NAMES } from './run/names';
+import { RiftProgressComponent } from './run/progress';
+import { Stage } from './stage';
 
-/** The crowd the engine is built for. */
-const PROBE_FOES = 80;
-/** Browsers give a lost picture back within a moment, or not at all. */
-const PICTURE_BACK_MS = 5000;
-
-type Phase = 'loading' | 'running' | 'offer' | 'unsupported' | 'failed';
+/** `offer` are the cards without a run around them. */
+type Phase = 'loading' | 'running' | 'cards' | 'offer' | 'unsupported' | 'failed';
 
 /**
- * The full-screen page of Rift Hunter. So far it plays the rooms of one zone one after the other,
- * and no menu leads here. The page connects clock, picture, input and pause and knows none of
- * their insides.
+ * The full-screen page of Rift Hunter; no menu leads here yet. It connects clock, picture, input,
+ * pause and run and knows none of their insides: a room is played until its course says that it is
+ * over, then come the cards, and they say when the next room is due.
  */
 @Component({
   selector: 'pv-rift',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    IconComponent,
+    RiftCardsComponent,
     RiftControlsComponent,
     RiftHudComponent,
     RiftOfferDemoComponent,
     RiftPauseComponent,
+    RiftProgressComponent,
     RouterLink,
     StateComponent,
     TranslatePipe,
   ],
+  providers: [CardMenu],
   templateUrl: './rift.html',
   styleUrl: './rift.scss',
 })
 export class RiftComponent implements OnDestroy {
-  /** `?probe=1`: a full crowd and measured frames, for `tools/perf-rift.mjs`. */
-  readonly probe = input<string>();
-  /** `?zone=0` to `2`: which of the three looks the room gets. */
-  readonly zone = input<string>();
+  /** `?seed=`: the same run again, instead of a new one. */
+  readonly seed = input<string>();
   /** `?hero=25`: which of the 18 Pokémon you are, by dex number. */
   readonly hero = input<string>();
-  /** `?boons=fire-first,ice-passive`: boons to try out; the same one twice has ★2. */
+  /** These four ask for a demo instead of a run, see `demo-course.ts`. */
+  readonly probe = input<string>();
+  readonly zone = input<string>();
   readonly boons = input<string>();
-  /** `?items=life-orb,leftovers`: items to try out, at most four. */
   readonly items = input<string>();
-  /** `?offer=boss`: the cards after a fight instead of a fight; any word gives other ones. */
+  /** `?offer=boss`: the cards after a fight without a run; any word gives other ones. */
   readonly offer = input<string>();
 
-  private readonly views = inject(RIFT_VIEWS);
-  private readonly lean = inject(HeavyAssetPolicy).lean();
   private readonly overlays = inject(OverlayService);
   private readonly loadCards = inject(LOAD_CARDS);
   private readonly updates = inject(UpdateService);
-  private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly field = viewChild.required<ElementRef<HTMLElement>>('field');
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly focus = new PageFocus(this.heading);
 
   protected readonly phase = signal<Phase>('loading');
   /** The GPU took the picture away and has not given it back. */
   protected readonly pictureLost = signal(false);
+  /** The cards failed more than once in a run, and nothing but a reload may bring them. */
+  protected readonly stuck = signal(false);
   /** Everything on the other side of the screen; its switch comes with the options (D-8). */
   protected readonly swap = signal(false);
 
+  /** What is played, once it is known. */
+  private readonly course = signal<Course | null>(null);
+  protected readonly run = computed(() => this.course()?.run ?? null);
+  protected readonly buttons = computed(() => {
+    const course = this.course();
+    return course ? buttonsOf(course.kit) : [];
+  });
+  /** Said when a room begins, for whoever cannot see it. */
+  protected readonly place = computed(() => {
+    const room = this.run()?.state().room;
+    if (room === undefined) return null;
+    const zone = tr(ZONE_NAMES[zoneOf(room)]);
+    return tr('{0}, room {1} of {2}', [zone, (room % ROOMS_PER_ZONE) + 1, ROOMS_PER_ZONE]);
+  });
+
   protected readonly pause = new Pause({
     live: () => this.phase() === 'running',
+    seen: () => !this.pictureLost(),
     hold: (on) => this.hold(on),
   });
+  /** The same menu over the cards, where nothing has to stand still. */
+  protected readonly cardMenu = inject(CardMenu).open;
   protected readonly input = new RiftInput({
     live: () => this.phase() === 'running',
     pause: () => this.pause.open(),
   });
   protected readonly hud = new HudFeed();
+  protected readonly words = new WordFeed();
   private readonly sound = new RiftSound(inject(SfxService));
-  private readonly spec = computed(() =>
-    demoHero(Number(this.hero()), demoBuild(this.boons(), this.items())),
+
+  private readonly address = computed(
+    (): RiftAddress => ({
+      seed: this.seed(),
+      hero: this.hero(),
+      probe: this.probe(),
+      zone: this.zone(),
+      boons: this.boons(),
+      items: this.items(),
+    }),
   );
-  /** Everything in the address that makes it another run. */
-  private readonly address = computed(() =>
-    [this.probe(), this.zone(), this.hero(), this.boons(), this.items(), this.offer()].join('|'),
-  );
-  private readonly run = computed(() => new DemoRun(this.zoneNumber(), this.spec()));
-  protected readonly buttons = computed(() => buttonsOf(this.spec()));
 
   private readonly hub = inject(INPUT_HUB);
   private readonly stopKeys = this.hub.push(this.input);
@@ -126,39 +153,47 @@ export class RiftComponent implements OnDestroy {
     new PadRouter(this.hub, { menu: () => this.openMenu(), goOn: () => this.goOn() }).frame,
   );
 
-  private attacks: DemoAttacks | null = null;
+  private readonly stage = new Stage(
+    inject(RIFT_VIEWS),
+    { lean: inject(HeavyAssetPolicy).lean(), calm: !!readDeviceHints().reducedMotion },
+    {
+      field: () => this.field().nativeElement,
+      lost: (lost) => this.onLost(lost),
+      gone: () => this.onGone(),
+    },
+  );
   /** Outlives a lost picture, so that the room goes on where it stopped. */
   private world: World | null = null;
-  private view: RiftView | null = null;
-  /** Which cards the page waits for; anything else that opens or closes it ends the wait. */
+  /** What the page waits for; anything else that opens or closes it ends the wait. */
   private waiting: object | null = null;
+  /** You come from another room, from cards or a lost picture: eyes and thumbs need a moment. */
+  private counts = false;
   private uncover: (() => void) | null = null;
   private readonly loop = new RiftLoop({
     input: () => this.input.read(this.world!.h[H.alive]! > 0),
     ticked: (w) => {
-      this.attacks?.tick(w);
+      this.course()!.ticked(w);
       this.hud.ticked(w);
-      this.view?.ticked(w);
+      this.words.ticked(w);
+      this.stage.now?.ticked(w);
       this.sound.ticked(w);
-      this.run().ticked(w);
     },
     draw: (w, alpha) => {
-      if (!this.attacks && this.run().over) this.fightAgain();
-      else this.view?.draw(w, alpha);
+      if (this.course()!.over) this.leaveRoom(w);
+      else this.stage.now?.draw(w, alpha);
     },
   });
-  private readonly patience = new Patience(PICTURE_BACK_MS, () => this.fail());
 
   constructor() {
     afterNextRender(() => {
       this.uncover = coverPage();
       this.pad.start();
-      this.enter();
+      void this.enter();
     });
-    // The page stays when only the address changes, but what runs would not fit it any more: the
-    // picture has only loaded who is in this zone.
+    // The page stays when only the address changes, but what runs would not fit it any more.
     effect(() => {
       this.address();
+      this.offer();
       if (this.uncover) untracked(() => this.restart());
     });
     // The search and other dialogs of the app take the keys away, and nobody can fight without.
@@ -177,119 +212,133 @@ export class RiftComponent implements OnDestroy {
     this.pad.stop();
     this.pause.destroy();
     this.loop.destroy();
-    this.patience.destroy();
-    this.closeView();
+    this.stage.destroy();
     delete window.riftStats;
   }
 
-  /* ------------------------------------------------------ opening the room */
+  /* ---------------------------------------------------- opening what is next */
 
-  private enter(again = false): void {
-    this.waiting = null;
-    void (this.offer() ? this.openCards(again) : this.open());
+  /** Shows what is due now: the cards, or the room with its picture. */
+  private async enter(again = false): Promise<void> {
+    const waiting = (this.waiting = {});
+    const isHere = () => this.waiting === waiting;
+    this.phase.set('loading');
+    this.stuck.set(false);
+    if (!this.stage.now) this.pictureLost.set(false);
+    const cards = this.offer() ? 'offer' : this.course()?.resting ? 'cards' : null;
+    try {
+      if (cards) {
+        await this.loadCards(cards === 'offer');
+        if (isHere()) this.phase.set(cards);
+        return;
+      }
+      if (!this.stage.now && !this.stage.supported()) return this.giveUp('unsupported');
+      const course = this.course() ?? (await openCourse(this.address()));
+      if (!isHere()) return;
+      this.course.set(course);
+      const view = await this.stage.open(course.zone, course.species);
+      if (view && isHere()) this.begin(view, course);
+    } catch {
+      if (isHere()) this.onFailure(cards !== null, again);
+    }
   }
 
   /**
-   * `again`: it has failed before. If it fails once more although there is a connection, a new
-   * version of the app has replaced the chunk, and only a reload brings the new one.
+   * `again`: it has failed before. If cards fail once more although there is a connection, a new
+   * version of the app has replaced their chunk, and only a reload brings the new one. It would end a
+   * run, which lives in memory only (until D-7), so there the player decides.
    */
-  private async openCards(again: boolean): Promise<void> {
-    const waiting = (this.waiting = {});
-    this.phase.set('loading');
-    this.pictureLost.set(false);
-    try {
-      await this.loadCards();
-      if (this.waiting === waiting) this.phase.set('offer');
-    } catch {
-      if (this.waiting !== waiting) return;
-      if (again && navigator.onLine) void this.updates.reloadIntoNewest();
-      else this.giveUp('failed');
-    }
+  private onFailure(cards: boolean, again: boolean): void {
+    if (!cards) return this.fail();
+    const replaced = again && navigator.onLine;
+    if (replaced && !this.run()) return this.loadAnew();
+    this.stuck.set(replaced);
+    this.giveUp('failed');
+  }
+
+  protected loadAnew(): void {
+    void this.updates.reloadIntoNewest();
   }
 
   /** From the beginning, with what the address says now. */
   private restart(): void {
-    // The cards follow their word by themselves, and have taken the focus already.
+    // These cards follow their word by themselves, and have taken the focus already.
     if (this.phase() === 'offer' && this.offer()) return;
-    this.keepFocus();
+    this.focus.keep();
     this.loop.stop();
-    this.closeView();
+    this.stage.close();
     this.pause.clear();
     this.input.reset();
-    this.world = this.attacks = this.loop.meter = null;
+    this.forget();
+    void this.enter();
+  }
+
+  private forget(): void {
+    this.world = this.loop.meter = null;
+    this.counts = false;
+    this.course.set(null);
+    this.cardMenu.set(false);
     this.input.autoAttack.set(null);
     delete window.riftStats;
-    this.enter();
   }
 
   /** The button that was pressed goes away, so the focus moves to the heading. */
   protected retry(): void {
     this.heading().nativeElement.focus();
-    this.enter(true);
+    void this.enter(true);
   }
 
-  private async open(): Promise<void> {
-    if (!this.views.supported()) {
-      this.giveUp('unsupported');
-      return;
-    }
-    this.phase.set('loading');
-    this.pictureLost.set(false);
-    const view = this.views.create({
-      typeOf: demoType,
-      lean: this.lean,
-      calm: !!readDeviceHints().reducedMotion,
-      lost: (lost) => this.onLost(lost),
-    });
-    this.view = view;
-    const zone = this.zoneNumber();
-    try {
-      await view.mount(this.field().nativeElement);
-      const crowd = this.probe() === '1' ? await import('./demo-attacks') : null;
-      await view.load(zone, crowd ? demoSpecies(zone, this.spec().species) : this.run().species);
-      // Left while it was loading.
-      if (this.view !== view) return;
-      if (crowd) this.attacks ??= new crowd.DemoAttacks(AREA_CAP, SHOT_CAP, 0);
-      this.begin(view);
-    } catch {
-      if (this.view === view) this.fail();
-    }
+  /** Another run in the same picture. */
+  protected playAgain(): void {
+    this.focus.keep();
+    this.forget();
+    this.counts = true;
+    void this.enter();
   }
 
-  private begin(view: RiftView): void {
-    const world = (this.world ??= this.newWorld());
+  /* --------------------------------------------------------------- the rooms */
+
+  private begin(view: RiftView, course: Course): void {
+    const world = (this.world ??= course.next());
     view.setRoom(world.room);
     this.hud.look(world);
-    this.keepFocus();
+    this.words.clear();
+    this.loop.meter = course.meter ?? null;
+    this.input.autoAttack.set(course.autoAttack ?? null);
+    this.focus.keep();
     this.phase.set('running');
     // Until now an old world stood still for want of a picture; the new one may be lost already.
     this.loop.hold('context', this.pictureLost());
+    // The countdown holds the clock before its first picture, and would show the old room.
+    view.draw(world, 1);
     this.loop.start(world);
     // Whoever is not looking finds the menu, not a fight that has begun without them.
     if (this.pause.away) this.pause.open();
     else if (this.overlays.anyOpen()) this.pause.cover(true);
+    else if (this.counts) this.pause.goOn();
+    this.counts = false;
+    // While you fight, so that nobody waits for the cards. If it fails, `enter` asks again.
+    if (this.run()) this.loadCards(false).catch(() => undefined);
   }
 
-  private newWorld(): World {
-    if (!this.attacks) return this.run().next();
-    this.loop.meter = window.riftStats = new FrameStats();
-    // The crowd has to stay.
-    this.input.autoAttack.set(false);
-    return demoWorld(this.zoneNumber(), PROBE_FOES, this.spec());
+  private leaveRoom(world: World): void {
+    const course = this.course()!;
+    course.leave(world);
+    this.world = null;
+    this.counts = true;
+    if (!course.resting) return this.begin(this.stage.now!, course);
+    this.focus.keep();
+    this.loop.stop();
+    this.input.reset();
+    void this.enter();
+    // Behind a boss lies another zone; its picture comes while you read the cards.
+    if (this.run()!.state().phase !== 'end') this.stage.prepare(course.zone, course.species);
   }
 
-  /** There is no run yet that would lead anywhere else. */
-  private fightAgain(): void {
-    const world = (this.world = this.newWorld());
-    this.view?.setRoom(world.room);
-    this.hud.look(world);
-    this.loop.start(world);
-    this.pause.goOn();
-  }
-
-  private zoneNumber(): RoomSpec['zone'] {
-    const zone = this.zone();
-    return zone === '1' ? 1 : zone === '2' ? 2 : 0;
+  /** The cards have nothing more to ask. */
+  protected nextRoom(): void {
+    this.focus.keep();
+    void this.enter();
   }
 
   /* ------------------------------------------------------------------ pause */
@@ -302,13 +351,15 @@ export class RiftComponent implements OnDestroy {
   }
 
   protected goOn(): void {
+    // Over the cards the focus goes back to where it was, and no countdown is needed.
+    if (this.cardMenu()) return this.cardMenu.set(false);
     this.pause.goOn();
-    this.toHeading();
+    this.focus.toHeading();
   }
 
   private openMenu(): HTMLElement | null {
-    if (this.pause.state() !== 'menu' || this.overlays.depth() !== 1) return null;
-    return this.menuElement();
+    const isOpen = this.pause.state() === 'menu' || this.cardMenu();
+    return isOpen && this.overlays.depth() === 1 ? this.menuElement() : null;
   }
 
   private menuElement(): HTMLElement | null {
@@ -321,47 +372,26 @@ export class RiftComponent implements OnDestroy {
   private onLost(lost: boolean): void {
     this.pictureLost.set(lost);
     this.loop.hold('context', lost);
-    this.patience.wait(lost);
+    this.pause.recount();
+  }
+
+  /** While you choose cards nobody misses it, and the next room opens a new one. */
+  private onGone(): void {
+    if (this.phase() === 'cards') this.stage.close();
+    else this.fail();
   }
 
   private fail(): void {
-    this.closeView();
+    // A room that goes on in a new picture is as new to the eyes as the next one.
+    this.counts ||= this.world !== null;
+    this.stage.close();
     this.giveUp('failed');
   }
 
   /** Shows why there is no game. */
   private giveUp(phase: Phase): void {
-    this.keepFocus();
+    this.focus.keep();
     this.phase.set(phase);
     this.pause.clear();
-  }
-
-  private closeView(): void {
-    this.view?.destroy();
-    this.view = null;
-    // A picture that is gone cannot get its context back.
-    this.patience.wait(false);
-  }
-
-  /* ------------------------------------------------------------------ focus */
-
-  /**
-   * Before a control of this page goes away: a focus on it, or one that was nowhere, moves to the
-   * heading, so that the next Tab reaches the way on. Any other place keeps it.
-   */
-  private keepFocus(): void {
-    const { activeElement } = document;
-    if (activeElement === document.body || this.host.contains(activeElement)) this.toHeading();
-  }
-
-  /**
-   * The heading stands for the game: with the focus on the pause button, the space bar would open
-   * the menu again instead of rolling away. After the next picture, because a menu that is still
-   * open lets nothing else have the focus.
-   */
-  private toHeading(): void {
-    afterNextRender(() => this.heading().nativeElement.focus({ preventScroll: true }), {
-      injector: this.injector,
-    });
   }
 }

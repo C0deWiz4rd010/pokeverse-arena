@@ -1,0 +1,124 @@
+<!-- What it costs, and in words why you cannot have it now. -->
+<ng-template #price let-cost let-full="full">
+  <span class="cards-foot">
+    <span>
+      <pv-icon name="sparkles" />
+      {{ cost | tn: '{0} Spark' : '{0} Sparks' }}
+    </span>
+    @if (full) {
+      <span class="why">{{ 'Your HP are full.' | t }}</span>
+    } @else if (short(cost)) {
+      <span class="why">{{
+        short(cost) | tn: 'You are {0} Spark short.' : 'You are {0} Sparks short.'
+      }}</span>
+    }
+  </span>
+</ng-template>
+
+<section aria-labelledby="rift-shop">
+  <header class="cards-title">
+    <pv-icon name="building-2" />
+    <h2 #heading id="rift-shop" tabindex="-1">{{ 'Trader' | t }}</h2>
+    <p>
+      <span role="status">
+        @switch (bought()) {
+          @case ('card') {
+            {{ 'Bought! New cards are on the table.' | t }}
+          }
+          @case ('heal') {
+            {{ 'That did you good!' | t }} {{ hp().now.text | t: hp().now.params }}
+          }
+        }
+      </span>
+      {{ state().sparks | tn: 'You have {0} Spark.' : 'You have {0} Sparks.' }}
+    </p>
+  </header>
+
+  <ul class="cards" [attr.aria-label]="'Cards to choose from' | t">
+    @for (card of cards(); track offers()[$index]) {
+      <li [style.--i]="$index">
+        <button
+          type="button"
+          class="card"
+          pvAnyFinger
+          [class.shut]="card.full || short(prices.card)"
+          [style.--c]="card.color"
+          [attr.aria-disabled]="page.ready() && !card.full && !short(prices.card) ? null : true"
+          (click)="take($index)"
+        >
+          <pv-rift-face [face]="card" />
+          <ng-container
+            *ngTemplateOutlet="price; context: { $implicit: prices.card, full: card.full }"
+          />
+        </button>
+      </li>
+    }
+  </ul>
+
+  <ul class="cards two more" [attr.aria-label]="'More from the trader' | t">
+    <li>
+      <button
+        type="button"
+        class="card"
+        pvAnyFinger
+        style="--c: var(--success)"
+        [class.shut]="short(prices.heal) || heal() === 0"
+        [attr.aria-disabled]="page.ready() && !short(prices.heal) && heal() > 0 ? null : true"
+        (click)="take(healSlot)"
+      >
+        <!-- Also here where the finger is: on a phone the line below the heading has scrolled away, and
+             whoever sees nothing happen buys a second time. -->
+        @if (bought() === 'heal') {
+          <span class="done">
+            <pv-icon name="check" [strokeWidth]="3" />
+            <span>
+              {{ hp().now.text | t: hp().now.params }}
+              {{ state().sparks | tn: 'You have {0} Spark.' : 'You have {0} Sparks.' }}
+            </span>
+          </span>
+        }
+        <span class="line">
+          <pv-icon name="heart" />
+          @if (heal() > 0) {
+            {{ 'Heal {0} HP' | t: [heal()] }}
+          } @else {
+            {{ 'Healing' | t }}
+          }
+        </span>
+        @if (heal() > 0) {
+          <span class="then">{{ hp().then.text | t: hp().then.params }}</span>
+        }
+        <ng-container
+          *ngTemplateOutlet="price; context: { $implicit: prices.heal, full: heal() === 0 }"
+        />
+      </button>
+    </li>
+    <li>
+      <button
+        type="button"
+        class="card"
+        pvAnyFinger
+        style="--c: var(--accent)"
+        [class.shut]="short(prices.reroll)"
+        [attr.aria-disabled]="page.ready() && !short(prices.reroll) ? null : true"
+        (click)="anew()"
+      >
+        <span class="line"><pv-icon name="refresh-cw" />{{ 'New cards' | t }}</span>
+        <ng-container *ngTemplateOutlet="price; context: { $implicit: prices.reroll }" />
+      </button>
+    </li>
+  </ul>
+
+  <div class="cards-actions">
+    <button
+      type="button"
+      class="btn btn-primary"
+      pvAnyFinger
+      [attr.aria-disabled]="page.ready() ? null : true"
+      (click)="goOn()"
+    >
+      {{ 'Go on' | t }}
+      <pv-icon name="arrow-right" />
+    </button>
+  </div>
+</section>

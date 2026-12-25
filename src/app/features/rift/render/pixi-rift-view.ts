@@ -126,8 +126,12 @@ export class PixiRiftView implements RiftView {
     }
     this.sheets = sheets;
     const old = this.atlas;
-    this.atlas = this.stage.figures.atlas = atlas;
+    const { figures } = this.stage;
+    figures.clear();
+    this.atlas = figures.atlas = atlas;
     old?.destroy();
+    // Whoever stood there may have no picture any more, so a resize must not paint them again.
+    this.shown = null;
   }
 
   setRoom(room: RoomSpec): void {

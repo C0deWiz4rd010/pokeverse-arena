@@ -169,7 +169,6 @@ describe('RiftHudComponent', () => {
   const state: HudState = {
     hp: 40,
     maxHp: 160,
-    low: true,
     statuses: [{ icon: 'shield', text: 'Shield {0}', params: [12], good: true }],
     buttons: [],
   };

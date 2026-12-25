@@ -1,10 +1,11 @@
-/** The cards without a run around them, to look at until the real run comes with D-6a. */
+/** The cards without a run around them (`?offer=`), to look at every kind of offer without a fight. */
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
 import { SeededRng } from '../../../core/utils/rng';
 import { FAMILIES } from '../../../game/rift/boons';
 import { KITS } from '../../../game/rift/data/kits';
 import { applyOffer, rollOffer } from '../../../game/rift/offers';
 import type { FamilyId, RiftState } from '../../../game/rift/types';
+import { RiftLayerComponent } from '../cards/layer';
 import { RiftOfferComponent, type Reroll } from './offer';
 
 const FREE_REROLLS = 2;
@@ -73,16 +74,18 @@ function taken(
 @Component({
   selector: 'pv-rift-offer-demo',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RiftOfferComponent],
+  imports: [RiftLayerComponent, RiftOfferComponent],
   template: `
-    <pv-rift-offer
-      [offers]="offers()"
-      [build]="state().run.build"
-      [rerolls]="rerolls()"
-      (pick)="next($event)"
-      (reroll)="again()"
-      (skip)="next(null)"
-    />
+    <pv-rift-layer>
+      <pv-rift-offer
+        [offers]="offers()"
+        [state]="state().run"
+        [rerolls]="rerolls()"
+        (pick)="next($event)"
+        (reroll)="again()"
+        (skip)="next(null)"
+      />
+    </pv-rift-layer>
   `,
 })
 export class RiftOfferDemoComponent {

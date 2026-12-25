@@ -1,0 +1,273 @@
+/* Not encapsulated (see layer.ts), so everything in here is about something inside the layer. */
+pv-rift-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--space-3) + var(--safe-top)) calc(var(--space-3) + var(--safe-right))
+    calc(var(--space-4) + var(--safe-bottom)) calc(var(--space-3) + var(--safe-left));
+  overflow-y: auto;
+  background:
+    radial-gradient(
+      ellipse 36rem 18rem at 50% 0,
+      color-mix(in srgb, var(--accent-3) 16%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 60rem 30rem at 50% 100%,
+      color-mix(in srgb, var(--accent-2) 14%, transparent),
+      transparent
+    ),
+    var(--bg-deep);
+  touch-action: pan-y;
+
+  /* In the middle, and from the top as soon as it does not fit any more. */
+  .cards-page {
+    display: block;
+    width: min(64rem, 100%);
+    min-width: 0;
+    margin: auto;
+    padding-top: var(--space-3);
+  }
+
+  /* ---------------------------------------------------------------- title */
+
+  .cards-title {
+    margin-bottom: var(--space-4);
+    text-align: center;
+
+    > pv-icon {
+      color: var(--accent-3);
+      font-size: var(--fs-xl);
+    }
+
+    /* As wide as its words, for the ring around it. */
+    h2 {
+      width: fit-content;
+      max-width: 100%;
+      margin: 0 auto;
+      font-size: var(--fs-xl);
+    }
+
+    p {
+      margin: var(--space-1) 0 0;
+      color: var(--text-dim);
+    }
+  }
+
+  /* ---------------------------------------------------------------- cards */
+
+  .cards {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+
+    > li {
+      display: grid;
+      min-width: 0;
+    }
+  }
+
+  /* `--c` is the colour of the family, room or type. Only signs and lines have it, never a text. */
+  .card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    box-sizing: border-box;
+    min-width: 0;
+    padding: var(--space-3);
+    scroll-margin: var(--space-4);
+    border: 1px solid color-mix(in srgb, var(--c) 45%, var(--glass-border));
+    border-top: 4px solid var(--c);
+    border-radius: var(--radius);
+    background:
+      linear-gradient(color-mix(in srgb, var(--c) 12%, transparent), transparent 7rem),
+      var(--surface-solid);
+    box-shadow: var(--shadow);
+    color: var(--text);
+    text-align: left;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    transition:
+      border-color 0.15s ease,
+      box-shadow 0.15s ease;
+
+    > pv-rift-face {
+      flex: 1;
+    }
+  }
+
+  button.card:active {
+    box-shadow: none;
+  }
+
+  button.card:focus-visible {
+    outline-width: 3px;
+    border-radius: var(--radius);
+  }
+
+  /* Cannot be taken now. It says why, so it only steps back and stays readable. */
+  .card.shut {
+    border-style: dashed;
+    border-top-style: solid;
+    background: var(--bg-deep);
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  /* What a card costs or gives, at its lower edge. */
+  .cards-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-3);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--glass-border);
+    font-weight: 700;
+
+    > span {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    pv-icon {
+      color: var(--accent-3);
+    }
+
+    .why {
+      flex-basis: 100%;
+      color: var(--text-dim);
+      font-size: var(--fs-sm);
+      font-weight: 400;
+    }
+  }
+
+  /* -------------------------------------------------------------- actions */
+
+  .cards-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-4);
+
+    .btn {
+      min-height: var(--tap);
+      scroll-margin: var(--space-4);
+    }
+
+    /* In the first moment nothing can be pressed, but nothing should flicker either. */
+    .btn[aria-disabled]:not(.poor) {
+      opacity: 1;
+    }
+  }
+
+  .cards-note {
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+  }
+
+  /* -------------------------------------------------------------- layouts */
+
+  /* In em, so that large text keeps the cards below each other. */
+  @media (min-width: 34em) {
+    .cards {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .cards.two {
+      grid-template-columns: repeat(2, minmax(0, 24rem));
+      justify-content: center;
+    }
+
+    /* As many as there are. */
+    .cards.many {
+      grid-template-columns: repeat(auto-fit, minmax(0, 15.5rem));
+      justify-content: center;
+    }
+  }
+
+  @media (min-width: 48em) {
+    padding-top: calc(var(--space-4) + var(--safe-top));
+
+    .card {
+      gap: var(--space-3);
+      padding: var(--space-4);
+    }
+  }
+
+  /* A phone on its side: the title takes one line and the cards the rest. */
+  @media (orientation: landscape) and (max-height: 480px) {
+    padding-top: calc(var(--space-2) + var(--safe-top));
+    padding-bottom: calc(var(--space-2) + var(--safe-bottom));
+
+    .cards-page {
+      padding-top: var(--space-2);
+    }
+
+    .cards-title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: center;
+      gap: 0 var(--space-3);
+      margin-bottom: var(--space-2);
+
+      > pv-icon {
+        display: none;
+      }
+
+      h2 {
+        margin: 0;
+        font-size: var(--fs-lg);
+      }
+
+      p {
+        margin: 0;
+        font-size: var(--fs-sm);
+      }
+    }
+
+    .cards-actions {
+      margin-top: var(--space-2);
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    button.card:not(.shut):hover {
+      border-color: var(--c);
+      box-shadow: 0 0 1.75rem color-mix(in srgb, var(--c) 35%, transparent);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .cards > li {
+      animation: rift-deal 0.32s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+      animation-delay: calc(var(--i, 0) * 70ms);
+    }
+
+    .cards-title > pv-icon {
+      animation: rift-glint 0.7s 0.25s ease-out backwards;
+    }
+  }
+}
+
+@keyframes rift-deal {
+  from {
+    opacity: 0;
+    translate: 0 1.25rem;
+  }
+}
+
+@keyframes rift-glint {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    rotate: -40deg;
+  }
+}

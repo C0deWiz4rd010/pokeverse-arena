@@ -3,14 +3,15 @@ import { COUNT_FROM, COUNT_MS, Pause } from './pause';
 describe('Pause', () => {
   let pause: Pause;
   let live: boolean;
+  let seen: boolean;
   let held: boolean[];
   const ALL = COUNT_FROM * COUNT_MS;
 
   beforeEach(() => {
     vi.useFakeTimers();
-    live = true;
+    live = seen = true;
     held = [];
-    pause = new Pause({ live: () => live, hold: (on) => held.push(on) });
+    pause = new Pause({ live: () => live, seen: () => seen, hold: (on) => held.push(on) });
   });
   afterEach(() => pause.destroy());
 
@@ -93,6 +94,35 @@ describe('Pause', () => {
     pause.open();
     pause.cover(true);
     pause.cover(false);
+    expect(pause.state()).toBe('menu');
+  });
+
+  it('does not count while there is no picture, and begins anew with it', () => {
+    seen = false;
+    pause.goOn();
+    vi.advanceTimersByTime(ALL * 5);
+    expect([pause.state(), pause.count()]).toEqual(['count', COUNT_FROM]);
+    seen = true;
+    pause.recount();
+    vi.advanceTimersByTime(ALL - 1);
+    expect([pause.state(), pause.count()]).toEqual(['count', 1]);
+    // Lost again at the last moment.
+    seen = false;
+    pause.recount();
+    vi.advanceTimersByTime(ALL * 5);
+    expect(held).not.toContain(false);
+    seen = true;
+    pause.recount();
+    vi.advanceTimersByTime(ALL);
+    expect([pause.state(), held.at(-1)]).toEqual(['off', false]);
+  });
+
+  it('starts no countdown just because the picture is back', () => {
+    pause.recount();
+    expect([pause.state(), held]).toEqual(['off', []]);
+    pause.open();
+    pause.recount();
+    vi.advanceTimersByTime(ALL * 2);
     expect(pause.state()).toBe('menu');
   });
 

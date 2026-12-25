@@ -13,6 +13,10 @@ const EVERY = TICK_RATE / 10;
 /** From here on the heart breaks. */
 const LOW_PCT = 25;
 
+export function isLow(hp: number, maxHp: number): boolean {
+  return hp * 100 <= maxHp * LOW_PCT;
+}
+
 export interface StatusView {
   readonly icon: IconName;
   /** English text with slots, for the `t` pipe. */
@@ -31,7 +35,6 @@ export interface ButtonView {
 export interface HudState {
   readonly hp: number;
   readonly maxHp: number;
-  readonly low: boolean;
   readonly statuses: readonly StatusView[];
   /** Dodge, then attacks 1–4, numbered as in the input. */
   readonly buttons: readonly ButtonView[];
@@ -46,7 +49,6 @@ export function readHud({ h, hero }: World): HudState {
   return {
     hp,
     maxHp,
-    low: hp * 100 <= maxHp * LOW_PCT,
     statuses: statusesOf(h),
     buttons: [buttonView(h[H.dodgeCd]!, DODGE_COOLDOWN), ...cooldowns],
   };

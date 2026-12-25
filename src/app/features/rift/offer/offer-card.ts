@@ -1,28 +1,16 @@
 /** One card of an offer for the player who looks at it: the text, and what it means for their build. */
-import { tr, type I18nText } from '../../../core/i18n/i18n-params';
+import { tr } from '../../../core/i18n/i18n-params';
+import { typeColorVar } from '../../../core/ui/format';
 import { familyOf } from '../../../game/rift/boons';
 import { ITEM_CAP } from '../../../game/rift/items';
-import type { BoonId, Build, FamilyId, Offer } from '../../../game/rift/types';
-import { offerText, setText, type OfferText } from './offer-text';
+import { healOf, maxHpOf } from '../../../game/rift/run';
+import type { BoonId, Build, Offer, RiftState } from '../../../game/rift/types';
+import type { Face, SetView } from '../cards/face';
+import { healText, offerText, setText } from './offer-text';
 
-/** How far the set of a family is once the card is taken. */
-export interface SetView {
-  /** Different boons of the family by then, and how many the next step needs. */
-  readonly have: number;
-  readonly goal: 2 | 4;
-  /** `new`: this card completes it. `have`: it was complete before. `open`: some are missing. */
-  readonly step: 'open' | 'new' | 'have';
-  readonly text: I18nText;
-}
-
-export interface OfferCard extends OfferText {
-  readonly kind: Offer['t'];
-  readonly family: FamilyId | null;
-  /** Said in words, because a star alone does not tell a new boon from a better one. */
-  readonly rank: I18nText | null;
-  readonly set: SetView | null;
-  /** The place an item takes: they are few, and it cannot be given back. */
-  readonly place: I18nText | null;
+export interface OfferCard extends Face {
+  /** Of its family, or of all items, or of healing. */
+  readonly color: string;
 }
 
 function setView(id: BoonId, { boons }: Build): SetView {
@@ -42,21 +30,27 @@ function setView(id: BoonId, { boons }: Build): SetView {
   return { have, goal, step, text };
 }
 
-export function offerCard(offer: Offer, build: Build): OfferCard {
+/** A heal of `pct` percent, with everything that makes it more or less for you. */
+export function healCard(state: RiftState, pct: number): OfferCard {
+  const text = healText(healOf(state, pct), state.hp, maxHpOf(state));
+  return { ...text, color: 'var(--success)' };
+}
+
+export function offerCard(offer: Offer, state: RiftState): OfferCard {
+  if (offer.t === 'heal') return healCard(state, offer.pct);
+  const { build } = state;
   const isBoon = offer.t === 'boon';
   const isBetter = isBoon && build.boons.some(({ id }) => id === offer.id);
   return {
     ...offerText(offer),
-    kind: offer.t,
-    family: isBoon ? familyOf(offer.id) : null,
+    color: isBoon ? typeColorVar(familyOf(offer.id)) : 'var(--accent-2)',
     rank:
       isBoon && offer.rank === 2
         ? tr(isBetter ? 'Better: rank {0}' : 'Rank {0}', [offer.rank])
         : null,
     set: isBoon ? setView(offer.id, build) : null,
-    place:
-      offer.t === 'item'
-        ? tr('Item {0} of {1}', [Math.min(build.items.length + 1, ITEM_CAP), ITEM_CAP])
-        : null,
+    place: isBoon
+      ? null
+      : tr('Item {0} of {1}', [Math.min(build.items.length + 1, ITEM_CAP), ITEM_CAP]),
   };
 }

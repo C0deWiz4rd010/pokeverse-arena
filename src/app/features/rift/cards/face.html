@@ -1,0 +1,41 @@
+@let card = face();
+<span class="head">
+  <span class="sign"><pv-icon [name]="card.icon" /></span>
+  <span class="who">
+    <span class="name">{{ card.name | t }}</span>
+    @if (card.part) {
+      <span class="part">{{ card.part | t }}</span>
+    }
+    @if (card.place; as place) {
+      <span class="part">{{ place.text | t: place.params }}</span>
+    }
+  </span>
+  @if (card.rank; as rank) {
+    <span class="rank">
+      <span aria-hidden="true">★</span>
+      <span>{{ rank.text | t: rank.params }}</span>
+    </span>
+  }
+</span>
+@if (card.text; as text) {
+  <span class="text">{{ text.text | t: text.params }}</span>
+}
+@if (card.limit; as limit) {
+  <span class="limit">{{ limit.text | t: limit.params }}</span>
+}
+@if (card.set; as set) {
+  <span class="set" [class.new]="set.step === 'new'">
+    <span class="step">
+      <span class="dots" aria-hidden="true">
+        @for (full of dots(); track $index) {
+          <span [class.full]="full"></span>
+        }
+      </span>
+      {{ 'Set {0}/{1}' | t: [set.have, set.goal] }}
+      @if (set.step === 'new') {
+        <pv-icon name="check" [strokeWidth]="3" />
+      }
+    </span>
+    <span>{{ set.text.text | t: set.text.params }}</span>
+  </span>
+}

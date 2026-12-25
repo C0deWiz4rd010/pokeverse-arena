@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.7.7 — 2026-12-25
+
+**Rift Hunter: a whole run through 15 rooms (D-6a), and what the new modes stand on**
+
+- **Rift Hunter, still not linked:** after a fight you choose a card, then a door: fight or elite, trader, rest or riddle. Three zones with five rooms each, then a result page. Everything works by touch, keyboard and gamepad. Bosses follow in the next step; until then a stronger fight stands in for them.
+- **Every heal says what it does in HP,** and a door says when a rest would bring nothing.
+- **For Safari, Dex Poker and Hatchery (not visible yet):** the course of a run (saving, two tabs, midnight, coins once) is one shared part now; the Daybook uses it and behaves as before. Safari has its 387 areas and its rules, Dex Poker its rules, decks, charms, bosses and shop.
+- **Tests:** measurements that counting coverage would slow down run on their own.
+
 ## v3.7.6 — 2026-12-25
 
 **New title music, and boons for Rift Hunter**

@@ -15,7 +15,7 @@ import {
   stepWorld,
   type World,
 } from '../../game/rift/world';
-import { DemoRun, demoBuild, demoHero, demoSpecies, demoType, demoWorld } from './demo';
+import { DemoRun, demoBuild, demoHero, demoSpecies, demoWorld } from './demo';
 import { DemoAttacks } from './demo-attacks';
 
 const used = (column: Int32Array) => column.filter((value) => value !== 0).length;
@@ -49,12 +49,6 @@ describe('the demo room', () => {
   it('has no boss among a few foes and never more foes than there are places', () => {
     expect(Math.max(...demoWorld(0, 8).foe.kind)).toBe(KIND.caller);
     expect(used(demoWorld(0, 500).foe.kind)).toBe(FOE_CAP);
-  });
-
-  it('knows the types for the stand-ins', () => {
-    expect([25, 60, 208].map(demoType)).toEqual(['electric', 'water', 'steel']);
-    expect(demoType(9999)).toBe('normal');
-    expect(demoType(4)).toBe('fire');
   });
 
   it('plays the real kit, and Pikachu for a species without one', () => {

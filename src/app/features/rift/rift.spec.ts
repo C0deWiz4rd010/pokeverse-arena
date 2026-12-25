@@ -7,10 +7,13 @@ import { PAGE_RELOAD } from '../../core/update/page-reload';
 import { TILE } from '../../game/rift/fixed';
 import { EV } from '../../game/rift/events';
 import { AREA_CAP, EVENT_SIZE, H, type World } from '../../game/rift/world';
-import { COUNT_FROM, COUNT_MS } from './controls/pause';
+import { COUNT_FROM, COUNT_MS, type Pause } from './controls/pause';
 import { LOAD_CARDS } from './offer/load-cards';
+import { SETTLE_MS } from './offer/settle';
 import { RIFT_VIEWS, type RiftView, type RiftViewOptions } from './render/rift-view';
 import { RiftComponent } from './rift';
+import type { RiftRun } from './run/rift-run';
+import { walkTo } from './run/walk.testing';
 
 /** A picture that shows nothing and tells what it was asked for. */
 class SilentView implements RiftView {
@@ -19,6 +22,7 @@ class SilentView implements RiftView {
   readonly events: number[] = [];
   world: World | null = null;
   fail = false;
+  failLoad = false;
   /** Mounting waits for this. */
   door: Promise<void> = Promise.resolve();
   constructor(readonly options: RiftViewOptions) {}
@@ -29,7 +33,7 @@ class SilentView implements RiftView {
   }
   load(zone: number, species: readonly number[]): Promise<void> {
     this.calls.push(`load ${zone} ${species.length}`);
-    return Promise.resolve();
+    return this.failLoad ? Promise.reject(new Error('no')) : Promise.resolve();
   }
   setRoom(): void {
     this.calls.push('room');
@@ -95,14 +99,26 @@ describe('RiftComponent', () => {
     for (const run of due) run(now);
   }
 
+  /** Waits for the countdown that runs now, in real time: its timer has started already. */
+  async function countdown(settle: () => Promise<void>): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, COUNT_FROM * COUNT_MS + 50));
+    await settle();
+  }
+
   async function open(inputs: Record<string, string> = {}) {
     const fixture = TestBed.createComponent(RiftComponent);
     for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
     const el = fixture.nativeElement as HTMLElement;
     document.body.append(el);
     const settle = async () => {
-      for (let n = 0; n < 5; n++) await fixture.whenStable();
+      // Code and picture come one after the other, and none of that keeps Angular from being stable.
+      for (let n = 0; n < 5; n++) {
+        await new Promise((resolve) => setTimeout(resolve));
+        await fixture.whenStable();
+      }
     };
+    // Demos have a chunk of their own.
+    if ('zone' in inputs || 'boons' in inputs) await import('./demo-course');
     await settle();
     return { fixture, el, settle };
   }
@@ -374,7 +390,8 @@ describe('RiftComponent', () => {
       expect(dialog(el)).not.toBeNull();
       frame(0);
       frame(50);
-      expect(views[0]!.world).toBeNull();
+      // Painted once, but no time has passed.
+      expect(views[0]!.world!.h[H.tick]).toBe(0);
       fixture.destroy();
     });
 
@@ -461,8 +478,8 @@ describe('RiftComponent', () => {
     });
   });
 
-  it('begins a new fight after a short countdown when one is over', async () => {
-    const { el, fixture, settle } = await open();
+  it('begins a new fight of a demo after a short countdown when one is over', async () => {
+    const { el, fixture, settle } = await open({ zone: '0' });
     frame(0);
     const first = views[0]!.world!;
     first.h[H.hp] = 0;
@@ -474,6 +491,259 @@ describe('RiftComponent', () => {
       String(first.h[H.maxHp]),
     );
     fixture.destroy();
+  });
+
+  describe('a run', () => {
+    type Page = Awaited<ReturnType<typeof open>>;
+    const text = (el: Element) => el.textContent.replace(/\s+/g, ' ');
+    const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const loads = (view = views[0]!) => view.calls.filter((call) => call.startsWith('load'));
+    let now = 0;
+
+    /** Ends the fight and lets the moment after it pass. */
+    async function finish({ settle }: Page, { how = 1, hp = 60 } = {}): Promise<void> {
+      const world = views.at(-1)!.world!;
+      world.h[H.outcome] = how;
+      world.h[H.hp] = how === 1 ? hp : 0;
+      // The world stays the same until the cards come.
+      for (let n = 0; n < 40; n++) frame((now += 50));
+      await settle();
+    }
+
+    /** Clicks what can be clicked now, after the quiet moment. */
+    async function choose({ el, settle }: Page, selector: string): Promise<void> {
+      await later(SETTLE_MS + 50);
+      await settle();
+      el.querySelector<HTMLElement>(selector)!.click();
+      await settle();
+    }
+
+    /** Through the cards without looking at them, into the next fight. */
+    async function onward(page: Page): Promise<void> {
+      const rift = page.fixture.componentInstance as unknown as {
+        run: () => RiftRun;
+        nextRoom: () => void;
+        pause: Pause;
+      };
+      walkTo(rift.run(), 'room');
+      rift.nextRoom();
+      await page.settle();
+      // Nobody waits for the countdown here.
+      rift.pause.clear();
+    }
+
+    it('goes from the fight to the cards, through a door and into the next fight', async () => {
+      const page = await open({ seed: 'a' });
+      const { el, fixture } = page;
+      expect(text(el.querySelector('pv-rift-hud')!)).toContain('Room 1 of 5');
+      const world = views[0]!.world!;
+      world.h[H.outcome] = 1;
+      frame((now += 50));
+      frame((now += 50));
+      await page.settle();
+      // The check mark can still be seen.
+      expect(el.querySelector('pv-rift-cards')).toBeNull();
+      await finish(page);
+      expect(el.querySelector('pv-rift-controls')).toBeNull();
+      expect(document.activeElement).toBe(el.querySelector('pv-rift-offer h2'));
+      await choose(page, 'pv-rift-offer .card');
+      expect(document.activeElement).toBe(el.querySelector('pv-rift-fork h2'));
+      await choose(page, 'pv-rift-fork .card');
+      expect(el.querySelector('pv-rift-cards')).toBeNull();
+      expect(el.querySelector('.count')).not.toBeNull();
+      // Painted before the clock runs, or the countdown would show the old room.
+      expect(views[0]!.world!.room.room).toBe(1);
+      expect(views[0]!.world!.h[H.hp]).toBe(60);
+      expect(loads()).toEqual(['load 0 7']);
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+      expect(text(el)).toContain('Blossom Meadow, room 2 of 5');
+      fixture.destroy();
+    });
+
+    it('fetches the next zone while you still look at the cards', async () => {
+      const page = await open({ seed: 'a' });
+      for (let n = 0; n < 9 && views[0]!.world!.room.room < 4; n++) {
+        await finish(page);
+        await onward(page);
+      }
+      expect(loads()).toHaveLength(1);
+      await finish(page);
+      expect(page.el.querySelector('pv-rift-offer')).not.toBeNull();
+      expect(loads()).toHaveLength(2);
+      expect(loads()[1]).toMatch(/^load 1 /);
+      await onward(page);
+      expect(loads()).toHaveLength(2);
+      expect(views[0]!.world!.room).toMatchObject({ room: 5, zone: 1 });
+      page.fixture.destroy();
+    });
+
+    it('keeps the run when the next zone does not come', async () => {
+      const page = await open({ seed: 'a' });
+      for (let n = 0; n < 9 && views[0]!.world!.room.room < 4; n++) {
+        await finish(page);
+        await onward(page);
+      }
+      views[0]!.failLoad = true;
+      await finish(page);
+      // Nobody needs to know before the picture is needed.
+      expect(page.el.querySelector('pv-rift-offer')).not.toBeNull();
+      await onward(page);
+      expect(text(page.el.querySelector('.state')!)).toContain('Your run is still there.');
+      page.el.querySelector<HTMLButtonElement>('pv-state button')!.click();
+      await page.settle();
+      expect(views[1]!.world!.room.room).toBe(5);
+      page.fixture.destroy();
+    });
+
+    it('asks again for cards that did not come, and keeps the run', async () => {
+      const asked: boolean[] = [];
+      let works = false;
+      TestBed.overrideProvider(LOAD_CARDS, {
+        useValue: (demo: boolean) => {
+          asked.push(demo);
+          return works ? Promise.resolve() : Promise.reject(new Error('offline'));
+        },
+      });
+      const page = await open({ seed: 'a' });
+      // Once ahead of time, and nobody notices that it failed.
+      expect(asked).toEqual([false]);
+      expect(page.el.querySelector('pv-state')).toBeNull();
+      await finish(page);
+      expect(text(page.el.querySelector('.state')!)).toContain('Your run is still there.');
+      works = true;
+      page.el.querySelector<HTMLButtonElement>('pv-state button')!.click();
+      await page.settle();
+      expect(text(page.el.querySelector('pv-rift-line')!)).toContain('10 Sparks');
+      page.fixture.destroy();
+    });
+
+    it('leaves it to you to load the page anew, because that ends the run', async () => {
+      const reload = vi.fn();
+      let works = false;
+      TestBed.overrideProvider(PAGE_RELOAD, { useValue: reload });
+      TestBed.overrideProvider(LOAD_CARDS, {
+        useValue: () => (works ? Promise.resolve() : Promise.reject(new Error('replaced'))),
+      });
+      const page = await open({ seed: 'a' });
+      const buttons = () => [...page.el.querySelectorAll<HTMLButtonElement>('.note button')];
+      const said = () => text(page.el.querySelector('.state')!);
+      await finish(page);
+      expect(buttons()).toHaveLength(1);
+      for (let n = 0; n < 3; n++) {
+        buttons()[0]!.click();
+        await page.settle();
+        expect(said()).toContain('Then your run starts from the beginning.');
+        expect(buttons().map((one) => text(one).trim())).toEqual([
+          'Try again',
+          'Load the page anew',
+        ]);
+      }
+      expect(reload).not.toHaveBeenCalled();
+      buttons()[1]!.click();
+      await page.settle();
+      expect(reload).toHaveBeenCalledOnce();
+      // Whoever tries once more instead still has everything.
+      works = true;
+      buttons()[0]!.click();
+      await page.settle();
+      expect(text(page.el.querySelector('pv-rift-line')!)).toContain('10 Sparks');
+      page.fixture.destroy();
+    });
+
+    it('counts down only once the new room can be seen', async () => {
+      const page = await open({ seed: 'a' });
+      const { el, settle } = page;
+      const tick = () => {
+        frame((now += 50));
+        frame((now += 50));
+        return views.at(-1)!.world!.h[H.tick];
+      };
+      await finish(page);
+      await choose(page, 'pv-rift-offer .card');
+      views[0]!.options.lost(true);
+      await choose(page, 'pv-rift-fork .card');
+      expect(el.querySelector('.banner')).not.toBeNull();
+      await countdown(settle);
+      expect([el.querySelector('.count'), tick()]).toEqual([null, 0]);
+      // Back in time: the whole countdown is still to come.
+      views[0]!.options.lost(false);
+      await settle();
+      expect(el.querySelector('.count .number')!.textContent).toBe('3');
+      expect(tick()).toBe(0);
+      // And gone again, this time for good: it comes with the new picture.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      views[0]!.options.lost(true);
+      vi.advanceTimersByTime(5000);
+      vi.useRealTimers();
+      await settle();
+      expect(text(el.querySelector('.state')!)).toContain('The picture is gone');
+      el.querySelector<HTMLButtonElement>('pv-state button')!.click();
+      await settle();
+      expect(el.querySelector('.count .number')!.textContent).toBe('3');
+      expect(tick()).toBe(0);
+      await countdown(settle);
+      expect(tick()).toBeGreaterThan(0);
+      page.fixture.destroy();
+    });
+
+    it('does not mind a picture that is lost while you choose', async () => {
+      const page = await open({ seed: 'a' });
+      await finish(page);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      views[0]!.options.lost(true);
+      vi.advanceTimersByTime(5000);
+      vi.useRealTimers();
+      await page.settle();
+      expect(page.el.querySelector('pv-rift-offer')).not.toBeNull();
+      await onward(page);
+      expect(views[1]!.calls).toEqual(['mount', 'load 0 7', 'room']);
+      expect(page.el.querySelector('.banner')).toBeNull();
+      page.fixture.destroy();
+    });
+
+    it('opens the menu over the cards and goes back to them without a countdown', async () => {
+      const page = await open({ seed: 'a' });
+      const { el, settle } = page;
+      await finish(page);
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await settle();
+      const dialog = el.querySelector('[role="dialog"]')!;
+      expect(text(dialog)).toContain('Leave');
+      dialog.querySelector('button')!.click();
+      await settle();
+      expect(el.querySelector('[role="dialog"]')).toBeNull();
+      expect(el.querySelector('.count')).toBeNull();
+      expect(el.querySelector('pv-rift-offer')).not.toBeNull();
+      page.fixture.destroy();
+    });
+
+    it('ends when you go down, and begins anew in the same picture', async () => {
+      const page = await open({ seed: 'a' });
+      await finish(page, { how: 2 });
+      expect(text(page.el.querySelector('pv-rift-end')!)).toContain('The run is over');
+      const first = views[0]!.world;
+      await choose(page, 'pv-rift-end button');
+      expect(views).toHaveLength(1);
+      expect(views[0]!.world).not.toBe(first);
+      expect(views[0]!.world!.h[H.hp]).toBe(first!.h[H.maxHp]);
+      expect(views[0]!.world!.room).toEqual(first!.room);
+      page.fixture.destroy();
+    });
+
+    it('is another one each time, unless the address names a seed', async () => {
+      const seedOf = ({ fixture }: Page) =>
+        (fixture.componentInstance as unknown as { run: () => RiftRun }).run().seed;
+      const seeds: string[] = [];
+      for (const inputs of [{}, {}, { seed: 'a' }] as Record<string, string>[]) {
+        const page = await open(inputs);
+        seeds.push(seedOf(page));
+        page.fixture.destroy();
+      }
+      expect(new Set(seeds).size).toBe(3);
+      expect(seeds[2]).toBe('a');
+    });
   });
 
   it('measures a full crowd only when asked', async () => {
@@ -588,8 +858,14 @@ describe('RiftComponent', () => {
     await settle();
     expect(views[1]!.calls).toEqual(['mount', 'load 0 7', 'room']);
     expect(el.querySelector('.banner')).toBeNull();
+    // Foes and warnings are where they were, but your eyes are not.
+    expect(el.querySelector('.count')).not.toBeNull();
     frame(300);
     frame(350);
+    expect(world.h[H.tick]).toBe(3);
+    await countdown(settle);
+    frame(400);
+    frame(450);
     expect(views[1]!.world).toBe(world);
     expect(world.h[H.tick]).toBe(6);
     fixture.destroy();

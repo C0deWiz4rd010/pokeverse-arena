@@ -218,4 +218,20 @@ describe('Figures', () => {
     draw(w);
     expect(alert()).toBeUndefined();
   });
+
+  it('keeps no picture of anybody for the next room, because its atlas may be gone', () => {
+    const { figures, layers, draw } = setUp();
+    draw(behindBoss());
+    const all = [...layers.bodies.seen, ...layers.front.seen];
+    const old = () => layers.bodies.seen.filter((s) => s.texture !== 'empty');
+    expect(old().length).toBeGreaterThan(1);
+    expect(all.some((s) => s.texture === HERO_BODY)).toBe(true);
+    figures.clear();
+    // Parked ones are drawn as well.
+    expect(
+      [...layers.bodies.children, ...layers.front.children].map((s) => s.texture),
+    ).not.toContain(HERO_BODY);
+    draw(demoWorld(0, 0));
+    expect(old()).toHaveLength(1);
+  });
 });

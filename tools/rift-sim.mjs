@@ -22,6 +22,15 @@
  *   --rounds N     rounds of 40 fights (10)     --only TEXT   only those whose name contains it
  *   --seed, --threads and --json as above; all other options are not used
  *
+ * With --runs it plays whole runs through all 15 rooms, with doors, cards, trader, rest and riddles
+ * (src/app/game/rift/run.ts). The choices are simple ones: always the first door, the first card or
+ * a heal when hurt. Bosses do not fight before D-6b, so their rooms count as cleared at once, and
+ * the numbers say nothing about the balance yet:
+ *
+ *   node tools/rift-sim.mjs --runs --seeds 50 --bot good --kits all
+ *
+ *   --runs         --seeds, --seed, --bot, --kits, --late, --threads and --json as above
+ *
  * Tune with one --seed and report the numbers of another one, with at least 2000 seeds per kit:
  * whoever tunes until the numbers of one sample look right has fitted them to that sample. A
  * win rate also hangs on --late, so it compares rooms and kits, not players.
@@ -44,12 +53,75 @@ else await work();
 /* ------------------------------------------------------------------ worker */
 
 async function work() {
-  const { playRooms, playRound } = await import(asModule(workerData.code));
+  const game = await import(asModule(workerData.code));
+  const { playRooms, playRound } = game;
   parentPort.on('message', (job) => {
     const { plan, setup, seeds } = job;
-    if (setup) parentPort.postMessage({ ...job, fights: playRound(setup, job.seed) });
+    if (plan?.whole)
+      parentPort.postMessage({ plan, runs: seeds.map((seed) => playRun(game, plan, seed)) });
+    else if (setup) parentPort.postMessage({ ...job, fights: playRound(setup, job.seed) });
     else parentPort.postMessage({ plan, runs: seeds.map((seed) => playRooms(plan, seed)) });
   });
+}
+
+/** A whole run, from the first room to the end. */
+function playRun(game, { species, bot, late }, seed) {
+  const { H, createBot, heroSpec, maxHpOf, newRun, playRoom, reduceRun, roomOf } = game;
+  let s = newRun({
+    species,
+    risk: 0,
+    daily: false,
+    assist: { tempo: 100, warnPct: 100, damagePct: 100 },
+    perks: { hp: 0, rerolls: 0, sparks: 0, items: [] },
+  });
+  while (s.phase !== 'end') {
+    let action;
+    if (s.phase !== 'room') action = choose(game, s, seed);
+    else {
+      const room = roomOf(s, seed);
+      let result = { outcome: 'cleared', hp: s.hp, ticks: 0, kills: 0 };
+      let { revived } = s;
+      // A boss only walks around until D-6b, and its room would never end.
+      if (room.kind !== 'boss') {
+        result = playRoom(room, heroSpec(s), seed, createBot(bot, late), undefined, (w) => {
+          revived = w.h[H.revived] === 1;
+        });
+      }
+      if (result.outcome === 'running') return { endless: true, room: s.room, state: s };
+      const { hp, ticks, kills } = result;
+      action =
+        result.outcome === 'cleared'
+          ? { t: 'cleared', hp, revived, ticks, kills }
+          : { t: 'down', ticks, kills };
+    }
+    const next = reduceRun(s, action, seed);
+    if (next === s) throw new Error(`refused ${JSON.stringify(action)} in ${JSON.stringify(s)}`);
+    s = next;
+  }
+  return { endless: false, room: s.room, state: s, share: s.hp / maxHpOf(s) };
+}
+
+function choose({ PRICES, maxHpOf, offersOf, restBoons, riddleOf }, s, seed) {
+  const isHurt = s.hp * 10 < maxHpOf(s) * 6;
+  switch (s.phase) {
+    case 'fork':
+      return { t: 'door', i: 0 };
+    case 'offer':
+      return {
+        t: 'pick',
+        i: Math.max(
+          0,
+          offersOf(s, seed).findIndex(({ t }) => t === 'heal'),
+        ),
+      };
+    case 'shop':
+      if (isHurt && s.sparks >= PRICES.heal) return { t: 'buy', i: 3 };
+      return s.sparks >= PRICES.card ? { t: 'buy', i: 0 } : { t: 'skip' };
+    case 'rest':
+      return { t: 'rest', i: isHurt || restBoons(s).length === 0 ? 0 : 1 };
+    case 'riddle':
+      return { t: 'answer', i: riddleOf(s, seed).right };
+  }
 }
 
 function asModule(code) {
@@ -76,6 +148,7 @@ async function main() {
       kind: options.kind,
       rooms: options.rooms,
       late: options.late,
+      whole: options.runs,
     })),
   );
   const runs = new Map(plans.map((plan) => [keyOf(plan), []]));
@@ -83,8 +156,10 @@ async function main() {
     runs.get(keyOf(plan)).push(...some),
   );
   const seconds = (performance.now() - started) / 1000;
-  const rows = plans.map((plan) => summary(plan, runs.get(keyOf(plan))));
+  const sumUp = options.runs ? runSummary : summary;
+  const rows = plans.map((plan) => sumUp(plan, runs.get(keyOf(plan))));
   if (options.json) for (const row of rows) console.log(JSON.stringify(row));
+  else if (options.runs) printRuns(rows, options, seconds);
   else print(rows, options, seconds);
 }
 
@@ -111,6 +186,7 @@ function readOptions(args) {
     threads: '8',
     json: false,
     gifts: false,
+    runs: false,
     rounds: '10',
     only: '',
   };
@@ -143,6 +219,7 @@ function readOptions(args) {
     threads: whole('threads', 1, MAX_THREADS),
     json: given.json,
     gifts: given.gifts,
+    runs: given.runs,
     rounds: whole('rounds', 1, 1000),
     only: given.only,
   };
@@ -153,7 +230,10 @@ async function bundle() {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const result = await build({
     stdin: {
-      contents: `export { FREE_KITS, playRooms } from './src/testing/rift-bot';
+      contents: `export { FREE_KITS, createBot, playRoom, playRooms } from './src/testing/rift-bot';
+export * from './src/app/game/rift/run';
+export { riddleOf } from './src/app/game/rift/riddle';
+export { H } from './src/app/game/rift/world';
 export { giftCases, playRound, effectOf } from './src/testing/rift-measure';
 import { KITS } from './src/app/game/rift/data/kits';
 export const ALL_KITS = KITS.map((kit) => kit.species);`,
@@ -299,6 +379,43 @@ function print(rows, { rooms, kind, seed, late }, seconds) {
     console.log(`  lost in room: ${list(row.lostIn) || 'none'}`);
     console.log(`  HP lost per room: ${list(row.takenPerRoom) || 'none'}`);
     console.log(`  warnings per room: ${list(row.warningsPerRoom)}`);
+  }
+  console.log(`\n${seconds.toFixed(1)} s`);
+}
+
+/* --------------------------------------------------------------- whole runs */
+
+function runSummary({ species, bot }, runs) {
+  const mean = (of) => +(runs.reduce((sum, run) => sum + of(run), 0) / runs.length).toFixed(1);
+  const lostIn = {};
+  for (const { endless, room, state } of runs)
+    if (!endless && !state.won) lostIn[room] = (lostIn[room] ?? 0) + 1;
+  return {
+    species,
+    bot,
+    runs: runs.length,
+    wonPct: mean(({ state }) => (state.won ? 100 : 0)),
+    endless: runs.filter(({ endless }) => endless).length,
+    lostIn,
+    actions: mean(({ state }) => state.rev),
+    fightSeconds: mean(({ state }) => state.ticks / 60),
+    boons: mean(({ state }) => state.build.boons.length),
+    items: mean(({ state }) => state.build.items.length),
+    shards: mean(({ state }) => state.shards),
+  };
+}
+
+function printRuns(rows, { seed }, seconds) {
+  console.log(`Whole runs, boss rooms counted as cleared, seeds "${seed}"\n`);
+  for (const row of rows) {
+    const lost = Object.entries(row.lostIn).map(([room, count]) => `${room}: ${count}`);
+    console.log(
+      `${row.bot} bot, kit ${row.species}: ${row.wonPct} % of ${row.runs} to the end, ` +
+        `${row.fightSeconds} s of fights, ${row.boons} boons, ${row.items} items, ` +
+        `${row.shards} shards, ${row.actions} actions` +
+        (row.endless ? `, ${row.endless} WITHOUT AN END` : ''),
+    );
+    console.log(`  lost in room: ${lost.join(', ') || 'none'}`);
   }
   console.log(`\n${seconds.toFixed(1)} s`);
 }

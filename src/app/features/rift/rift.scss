@@ -31,6 +31,17 @@
   background: var(--glass-solid);
 }
 
+/* Loading that is over in a moment shows nothing of itself. */
+.late {
+  animation: late 0.15s 0.35s backwards;
+}
+
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+
 .hint,
 .banner {
   position: absolute;
@@ -75,9 +86,20 @@
 
 /* Only a digit, outside the box around you in which foes attack: 4.25 tiles up and down, see
    `FAIR_Y` and `rift-camera.ts`. The countdown is there to find them and their warnings again. */
-.count {
+.count,
+.word {
   --half-box: 136px;
 
+  @media (min-width: 480px) {
+    --half-box: 204px;
+  }
+
+  @media (min-width: 640px) {
+    --half-box: 272px;
+  }
+}
+
+.count {
   position: absolute;
   /* Just below the box; on a low screen as far down as the round buttons leave room. */
   top: min(40% + var(--half-box) + 4px, 100% - 198px - var(--safe-bottom));
@@ -96,14 +118,6 @@
     0 0 8px var(--bg-deep);
   pointer-events: none;
   translate: -50%;
-
-  @media (min-width: 480px) {
-    --half-box: 204px;
-  }
-
-  @media (min-width: 640px) {
-    --half-box: 272px;
-  }
 
   /* Between your HP (17rem) and the pause button, which may have changed places. */
   @media (orientation: landscape) {
@@ -127,6 +141,50 @@
       right: auto;
       left: calc(var(--beside) + var(--safe-left));
     }
+  }
+}
+
+/* One short word above the box, for a moment; on a low screen between your HP and the pause button. */
+.word {
+  position: absolute;
+  top: max(40% - var(--half-box) - 2.4rem, 5rem + var(--safe-top));
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.2rem 0.8rem;
+  border: 2px solid var(--accent-3);
+  border-radius: 999px;
+  background: var(--glass-solid);
+  color: var(--text);
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  translate: -50%;
+
+  pv-icon {
+    color: var(--accent-3);
+  }
+
+  @media (orientation: landscape) {
+    top: calc(var(--space-2) + var(--safe-top));
+    left: calc(50% + (17rem - var(--tap)) / 2);
+
+    &.swap {
+      left: calc(50% - (17rem - var(--tap)) / 2);
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: word 0.18s ease-out;
+  }
+}
+
+@keyframes word {
+  from {
+    opacity: 0;
+    scale: 0.7;
   }
 }
 

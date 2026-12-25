@@ -1,0 +1,24 @@
+dl {
+  display: grid;
+  width: min(24rem, 100%);
+  margin: 0 auto;
+}
+
+dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-4);
+  padding: var(--space-2) var(--space-1);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+dt {
+  color: var(--text-dim);
+}
+
+dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

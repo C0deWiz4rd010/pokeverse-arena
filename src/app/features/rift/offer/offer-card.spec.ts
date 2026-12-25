@@ -1,11 +1,14 @@
 import { DE } from '../../../core/i18n/de';
 import { interpolate, type I18nText } from '../../../core/i18n/i18n-params';
-import type { BoonId, Build, Offer } from '../../../game/rift/types';
+import { maxHpOf, offersOf, reduceRun } from '../../../game/rift/run';
+import type { BoonId, Offer, RiftState } from '../../../game/rift/types';
+import { startRun } from '../run/rift-run';
 import { offerCard } from './offer-card';
 
-const build = (...ids: BoonId[]): Build => ({
-  boons: ids.map((id) => ({ id, rank: 1 })),
-  items: [],
+/** A run in which you have these boons already. */
+const build = (...ids: BoonId[]): RiftState => ({
+  ...startRun('a').state(),
+  build: { boons: ids.map((id) => ({ id, rank: 1 })), items: [] },
 });
 const boon = (id: BoonId, rank: 1 | 2 = 1): Offer => ({ t: 'boon', id, rank });
 const read = (text: I18nText | null | undefined): string | null =>
@@ -50,10 +53,26 @@ describe('the other lines', () => {
   });
 
   it('count the places for items', () => {
-    const two: Build = { boons: [], items: ['leftovers', 'metronome'] };
+    const two: RiftState = {
+      ...build(),
+      build: { boons: [], items: ['leftovers', 'metronome'] },
+    };
     const card = offerCard({ t: 'item', id: 'life-orb' }, two);
     expect(read(card.place)).toBe('Item 3 of 4');
-    expect(card).toMatchObject({ set: null, rank: null, family: null });
+    expect(card).toMatchObject({ set: null, rank: null, color: 'var(--accent-2)' });
+  });
+
+  it('promise exactly the HP that a heal gives, with the healing bonus of the set', () => {
+    // An offer after a hard fight, with everything that heals worth 10 % more.
+    const seed = 'heal';
+    const start = { ...build('grass-first', 'grass-others'), phase: 'offer', hp: 20 } as const;
+    const card = offerCard({ t: 'heal', pct: 25 }, start);
+    const [gain] = /\d+/.exec(read(card.text)!)!;
+    expect(Number(gain)).toBe(Math.floor((maxHpOf(start) * 25 * 110) / 10_000));
+    expect(read(card.limit)).toBe(`Then you have ${20 + Number(gain)} of ${maxHpOf(start)} HP.`);
+    // The rules lay this card out for whoever is hurt.
+    const index = offersOf(start, seed).findIndex(({ t }) => t === 'heal');
+    expect(reduceRun(start, { t: 'pick', i: index }, seed).hp).toBe(20 + Number(gain));
   });
 
   it('are translated', () => {

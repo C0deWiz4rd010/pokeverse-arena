@@ -1,0 +1,37 @@
+/* The two things that are always there lie lower and are flatter than the cards. */
+.more {
+  margin-top: var(--space-3);
+}
+
+.done {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--success);
+  border-radius: var(--radius-sm);
+  font-weight: 700;
+
+  pv-icon {
+    flex: none;
+    color: var(--success);
+    font-size: 1.25rem;
+  }
+}
+
+.then {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 700;
+
+  pv-icon {
+    color: var(--c);
+    font-size: 1.25rem;
+  }
+}

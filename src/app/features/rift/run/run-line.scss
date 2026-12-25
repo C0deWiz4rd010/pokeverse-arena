@@ -1,0 +1,64 @@
+/* On a phone name and way out share the first row, below them lies everything that changes. */
+:host {
+  display: grid;
+  grid-template-areas:
+    'zone zone pause'
+    'progress hp hp';
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: min(64rem, 100%);
+  margin: 0 auto;
+}
+
+.zone {
+  grid-area: zone;
+  font-size: var(--fs-lg);
+  overflow-wrap: break-word;
+}
+
+pv-rift-progress {
+  grid-area: progress;
+}
+
+pv-rift-hp {
+  grid-area: hp;
+  justify-self: end;
+  width: min(17rem, 100%);
+}
+
+pv-rift-pause-button {
+  grid-area: pause;
+}
+
+/* On the narrowest phones the HP get a row of their own, beside the way out it costs no height. */
+@media (max-width: 22.49em) {
+  :host {
+    grid-template-areas:
+      'zone pause'
+      'progress pause'
+      'hp pause';
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  pv-rift-hp {
+    justify-self: start;
+  }
+
+  pv-rift-pause-button {
+    align-self: start;
+  }
+}
+
+@media (min-width: 34em) {
+  :host {
+    grid-template-areas: 'zone progress hp pause';
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    gap: var(--space-3);
+  }
+
+  .zone {
+    font-size: var(--fs-md);
+  }
+}
