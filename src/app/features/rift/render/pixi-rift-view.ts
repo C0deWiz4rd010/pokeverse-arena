@@ -12,6 +12,7 @@ import { EffectSheet } from './effect-sheet';
 import { FigureAtlas } from './figure-atlas';
 import { Figures } from './figures';
 import type { Frame } from './frame';
+import { Moments } from './moments';
 import { Numbers } from './numbers';
 import { Puffs } from './puffs';
 import { QUALITY, QualityGuard } from './quality';
@@ -38,6 +39,7 @@ interface Stage {
   readonly areas: Areas;
   readonly figures: Figures;
   readonly shots: Shots;
+  readonly moments: Moments;
   readonly numbers: Numbers;
   readonly puffs: Puffs;
 }
@@ -152,6 +154,7 @@ export class PixiRiftView implements RiftView {
     };
     stage.areas.clear();
     stage.figures.clear();
+    stage.moments.clear();
     stage.numbers.clear();
     stage.puffs.clear();
     this.shown = null;
@@ -159,6 +162,10 @@ export class PixiRiftView implements RiftView {
   }
 
   /* --------------------------------------------------------------- draw */
+
+  ticked(w: World): void {
+    this.stage?.moments.ticked(w);
+  }
 
   draw(w: World, alpha: number): void {
     const now = performance.now();
@@ -175,13 +182,14 @@ export class PixiRiftView implements RiftView {
   private paint(w: World): void {
     const { stage, frame, zoom } = this;
     if (!stage || this.contextLost) return;
-    const { app, world, areas, figures, shots, numbers, puffs } = stage;
+    const { app, world, areas, figures, shots, moments, numbers, puffs } = stage;
     const { level } = this.quality;
     const withPuffs = !frame.calm && level < QUALITY.noParticles;
     frame.scale = zoom * app.renderer.resolution;
     areas.draw(w, frame);
-    figures.draw(w, frame, areas.aiming, level < QUALITY.noNumbers, withPuffs);
+    figures.draw(w, frame, areas.aiming, moments, level < QUALITY.noNumbers, withPuffs);
     shots.draw(w, frame);
+    moments.draw(frame, figures.heroX, figures.heroTop);
     numbers.draw(frame);
     puffs.draw(frame);
 
@@ -308,6 +316,7 @@ function buildStage(PIXI: Pixi, app: PApplication): Stage {
     sheet,
     puffs,
     numbers,
+    moments: new Moments(PIXI, { effects, top }, sheet),
     areas: new Areas(PIXI, floor, rims),
     figures: new Figures(PIXI, { shadows, bodies, front, signs, top }, sheet, numbers, puffs),
     shots: new Shots(PIXI, effects, sheet),

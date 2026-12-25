@@ -2,11 +2,12 @@
 import { HERO_RADIUS, moveCircle } from './collide';
 import { along, cos256, headingOf, idiv, sin256 } from './fixed';
 import { EV, YOU, emit } from './events';
+import { dodgeGifts } from './gift-casts';
+import { DODGE_SPEED, DODGE_TICKS } from './hero-pace';
 import { DODGE, angleOf, clearPress, isMoving, isWaiting } from './input';
 import { FOE_CAP, H, type World } from './layout';
 
-export const DODGE_TICKS = 12;
-export const DODGE_SPEED = 205;
+export { DODGE_SPEED, DODGE_TICKS };
 /** Nothing hurts in the first ticks of a dodge. */
 export const DODGE_SAFE_TICKS = 9;
 /** From one start to the next. */
@@ -37,6 +38,7 @@ const TIMERS = [
   H.slowT,
   H.chillT,
   H.streakT,
+  H.dodgeGiftT,
 ];
 
 export function runHeroTimers(h: Int32Array): void {
@@ -65,6 +67,7 @@ function startDodge(w: World, input: number): void {
   // It breaks off a wind-up, which then costs nothing, and a dash, which shares `moveH`.
   h[H.castSlot] = h[H.castT] = h[H.dashT] = 0;
   emit(w, EV.dodge, YOU, h[H.moveH]!);
+  dodgeGifts(w, h[H.moveH]!);
 }
 
 /** Away from the nearest foe (the lower index on a tie); without one, wherever you look. */

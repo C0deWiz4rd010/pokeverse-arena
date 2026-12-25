@@ -23,16 +23,10 @@ import { TILE, along, cos256, idiv, sin256 } from '../app/game/rift/fixed';
 import { DODGE_COOLDOWN, DODGE_SPEED, DODGE_TICKS, walkSpeed } from '../app/game/rift/hero';
 import { encodeInput } from '../app/game/rift/input';
 import { heroFromKit, kitOf } from '../app/game/rift/kit';
+import { NO_MODS } from '../app/game/rift/mods';
 import { roomSpec } from '../app/game/rift/rooms';
 import { isClear } from '../app/game/rift/steer';
-import type {
-  ArchetypeId,
-  HeroSpec,
-  Mods,
-  Outcome,
-  RoomKind,
-  RoomSpec,
-} from '../app/game/rift/types';
+import type { ArchetypeId, HeroSpec, Outcome, RoomKind, RoomSpec } from '../app/game/rift/types';
 import {
   AREA_CAP,
   EVENT_SIZE,
@@ -45,6 +39,8 @@ import {
   stepWorld,
   type World,
 } from '../app/game/rift/world';
+
+export { NO_MODS };
 
 export type BotId = 'simple' | 'good';
 /** Gives the input for the next tick. */
@@ -287,19 +283,6 @@ export const DODGE_REACH = {
 export const FREE_KITS: readonly number[] = KITS.filter((kit) => kit.free).map(
   (kit) => kit.species,
 );
-
-export const NO_MODS: Mods = {
-  boons: {},
-  sets: {},
-  items: [],
-  hpPct: 100,
-  damagePct: 100,
-  cooldownPct: 100,
-  areaPct: 100,
-  takenPct: 100,
-  healPct: 100,
-  critPct: 100,
-};
 
 export type DamageSource = ArchetypeId | 'loss' | 'other';
 

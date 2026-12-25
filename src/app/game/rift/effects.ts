@@ -2,13 +2,15 @@
  * What a hit does: yours on a foe with everything its type brings along, and theirs on you. Areas
  * and shots only find out who is hit.
  */
+import { NO_SOURCE, SLOTS, isYours } from './boon-moves';
 import { isBoss } from './codes';
 import { damageToFoe, damageToHero, rollCrit, shareOf } from './damage';
 import { EV, STATUS, YOU, emit } from './events';
 import { TILE, headingOf, idiv } from './fixed';
+import { GIFT } from './gifts';
 import { FRONT_PCT, isFrontal, pierceShield } from './guard';
 import { FOE_CAP, H, type World } from './layout';
-import { addShield, drain, loseFoeHp, loseHeroHp, recoil } from './health';
+import { addShield, drain, heal, loseFoeHp, loseHeroHp, recoil, shieldMost } from './health';
 import { DODGE_SAFE_TICKS, DODGE_TICKS } from './hero';
 import {
   SLOW_PCT,
@@ -18,9 +20,12 @@ import {
   chillFoe,
   confuseFoe,
   crackFoe,
+  isHampered,
   lasting,
+  paralyseFoe,
   poisonFoe,
   slowFoe,
+  stunFoe,
   typeOnHero,
   weakenFoe,
 } from './status';
@@ -42,7 +47,8 @@ const STREAK_TICKS = 120;
 const DARK_BONUS = 50;
 const SLEEP_BONUS = 50;
 const SHIELD_PCT = 3;
-const SHIELD_MOST = 15;
+/** A shield that breaks stuns everybody whose middle is so close, with four Rock boons. */
+const BREAK_RANGE = 3 * TILE;
 
 /** Units per tick and ticks of a push: 1.5 tiles in all. */
 export const PUSH_SPEED = 192;
@@ -59,7 +65,7 @@ const PERFECT_COOLDOWN = 120;
 /** What a damaging attack does when it goes off, whether it hits or not. */
 export function castEffect(w: World, move: RiftMove): void {
   if (move.power === 0) return;
-  if (move.type === 'steel') addShield(w, SHIELD_PCT, SHIELD_MOST);
+  if (move.type === 'steel') addShield(w, SHIELD_PCT, shieldMost(w));
   if (move.type === 'flying') shorten(w.h, H.dodgeCd, FLYING_DODGE);
 }
 
@@ -68,27 +74,40 @@ function shorten(h: Int32Array, timer: number, ticks: number): void {
 }
 
 /**
- * Your attack `slot` hits foe `i` with `share` thousandths of its damage. `first`: the first hit of
- * this cast, on which everything hangs that must happen only once per cast: the jump of a spark and
- * a step of the Dragon row. Returns the HP the foe lost.
+ * Your attack `slot`, or that of a boon from 4 on, hits foe `i` with `share` thousandths of its
+ * damage. `first`: the first hit of this cast, on which everything hangs that must happen only once
+ * per cast: the jump of a spark and a step of the Dragon row. Returns the HP the foe lost.
  */
 export function hitFoe(w: World, i: number, slot: number, share: number, first: boolean): number {
-  const move = w.hero.moves[slot]!;
-  const { foe } = w;
+  const move = w.attacks[slot]!;
+  const { foe, gift } = w;
   let lost = 0;
   if (move.power > 0) {
     if (first && move.type === 'dragon') extendRow(w.h, slot, move);
     lost = strike(w, i, slot, move, share);
-    const pct = move.drain + (move.type === 'grass' ? GRASS_DRAIN : 0);
-    if (pct > 0) drain(w, lost, pct);
     // From where it stood, even if it fell.
-    if (first && move.type === 'electric') jump(w, i, slot, move, share);
-    if (foe.kind[i] === 0) return lost;
-    typeOnFoe(w, i, move);
+    const jumps = first ? jumpsOf(w, slot, move) : 0;
+    const jumped = jumps > 0 ? jump(w, i, slot, move, share, jumps) : 0;
+    // The bell rings for jumps and for the attacks of boons too: it asks for damage, not for an
+    // attack. What a move or its type drains comes only from the foe that was hit.
+    const bell = gift[GIFT['shell-bell']]!;
+    const pct = move.drain + (move.type === 'grass' ? GRASS_DRAIN : 0) + bell;
+    if (pct > 0) drain(w, lost, pct, jumped * bell);
   }
+  if (slot === 0 && gift[GIFT['grass-first']]! > 0) heal(w, gift[GIFT['grass-first']]!);
+  if (foe.kind[i] === 0) return lost;
+  if (move.power > 0) typeOnFoe(w, i, move);
+  leaveMarks(w, i, slot, move);
   const { ailment } = move;
   if (ailment && w.rng.int(1, 100) <= ailment.chance) afflictFoe(w, i, ailment.id);
   return lost;
+}
+
+/** To how many others the first hit of a cast jumps. */
+function jumpsOf({ gift }: World, slot: number, move: RiftMove): number {
+  const own = move.type === 'electric' ? JUMPS : 0;
+  if (!isYours(slot)) return own;
+  return own + gift[slot === 0 ? GIFT['electric-first'] : GIFT['electric-others']]!;
 }
 
 /** One more step of the Dragon row, which now lasts until this attack has had its next chance. */
@@ -102,7 +121,7 @@ function extendRow(h: Int32Array, slot: number, move: RiftMove): void {
 /** Damage alone, with all bonuses. */
 function strike(w: World, i: number, slot: number, move: RiftMove, share: number): number {
   const { h, foe, hero } = w;
-  let part = idiv(share * hero.mods.damagePct, 100);
+  let part = idiv(share * (hero.mods.damagePct + bonusOf(w, i, slot)), 100);
   if (move.type === 'dragon') part = plus(part, STREAK_BONUS * Math.max(0, h[H.streak]! - 1));
   if (move.type === 'dark' && isWindingUp(w, i)) part = plus(part, DARK_BONUS);
   if (foe.crackT[i]! > 0) part = plus(part, CRACK_BONUS);
@@ -117,7 +136,18 @@ function strike(w: World, i: number, slot: number, move: RiftMove, share: number
   const crit = isCrit(w, move);
   const damage = shareOf(damageToFoe(w, i, slot, crit), part);
   emit(w, crit ? EV.crit : EV.hit, i, damage);
-  return loseFoeHp(w, i, pierceShield(w, i, damage));
+  return loseFoeHp(w, i, pierceShield(w, i, damage), slot);
+}
+
+/** What boons and items add to the damage of this hit, percent; all of it is added up. */
+function bonusOf(w: World, i: number, slot: number): number {
+  const { h, foe, gift } = w;
+  let pct = slot === 0 ? gift[GIFT['rock-first']]! : 0;
+  if (foe.burnT[i]! > 0) pct += gift[GIFT['fire-passive']]!;
+  if (gift[GIFT['ice-passive']]! > 0 && isHampered(w, i)) pct += gift[GIFT['ice-passive']]!;
+  // A patch that still lies there is not the attack you repeat.
+  if (h[H.lastSlot] === slot + 1) pct += gift[GIFT.metronome]! * h[H.sameCount]!;
+  return pct;
 }
 
 function plus(part: number, pct: number): number {
@@ -134,17 +164,9 @@ function isCrit(w: World, move: RiftMove): boolean {
 }
 
 function typeOnFoe(w: World, i: number, move: RiftMove): void {
-  const { h, foe } = w;
   switch (move.type) {
     case 'fire':
       return burnFoe(w, i);
-    case 'water':
-      return pushFoe(w, i, headingOf(foe.x[i]! - h[H.x]!, foe.y[i]! - h[H.y]!), PUSH_TICKS);
-    case 'grass':
-    case 'ground':
-      return slowFoe(w, i, SLOW_PCT, SLOW_TICKS, STATUS.slow);
-    case 'ice':
-      return chillFoe(w, i, 1);
     case 'fighting':
       return interrupt(w, i);
     case 'poison':
@@ -155,25 +177,74 @@ function typeOnFoe(w: World, i: number, move: RiftMove): void {
       return crackFoe(w, i);
     case 'fairy':
       return weakenFoe(w, i);
-    // Normal, Dragon, Dark: in the damage. Electric: jumps. Steel, Flying: per cast. Bug, Ghost:
-    // in how their shots and lanes move.
+    // Water, Grass, Ground, Ice: below. Normal, Dragon, Dark: in the damage. Electric: jumps.
+    // Steel, Flying: per cast. Bug, Ghost: in how their shots and lanes move.
     default:
   }
 }
 
-/** Away from you, whatever hit it. Bosses stand firm. */
-function pushFoe({ foe }: World, i: number, heading: number, ticks: number): void {
-  if (isBoss(foe.kind[i]!)) return;
-  foe.pushH[i] = heading;
-  foe.pushT[i] = ticks;
+/**
+ * What the type and your boons both can do: slow, push, chill. They are added up, so that a boon is
+ * worth something for an attack of its own family too. Then what only boons do.
+ */
+function leaveMarks(w: World, i: number, slot: number, move: RiftMove): void {
+  const { h, gift } = w;
+  const type = move.power > 0 ? move.type : null;
+  const first = slot === 0;
+  const others = slot > 0 && slot < SLOTS;
+
+  let slow = type === 'grass' || type === 'ground' ? SLOW_TICKS : 0;
+  let push = type === 'water' ? PUSH_TICKS : 0;
+  let chills = type === 'ice' ? 1 : 0;
+  if (first) {
+    push += gift[GIFT['water-first']]!;
+    chills += gift[GIFT['ice-first']]!;
+    if (gift[GIFT['fire-first']]! > 0) burnFoe(w, i);
+  } else if (others) {
+    slow += gift[GIFT['grass-others']]!;
+    chills += gift[GIFT['ice-others']]!;
+    if (gift[GIFT['rock-others']]! > 0) stunFoe(w, i, gift[GIFT['rock-others']]!);
+  }
+  if (slow > 0) slowFoe(w, i, SLOW_PCT, slow, STATUS.slow);
+  if (push > 0) pushFoe(w, i, push);
+  if (chills > 0) chillFoe(w, i, chills);
+  // Somebody who cannot be paralysed does not use it up.
+  if (h[H.nextHit]! > 0 && isYours(slot) && paralyseFoe(w, i)) h[H.nextHit] = h[H.nextHit]! - 1;
 }
 
-/** The nearest others around the foe that was hit; the lower index on a tie. */
-function jump(w: World, from: number, slot: number, move: RiftMove, share: number): void {
-  const { foe } = w;
+/** Away from you, whatever hit it. Bosses stand firm. */
+function pushFoe({ h, foe, gift }: World, i: number, ticks: number): void {
+  if (isBoss(foe.kind[i]!)) return;
+  foe.pushH[i] = headingOf(foe.x[i]! - h[H.x]!, foe.y[i]! - h[H.y]!);
+  foe.pushT[i] = idiv(ticks * (100 + gift[GIFT.water2]!), 100);
+}
+
+/** A push ends at a wall, and with a Water boon that hurts. */
+export function hitWall(w: World, i: number): void {
+  const damage = w.gift[GIFT['water-passive']]!;
+  w.foe.pushT[i] = 0;
+  emit(w, EV.hit, i, damage);
+  loseFoeHp(w, i, pierceShield(w, i, damage), NO_SOURCE);
+}
+
+/**
+ * The nearest others around the foe that was hit; the lower index on a tie. Returns the HP they
+ * lost.
+ */
+function jump(
+  w: World,
+  from: number,
+  slot: number,
+  move: RiftMove,
+  share: number,
+  jumps: number,
+): number {
+  const { foe, gift } = w;
+  const pct = gift[GIFT.electric2]! || JUMP_SHARE;
+  let lost = 0;
   let last = -1;
   let lastSquare = -1;
-  for (let n = 0; n < JUMPS; n++) {
+  for (let n = 0; n < jumps; n++) {
     let next = -1;
     let nearest = JUMP_RANGE * JUMP_RANGE + 1;
     for (let i = 0; i < FOE_CAP; i++) {
@@ -189,17 +260,18 @@ function jump(w: World, from: number, slot: number, move: RiftMove, share: numbe
         next = i;
       }
     }
-    if (next < 0) return;
+    if (next < 0) break;
     last = next;
     lastSquare = nearest;
     emit(w, EV.jump, next, from);
-    strike(w, next, slot, move, idiv(share * JUMP_SHARE, 100));
+    lost += strike(w, next, slot, move, idiv(share * pct, 100));
   }
+  return lost;
 }
 
 /** Recoil of one cast; see `recoil`. */
 export function payRecoil(w: World, slot: number, hardest: number): void {
-  const pct = w.hero.moves[slot]!.recoil;
+  const pct = w.attacks[slot]!.recoil;
   if (pct > 0 && hardest > 0) recoil(w, hardest, pct);
 }
 
@@ -234,11 +306,23 @@ export function hitHero(
   if (blocked > 0) {
     h[H.shield] = h[H.shield]! - blocked;
     emit(w, EV.block, YOU, blocked);
+    if (h[H.shield] === 0 && w.gift[GIFT.rock4]! > 0) stunAround(w, w.gift[GIFT.rock4]!);
   }
   loseHeroHp(w, damage - blocked);
   h[H.invulnT] = lasting(HURT_TICKS);
   typeOnHero(w, type);
   return true;
+}
+
+/** Your shield breaks, and everybody near you is stunned. */
+function stunAround(w: World, ticks: number): void {
+  const { h, foe } = w;
+  for (let i = 0; i < FOE_CAP; i++) {
+    if (foe.kind[i] === 0) continue;
+    const dx = foe.x[i]! - h[H.x]!;
+    const dy = foe.y[i]! - h[H.y]!;
+    if (dx * dx + dy * dy <= BREAK_RANGE * BREAK_RANGE) stunFoe(w, i, ticks);
+  }
 }
 
 /** All cooldowns, that of the dodge too. */

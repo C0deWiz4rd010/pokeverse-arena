@@ -296,8 +296,31 @@ export function roomSpec(o: Pick<RoomSpec, 'room'|'kind'|'risk'|'warnPct'>, seed
 - Fokusgurt: once per room, stay at 1 HP
 - Flinkklaue: cooldowns −10 %
 - Großlinse: area +20 %
-- Schalenglocke: heals 3 % of damage (drain cap)
+- Muschelglocke: heals 3 % of damage (drain cap)
 - Metronom: same attack +8 %, up to 5×
+
+**Decided before D-5** (numbers in `G/boons.ts` and `G/items.ts`):
+
+- **★2** is half as much again, rounded up. A set counts different boons, whatever their rank.
+- **Attacks of a boon** (patch, trail, ring, wave, burst, bolt) have power, type and the effect of their type like a move, with your better attacking stat and no STAB. They count as sources from 4 on, never set off another boon, cost nothing and are left out when the pool is full. Only the burst of Fire can set off the next one, because its type burns.
+- **Jumps** work with every type and hit for 50 %; Electric keeps its own two.
+- **Fire, attack 1** also makes your burns stronger, so that a Fire attack gains something. **Ice, passive** counts slowed, chilled and stopped foes. **Rock, set 2** gives a shield at the start of every wave, so set 4 always has one to break.
+- **Offers skip what cannot work:** more damage to burning, slowed or pushed foes is offered only if your Pokémon or your build can burn, slow or push.
+- **Percentages** of one kind are added, those of different sources (build, comforts, help, risk) multiplied. Cooldowns never go below 60 %.
+- **Focus Sash** works once per room and before Grass set 4, which works once per run. Neither saves you from yourself, because recoil and Life Orb never take the last HP.
+
+**Settled in D-5** (the two tables above are the plan, the tuned numbers are in `G/boons.ts` and `G/items.ts`):
+
+- **How it is measured** (`src/testing/rift-measure.ts`): the effect is the larger of "deals more" and "loses less" per tick over 40 fixed fights. Boons at ★1 and items 3–30 %; sets as whole builds (four boons at ★1) at most 60 % with the simple bot, the good bot and the "roller", who rolls whenever foes are near.
+- **Missed, to be settled in D-6b over whole runs:** the full Grass set (about 67 % with the good bot, 62 % with the roller; `grass-first` 5/8 would bring it to about 54 %) and `electric-dodge` with the good bot (0.8 ±3.2 %; 15.7 % with the roller).
+- **All dodge boons share one pause** of 240 ticks (`DODGE_BOON_EVERY`). Each patch or trail exists once; a new one replaces the old. Rock, dodge, fills the shield up to its own value, whatever the set allows.
+- **Foes that are pushed or stopped do not get ready to strike** meanwhile, but only if you own a boon that holds foes up. The fire patch of attacks 2–4 strikes once.
+- **No fraction is lost:** burn bonuses are spread over the losses by the clock, healing bonuses are applied in `heal()` only, which keeps the remainder in `healFrac`. Shell Bell counts jumps, but not burns, poison or walls.
+- **Boon attacks** never set off boons that work per attack, Life Orb, `castCount` or Metronome. With fewer than 6 free areas they are left out. Areas with `source >= SLOTS` belong to boons (`G/boon-moves.ts`).
+- **World:** `spare2` is now `boltT`; `WORLD_SIZE` did not change. `w.rng` is `FightLuck`, the same numbers as `SeededRng` without garbage. Events 19 `sash` and 20 `revive`. `h[H.revived]` has to be carried to the next room (D-6a).
+- **Offers:** they never repeat a card of the offer before, apart from the heal of the hurt. ★2 cards after a boss, also a third boon. Heals of 20 and 15 % are the last resort. Four items are known from the start: Leftovers, Focus Sash, Quick Claw, Wide Lens; the camp sells Life Orb with Shell Bell and Scope Lens with Metronome.
+- **Cards** (`F/offer/`): a section of the page, not a `pvModal`, so that the gamepad stays with the input hub (level `menu`). They count after 500 ms without a press, at most 2 s; the A button takes only what the d-pad chose. The page fetches their chunk itself (`load-cards.ts`) before it shows them, because a failed `@defer` never tries again. Give them their offers from a `computed`: a new array is a new offer.
+- **Picture and sound:** `RiftView.ticked(w)` gets every tick, because events are gone after the next one. On the floor yours come first, then spawn rifts, then warnings. Only elites have bars. At most four sounds at once.
 
 **Offer:** one boon from a family you own, one from another, one item. The third becomes a 25 % heal below 40 % HP, or a boon once four items are held. Every card shows icon, family name, one sentence and „Set 1/2“. Nine offers follow fights, two follow bosses (★2), special rooms add up to three.
 
@@ -339,6 +362,18 @@ export function reduceRun(s: RiftState, a: RiftAction, seed: string): RiftState;
 export function parseRun(raw: unknown): RiftState | null;
 ```
 
+**Decided before D-6a:**
+
+- **`room`** counts 0–14, five per zone: fight, fight or elite, special, fight or elite, boss. `RiftMap.doors[room]` holds the kinds to choose from (one entry = no choice), `path[room]` the chosen index, so `path.length === room + 1` in every phase but `fork`. In `fork` the state still has the room that is done; `door` enters the next one. A room without a choice is entered at once.
+- **Cleared:** Funken 10/20/30 and Risssplitter 2/4/(10, 15, 20) for fight, elite, boss; then the offer. The last boss ends the run with `won`.
+- **`rerolled`** counts the new offers at this place and is 0 at the next. After a fight `perks.rerolls` of them are free, every further one costs 10 Funken.
+- **Shop:** three cards (stream `shop`; boons and items, never a heal) for 30 each, 30 % heal for 20, new cards for 10, as often as the Funken last. Buying a card also lays out new ones (`rerolled` + 1), so nothing has to be stored. `buy` 0–2 is a card, 3 the heal, `reroll` new cards, `skip` leaves.
+- **Rest:** `rest` 0 heals 35 %, `rest` n raises the n-th boon of `build.boons` that is at ★1.
+- **Riddle:** three questions on the type chart (twice, half, no effect), one right answer of three. Right leads to an offer in the same room, wrong gives 10 Funken and goes on. The page says at once which answer was right.
+- **Every heal between rooms** goes through one function: percent of the maximum, times `healPct` (Grass set 2, later risk 4), at least 1, never above the maximum. Cards and buttons show the result in HP, not the raw percentage alone. When the maximum rises, you gain the same amount.
+- **Actions that do not fit the phase,** cost more than you have or point nowhere return the same object and leave `rev` alone.
+- **`resume`** counts `restarts` and `roomRestarts` in phase `room` only. In the Tageslauf the second restart of a room halves the HP you entered with (at least 1), the third is a defeat.
+
 ## 8. Saving
 
 - `Session<RiftState>`, `v: 1`, under 2 kB. Save on entering a room and after every action, never mid-room.
@@ -373,7 +408,7 @@ export interface RiftView { mount(host: HTMLElement): Promise<void>; load(zone: 
 - `HeavyAssetPolicy.lean()` sets resolution 1. Slow frames drop particles, then numbers, then resolution, never warnings.
 - Reduced motion: no shake, flash, hop or particles. Without WebGL, `<pv-state>` explains it and links to „Spielen“.
 
-**Budget (375×812, 4× CPU, 80 foes):** simulation ≤ 1.5 ms per tick, average ≥ 58 fps, frame p95 ≤ 20 ms. Lazy route ≤ 120 kB without Pixi. Start bundle limits do not change.
+**Budget (375×812, 4× CPU, 80 foes):** simulation ≤ 1.5 ms per tick, average ≥ 58 fps, frame p95 ≤ 20 ms. Lazy route ≤ 120 kB **transferred** without Pixi, all chunks of the page counted (D-5: about 98 kB gzip with the cards; the cards load on their own). Start bundle limits do not change.
 
 **Settled in D-2a:** You are drawn a second time over the crowd (70 %, front half of the ring) and an arrow above your head lies over everything, in every view and quality. Decoration in cave and crater is flat, so only pillars look solid. An even slow beat (30 Hz screen) keeps full quality; savings that do not help are taken back. A lost graphics context shows a sentence and after 5 visible seconds the `failed` state; a retry goes on in the same world. Measured at 4× throttling with 80 foes on a quiet computer: 59–60 fps, p95 16.8 ms, 0.3–0.4 ms per tick. A busy computer misses it, so `perf-rift` prints the load.
 
@@ -436,7 +471,7 @@ The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (1
 - `Fight` is taken („Kämpfen“).
 - Ice, Water, Grass, Rock and Starfall Crater must leave `de.data.rpg.ts`, because `i18n:check` rejects their use outside the Adventure.
 - A spec checks every data text in G for a German entry.
-- Check the official German item names in D-5; the repo has none for the four without a star.
+- The German item names were checked against the PokéAPI data (D-5).
 
 ## 13. Steps, in build order
 

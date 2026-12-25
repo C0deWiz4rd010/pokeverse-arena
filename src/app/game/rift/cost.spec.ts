@@ -5,10 +5,14 @@ import {
   fixtureRoom,
   randomLog,
 } from '../../../testing/rift-replay';
+import { modsOf } from '../../../testing/rift-build';
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
 import { claimArea, startFoeArea } from './areas';
-import { AREA_SHAPE, FOE_STATE, SHOT_KIND } from './codes';
+import { SOURCE } from './boon-moves';
+import { BOON_IDS } from './boons';
+import { AREA_SHAPE, FOE_STATE, OWNER, SHOT_KIND } from './codes';
 import { encodeInput } from './input';
+import { ITEM_IDS } from './items';
 import { fireFoeShot, fireShot } from './shots';
 import type { HeroSpec, RiftMove, RoomSpec } from './types';
 import { AREA_CAP, FOE_CAP, H, SHOT_CAP, createWorld, stepWorld, type World } from './world';
@@ -122,6 +126,46 @@ function thinking(): World {
   return w;
 }
 
+/** The same with all boons, sets and items at once, far more than anybody can hold. */
+function gifted(): World {
+  const plain = thinking();
+  const hero = { ...fighter(), mods: modsOf(BOON_IDS, ITEM_IDS, 2) };
+  const w = createWorld(plain.room, hero, 'cost');
+  crowd(w, FOES);
+  w.h[H.aliveMax] = FOE_CAP;
+  for (let i = 0; i < FOES; i++) w.foe.kind[i] = 1 + (i % 6);
+  return w;
+}
+
+/**
+ * As {@link restore}, but every third tick one foe has nearly fallen while it burns and is frozen,
+ * and its place is taken again: so bursts and shatters are measured too.
+ */
+function restoreGifted(w: World): void {
+  const { h, foe } = w;
+  for (let i = 0; i < FOES; i++) {
+    if (foe.kind[i] !== 0) continue;
+    foe.kind[i] = 1 + (i % 6);
+    foe.shield[i] = 0;
+    h[H.alive] = h[H.alive]! + 1;
+  }
+  restore(w);
+  // Rolls whenever it can, and the shield breaks at once.
+  h[H.shield] = Math.min(h[H.shield]!, 1);
+  const tick = h[H.tick]!;
+  if (tick % 3 !== 0) return;
+  const i = tick % FOES;
+  foe.hp[i] = 1;
+  foe.burnT[i] = foe.freezeT[i] = 60;
+}
+
+const giftTick =
+  (w: World) =>
+  (t: number): void => {
+    restoreGifted(w);
+    stepWorld(w, fighting[t]!);
+  };
+
 /** Nobody ever falls, and called ones go again, so that there is always somebody to call. */
 function restore({ h, foe }: World): void {
   h[H.hp] = h[H.maxHp]!;
@@ -192,6 +236,21 @@ describe('the cost of a tick', () => {
     expectQuick('thinking', w, fighting, restore);
   });
 
+  it('stays below 1 ms with 80 foes and every boon, set and item', () => {
+    const w = gifted();
+    const tick = giftTick(w);
+    const seen = new Set<number>();
+    for (let t = 0; t < WARM_UP; t++) {
+      tick(t);
+      const { shape, owner, source } = w.area;
+      for (let i = 0; i < AREA_CAP; i++) {
+        if (shape[i] !== 0 && owner[i] === OWNER.hero) seen.add(source[i]!);
+      }
+    }
+    for (const [name, source] of Object.entries(SOURCE)) expect(seen.has(source), name).toBe(true);
+    expectQuick('all gifts', w, fighting, restoreGifted);
+  });
+
   /** Plays in small batches. What `prepare` does before every tick is not counted. */
   function expectQuick(
     name: string,
@@ -237,6 +296,10 @@ describe('the cost of a tick', () => {
   it.skipIf(countsCoverage())('is no memory at all for foes that think and attack', () => {
     const w = thinking();
     expectNoMemory('thinking', thinkTick(w), 5, 1600);
+  });
+
+  it.skipIf(countsCoverage())('is no memory at all with every boon, set and item', () => {
+    expectNoMemory('all gifts', giftTick(gifted()), 5, 1600);
   });
 
   /** `warmUps`: how often all inputs are played before `ticks` ticks count. */

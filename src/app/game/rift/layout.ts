@@ -7,7 +7,9 @@
  * Import it from `world.ts` outside this folder.
  */
 import type { SeededRng } from '../../core/utils/rng';
-import type { ArchetypeId, BossId, HeroSpec, RoomSpec } from './types';
+import { attacksOf } from './boon-moves';
+import { giftsOf } from './gifts';
+import type { ArchetypeId, BossId, HeroSpec, RiftMove, RoomSpec } from './types';
 
 export const FOE_CAP = 96;
 export const SHOT_CAP = 128;
@@ -22,7 +24,7 @@ export const HEAD = [
   'dodgeCd', 'dashT', 'invulnT', 'bufferBits', 'bufferT', 'castSlot', 'castT', 'cd0', 'cd1', 'cd2', 'cd3', 'perfectCd',
   'burnT', 'poisonT', 'toxic', 'slowT', 'slowPct', 'chill', 'chillT', 'shield', 'healFrac', 'hits', 'streak', 'streakT',
   'nextHit', 'castCount', 'lastSlot', 'sameCount', 'beltUsed', 'revived', 'wave', 'waveT', 'spawnI', 'alive', 'pointsLeft',
-  'nextId', 'rngFight', 'taken', 'dealt', 'kills', 'aliveMax', 'wavePoints', 'spare2', 'spare3',
+  'nextId', 'rngFight', 'taken', 'dealt', 'kills', 'aliveMax', 'wavePoints', 'boltT', 'dodgeGiftT',
 ] as const;
 
 // prettier-ignore
@@ -82,6 +84,10 @@ export interface World {
   /** Input that never changes, so it is not hashed. */
   readonly room: RoomSpec;
   readonly hero: HeroSpec;
+  /** What follows from `hero`: your four attacks, from 4 on those of the boons (`boon-moves.ts`). */
+  readonly attacks: readonly RiftMove[];
+  /** What your boons, sets and items are worth, 0 = you do not have it (`gifts.ts`). */
+  readonly gift: Int32Array;
   /** Luck of the fight; its state is copied to `rngFight` each tick. */
   readonly rng: SeededRng;
   /** What happened in the last tick, for picture and sound; not hashed. */
@@ -110,6 +116,8 @@ export function worldOver(m: Int32Array, room: RoomSpec, hero: HeroSpec, rng: Se
     area: columns(m, AREA, AREA_AT, AREA_CAP),
     room,
     hero,
+    attacks: attacksOf(hero),
+    gift: giftsOf(hero.mods),
     rng,
     ev: new Int32Array(EVENT_CAP * EVENT_SIZE),
     evN: 0,

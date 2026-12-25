@@ -1,14 +1,15 @@
 /** The simulation of one room: create a world, give it one input per tick, read the result. */
-import { SeededRng } from '../../core/utils/rng';
 import { moveFoes, runAttackTimers, runFoes } from './ai';
 import { runAreas } from './areas';
 import { runAttacks } from './attack';
 import { separateFoes } from './collide';
 import { EV, YOU, emit } from './events';
 import { ROOM_MAX, TILE, idiv } from './fixed';
+import { runGifts, saveHero } from './gift-ticks';
 import { moveHero, runHeroTimers, steerHero } from './hero';
 import { readInput } from './input';
 import { H, WORLD_SIZE, worldOver, type World } from './layout';
+import { FightLuck } from './luck';
 import { runShots } from './shots';
 import { endHeroStatuses, runFoeTimers, runLosses } from './status';
 import type { HeroSpec, Outcome, RoomSpec } from './types';
@@ -31,7 +32,7 @@ export function tileCentre(tile: number): number {
 /** `seed` is the seed of the run; the luck of this fight is a stream of its own per room. */
 export function createWorld(room: RoomSpec, hero: HeroSpec, seed: string): World {
   checkRoom(room);
-  const rng = new SeededRng(`${seed}:fight:${room.room}`);
+  const rng = new FightLuck(`${seed}:fight:${room.room}`);
   const w = worldOver(new Int32Array(WORLD_SIZE), room, hero, rng);
   const { h } = w;
   h[H.maxHp] = idiv(hero.stats.hp * hero.mods.hpPct, 100);
@@ -76,6 +77,7 @@ export function stepWorld(w: World, input: number): void {
   // Hero.
   steerHero(w, input);
   runAttacks(w, input);
+  runGifts(w);
 
   runFoes(w);
 
@@ -90,6 +92,8 @@ export function stepWorld(w: World, input: number): void {
   runLosses(w);
 
   const isThatAll = runWaves(w);
+
+  if (h[H.hp] === 0) saveHero(w);
 
   // Whoever falls together with the last foe is down.
   if (h[H.hp] === 0) {
@@ -115,7 +119,7 @@ function rememberPlaces({ h, foe, shot }: World): void {
 
 /** An independent copy: both go on alike when they get the same input. */
 export function cloneWorld(w: World): World {
-  const copy = worldOver(w.m.slice(), w.room, w.hero, SeededRng.restore(w.rng.snapshot));
+  const copy = worldOver(w.m.slice(), w.room, w.hero, FightLuck.restore(w.rng.snapshot));
   copy.ev.set(w.ev);
   copy.evN = w.evN;
   return copy;

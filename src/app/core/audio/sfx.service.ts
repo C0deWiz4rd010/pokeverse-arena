@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { impactVoice, type VoiceSpec } from '../../game/battle/impact-voice';
+import { impactVoice, type VoiceLayer, type VoiceSpec } from '../../game/battle/impact-voice';
 import { safeGet, safeSet } from '../storage/safe-storage';
 
 export type SfxName =
@@ -41,7 +41,7 @@ export class SfxService {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
-  private readonly last = new Map<SfxName | 'impact', number>();
+  private readonly last = new Map<string, number>();
 
   setMuted(on: boolean): void {
     this.muted.set(on);
@@ -66,10 +66,18 @@ export class SfxService {
 
   /** The sound of one battle hit, coloured by the move's type and how hard it landed. */
   impact(spec: VoiceSpec): void {
-    const ctx = this.ready('impact');
+    this.layered('impact', impactVoice(spec));
+  }
+
+  /**
+   * A sound that only one page needs: it brings the layers along, so they do not make the start of
+   * the app any larger. `key` names the sound for the gap between two of the same.
+   */
+  layered(key: string, layers: readonly VoiceLayer[]): void {
+    const ctx = this.ready(key);
     if (!ctx) return;
     const t = ctx.currentTime;
-    for (const l of impactVoice(spec)) {
+    for (const l of layers) {
       if (l.kind === 'tone') this.tone(t + l.at, l.from, l.dur, l.wave, l.gain, l.to);
       else this.puff(t + l.at, l.dur, l.from, l.gain, l.to);
     }
@@ -216,7 +224,7 @@ export class SfxService {
   /* --------------------------------------------------------------- synth */
 
   /** The running context if `key` may sound now: not muted, visible, and not just played. */
-  private ready(key: SfxName | 'impact'): AudioContext | null {
+  private ready(key: string): AudioContext | null {
     if (this.muted() || this.volume() <= 0 || typeof document === 'undefined' || document.hidden)
       return null;
     const now = performance.now();

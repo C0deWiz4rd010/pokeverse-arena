@@ -6,6 +6,7 @@ import { isBoss, typeOfCode } from './codes';
 import { foeSheet, isImmune } from './damage';
 import { EV, STATUS, YOU, emit } from './events';
 import { idiv } from './fixed';
+import { GIFT } from './gifts';
 import { loseFoeHp, loseHeroHp } from './health';
 import { FOE_CAP, H, type World } from './layout';
 import type { AilmentId } from './types';
@@ -60,7 +61,7 @@ function start(w: World, timer: Int32Array, i: number, ticks: number, status: nu
 
 export function burnFoe(w: World, i: number): void {
   if (foeSheet(w.foe.species[i]!).noBurn) return;
-  start(w, w.foe.burnT, i, BURN_TICKS, STATUS.burn);
+  start(w, w.foe.burnT, i, BURN_TICKS * Math.max(1, w.gift[GIFT.fire2]!), STATUS.burn);
 }
 
 /** Toxic is stronger than poison and stays until both are over. */
@@ -88,9 +89,11 @@ export function slowFoe(w: World, i: number, pct: number, ticks: number, status:
   start(w, foe.slowT, i, lasting(ticks), status);
 }
 
-function paralyseFoe(w: World, i: number): void {
-  if (foeSheet(w.foe.species[i]!).noParalysis) return;
+/** Returns whether this species can get it. */
+export function paralyseFoe(w: World, i: number): boolean {
+  if (foeSheet(w.foe.species[i]!).noParalysis) return false;
   slowFoe(w, i, PARALYSIS_PCT, PARALYSIS_TICKS, STATUS.paralysis);
+  return true;
 }
 
 /** `chills` at once: the third one within the time freezes. */
@@ -99,7 +102,8 @@ export function chillFoe(w: World, i: number, chills: number): void {
   if (foeSheet(foe.species[i]!).noFreeze) return;
   foe.chill[i] = Math.min(CHILLS, foe.chill[i]! + chills);
   foe.chillT[i] = lasting(CHILL_TICKS);
-  if (foe.chill[i] === CHILLS && stopFoe(w, i, foe.freezeT, FREEZE_TICKS, STATUS.freeze)) {
+  const ticks = FREEZE_TICKS + w.gift[GIFT.ice2]!;
+  if (foe.chill[i] === CHILLS && stopFoe(w, i, foe.freezeT, ticks, STATUS.freeze)) {
     foe.chill[i] = foe.chillT[i] = 0;
   }
 }
@@ -132,6 +136,11 @@ export function isStopped({ foe }: World, i: number): boolean {
   return foe.freezeT[i]! > 0 || foe.stunT[i]! > 0 || foe.sleepT[i]! > 0;
 }
 
+/** Slowed, chilled or stopped: what the Ice boon hits harder. */
+export function isHampered(w: World, i: number): boolean {
+  return w.foe.slowT[i]! > 0 || w.foe.chillT[i]! > 0 || isStopped(w, i);
+}
+
 /** Bosses keep their head. */
 export function confuseFoe(w: World, i: number): void {
   if (isBoss(w.foe.kind[i]!)) return;
@@ -155,7 +164,8 @@ export function afflictFoe(w: World, i: number, ailment: AilmentId): void {
     case 'toxic':
       return poisonFoe(w, i, ailment === 'toxic');
     case 'paralysis':
-      return paralyseFoe(w, i);
+      paralyseFoe(w, i);
+      return;
     case 'freeze':
       return chillFoe(w, i, CHILLS);
     case 'sleep':
@@ -303,7 +313,7 @@ export function runLosses(w: World): void {
     const boss = isBoss(foe.kind[i]!) ? BOSS_PART : 1;
     const poison = foe.toxic[i] ? TOXIC_PART : LOSS_PART;
     let loss = 0;
-    if (foe.burnT[i]! > 0) loss += lossOf(foe.maxHp[i]!, LOSS_PART * boss);
+    if (foe.burnT[i]! > 0) loss += burnOf(w, i, lossOf(foe.maxHp[i]!, LOSS_PART * boss));
     if (foe.poisonT[i]! > 0) loss += lossOf(foe.maxHp[i]!, poison * boss);
     if (loss === 0) continue;
     emit(w, EV.loss, i, loss);
@@ -316,6 +326,20 @@ export function runLosses(w: World): void {
   if (loss === 0) return;
   emit(w, EV.loss, YOU, loss);
   loseHeroHp(w, loss);
+}
+
+/** After so many losses the fractions of {@link burnOf} begin again. */
+const HUNDREDTHS = 100;
+
+/**
+ * What a burn takes from foe `i` this time, if it takes `loss` without a boon. A Fire boon makes it
+ * more, and most foes lose only 1 or 2 HP at once: rounded each time, nothing of the boon would be
+ * left. So the hundredths are spread over the losses, which are numbered by the clock.
+ */
+function burnOf({ h, gift }: World, i: number, loss: number): number {
+  const each = loss * (100 + gift[GIFT['fire-first']]!);
+  const n = idiv(h[H.tick]! + i, LOSS_EVERY) % HUNDREDTHS;
+  return idiv((n + 1) * each, 100) - idiv(n * each, 100);
 }
 
 function lossOf(maxHp: number, part: number): number {

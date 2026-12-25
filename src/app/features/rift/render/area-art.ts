@@ -2,7 +2,7 @@
  * The picture of one attack area: what it covers, its rim and the filling that grows until the hit.
  * Drawn once per size, so that lines keep their width, and used as textures from then on.
  */
-import { AREA_SHAPE, OWNER } from '../../../game/rift/codes';
+import { AREA_SHAPE } from '../../../game/rift/codes';
 import { ART_PX, TURN } from '../../../game/rift/fixed';
 import type { Pixi, PTexture } from '../../rpg/overworld/pixi-types';
 import { SheetTextures, newCanvas } from './sheet-textures';
@@ -13,6 +13,9 @@ const DETAIL = 2;
 const EDGE = 5;
 /** A ring cannot grow by stretching, so it gets this many pictures. */
 const RING_STEPS = 5;
+
+/** Whose area it is: an attack of the foes, one of yours, or something that one of your boons does. */
+export const LOOK = { foe: 0, yours: 1, boon: 2 } as const;
 
 export interface AreaArt {
   readonly base: PTexture;
@@ -25,6 +28,8 @@ export interface AreaArt {
   /** Which way the filling is stretched. */
   readonly growX: boolean;
   readonly growY: boolean;
+  /** Size of the filling in the beginning; it is 1 in the end. */
+  readonly growFrom: number;
   /** World size of one canvas pixel. */
   readonly scale: number;
   destroy(): void;
@@ -64,11 +69,15 @@ function hatch(g: CanvasRenderingContext2D, size: number): void {
   g.stroke();
 }
 
-function dots(g: CanvasRenderingContext2D, size: number): void {
-  g.fillStyle = 'rgba(225, 245, 255, 0.6)';
+function dots(g: CanvasRenderingContext2D, size: number, color: string): void {
+  g.fillStyle = color;
   for (let y = -size, row = 0; y < size; y += 10, row++)
     for (let x = -size + (row % 2) * 6; x < size; x += 12) g.fillRect(x - 1, y - 1, 3, 3);
 }
+
+/** By look: what the area covers, and what fills it. A boon is filled with dots instead. */
+const COVER = ['rgba(255, 84, 40, 0.3)', 'rgba(150, 215, 255, 0.24)', 'rgba(150, 215, 255, 0.16)'];
+const FILLING = ['rgba(255, 70, 26, 0.62)', 'rgba(150, 215, 255, 0.4)'];
 
 function drawRim(g: CanvasRenderingContext2D, path: Path2D, foe: boolean): void {
   g.lineCap = g.lineJoin = 'round';
@@ -84,11 +93,12 @@ function drawRim(g: CanvasRenderingContext2D, path: Path2D, foe: boolean): void 
 export function drawArea(
   PIXI: Pixi,
   shape: number,
-  owner: number,
+  look: number,
   aUnits: number,
   bUnits: number,
 ): AreaArt {
-  const foe = owner === OWNER.foe;
+  const foe = look === LOOK.foe;
+  const boon = look === LOOK.boon;
   const a = (aUnits / ART_PX) * DETAIL;
   const b = shape === AREA_SHAPE.cone ? bUnits : (bUnits / ART_PX) * DETAIL;
   const forward = shape === AREA_SHAPE.lane || (shape === AREA_SHAPE.cone && b <= TURN / 4);
@@ -108,18 +118,25 @@ export function drawArea(
   at(0, () => {
     g.save();
     g.clip(whole, 'evenodd');
-    g.fillStyle = foe ? 'rgba(255, 84, 40, 0.3)' : 'rgba(150, 215, 255, 0.24)';
+    g.fillStyle = COVER[look]!;
     g.fillRect(-back, -side, back + a, 2 * side);
     if (foe) hatch(g, a + side);
-    else dots(g, a + side);
+    else if (!boon) dots(g, a + side, 'rgba(225, 245, 255, 0.6)');
     g.restore();
     drawRim(g, whole, foe);
   });
   at(1, () => drawRim(g, whole, foe));
   for (let step = 0; step < steps; step++) {
     at(2 + step, () => {
-      g.fillStyle = foe ? 'rgba(255, 70, 26, 0.62)' : 'rgba(150, 215, 255, 0.4)';
-      g.fill(outline(shape, a, b, (step + 1) / steps), 'evenodd');
+      const filling = outline(shape, a, b, (step + 1) / steps);
+      if (boon) {
+        // Only the dots, in white: their colour comes with the type.
+        g.clip(filling, 'evenodd');
+        dots(g, a + side, '#ffffff');
+        return;
+      }
+      g.fillStyle = FILLING[look]!;
+      g.fill(filling, 'evenodd');
     });
   }
   const sheet = new SheetTextures(PIXI, canvas, 'linear');
@@ -132,6 +149,7 @@ export function drawArea(
     anchorY: 0.5,
     growX: steps === 1,
     growY: steps === 1 && shape !== AREA_SHAPE.lane,
+    growFrom: 0,
     scale: 1 / DETAIL,
     destroy: () => sheet.destroy(),
   };

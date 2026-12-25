@@ -216,6 +216,8 @@ describe('RiftHudComponent', () => {
     expect([tap({ clientX: 300 }), pauses]).toEqual([false, 1]);
     // Everything else clicks by itself.
     expect([tap({ pointerType: 'mouse' }), pauses]).toEqual([false, 1]);
+    // It went down somewhere else, before there was a button here.
+    expect([tap({ pointerId: 3 }), pauses]).toEqual([false, 1]);
   });
 });
 
@@ -261,9 +263,13 @@ describe('RiftPauseComponent', () => {
     fixture.componentRef.setInput('mode', 'touch');
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    pointer(el.querySelector('button')!, 'pointerup', { pointerId: 2 });
+    const tap = (selector: string) => {
+      for (const type of ['pointerdown', 'pointerup'])
+        pointer(el.querySelector(selector)!, type, { pointerId: 2 });
+    };
+    tap('button');
     expect(count).toBe(1);
-    pointer(el.querySelector('a')!, 'pointerup', { pointerId: 2 });
+    tap('a');
     await fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/play');
   });

@@ -15,7 +15,8 @@
  */
 import { SeededRng } from '../app/core/utils/rng';
 import { encodeInput, type InputLog } from '../app/game/rift/input';
-import type { HeroSpec, Mods, RiftMove, RoomSpec } from '../app/game/rift/types';
+import { NO_MODS } from '../app/game/rift/mods';
+import type { HeroSpec, RiftMove, RoomSpec } from '../app/game/rift/types';
 import {
   KIND,
   addFoe,
@@ -78,19 +79,6 @@ export function emptyRoom(w: number, h: number): RoomSpec {
   const row = `#${'.'.repeat(w - 2)}#`;
   return roomFrom([edge, ...Array.from({ length: h - 2 }, () => row), edge]);
 }
-
-const NO_MODS: Mods = {
-  boons: {},
-  sets: {},
-  items: [],
-  hpPct: 100,
-  damagePct: 100,
-  cooldownPct: 100,
-  areaPct: 100,
-  takenPct: 100,
-  healPct: 100,
-  critPct: 100,
-};
 
 const move = (slug: string, over: Partial<RiftMove> = {}): RiftMove => ({
   slug,

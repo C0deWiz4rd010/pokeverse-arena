@@ -267,6 +267,24 @@ describe('SfxService with a fake WebAudio context', () => {
     expect(ctx().oscillators.length + ctx().sources.length).toBe(nodes);
   });
 
+  it('plays the layers a page brings along, with a gap of their own per key', () => {
+    const layers = [
+      { kind: 'tone', wave: 'sine', from: 500, to: 700, at: 0.1, dur: 0.2, gain: 0.1 },
+      { kind: 'noise', from: 900, at: 0, dur: 0.1, gain: 0.1 },
+    ] as const;
+    clock += 200;
+    sfx.layered('a', layers);
+    sfx.layered('a', layers);
+    expect([ctx().oscillators.length, ctx().sources.length]).toEqual([1, 1]);
+    expect(ctx().oscillators[0]!.start).toHaveBeenCalledWith(1.1);
+    sfx.layered('b', layers);
+    expect(ctx().oscillators).toHaveLength(2);
+    sfx.setMuted(true);
+    clock += 200;
+    sfx.layered('a', layers);
+    expect(ctx().oscillators).toHaveLength(2);
+  });
+
   it('creates nothing for a hit while muted', () => {
     sfx.setMuted(true);
     sfx.impact(hit);

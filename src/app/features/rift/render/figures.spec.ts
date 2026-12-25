@@ -1,85 +1,58 @@
-import { H, KIND, addFoe, type World } from '../../../game/rift/world';
-import type { Pixi, PContainer, PSprite, PTexture } from '../../rpg/overworld/pixi-types';
+import { ELITE } from '../../../game/rift/codes';
+import { FOE_CAP, H, KIND, addFoe, type World } from '../../../game/rift/world';
 import { demoWorld } from '../demo';
-import type { EffectSheet } from './effect-sheet';
+import { BAR_CUT } from './effect-sheet';
 import type { FigureAtlas } from './figure-atlas';
 import { Figures } from './figures';
-import { PARKED, type Frame } from './frame';
+import type { Frame } from './frame';
+import { Moments } from './moments';
 import type { Numbers } from './numbers';
+import { FakeLayer, asContainer, fakePixi, fakeSheet } from './pixi-fake';
 import type { Puffs } from './puffs';
 
-/** As much of the drawing library as places sprites. */
-class Point {
-  x = 0;
-  y = 0;
-  set(x: number, y = x): void {
-    this.x = x;
-    this.y = y;
-  }
-  copyFrom({ x, y }: Point): void {
-    this.set(x, y);
-  }
-}
-class Sprite {
-  readonly anchor = new Point();
-  readonly scale = new Point();
-  readonly position = new Point();
-  alpha = 1;
-  rotation = 0;
-  constructor(public texture: unknown) {}
-  get x(): number {
-    return this.position.x;
-  }
-}
-class Layer {
-  readonly children: Sprite[] = [];
-  addChild(s: Sprite): Sprite {
-    this.children.push(s);
-    return s;
-  }
-}
-
-const texture = (name: string) => name as unknown as PTexture;
 const HERO_BODY = { width: 48, height: 48, name: 'hero' };
 
 describe('Figures', () => {
   function setUp() {
     const layers = {
-      shadows: new Layer(),
-      bodies: new Layer(),
-      front: new Layer(),
-      signs: new Layer(),
-      top: new Layer(),
+      shadows: new FakeLayer(),
+      bodies: new FakeLayer(),
+      front: new FakeLayer(),
+      signs: new FakeLayer(),
+      top: new FakeLayer(),
     };
-    const sheet = {
-      shadow: texture('shadow'),
-      alert: texture('alert'),
-      heroSpot: texture('spot'),
-      heroFront: texture('rim'),
-      heroArrow: texture('arrow'),
-      signs: Array.from({ length: 10 }, () => texture('sign')),
-    } as unknown as EffectSheet;
+    const show = vi.fn<Numbers['show']>();
+    const sheet = fakeSheet();
     const figures = new Figures(
-      { Sprite, Texture: { EMPTY: 'empty' } } as unknown as Pixi,
-      layers as unknown as Record<keyof typeof layers, PContainer>,
+      fakePixi,
+      {
+        shadows: asContainer(layers.shadows),
+        bodies: asContainer(layers.bodies),
+        front: asContainer(layers.front),
+        signs: asContainer(layers.signs),
+        top: asContainer(layers.top),
+      },
       sheet,
-      { show: () => {} } as unknown as Numbers,
+      { show } as unknown as Numbers,
       { burst: () => {} } as unknown as Puffs,
     );
+    const effects = asContainer(new FakeLayer());
+    const moments = new Moments(fakePixi, { effects, top: effects }, sheet);
     const known = new Map<number, object>([[25, HERO_BODY]]);
     figures.atlas = {
       get: (id: number) => {
         const body = known.get(id) ?? { width: 96, height: 96, name: 'foe' };
-        return { body, white: body, standIn: false };
+        return { body, white: 'white', standIn: false };
       },
     } as unknown as FigureAtlas;
-    return { figures, layers };
+    const aiming = new Int16Array(FOE_CAP);
+    const draw = (w: World, { calm = false, dt = 16 } = {}) => {
+      const frame: Frame = { dt, alpha: 1, scale: 2, calm };
+      figures.draw(w, frame, aiming, moments, true, false);
+      moments.draw(frame, 0, 0);
+    };
+    return { figures, layers, show, moments, aiming, draw };
   }
-
-  const frame = (calm: boolean): Frame => ({ dt: 16, alpha: 1, scale: 2, calm });
-  const draw = (figures: Figures, w: World, calm = false) =>
-    figures.draw(w, frame(calm), new Int16Array(96), false, false);
-  const seen = (layer: Layer) => layer.children.filter((s) => s.x !== PARKED);
 
   /** You behind a boss. */
   function behindBoss(): World {
@@ -89,37 +62,160 @@ describe('Figures', () => {
   }
 
   it.each([false, true])('shows you over whoever stands in front of you, calm: %s', (calm) => {
-    const { figures, layers } = setUp();
-    draw(figures, behindBoss(), calm);
-    const bodies = seen(layers.bodies);
+    const { layers, draw } = setUp();
+    draw(behindBoss(), { calm });
+    const bodies = layers.bodies.seen;
     // The boss covers you in the crowd ...
     expect(bodies.map((s) => (s.texture as { name: string }).name)).toEqual(['hero', 'foe']);
     // ... so you and your rim are there again above it, in the very same place.
-    const [again, rim] = seen(layers.front);
+    const [again, rim] = layers.front.seen;
     expect(again!.texture).toBe(HERO_BODY);
     expect(again!.position).toEqual(bodies[0]!.position);
     expect(again!.scale).toEqual(bodies[0]!.scale);
     expect(again!.alpha).toBeLessThan(1);
     expect(rim!.texture).toBe('rim');
-    expect(rim!.position).toEqual(seen(layers.shadows)[0]!.position);
+    expect(rim!.position).toEqual(layers.shadows.seen[0]!.position);
   });
 
   it('marks you with an arrow over your head that nobody else has', () => {
-    const { figures, layers } = setUp();
-    draw(figures, behindBoss());
-    const [arrow, ...more] = seen(layers.top);
+    const { layers, draw } = setUp();
+    draw(behindBoss());
+    const [arrow, ...more] = layers.top.seen;
     expect(more).toEqual([]);
     expect(arrow!.texture).toBe('arrow');
-    expect(arrow!.x).toBe(seen(layers.bodies)[0]!.x);
-    expect(arrow!.position.y).toBeLessThan(seen(layers.bodies)[0]!.position.y - 20);
+    expect(arrow!.x).toBe(layers.bodies.seen[0]!.x);
+    expect(arrow!.y).toBeLessThan(layers.bodies.seen[0]!.y - 20);
   });
 
   it('shows nothing of you while there is no picture of you', () => {
-    const { figures, layers } = setUp();
-    draw(figures, behindBoss());
+    const { figures, layers, draw } = setUp();
+    draw(behindBoss());
     figures.atlas = { get: () => undefined } as unknown as FigureAtlas;
-    draw(figures, behindBoss());
-    const all: PSprite[] = Object.values(layers).flatMap(seen) as unknown as PSprite[];
-    expect(all).toEqual([]);
+    draw(behindBoss());
+    expect(Object.values(layers).flatMap((layer) => layer.seen)).toEqual([]);
+  });
+
+  /** One foe beside you; it stands first in the pile. */
+  function withFoe(elite: number, shield = 0): World {
+    const w = demoWorld(0, 0);
+    addFoe(w, KIND.guard, 74, w.h[H.x]! + 2048, w.h[H.y]!, 200);
+    w.foe.elite[0] = elite;
+    w.foe.shield[0] = shield;
+    return w;
+  }
+
+  it('makes an elite larger and gives every sort a sign of its own, with its HP', () => {
+    const plain = setUp();
+    plain.draw(withFoe(0));
+    expect(plain.layers.signs.seen).toEqual([]);
+    const size = plain.layers.bodies.seen[0]!.scale.y;
+    const signs = Object.values(ELITE).map((elite) => {
+      const { layers, draw } = setUp();
+      draw(withFoe(elite));
+      expect(layers.bodies.seen[0]!.scale.y).toBeGreaterThan(size);
+      return layers.signs.names;
+    });
+    expect(signs).toEqual([1, 2, 3].map((n) => ['bar', 'bar', `elite ${n}`]));
+  });
+
+  it('shrinks the shield of an elite with every hit and takes it away when it breaks', () => {
+    const { layers, draw } = setUp();
+    const w = withFoe(ELITE.shield, 60);
+    /** The second of each pair of bars is the filled one; the shield comes first. */
+    const bars = () => {
+      draw(w);
+      return layers.signs.seen.filter((s) => s.texture === 'bar').map((s) => s.scale.x);
+    };
+    expect(bars()).toHaveLength(4);
+    expect(layers.signs.names).toContain('bubble');
+    const [, whole, , hp] = bars();
+    // Both are full, whatever they are worth.
+    expect(whole).toBeCloseTo(hp!);
+    w.foe.shield[0] = 30;
+    expect(bars()[1]).toBeCloseTo(whole! / 2);
+    w.foe.shield[0] = 0;
+    w.foe.hp[0] = 100;
+    expect(bars()).toHaveLength(2);
+    expect(bars()[1]).toBeCloseTo(hp! / 2);
+    expect(layers.signs.names).not.toContain('bubble');
+    w.foe.kind[0] = 0;
+    draw(w);
+    expect(layers.signs.seen).toEqual([]);
+  });
+
+  it('takes the shield of an elite in a new room for a full one', () => {
+    const { figures, layers, draw } = setUp();
+    const shield = () => layers.signs.seen.filter((s) => s.texture === 'bar')[1]!.scale.x;
+    const before = withFoe(ELITE.shield, 600);
+    draw(before);
+    const full = shield();
+    // The same place and the same number, but somebody else.
+    const after = withFoe(ELITE.shield, 200);
+    expect(after.foe.id[0]).toBe(before.foe.id[0]);
+    figures.clear();
+    expect(layers.signs.seen).toEqual([]);
+    draw(after);
+    expect(shield()).toBeCloseTo(full);
+  });
+
+  it('shows a hit on the front of a guard and on a shield in smaller numbers', () => {
+    const { draw, show, moments } = setUp();
+    const w = withFoe(0);
+    draw(w);
+    const hit = (hp: number) => {
+      show.mockClear();
+      w.foe.hp[0] = hp;
+      draw(w);
+      return show.mock.calls.map(([, , amount, yours, small]) => [amount, yours, small]);
+    };
+    expect(hit(180)).toEqual([[20, false, false]]);
+    moments.guarded[0] = 1;
+    expect(hit(172)).toEqual([[8, false, true]]);
+    moments.blocked[0] = 15;
+    expect(hit(172)).toEqual([[15, false, true]]);
+    expect(hit(172)).toEqual([]);
+  });
+
+  it('never flashes more than three times a second, and not at all in calm motion', () => {
+    for (const calm of [false, true]) {
+      const { layers, draw } = setUp();
+      const w = withFoe(0);
+      draw(w);
+      let flashes = 0;
+      let white = false;
+      // A hit in every picture, for two seconds.
+      for (let ms = 0; ms < 2000; ms += 20) {
+        w.foe.hp[0] = w.foe.hp[0]! - 1;
+        draw(w, { calm, dt: 20 });
+        const now = layers.bodies.seen[0]!.texture === 'white';
+        if (now && !white) flashes++;
+        white = now;
+      }
+      if (calm) expect(flashes).toBe(0);
+      else expect(flashes).toBeGreaterThan(3);
+      expect(flashes).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it('lets the "!" start large over whoever has just announced an attack', () => {
+    const { layers, draw, moments, aiming } = setUp();
+    const w = withFoe(ELITE.swift);
+    aiming[0] = 1;
+    moments.warned[0] = 0;
+    const alert = () => layers.signs.seen.find((s) => s.texture === 'alert')!;
+    draw(w, { calm: true });
+    const usual = alert().scale.x;
+    moments.warned[0] = 0;
+    draw(w);
+    expect(alert().scale.x).toBeGreaterThan(usual * 1.3);
+    for (let n = 0; n < 20; n++) draw(w);
+    expect(alert().scale.x).toBe(usual);
+    // Beside the marks of an elite, not on them and not higher than usual.
+    const back = layers.signs.seen.find((s) => s.texture === 'bar')!;
+    expect(alert().x).toBeGreaterThan(back.x + back.scale.x * BAR_CUT + 3);
+    expect(alert().y).toBe(layers.bodies.seen[0]!.y - 96 * layers.bodies.seen[0]!.scale.y - 5);
+    aiming[0] = 0;
+    draw(w);
+    expect(alert()).toBeUndefined();
   });
 });

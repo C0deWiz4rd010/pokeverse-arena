@@ -11,6 +11,8 @@ import { ELITE } from './codes';
 import { EV, YOU, emit } from './events';
 import { TILE } from './fixed';
 import { ARCHETYPES } from './foes';
+import { GIFT } from './gifts';
+import { addShield, shieldMost } from './health';
 import { H, KIND, type World } from './layout';
 import {
   countRifts,
@@ -89,6 +91,7 @@ function startWave(w: World): void {
   h[H.wavePoints] = points;
   h[H.pointsLeft] = h[H.pointsLeft]! + points;
   emit(w, EV.wave, YOU, h[H.wave]!);
+  addShield(w, w.gift[GIFT.rock2]!, shieldMost(w));
 }
 
 /** Opens the rift for the next foe of the wave, if there is room for it and a place away from you. */

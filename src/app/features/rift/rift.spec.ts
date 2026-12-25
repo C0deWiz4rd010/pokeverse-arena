@@ -1,15 +1,22 @@
+import type { Mock } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { SfxService } from '../../core/audio/sfx.service';
 import { OverlayService } from '../../core/ui/modal/overlay.service';
+import { PAGE_RELOAD } from '../../core/update/page-reload';
 import { TILE } from '../../game/rift/fixed';
-import { AREA_CAP, H, type World } from '../../game/rift/world';
+import { EV } from '../../game/rift/events';
+import { AREA_CAP, EVENT_SIZE, H, type World } from '../../game/rift/world';
 import { COUNT_FROM, COUNT_MS } from './controls/pause';
+import { LOAD_CARDS } from './offer/load-cards';
 import { RIFT_VIEWS, type RiftView, type RiftViewOptions } from './render/rift-view';
 import { RiftComponent } from './rift';
 
 /** A picture that shows nothing and tells what it was asked for. */
 class SilentView implements RiftView {
   readonly calls: string[] = [];
+  /** Codes of all events it was told. */
+  readonly events: number[] = [];
   world: World | null = null;
   fail = false;
   /** Mounting waits for this. */
@@ -26,6 +33,9 @@ class SilentView implements RiftView {
   }
   setRoom(): void {
     this.calls.push('room');
+  }
+  ticked(w: World): void {
+    for (let n = 0; n < w.evN; n++) this.events.push(w.ev[n * EVENT_SIZE]!);
   }
   draw(w: World): void {
     this.world = w;
@@ -100,19 +110,145 @@ describe('RiftComponent', () => {
   it('loads the picture, then runs the room', async () => {
     const { el, fixture } = await open();
     const [view] = views;
-    expect(view!.calls).toEqual(['mount', 'load 0 8', 'room']);
+    expect(view!.calls).toEqual(['mount', 'load 0 7', 'room']);
     expect(el.querySelector('.field')!.classList).not.toContain('hidden');
     expect(el.querySelector('h1')!.textContent).toBe('Rift Hunter');
     frame(0);
     frame(50);
     expect(view!.world!.h[H.tick]).toBe(3);
+    // The picture hears of every single tick, not only of the last one in a frame.
+    expect(view!.events).toContain(EV.wave);
     fixture.destroy();
   });
 
   it('takes the zone from the address and ignores nonsense', async () => {
     (await open({ zone: '2' })).fixture.destroy();
     (await open({ zone: 'x' })).fixture.destroy();
-    expect(views.map((view) => view.calls[1])).toEqual(['load 2 8', 'load 0 8']);
+    expect(views.map((view) => view.calls[1])).toEqual(['load 2 8', 'load 0 7']);
+  });
+
+  it('begins anew with everybody of the new zone when the address changes', async () => {
+    const { fixture, el, settle } = await open({ zone: '0' });
+    frame(0);
+    frame(50);
+    const [first] = views;
+    const before = first!.world!;
+    fixture.componentRef.setInput('zone', '1');
+    await settle();
+    expect(first!.calls.at(-1)).toBe('destroy');
+    expect(views).toHaveLength(2);
+    expect(views[1]!.calls).toEqual(['mount', 'load 1 8', 'room']);
+    frame(100);
+    frame(150);
+    expect(views[1]!.world!.room.zone).toBe(1);
+    expect(views[1]!.world!.h[H.tick]).toBe(3);
+    // Nobody plays the old one any more.
+    expect([first!.world, before.h[H.tick]]).toEqual([before, 3]);
+    fixture.componentRef.setInput('hero', '4');
+    await settle();
+    frame(200);
+    expect(views[2]!.world!.hero.species).toBe(4);
+    expect(el.querySelectorAll('.round')[1]!.getAttribute('aria-label')).toContain('Ember');
+    fixture.destroy();
+  });
+
+  it('follows the address to the cards and back, also out of the pause', async () => {
+    const { fixture, el, settle } = await open();
+    frame(0);
+    el.querySelector<HTMLElement>('.pause')!.click();
+    await settle();
+    fixture.componentRef.setInput('offer', 'start');
+    await settle();
+    await vi.waitFor(() => expect(el.querySelectorAll('pv-rift-offer .card')).toHaveLength(3));
+    expect(el.querySelector('[role="dialog"], pv-rift-hud')).toBeNull();
+    expect(TestBed.inject(OverlayService).anyOpen()).toBe(false);
+    expect(views[0]!.calls.at(-1)).toBe('destroy');
+    // Other cards take the focus like the first ones, and the page does not take it away again.
+    const text = () => el.querySelector('.cards')!.textContent;
+    const before = text();
+    fixture.componentRef.setInput('offer', 'boss');
+    await settle();
+    expect(text()).not.toBe(before);
+    expect(document.activeElement).toBe(el.querySelector('#rift-offer'));
+    fixture.componentRef.setInput('offer', undefined);
+    await settle();
+    expect(el.querySelector('pv-rift-offer')).toBeNull();
+    frame(1000);
+    frame(1050);
+    expect(views[1]!.world!.h[H.tick]).toBe(3);
+    fixture.destroy();
+  });
+
+  describe('when the code of the cards cannot be fetched', () => {
+    let load: Mock<() => Promise<unknown>>;
+    let reload: Mock<() => void>;
+    beforeEach(() => {
+      load = vi.fn(() => Promise.reject(new Error('Failed to fetch dynamically imported module')));
+      reload = vi.fn();
+      TestBed.overrideProvider(LOAD_CARDS, { useValue: load });
+      TestBed.overrideProvider(PAGE_RELOAD, { useValue: reload });
+    });
+    const again = (el: HTMLElement) =>
+      el.querySelector<HTMLButtonElement>('pv-state button')!.click();
+
+    it('says so, shows a way back and tries again', async () => {
+      const { el, fixture, settle } = await open({ offer: 'start' });
+      expect(el.querySelector('.state')!.getAttribute('role')).toBe('alert');
+      expect(el.querySelector('.state')!.textContent).toContain('The rift did not open');
+      expect(el.querySelector('a.to-play')!.getAttribute('href')).toBe('/play');
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+      load.mockResolvedValue(null);
+      again(el);
+      await settle();
+      await vi.waitFor(() => expect(el.querySelectorAll('pv-rift-offer .card')).toHaveLength(3));
+      expect(el.querySelector('pv-state')).toBeNull();
+      expect(reload).not.toHaveBeenCalled();
+      fixture.destroy();
+    });
+
+    it('loads the page anew if a new version has replaced it, but not without a net', async () => {
+      const net = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+      const { el, fixture, settle } = await open({ offer: 'start' });
+      again(el);
+      await settle();
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(reload).not.toHaveBeenCalled();
+      net.mockReturnValue(true);
+      again(el);
+      await settle();
+      expect(reload).toHaveBeenCalledTimes(1);
+      fixture.destroy();
+    });
+
+    it('shows that it is loading, and nothing of it once the page is somewhere else', async () => {
+      let no = () => {};
+      load.mockReturnValue(new Promise((_, reject) => (no = () => reject(new Error('no')))));
+      const { el, fixture, settle } = await open({ offer: 'start' });
+      expect(el.querySelector('pv-state')!.textContent).toContain('Opening the rift');
+      expect(el.querySelector('.leave')!.getAttribute('href')).toBe('/play');
+      fixture.componentRef.setInput('offer', undefined);
+      await settle();
+      no();
+      await settle();
+      expect(el.querySelector('pv-state')).toBeNull();
+      expect(views[0]!.calls).toContain('room');
+      fixture.destroy();
+    });
+  });
+
+  it('forgets a room that was still loading when the address changed', async () => {
+    let go = () => {};
+    door = new Promise((resolve) => (go = resolve));
+    const { fixture, settle } = await open();
+    door = Promise.resolve();
+    fixture.componentRef.setInput('zone', '2');
+    await settle();
+    go();
+    await settle();
+    expect(views.map((view) => view.calls.includes('room'))).toEqual([false, true]);
+    frame(0);
+    expect(views[1]!.world!.room.zone).toBe(2);
+    fixture.destroy();
   });
 
   it('plays a real Pokémon with its own attacks', async () => {
@@ -127,6 +263,23 @@ describe('RiftComponent', () => {
     expect(views[0]!.world!.hero.species).toBe(4);
     expect(await names('x')).toEqual(await names());
     expect(views[1]!.world!.hero.species).toBe(25);
+  });
+
+  it('takes a build from the address and ignores unknown ids', async () => {
+    const { fixture } = await open({ boons: 'fire-first,nope', items: 'life-orb,nope' });
+    frame(0);
+    const { mods } = views[0]!.world!.hero;
+    expect([mods.boons, mods.items]).toEqual([{ 'fire-first': 1 }, ['life-orb']]);
+    fixture.destroy();
+  });
+
+  it('plays what there is to hear through the sound of the app', async () => {
+    const layered = vi.spyOn(TestBed.inject(SfxService), 'layered').mockReturnValue();
+    const { fixture } = await open();
+    frame(0);
+    frame(50);
+    expect(layered.mock.calls.map(([key]) => key)).toEqual(['rift-wave']);
+    fixture.destroy();
   });
 
   describe('pause', () => {
@@ -328,6 +481,8 @@ describe('RiftComponent', () => {
     expect(window.riftStats).toBeUndefined();
     plain.fixture.destroy();
     const { fixture } = await open({ probe: '1' });
+    // What moves the crowd comes in a chunk of its own.
+    await vi.waitFor(() => expect(views[1]!.calls).toContain('room'));
     for (let t = 0; t < 200; t++) frame(t * 17);
     const { foe, area } = views[1]!.world!;
     expect(foe.kind.filter(Boolean).length).toBe(80);
@@ -431,7 +586,7 @@ describe('RiftComponent', () => {
     expect(world.h[H.tick]).toBe(3);
     el.querySelector<HTMLButtonElement>('pv-state button')!.click();
     await settle();
-    expect(views[1]!.calls).toEqual(['mount', 'load 0 8', 'room']);
+    expect(views[1]!.calls).toEqual(['mount', 'load 0 7', 'room']);
     expect(el.querySelector('.banner')).toBeNull();
     frame(300);
     frame(350);

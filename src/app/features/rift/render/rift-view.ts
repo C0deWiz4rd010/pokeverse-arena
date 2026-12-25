@@ -11,6 +11,8 @@ export interface RiftView {
   /** The art of a zone and of everybody in it; never fails for a missing Pokémon picture. */
   load(zone: RoomSpec['zone'], species: readonly number[]): Promise<void>;
   setRoom(room: RoomSpec): void;
+  /** After every single tick, for what only its events tell. */
+  ticked(w: World): void;
   /** `alpha`: how far the time has come from the tick before the last (0) to the last one (1). */
   draw(w: World, alpha: number): void;
   resize(): void;

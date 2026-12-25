@@ -2,8 +2,16 @@
  * Your four attacks: when one starts, where it goes and what it puts into the room. You never aim:
  * the nearest foe in range is the target, and the way you walk says which one you mean.
  */
-import { BLOW_TICKS, claimArea } from './areas';
-import { AREA_SHAPE, OWNER, SHOT_KIND, typeCode } from './codes';
+import {
+  BLOW_TICKS,
+  PATCH_EVERY,
+  PATCH_RADIUS,
+  PATCH_TICKS,
+  placeAttack,
+  scaled,
+} from './area-pool';
+import { SLOTS, SOURCE } from './boon-moves';
+import { AREA_SHAPE, SHOT_KIND, typeCode } from './codes';
 import { FOE_RADIUS, HERO_RADIUS } from './collide';
 import { SHAPE_SHARE } from './damage';
 import { castEffect } from './effects';
@@ -11,12 +19,14 @@ import { EV, YOU, emit } from './events';
 import { TILE, along, cos256, headingOf, idiv, isqrt, sin256 } from './fixed';
 import { LENGTH_STEP, angleBetween, clearLength, forward, sideways } from './geometry';
 import { DASH_SPEED } from './hero';
+import { castGifts } from './gift-casts';
+import { GIFT } from './gifts';
 import { clearPress, isHeld, isMoving, isWaiting } from './input';
 import { FOE_CAP, H, type World } from './layout';
 import { SHOT_RANGE, fireShot, freeShots } from './shots';
 import type { MoveShape, RiftMove } from './types';
 
-export const SLOTS = 4;
+export { SLOTS };
 
 /* Sizes; angles in 1/256 turn. */
 const CONE_RADIUS = 2.5 * TILE;
@@ -27,10 +37,9 @@ const LANE_HALF = 410;
 const BLAST_RADIUS = 1.5 * TILE;
 const RING_RADIUS = 3 * TILE;
 const RING_HOLE = RING_RADIUS / 2;
-const PATCH_RADIUS = 1229;
-/** Five hits. A sixth would put Grass and Poison far above the other types, see `types-in-play.spec.ts`. */
-const PATCH_TICKS = 150;
-const PATCH_EVERY = 30;
+/** The patch of a Fire boon: small and gone after one pulse, because what counts is the burn. */
+const FIRE_RADIUS = 0.5 * TILE;
+const FIRE_TICKS = 30;
 const DASH_LENGTH = 2.5 * TILE;
 /** Between the shots of a fan. */
 const FAN_TURN = 10;
@@ -125,8 +134,8 @@ export function aimAt(w: World, range: number, walking: boolean): number {
 }
 
 /** Cones and rings start where you stand, so a bonus on their size carries them further. */
-function rangeOf(w: World, shape: MoveShape): number {
-  return shape === 'cone' || shape === 'ring' ? scaled(w, RANGE[shape]) : RANGE[shape];
+function rangeOf(w: World, slot: number, shape: MoveShape): number {
+  return shape === 'cone' || shape === 'ring' ? scaled(w, slot, RANGE[shape]) : RANGE[shape];
 }
 
 /* ----------------------------------------------------------------- release */
@@ -134,7 +143,7 @@ function rangeOf(w: World, shape: MoveShape): number {
 function release(w: World, slot: number, move: RiftMove, input: number): void {
   const { h, foe } = w;
   const walking = isMoving(input);
-  const target = aimAt(w, rangeOf(w, move.shape), walking);
+  const target = aimAt(w, rangeOf(w, slot, move.shape), walking);
   let heading = h[H.heading]!;
   if (target >= 0) {
     heading = headingOf(foe.x[target]! - h[H.x]!, foe.y[target]! - h[H.y]!);
@@ -143,6 +152,16 @@ function release(w: World, slot: number, move: RiftMove, input: number): void {
   }
   emit(w, EV.cast, YOU, slot);
   castEffect(w, move);
+  send(w, slot, move, heading, target);
+  castGifts(w, slot, heading);
+  if (slot > 0 && w.gift[GIFT['fire-others']]! > 0) {
+    const r = scaled(w, SOURCE.firePatch, FIRE_RADIUS);
+    drop(w, SOURCE.firePatch, target, heading, r, FIRE_TICKS, PATCH_EVERY);
+  }
+}
+
+/** Puts the attack into the room, by its shape. */
+function send(w: World, slot: number, move: RiftMove, heading: number, target: number): void {
   switch (move.shape) {
     case 'shot':
       return shoot(w, slot, SHOT_KIND.lead, heading, target);
@@ -151,26 +170,22 @@ function release(w: World, slot: number, move: RiftMove, input: number): void {
       shoot(w, slot, SHOT_KIND.side, heading - FAN_TURN, target);
       return shoot(w, slot, SHOT_KIND.side, heading + FAN_TURN, target);
     case 'cone':
-      return blow(w, slot, AREA_SHAPE.cone, heading, scaled(w, CONE_RADIUS), CONE_HALF);
+      return blow(w, slot, AREA_SHAPE.cone, heading, scaled(w, slot, CONE_RADIUS), CONE_HALF);
     case 'ring':
-      return blow(w, slot, AREA_SHAPE.ring, heading, scaled(w, RING_RADIUS), RING_HOLE);
+      return blow(w, slot, AREA_SHAPE.ring, heading, scaled(w, slot, RING_RADIUS), RING_HOLE);
     case 'lane': {
       const length = reachOf(w, heading, LANE_LENGTH, move);
-      return blow(w, slot, AREA_SHAPE.lane, heading, length, scaled(w, LANE_HALF));
+      return blow(w, slot, AREA_SHAPE.lane, heading, length, scaled(w, slot, LANE_HALF));
     }
     case 'dash':
       return dash(w, slot, heading, move);
     case 'blast':
-      return drop(w, slot, target, heading, scaled(w, BLAST_RADIUS), BLOW_TICKS, 0, move);
+      return drop(w, slot, target, heading, scaled(w, slot, BLAST_RADIUS), BLOW_TICKS, 0);
     case 'patch': {
-      const r = scaled(w, PATCH_RADIUS);
-      return drop(w, slot, target, heading, r, PATCH_TICKS, PATCH_EVERY, move);
+      const r = scaled(w, slot, PATCH_RADIUS);
+      return drop(w, slot, target, heading, r, PATCH_TICKS, PATCH_EVERY);
     }
   }
-}
-
-function scaled(w: World, length: number): number {
-  return idiv(length * w.hero.mods.areaPct, 100);
 }
 
 /** How far you can strike in a direction before a wall is in the way. */
@@ -188,54 +203,24 @@ function shoot(w: World, slot: number, kind: number, heading: number, target: nu
 
 /** An area that starts where you stand. */
 function blow(w: World, slot: number, shape: number, heading: number, a: number, b: number): void {
-  place(w, slot, shape, w.h[H.x]!, w.h[H.y]!, heading, a, b, BLOW_TICKS, 0);
+  placeAttack(w, slot, shape, w.h[H.x]!, w.h[H.y]!, heading, a, b, BLOW_TICKS, 0);
 }
 
 /** A circle on the target, or a little ahead of you. */
 function drop(
   w: World,
-  slot: number,
+  source: number,
   target: number,
   heading: number,
   r: number,
   active: number,
   every: number,
-  move: RiftMove,
 ): void {
   const { h, foe } = w;
-  const far = target < 0 ? reachOf(w, heading, THROW, move) : 0;
+  const far = target < 0 ? reachOf(w, heading, THROW, w.attacks[source]!) : 0;
   const x = target < 0 ? h[H.x]! + along(far, cos256(heading)) : foe.x[target]!;
   const y = target < 0 ? h[H.y]! + along(far, sin256(heading)) : foe.y[target]!;
-  place(w, slot, AREA_SHAPE.circle, x, y, heading, r, 0, active, every);
-}
-
-function place(
-  w: World,
-  slot: number,
-  shape: number,
-  x: number,
-  y: number,
-  heading: number,
-  a: number,
-  b: number,
-  active: number,
-  every: number,
-): void {
-  const { area, hero } = w;
-  const i = claimArea(w, shape);
-  if (i < 0) return;
-  const move = hero.moves[slot]!;
-  area.owner[i] = OWNER.hero;
-  area.source[i] = slot;
-  area.x[i] = x;
-  area.y[i] = y;
-  area.heading[i] = heading & 255;
-  area.a[i] = a;
-  area.b[i] = b;
-  area.active[i] = active;
-  area.every[i] = every;
-  area.power[i] = SHAPE_SHARE[move.shape];
-  area.type[i] = typeCode(move.type);
+  placeAttack(w, source, AREA_SHAPE.circle, x, y, heading, r, 0, active, every);
 }
 
 /* -------------------------------------------------------------------- dash */
@@ -250,7 +235,7 @@ function dash(w: World, slot: number, heading: number, move: RiftMove): void {
   const way = move.type === 'flying' ? free : freeWay(w, heading, free);
   // The next full step after your front, so that the lane surely reaches the foe that stops you.
   const length = Math.min(free, (idiv(way + HERO_RADIUS, LENGTH_STEP) + 1) * LENGTH_STEP);
-  blow(w, slot, AREA_SHAPE.lane, heading, length, scaled(w, LANE_HALF));
+  blow(w, slot, AREA_SHAPE.lane, heading, length, scaled(w, slot, LANE_HALF));
   h[H.moveH] = heading & 255;
   h[H.dashT] = idiv(way, DASH_SPEED);
 }

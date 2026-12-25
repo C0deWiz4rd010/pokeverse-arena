@@ -2,6 +2,7 @@
  * Everything that flies. A shot moves less per tick than the smallest target is wide, so it is
  * enough to look where it is after each step.
  */
+import { areaPctOf } from './area-pool';
 import { startFoeArea } from './areas';
 import { AREA_SHAPE, OWNER, SHOT_KIND, typeCode } from './codes';
 import { FOE_RADIUS, HERO_RADIUS } from './collide';
@@ -72,7 +73,7 @@ export function fireShot(
   pierce: number,
 ): void {
   const { h, shot, hero } = w;
-  const r = idiv(SHOT_RADIUS * hero.mods.areaPct, 100);
+  const r = idiv(SHOT_RADIUS * areaPctOf(w, slot), 100);
   const i = launch(w, kind, h[H.x]!, h[H.y]!, heading, SHOT_SPEED, r, SHOT_RANGE);
   if (i < 0) return;
   shot.owner[i] = OWNER.hero;

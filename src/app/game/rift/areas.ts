@@ -3,13 +3,14 @@
  * attacks of the foes. An area is its picture and its hit test in one, so what you see is what is hit.
  *
  * - **Yours** hit from the tick they appear and stay for a moment. Whoever is in them or gets into
- *   them is hit once; a patch hits anew every `every` ticks. `source` = attack 0–3, `power` = share of
- *   its damage in thousandths.
+ *   them is hit once; a patch hits anew every `every` ticks. `source` = attack 0–3 or that of a boon
+ *   (`boon-moves.ts`), `power` = share of its damage in thousandths.
  * - **Theirs** first wind up. In the tick the warning ends, whoever stands in it is hit, and only
  *   then: the picture stays a moment longer, but nobody is hurt by walking into something that is
  *   over. `source` = index of the foe, `power` = power of the attack; 0 only shows where it aims.
  *   `hit0` = the tick in which it started, because marks are only needed for foes.
  */
+import { BLOW_TICKS, claimArea } from './area-pool';
 import { AREA_SHAPE, OWNER, RIFT_SHAPE } from './codes';
 import { FOE_RADIUS, HERO_RADIUS } from './collide';
 import { hitFoe, hitHero, payRecoil } from './effects';
@@ -18,22 +19,10 @@ import { angleBetween, clearLength, forward, sideways } from './geometry';
 import { AREA_CAP, FOE_CAP, H, type World } from './layout';
 import { strengthOf } from './status';
 
-/** Ticks a blow can be seen, yours or theirs. */
-export const BLOW_TICKS = 6;
+export { BLOW_TICKS, claimArea };
+
 /** No warning is ever shorter. */
 export const WARNING_MIN = 30;
-
-/** The lowest free area, all columns 0 except the shape; -1 if there is none. */
-export function claimArea({ area }: World, shape: number): number {
-  const i = area.shape.indexOf(0);
-  if (i < 0) return -1;
-  area.shape[i] = shape;
-  area.owner[i] = area.source[i] = area.x[i] = area.y[i] = area.heading[i] = 0;
-  area.a[i] = area.b[i] = area.windup[i] = area.windupMax[i] = area.active[i] = 0;
-  area.every[i] = area.power[i] = area.type[i] = 0;
-  area.hit0[i] = area.hit1[i] = area.hit2[i] = 0;
-  return i;
-}
 
 /**
  * A foe announces an attack; -1 if the pool is full, then it must not attack. `type` is a type code.
@@ -113,7 +102,7 @@ function age(area: World['area'], i: number): void {
 /** `again`: whoever was hit before is hit again. */
 function strikeFoes(w: World, i: number, again: boolean): void {
   const { area, foe } = w;
-  const slot = area.source[i]!;
+  const source = area.source[i]!;
   const fresh = isUnused(area, i);
   let hardest = 0;
   for (let f = 0; f < FOE_CAP; f++) {
@@ -122,10 +111,10 @@ function strikeFoes(w: World, i: number, again: boolean): void {
     if (!touches(w, i, foe.x[f]!, foe.y[f]!, FOE_RADIUS[kind]!)) continue;
     const first = isUnused(area, i);
     markHit(area, i, f);
-    hardest = Math.max(hardest, hitFoe(w, f, slot, area.power[i]!, first));
+    hardest = Math.max(hardest, hitFoe(w, f, source, area.power[i]!, first));
   }
   // Once per cast, so not for those who come late.
-  if (fresh || again) payRecoil(w, slot, hardest);
+  if (fresh || again) payRecoil(w, source, hardest);
 }
 
 /* --------------------------------------------------------------- hit marks */

@@ -52,6 +52,10 @@ export const EV = {
   wave: 17,
   /** Everybody is defeated and nobody comes any more. */
   cleared: 18,
+  /** The Focus Sash holds you up; value = HP you have now. Comes instead of `down`. */
+  sash: 19,
+  /** You get up again, once per run; value = HP you have now. Comes instead of `down`. */
+  revive: 20,
 } as const;
 
 /** Values of {@link EV.status}. */

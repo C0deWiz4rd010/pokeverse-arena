@@ -42,6 +42,13 @@
         <pv-rift-pause [buttons]="buttons()" [mode]="input.mode()" (goOn)="goOn()" />
       }
     }
+    @case ('offer') {
+      <!-- Nobody needs the cards before the first fight is over. This block would stay empty for good
+           if its chunk could not be fetched, so `openCards` has fetched it before. -->
+      @defer (on immediate) {
+        <pv-rift-offer-demo [seed]="offer()!" />
+      }
+    }
     @case ('unsupported') {
       <div class="note">
         <pv-state

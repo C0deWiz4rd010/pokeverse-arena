@@ -4,8 +4,10 @@ import { ART_PX, TURN } from '../../../game/rift/fixed';
 import { FOE_CAP, H, KIND, type World } from '../../../game/rift/world';
 import type { Pixi, PContainer, PSprite } from '../../rpg/overworld/pixi-types';
 import { DETAIL, type EffectSheet } from './effect-sheet';
+import { BESIDE_MARKS, EliteMarks } from './elite-marks';
 import type { FigureAtlas } from './figure-atlas';
 import { PARKED, snap, type Frame } from './frame';
+import { CALM_GAP_MS, type Moments } from './moments';
 import type { Numbers } from './numbers';
 import type { Puffs } from './puffs';
 
@@ -27,6 +29,12 @@ const SPARK = 0xfff2c0;
 const SIZE = new Float32Array(FOE_RADIUS.length).fill(0.5);
 SIZE[KIND.guard] = 0.66;
 SIZE[KIND.snorlax] = SIZE[KIND.steelix] = SIZE[KIND.giratina] = 1;
+/** An elite is so much larger than its kind, the first thing that tells it apart. */
+const ELITE_SIZE = 1.25;
+/** Size of the "!", and how much larger it is when it appears, for so long. */
+const ALERT = 0.9;
+const ALERT_POP = 0.7;
+const ALERT_POP_MS = 160;
 /** How strongly you show through whoever stands in front of you. */
 const THROUGH = 0.7;
 /** You are never drawn larger than this (art pixels), whatever species you are. */
@@ -48,6 +56,8 @@ export class Figures {
   /** Where you are drawn, in art pixels; the camera follows it. */
   heroX = 0;
   heroY = 0;
+  /** The top of your head. */
+  heroTop = 0;
   /** You were hurt since the last frame. */
   heroHurt = false;
 
@@ -59,6 +69,7 @@ export class Figures {
   private readonly shadows: PSprite[];
   private readonly alerts: PSprite[];
   private readonly badges: PSprite[];
+  private readonly elites: EliteMarks;
   /**
    * You once more, over the crowd: a boss or a few foes in front would hide you completely, and you
    * could not tell which warning you stand in. Where nobody covers you it changes nothing, because
@@ -76,6 +87,8 @@ export class Figures {
   private readonly id = new Int32Array(COUNT);
   private readonly hp = new Int32Array(COUNT);
   private readonly flash = new Float32Array(COUNT);
+  /** Until somebody may flash again. */
+  private readonly rest = new Float32Array(COUNT);
   /** `y` of a free place is infinite, so where somebody fell is kept here. */
   private readonly lastY = new Float32Array(COUNT);
   private wasDodging = false;
@@ -99,9 +112,9 @@ export class Figures {
     for (const s of this.bodies) s.anchor.set(0.5, 1);
     this.shadows = pool(layers.shadows, sheet.shadow);
     this.badges = pool(layers.signs, sheet.signs[1]);
+    this.elites = new EliteMarks(PIXI, layers.signs, sheet);
     this.alerts = pool(layers.signs, sheet.alert);
     for (const s of this.badges) s.scale.set(0.6 / DETAIL);
-    for (const s of this.alerts) s.scale.set(0.9 / DETAIL);
     const single = (layer: PContainer, texture = PIXI.Texture.EMPTY): PSprite => {
       const s = new PIXI.Sprite(texture);
       s.anchor.set(0.5);
@@ -120,14 +133,24 @@ export class Figures {
   clear(): void {
     this.id.fill(0);
     this.flash.fill(0);
+    this.rest.fill(0);
+    this.elites.clear();
     this.wasDodging = false;
   }
 
   /** `aiming`: see `Areas.aiming`. `numbers` and `puffs`: whether they may be used. */
-  draw(w: World, frame: Frame, aiming: Int16Array, numbers: boolean, puffs: boolean): void {
+  draw(
+    w: World,
+    frame: Frame,
+    aiming: Int16Array,
+    moments: Moments,
+    numbers: boolean,
+    puffs: boolean,
+  ): void {
     this.place(w, frame);
-    this.notice(w, frame, numbers, puffs);
+    this.notice(w, frame, moments, numbers, puffs);
     this.sort();
+    this.elites.begin();
     const { h, foe } = w;
     const step = (h[H.tick]! + frame.alpha) * 0.34;
     for (let place = 0; place < COUNT; place++) {
@@ -152,7 +175,10 @@ export class Figures {
       // Everybody hops at another moment, or the crowd would look like one creature.
       const hop = moves && !frame.calm ? Math.abs(Math.sin(step + i * 1.7)) * HOP : 0;
       const { width, height } = figure.body;
-      const size = hero ? Math.min(0.5, HERO_LONGEST / Math.max(width, height)) : SIZE[kind]!;
+      const elite = hero ? 0 : foe.elite[i]!;
+      const size = hero
+        ? Math.min(0.5, HERO_LONGEST / Math.max(width, height))
+        : SIZE[kind]! * (elite ? ELITE_SIZE : 1);
       const feet = snap(y + radius * 0.6, frame);
       body.texture = this.flash[i]! > 0 ? figure.white : figure.body;
       body.scale.set(this.right[i] ? -size : size, size);
@@ -165,7 +191,15 @@ export class Figures {
       shadow.scale.set((radius * 1.3) / SHADOW_RADIUS / DETAIL);
       const top = feet - height * size;
       if (hero) this.showHero(body, shadow, top);
-      this.alerts[place]!.position.set(target ? x : PARKED, target ? top - 5 : PARKED);
+      if (elite) this.elites.show(w, i, x, top, height * size);
+      const alert = this.alerts[place]!;
+      if (target) {
+        alert.position.set(elite ? x + BESIDE_MARKS : x, top - 5);
+        const fresh = frame.calm ? 0 : Math.max(0, 1 - moments.warned[i]! / ALERT_POP_MS);
+        alert.scale.set((ALERT + ALERT_POP * fresh) / DETAIL);
+      } else {
+        alert.position.set(PARKED);
+      }
       const badge = this.badges[place]!;
       if (figure.standIn && kind) {
         badge.texture = this.sheet.signs[kind]!;
@@ -174,10 +208,12 @@ export class Figures {
         badge.position.set(PARKED);
       }
     }
+    this.elites.end();
   }
 
   /** Your marks over the crowd, taken from the picture of you in it. */
   private showHero(body: PSprite, spot: PSprite, top: number): void {
+    this.heroTop = top;
     const { heroBody, heroFront } = this;
     heroBody.texture = body.texture;
     heroBody.scale.copyFrom(body.scale);
@@ -219,8 +255,17 @@ export class Figures {
     this.right[i] = heading < upright || heading > 3 * upright ? 1 : 0;
   }
 
-  /** Compares HP with the last frame: lost HP flash and show a number, whoever fell bursts. */
-  private notice({ h, foe }: World, frame: Frame, numbers: boolean, puffs: boolean): void {
+  /**
+   * Compares HP with the last frame: lost HP flash and show a number, whoever fell bursts. What a
+   * guard or a shield took shows in smaller numbers.
+   */
+  private notice(
+    { h, foe }: World,
+    frame: Frame,
+    { guarded, blocked }: Moments,
+    numbers: boolean,
+    puffs: boolean,
+  ): void {
     this.heroHurt = false;
     for (let i = 0; i < COUNT; i++) {
       const hero = i === HERO;
@@ -228,14 +273,21 @@ export class Figures {
       const hp = hero ? h[H.hp]! : foe.hp[i]!;
       const known = this.id[i] !== 0;
       if (this.flash[i]! > 0) this.flash[i] = this.flash[i]! - frame.dt;
+      if (this.rest[i]! > 0) this.rest[i] = this.rest[i]! - frame.dt;
+      if (!hero && id && blocked[i]! > 0 && numbers)
+        this.numbers.show(this.x[i]! + 11, this.y[i]! - 14, blocked[i]!, false, true);
       if (known && id === 0 && puffs) this.puffs.burst(this.x[i]!, this.lastY[i]!, 8, SPARK);
       if (known && id === this.id[i] && hp < this.hp[i]!) {
-        if (!frame.calm) this.flash[i] = FLASH_MS;
+        if (!frame.calm && this.rest[i]! <= 0) {
+          this.flash[i] = FLASH_MS;
+          this.rest[i] = CALM_GAP_MS;
+        }
         if (hero) this.heroHurt = true;
-        if (numbers) this.numbers.show(this.x[i]!, this.y[i]! - 22, this.hp[i]! - hp, hero);
+        const small = !hero && guarded[i] !== 0;
+        if (numbers) this.numbers.show(this.x[i]!, this.y[i]! - 22, this.hp[i]! - hp, hero, small);
         if (puffs) this.puffs.burst(this.x[i]!, this.y[i]! - 8, 3, SPARK);
       } else if (id !== this.id[i]) {
-        this.flash[i] = 0;
+        this.flash[i] = this.rest[i] = 0;
       }
       this.id[i] = id;
       this.hp[i] = hp;

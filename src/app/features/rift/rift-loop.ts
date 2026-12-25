@@ -78,6 +78,12 @@ export class RiftLoop {
     this.sync();
   }
 
+  /** Until the next start there is nothing to run. */
+  stop(): void {
+    this.world = null;
+    this.sync();
+  }
+
   /** For good. */
   destroy(): void {
     this.world = null;

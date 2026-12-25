@@ -14,6 +14,14 @@
  *   --late N       ticks before the end at which the simple bot leaves a warning, 0 = never (15)
  *   --json         one line of JSON per kit and bot instead of a table
  *
+ * With --gifts it measures boons, sets and items instead (src/testing/rift-measure.ts):
+ *
+ *   node tools/rift-sim.mjs --gifts --rounds 10 --seed report
+ *
+ *   --gifts        what each of them changes in the same 40 fights, with its standard error
+ *   --rounds N     rounds of 40 fights (10)     --only TEXT   only those whose name contains it
+ *   --seed, --threads and --json as above; all other options are not used
+ *
  * Tune with one --seed and report the numbers of another one, with at least 2000 seeds per kit:
  * whoever tunes until the numbers of one sample look right has fitted them to that sample. A
  * win rate also hangs on --late, so it compares rooms and kits, not players.
@@ -36,9 +44,11 @@ else await work();
 /* ------------------------------------------------------------------ worker */
 
 async function work() {
-  const { playRooms } = await import(asModule(workerData.code));
-  parentPort.on('message', ({ plan, seeds }) => {
-    parentPort.postMessage({ plan, runs: seeds.map((seed) => playRooms(plan, seed)) });
+  const { playRooms, playRound } = await import(asModule(workerData.code));
+  parentPort.on('message', (job) => {
+    const { plan, setup, seeds } = job;
+    if (setup) parentPort.postMessage({ ...job, fights: playRound(setup, job.seed) });
+    else parentPort.postMessage({ plan, runs: seeds.map((seed) => playRooms(plan, seed)) });
   });
 }
 
@@ -52,6 +62,7 @@ async function main() {
   const options = readOptions(process.argv.slice(2));
   const started = performance.now();
   const code = await bundle();
+  if (options.gifts) return measureGifts(code, options);
   const { FREE_KITS, ALL_KITS } = await import(asModule(code));
   const kits =
     { free: FREE_KITS, all: ALL_KITS }[options.kits] ?? options.kits.split(',').map(Number);
@@ -99,11 +110,15 @@ function readOptions(args) {
     late: '',
     threads: '8',
     json: false,
+    gifts: false,
+    rounds: '10',
+    only: '',
   };
   for (let i = 0; i < args.length; i++) {
     const name = args[i].replace(/^--/, '');
     if (!args[i].startsWith('--') || !(name in given)) fail(`what is "${args[i]}"?`);
-    given[name] = name === 'json' ? true : (args[++i] ?? fail(`${name} needs a value`));
+    given[name] =
+      typeof given[name] === 'boolean' ? true : (args[++i] ?? fail(`${name} needs a value`));
   }
   const whole = (name, least, most) => {
     const value = Number(given[name]);
@@ -127,6 +142,9 @@ function readOptions(args) {
     rooms,
     threads: whole('threads', 1, MAX_THREADS),
     json: given.json,
+    gifts: given.gifts,
+    rounds: whole('rounds', 1, 1000),
+    only: given.only,
   };
 }
 
@@ -136,6 +154,7 @@ async function bundle() {
   const result = await build({
     stdin: {
       contents: `export { FREE_KITS, playRooms } from './src/testing/rift-bot';
+export { giftCases, playRound, effectOf } from './src/testing/rift-measure';
 import { KITS } from './src/app/game/rift/data/kits';
 export const ALL_KITS = KITS.map((kit) => kit.species);`,
       resolveDir: root,
@@ -184,6 +203,36 @@ async function playAll(code, threads, jobs, done) {
       }
     }),
   );
+}
+
+/* -------------------------------------------------------------------- gifts */
+
+async function measureGifts(code, { rounds, seed, threads, only, json }) {
+  const { giftCases, effectOf } = await import(asModule(code));
+  const cases = giftCases().filter(({ name }) => name.includes(only));
+  if (!cases.length) fail(`no gift is called "${only}"`);
+  // Most cases are compared with the same fights.
+  const setups = new Map(cases.flatMap((one) => [one.without, one.with]).map((s) => [s.key, s]));
+  const played = new Map([...setups.keys()].map((key) => [key, []]));
+  const jobs = [...setups.values()].flatMap((setup) =>
+    Array.from({ length: rounds }, (_, round) => ({ setup, round, seed: `${seed} ${round}` })),
+  );
+  await playAll(code, threads, jobs, ({ setup, round, fights }) => {
+    played.get(setup.key)[round] = fights;
+  });
+  const rows = cases.map(({ name, without, with: having }) => ({
+    name,
+    ...effectOf(played.get(without.key).flat(), played.get(having.key).flat()),
+  }));
+  if (json) return rows.forEach((row) => console.log(JSON.stringify(row)));
+  console.log(`${rounds} x 40 fights, seeds "${seed}"; percent, with standard error\n`);
+  const cell = (value, error) => `${value.toFixed(1)} +-${error.toFixed(1)}`.padStart(15);
+  console.log(`${' '.repeat(32)}${'deals more'.padStart(15)}${'loses less'.padStart(15)}  effect`);
+  for (const row of rows) {
+    const { name, dealtMore, dealtError, lostLess, lostError, effect } = row;
+    const line = name.padEnd(32) + cell(dealtMore, dealtError) + cell(lostLess, lostError);
+    console.log(line + effect.toFixed(1).padStart(8));
+  }
 }
 
 /* ------------------------------------------------------------------ results */

@@ -12,10 +12,12 @@
 import { startFoeArea } from './areas';
 import { AREA_SHAPE, ELITE, FOE_STATE } from './codes';
 import { FOE_RADIUS, moveCircle } from './collide';
-import { PUSH_SPEED } from './effects';
+import { PUSH_SPEED, hitWall } from './effects';
 import { EV, emit } from './events';
 import { TILE, along, cos256, headingOf, idiv, sin256 } from './fixed';
 import { ARCHETYPE_OF, FAR, NEAR, SPEED, SWIFT_PCT, attackType, type Archetype } from './foes';
+import { forward } from './geometry';
+import { GIFT, HOLDS } from './gifts';
 import { fillGrid } from './grid';
 import { FOE_CAP, H, KIND, type World } from './layout';
 import { callFoes } from './rifts';
@@ -58,12 +60,24 @@ let attackers = 0;
 let swarmers = 0;
 
 /** Part of a tick: the timers of the attacks. */
-export function runAttackTimers({ foe }: World): void {
-  const { t, cd } = foe;
+export function runAttackTimers(w: World): void {
+  const { t, cd } = w.foe;
+  const holds = w.gift[HOLDS]! > 0;
   for (let i = 0; i < FOE_CAP; i++) {
     if (t[i]! > 0) t[i] = t[i]! - 1;
-    if (cd[i]! > 0) cd[i] = cd[i]! - 1;
+    if (cd[i]! > 0 && !(holds && isHeldUp(w, i))) cd[i] = cd[i]! - 1;
   }
+}
+
+/**
+ * With a boon that slows, pushes, chills or stuns, foes do not only walk less: their pause between
+ * two attacks stands still while they are pushed or stopped, and is longer by as much as they are
+ * slower. Most foes strike from where they stand, so without this those boons would be worth nothing.
+ */
+function isHeldUp(w: World, i: number): boolean {
+  const { h, foe } = w;
+  if (foe.pushT[i]! > 0 || isStopped(w, i)) return true;
+  return ((h[H.tick]! + i) % 10) * 10 < foe.slowPct[i]!;
 }
 
 /** Part of a tick: every foe decides what it does. Nobody moves yet. */
@@ -249,7 +263,8 @@ function charge(w: World, i: number): void {
 
 /** A push comes first: nobody walks against it. Then everybody at the pace their status allows. */
 export function moveFoes(w: World): void {
-  const { foe, room } = w;
+  const { foe, room, gift } = w;
+  const crashes = gift[GIFT['water-passive']]! > 0;
   for (let i = 0; i < FOE_CAP; i++) {
     if (foe.kind[i] === 0) continue;
     const pushed = foe.pushT[i]! > 0;
@@ -259,7 +274,12 @@ export function moveFoes(w: World): void {
     if (speed === 0) continue;
     const dx = along(speed, cos256(heading));
     const dy = along(speed, sin256(heading));
+    const x = foe.x[i]!;
+    const y = foe.y[i]!;
     moveCircle(room, foe.x, i, foe.y, i, dx, dy, FOE_RADIUS[foe.kind[i]!]!);
+    if (!pushed || !crashes) continue;
+    // Whoever slides along a wall still gets on, whoever runs into it does not.
+    if (forward(foe.x[i]! - x, foe.y[i]! - y, heading) * 2 < speed) hitWall(w, i);
   }
 }
 

@@ -6,6 +6,12 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.7.6',
+    date: '2026-12-25',
+    en: ['The Adventure has new, calm title music: "The Keeper\'s Hearth".'],
+    de: ['Das Abenteuer hat eine neue, ruhige Titelmusik: „The Keeper’s Hearth“.'],
+  },
+  {
     version: '3.6.23',
     date: '2026-12-24',
     en: [

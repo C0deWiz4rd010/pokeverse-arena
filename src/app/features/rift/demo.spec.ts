@@ -11,10 +11,11 @@ import {
   KIND,
   SHOT_CAP,
   hashWorld,
+  outcome,
   stepWorld,
   type World,
 } from '../../game/rift/world';
-import { demoFight, demoHero, demoOver, demoSpecies, demoType, demoWorld } from './demo';
+import { DemoRun, demoBuild, demoHero, demoSpecies, demoType, demoWorld } from './demo';
 import { DemoAttacks } from './demo-attacks';
 
 const used = (column: Int32Array) => column.filter((value) => value !== 0).length;
@@ -63,19 +64,72 @@ describe('the demo room', () => {
     expect(hero.hp).toBe(hero.stats.hp);
   });
 
-  it('is over when you are down or nobody is left, and not before', () => {
-    const w = demoFight(1, demoHero());
-    expect(used(w.foe.kind)).toBe(8);
-    expect(w.foe.kind.includes(KIND.caller)).toBe(false);
-    for (let t = 0; t < 30; t++) stepWorld(w, 0);
-    expect(demoOver(w)).toBe(false);
-    const down = demoFight(1, demoHero());
-    down.h[H.hp] = 0;
-    stepWorld(down, 0);
-    expect(demoOver(down)).toBe(true);
-    w.foe.kind.fill(0);
-    w.h[H.alive] = 0;
-    expect(demoOver(w)).toBe(true);
+  it('takes boons and items from the address and leaves out what it does not know', () => {
+    expect(demoBuild()).toEqual({ boons: [], items: [] });
+    expect(demoBuild('fire-first,nonsense,ice-passive,,constructor', 'life-orb,x')).toEqual({
+      boons: [
+        { id: 'fire-first', rank: 1 },
+        { id: 'ice-passive', rank: 1 },
+      ],
+      items: ['life-orb'],
+    });
+    expect(demoBuild('rock-first,rock-first').boons).toEqual([{ id: 'rock-first', rank: 2 }]);
+    const many = 'metronome,life-orb,leftovers,scope-lens,wide-lens,life-orb';
+    expect(demoBuild('', many).items).toHaveLength(4);
+  });
+
+  it('gives you the build with full HP', () => {
+    const plain = demoHero(4);
+    const strong = demoHero(4, demoBuild('grass-passive', 'quick-claw'));
+    expect(plain.mods.items).toEqual([]);
+    expect(strong.mods.items).toEqual(['quick-claw']);
+    expect(strong.mods.cooldownPct).toBeLessThan(100);
+    expect(strong.hp).toBeGreaterThan(plain.hp);
+  });
+});
+
+describe('DemoRun', () => {
+  const play = (run: DemoRun, w: World, ticks: number) => {
+    for (let t = 0; t < ticks; t++) {
+      stepWorld(w, 0);
+      run.ticked(w);
+    }
+  };
+
+  it.each([0, 1, 2] as const)('plays the real rooms of zone %i in turn', (zone) => {
+    const run = new DemoRun(zone, demoHero());
+    const known = run.species;
+    expect(known).toContain(25);
+    const rooms = Array.from({ length: 5 }, () => run.next().room);
+    expect(rooms.map((room) => room.zone)).toEqual([zone, zone, zone, zone, zone]);
+    expect(rooms.map((room) => room.kind)).toEqual(['fight', 'elite', 'fight', 'elite', 'fight']);
+    expect(rooms[1]!.room).toBe(rooms[0]!.room + 1);
+    // The fifth is the first number again, but in another run.
+    expect(rooms[4]!.room).toBe(rooms[0]!.room);
+    expect(rooms[4]!.waves).not.toEqual(rooms[0]!.waves);
+    for (const { waves } of rooms)
+      for (const foe of waves.flatMap((wave) => wave.foes)) expect(known).toContain(foe.species);
+  });
+
+  it('goes on at once when you are down, and after a look around when the room is cleared', () => {
+    const run = new DemoRun(1, demoHero());
+    const lost = run.next();
+    play(run, lost, 30);
+    expect(run.over).toBe(false);
+    lost.h[H.hp] = 0;
+    play(run, lost, 1);
+    expect(run.over).toBe(true);
+
+    const won = run.next();
+    expect(run.over).toBe(false);
+    // The last wave is through and nobody is left.
+    won.h[H.wave] = won.room.waves.length;
+    won.h[H.spawnI] = won.room.waves.at(-1)!.foes.length;
+    play(run, won, 60);
+    expect(outcome(won)).toBe('cleared');
+    expect(run.over).toBe(false);
+    play(run, won, 60);
+    expect(run.over).toBe(true);
   });
 });
 

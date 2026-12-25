@@ -8,6 +8,8 @@ const LIFE_MS = 700;
 /** Art pixels from one digit to the next, and how far a number rises. */
 const STEP = 6;
 const RISE = 10;
+/** A hit that a guard or a shield weakened has a smaller number. */
+const SMALL = 0.65;
 
 /** Damage numbers. Yours carries a minus sign, so that it is not told apart by colour alone. */
 export class Numbers {
@@ -16,6 +18,7 @@ export class Numbers {
   private readonly x = new Float32Array(MOST);
   private readonly y = new Float32Array(MOST);
   private readonly length = new Uint8Array(MOST);
+  private readonly size = new Float32Array(MOST);
   private next = 0;
 
   constructor(
@@ -33,8 +36,11 @@ export class Numbers {
     });
   }
 
-  /** `yours`: you lost these HP. The oldest number makes room for a new one. */
-  show(x: number, y: number, amount: number, yours: boolean): void {
+  /**
+   * `yours`: you lost these HP. `small`: most of the hit was stopped. The oldest number makes room
+   * for a new one.
+   */
+  show(x: number, y: number, amount: number, yours: boolean, small = false): void {
     const n = this.next;
     this.next = (n + 1) % MOST;
     this.age[n] = 0;
@@ -45,9 +51,11 @@ export class Numbers {
     for (let limit = 10; rest >= limit; limit *= 10) digits++;
     const signs = digits + (yours ? 1 : 0);
     this.length[n] = signs;
+    const size = (this.size[n] = small ? SMALL : 1);
     for (let g = GLYPHS - 1; g >= 0; g--) {
       const s = this.glyphs[n * GLYPHS + g]!;
       s.tint = yours ? 0xffa890 : 0xffffff;
+      s.scale.set(size / DETAIL);
       if (g >= signs) {
         s.position.set(PARKED);
       } else if (yours && g === 0) {
@@ -66,7 +74,7 @@ export class Numbers {
       const signs = this.length[n]!;
       const y = this.y[n]! - (calm ? 0 : (age / LIFE_MS) * RISE);
       for (let g = 0; g < signs; g++) {
-        const x = this.x[n]! + (g - (signs - 1) / 2) * STEP;
+        const x = this.x[n]! + (g - (signs - 1) / 2) * STEP * this.size[n]!;
         if (age < LIFE_MS) this.glyphs[n * GLYPHS + g]!.position.set(x, y);
         else this.glyphs[n * GLYPHS + g]!.position.set(PARKED);
       }

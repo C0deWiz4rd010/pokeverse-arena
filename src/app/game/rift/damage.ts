@@ -8,6 +8,7 @@
 import { effectiveness, type PokemonType } from '../../core/utils/type-chart';
 import { DAMAGE_ROLLS, STAB_MULTIPLIER, computeDamage, type DamageInput } from '../engine/damage';
 import { canApplyStatus, type StatusCondition } from '../engine/status';
+import { isYours } from './boon-moves';
 import { isBoss, typeOfCode } from './codes';
 import { speciesBase } from './data/rift-data';
 import { idiv } from './fixed';
@@ -157,22 +158,28 @@ function pick(w: World, outcomes: Outcomes, crit: boolean): number {
   return outcomes[w.rng.int(0, ROLLS - 1) + (crit ? ROLLS : 0)]!;
 }
 
-/** Rolls the damage of your move `slot` against foe `i`, before everything that is not in the games. */
-export function damageToFoe(w: World, i: number, slot: number, crit: boolean): number {
+/** Places in the key for the attacks, yours and those of the boons. */
+const SOURCES = 32;
+
+/**
+ * Rolls the damage of your attack `source` against foe `i`, before everything that is not in the
+ * games. Attacks of boons get nothing for being of your own type, or they would suit some better.
+ */
+export function damageToFoe(w: World, i: number, source: number, crit: boolean): number {
   const { hero, foe } = w;
   const species = foe.species[i]!;
   const boss = isBoss(foe.kind[i]!);
   const { toFoes } = bookOf(hero);
-  const key = (species * 4 + slot) * 2 + (boss ? 1 : 0);
+  const key = (species * SOURCES + source) * 2 + (boss ? 1 : 0);
   let outcomes = toFoes.get(key);
   if (!outcomes) {
     const { types, stats } = foeSheet(species);
-    const move = hero.moves[slot]!;
+    const move = w.attacks[source]!;
     outcomes = allOutcomes({
       power: move.power,
       attack: hero.stats[move.special ? 'special-attack' : 'attack'],
       defense: stats[move.special ? 'special-defense' : 'defense'],
-      stab: hero.types.includes(move.type) ? STAB_MULTIPLIER : 1,
+      stab: isYours(source) && hero.types.includes(move.type) ? STAB_MULTIPLIER : 1,
       typeEffectiveness: typeEffect(move.type, types, boss ? 'boss' : 'foe'),
     });
     toFoes.set(key, outcomes);

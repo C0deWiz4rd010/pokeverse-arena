@@ -1,6 +1,7 @@
-/** Small drawn art that every room needs: shadow, warning sign, digits, shots, puffs, foe signs. */
+/** Small drawn art that every room needs: shadow, warning sign, digits, shots, puffs, all signs. */
 import { KIND } from '../../../game/rift/world';
 import type { Pixi, PTexture } from '../../rpg/overworld/pixi-types';
+import { ELITE_ART, bubble, guardSpark, halo, solid, tick, wavePip, type Draw } from './mark-art';
 import { SheetTextures, newCanvas } from './sheet-textures';
 
 /** Canvas pixels per art pixel. */
@@ -9,8 +10,8 @@ export const DETAIL = 4;
 const DARK = '#14101f';
 const CELL = 64;
 const COLUMNS = 8;
-
-type Draw = (g: CanvasRenderingContext2D) => void;
+/** Side of the part cut out of the plain white cell, far enough from its edges to be stretched. */
+export const BAR_CUT = 16;
 
 /** Signs on a 24-unit field around the middle, one per kind of foe, for stand-ins without a picture. */
 const KIND_SIGNS: readonly (readonly [kind: number, path: string])[] = [
@@ -138,6 +139,16 @@ export class EffectSheet {
   readonly heroArrow: PTexture;
   /** By `kind`; the first is empty. */
   readonly signs: readonly PTexture[];
+  /** By the foe column `elite`; the first is empty. */
+  readonly elites: readonly PTexture[];
+  readonly bubble: PTexture;
+  readonly guard: PTexture;
+  readonly halo: PTexture;
+  readonly tick: PTexture;
+  /** A wave that is still to come, and one that has begun. */
+  readonly waves: readonly [PTexture, PTexture];
+  /** Plain white, `BAR_CUT` on each side. */
+  readonly bar: PTexture;
   private readonly sheet: SheetTextures;
 
   constructor(PIXI: Pixi) {
@@ -158,6 +169,14 @@ export class EffectSheet {
       (g) => heroRim(g, Math.PI),
       heroArrow,
       ...KIND_SIGNS.map(([, path]) => foeSign(path)),
+      ...ELITE_ART,
+      bubble,
+      guardSpark,
+      halo,
+      tick,
+      wavePip(false),
+      wavePip(true),
+      solid,
     ];
     const [canvas, g] = newCanvas(COLUMNS * CELL, Math.ceil(draws.length / COLUMNS) * CELL);
     draws.forEach((draw, i) => {
@@ -177,7 +196,22 @@ export class EffectSheet {
     this.heroSpot = cuts[16]!;
     this.heroFront = cuts[17]!;
     this.heroArrow = cuts[18]!;
-    this.signs = [PIXI.Texture.EMPTY, ...cuts.slice(19)];
+    const elites = 19 + KIND_SIGNS.length;
+    this.signs = [PIXI.Texture.EMPTY, ...cuts.slice(19, elites)];
+    const rest = elites + ELITE_ART.length;
+    this.elites = [PIXI.Texture.EMPTY, ...cuts.slice(elites, rest)];
+    this.bubble = cuts[rest]!;
+    this.guard = cuts[rest + 1]!;
+    this.halo = cuts[rest + 2]!;
+    this.tick = cuts[rest + 3]!;
+    this.waves = [cuts[rest + 4]!, cuts[rest + 5]!];
+    const plain = rest + 6;
+    this.bar = sheet.cut(
+      (plain % COLUMNS) * CELL + (CELL - BAR_CUT) / 2,
+      Math.floor(plain / COLUMNS) * CELL + (CELL - BAR_CUT) / 2,
+      BAR_CUT,
+      BAR_CUT,
+    );
   }
 
   destroy(): void {

@@ -4,6 +4,16 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.7.6 — 2026-12-25
+
+**New title music, and boons for Rift Hunter**
+
+- The title screen of the Adventure has new, calm music: "The Keeper's Hearth", made with Google Gemini. It is half the
+  size of the old one.
+- Behind the scenes: Rift Hunter has 24 boons in six families with sets, eight items and the cards to choose them from,
+  elite foes with a sign of their own, and sounds that announce attacks. There is still nothing to play yet.
+- Behind the scenes: the rules for the coming modes Safari, Dex Poker and Hatchery are written down.
+
 ## v3.7.5 — 2026-12-25
 
 **Rift Hunter in your hands**
