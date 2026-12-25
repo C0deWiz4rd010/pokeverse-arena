@@ -56,7 +56,7 @@ export const TRAIT_LABELS: Readonly<Record<TraitFeature, Readonly<Record<string,
 };
 
 /** The slugs of one feature of a species: one or two types or egg groups, else one. */
-function slugsOf(mon: Trait, feature: TraitFeature): readonly string[] {
+export function slugsOf(mon: Trait, feature: TraitFeature): readonly string[] {
   switch (feature) {
     case 'type':
       return mon.types;

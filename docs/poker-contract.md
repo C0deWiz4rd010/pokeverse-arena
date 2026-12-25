@@ -93,24 +93,31 @@ Start with 4 Marks. A won round pays 3, +1 per unused hand, +1 per unused swap, 
 | `nest` | Back to the Nest → Zurück ins Nest | evolved Pokémon (`evolvesFrom` set): `idiv(chips × 3, 4)` | Evolved: −25 % chips → Entwickelte: −25 % Chips | L | 19 % |
 | `short` | Short Day → Kurzer Tag | 3 hands instead of 4 | Only 3 hands → Nur 3 Hände | E L | 35 % |
 | `echo` | Echo → Echo | same best feature as the hand before: `idiv(combo, 2)` | Last {0}: now half → Zuletzt {0}: jetzt halb | L | 28 % |
-| `tunnel` | Tunnel Vision → Tunnelblick | the second and third bonus count half (`idiv`) | Second bonus counts half → Zweiter Bonus zählt halb | L | 17 % |
+| `tunnel` | Tunnel Vision → Tunnelblick | the second and third bonus count half (`idiv`) | Best bonus full, others half → Bester Bonus ganz, Rest halb | L | 17 % |
 | `sticky` | Sticky Fingers → Klebrige Finger | at most 1 swap | At most 1 swap → Höchstens 1 Tausch | E | – |
-| `sleepy` | Sleepy Charm → Müder Glücksbringer | your oldest charm does nothing | {0} is asleep → {0} schläft | – | – |
+| `sleepy` | Sleepy Charm → Müder Glücksbringer | your oldest charm does nothing | Asleep: {0} → Eingeschlafen: {0} | – | – |
 - Every allowed pair of deck and last boss is won in 35 to 67 % of runs (sim): lowest Dusk + Echo and Sky + Echo, highest Grove + Low Ceiling. The barred pairs would be 14 % (Dusk + Fog) and 32 % (Ember + Mirrors).
 
 **2.8 Starter decks** (32 species, each ≤ 450, at most 2 of a family, no legendaries). The ids are fixed in `decks.ts`. *Open* = rounds won in all runs together. *Win %* = sensible player with all 24 charms / with the charms that are open when the deck opens (sim, n = 3,000).
 | id | Name → German | Open | Theme | Win % | Species |
 |---|---|---|---|---|---|
 | `meadow` | Meadow → Wiese | 0 | brown, Normal, quadruped, Field | 50.7 / 52.8 | 12, 20, 64, 72, 105, 118, 133, 155, 161, 162, 209, 263, 287, 307, 311, 315, 355, 361, 399, 415, 506, 519, 599, 622, 661, 667, 679, 728, 734, 739, 854, 928 |
-| `tide` | Tide → Flut | 0 | blue, Water, fish, Water 1 | 46.6 / 50.7 | 4, 7, 8, 35, 43, 60, 61, 92, 102, 200, 287, 307, 331, 363, 364, 434, 524, 529, 535, 610, 613, 659, 667, 694, 728, 729, 731, 739, 742, 782, 835, 909 |
+| `tide` | Tide → Flut | 0 | blue, Water, upright, Field | 46.6 / 50.7 | 4, 7, 8, 35, 43, 60, 61, 92, 102, 200, 287, 307, 331, 363, 364, 434, 524, 529, 535, 610, 613, 659, 667, 694, 728, 729, 731, 739, 742, 782, 835, 909 |
 | `ember` | Ember → Glut | 10 | red, Fire, quadruped, Field | 54.7 / 53.2 | 37, 58, 77, 100, 109, 140, 176, 255, 302, 304, 322, 325, 327, 328, 331, 339, 374, 387, 459, 479, 498, 519, 554, 627, 633, 653, 667, 702, 725, 726, 742, 909 |
-| `grove` | Grove → Hain | 25 | green, Grass, upright, Grass group | 56.3 / 54.9 | 1, 2, 50, 53, 77, 104, 113, 138, 175, 179, 188, 195, 200, 216, 255, 278, 304, 361, 425, 433, 495, 496, 509, 574, 653, 810, 811, 816, 856, 885, 907, 951 |
-| `sky` | Sky → Himmel | 45 | brown, Flying, wings, Flying group | 45.1 / 45.6 | 16, 17, 21, 22, 35, 53, 66, 83, 95, 161, 163, 202, 302, 341, 349, 353, 363, 393, 396, 397, 412, 451, 570, 622, 650, 659, 702, 722, 813, 854, 926, 935 |
-| `dusk` | Dusk → Abenddämmerung | 70 | purple, Poison, blob, Amorphous | 53.1 / 50.1 | 23, 24, 50, 64, 88, 92, 93, 105, 109, 118, 148, 158, 172, 202, 204, 231, 246, 265, 296, 312, 316, 331, 351, 355, 406, 422, 425, 434, 451, 572, 661, 714 |
+| `grove` | Grove → Hain | 25 | green, Grass, upright, Field | 56.3 / 54.9 | 1, 2, 50, 53, 77, 104, 113, 138, 175, 179, 188, 195, 200, 216, 255, 278, 304, 361, 425, 433, 495, 496, 509, 574, 653, 810, 811, 816, 856, 885, 907, 951 |
+| `sky` | Sky → Himmel | 45 | brown, Normal, wings, Field | 45.1 / 45.6 | 16, 17, 21, 22, 35, 53, 66, 83, 95, 161, 163, 202, 302, 341, 349, 353, 363, 393, 396, 397, 412, 451, 570, 622, 650, 659, 702, 722, 813, 854, 926, 935 |
+| `dusk` | Dusk → Abenddämmerung | 70 | purple, Poison, upright, Amorphous | 53.1 / 50.1 | 23, 24, 50, 64, 88, 92, 93, 105, 109, 118, 148, 158, 172, 202, 204, 231, 246, 265, 296, 312, 316, 331, 351, 355, 406, 422, 425, 434, 451, 572, 661, 714 |
 - **Charms open** at the start: `float-stone, iron-ball, eviolite, muscle-band, everstone, silk-scarf, prism-scale, expert-belt, quick-claw, focus-sash, amulet-coin, leftovers, big-root, exp-share`. Then one each at 5 `metal-powder`, 15 `macho-brace`, 20 `kings-rock`, 30 `oval-stone`, 35 `life-orb`, 40 `soothe-bell`, 50 `metronome`, 55 `binding-band`, 60 `scope-lens`, 65 `lucky-egg` rounds won. Unlocks add variety, not power (table above); Life Orb comes later because its drawback needs explaining.
 - **2.9 Stakes** 1 to 8 (free runs only). Each includes all lower ones; a win opens the next one for this deck. "+4 %" = `idiv(target × 104, 5000) × 50`, applied one after the other. In brackets: win rate of the sensible player / of an optimizer (sim). 1 none (52 / 81) · 2 start with 1 Mark instead of 4 (49 / 73) · 3 all targets +4 % (37 / 68) · 4 a boss pays 1 Mark instead of 3 (26 / 54) · 5 boss targets +4 % (20 / 50) · 6 uncommon and rare charms cost 1 more (13 / 40) · 7 targets from round 7 on +4 % (8 / 32) · 8 release costs 3 (3 / 14). Last targets at stake 7 and 8: 9,350, 9,350, 9,700.
 - **2.10 Daily run.** Seed `poker:<day>`, stake 1, deck `DECK_IDS[floor(Date.parse(day) / 86400000) % 6]`, **all 24 charms**, whatever is unlocked. The same deck, bosses, first shuffle and **order of charms** for everybody; a charm you already own is skipped, so two players may see different ones. Card offers follow your own deck. No shared list of results, there is no server.
 - **2.11 End.** Won round 15, a lost round, or *Give up* (asked first; counts as given up, pays nothing). Result = `cleared`, the rounds won (0 to 15). After the winning or the last hand of a round the hand is **not** filled up again.
+**Settled in E3-1 and E3-2a1:**
+- The column "Theme" now names the words that are really most frequent (`focusOf`). Do not use it for texts on the page.
+- **A sleeping charm does nothing at all in that round:** no chips, no swaps, no Marks of the Amulet Coin, no round for the Lucky Egg. The prototype still paid those two, so E3-2b measures it again. A player without a charm needs a text of its own (E3-3a).
+- **`used` is kept in ascending order of the slots.** Otherwise the order in which cards are tapped would change the next new pile.
+- `refill` expects `GAP` (-1) at the places of the played cards; a saved state never holds a `GAP`.
+- `size` counts the extra card of the Soothe Bell, also for the combo book.
+
 ## 3. Types, signatures, files
 ```ts
 // G/types.ts

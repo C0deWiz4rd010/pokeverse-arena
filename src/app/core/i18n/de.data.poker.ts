@@ -1,0 +1,43 @@
+/** German for Dex Poker. Exact English → German, one entry per line. */
+export const DE_DATA_POKER: Readonly<Record<string, string>> = {
+  // Starter decks; "Meadow", "Ember" and "Dusk" are in other files.
+  'Tide': 'Flut',
+  'Grove': 'Hain',
+  'Sky': 'Himmel',
+  // Charms: the official item names. The missing ones are in de.data.game.ts and de.data.rift.ts.
+  'Float Stone': 'Leichtstein',
+  'Iron Ball': 'Eisenkugel',
+  'Everstone': 'Ewigstein',
+  'Macho Brace': 'Machoschiene',
+  'Prism Scale': 'Schönschuppe',
+  'Metal Powder': 'Metallstaub',
+  'Oval Stone': 'Ovaler Stein',
+  'Soothe Bell': 'Sanftglocke',
+  'Binding Band': 'Klammerband',
+  'King\'s Rock': 'King-Stein',
+  'Lucky Egg': 'Glücks-Ei',
+  'Amulet Coin': 'Münzamulett',
+  'Big Root': 'Großwurzel',
+  'Exp. Share': 'EP-Teiler',
+  // Bosses; "Fog" is in de.data.game.ts.
+  'Mixed Types': 'Typen-Wirrwarr',
+  'Hall of Mirrors': 'Spiegelkabinett',
+  'Low Ceiling': 'Niedrige Decke',
+  'Back to the Nest': 'Zurück ins Nest',
+  'Short Day': 'Kurzer Tag',
+  'Echo': 'Echo',
+  'Tunnel Vision': 'Tunnelblick',
+  'Sticky Fingers': 'Klebrige Finger',
+  'Sleepy Charm': 'Müder Glücksbringer',
+  // Their rules on the table, at most 30 characters.
+  'Colors don\'t count': 'Farben zählen nicht',
+  'Types don\'t count': 'Typen zählen nicht',
+  'Only color and type count': 'Nur Farbe und Typ zählen',
+  '1 m and taller: −25% chips': 'Ab 1 m Größe: −25 % Chips',
+  'Evolved: −25% chips': 'Entwickelte: −25 % Chips',
+  'Only 3 hands': 'Nur 3 Hände',
+  'Last {0}: now half': 'Zuletzt {0}: jetzt halb',
+  'Best bonus full, others half': 'Bester Bonus ganz, Rest halb',
+  'At most 1 swap': 'Höchstens 1 Tausch',
+  'Asleep: {0}': 'Eingeschlafen: {0}',
+};
