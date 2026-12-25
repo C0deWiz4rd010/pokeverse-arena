@@ -103,10 +103,10 @@ export const HEAD = ['tick','outcome','prevInput','hp','maxHp','x','y','px','py'
  'dodgeCd','dashT','invulnT','bufferBits','bufferT','castSlot','castT','cd0','cd1','cd2','cd3','perfectCd',
  'burnT','poisonT','toxic','slowT','slowPct','chill','chillT','shield','healFrac','hits','streak','streakT',
  'nextHit','castCount','lastSlot','sameCount','beltUsed','revived','wave','waveT','spawnI','alive','pointsLeft',
- 'nextId','rngFight','taken','dealt','kills','spare0','spare1','spare2','spare3'] as const;            // 56
+ 'nextId','rngFight','taken','dealt','kills','aliveMax','wavePoints','spare2','spare3'] as const;            // 56
 export const FOE = ['kind','species','id','x','y','px','py','heading','hp','maxHp','state','t','cd','elite',
  'shield','burnT','poisonT','toxic','slowT','slowPct','chill','chillT','freezeT','stunT','sleepT','confuseT',
- 'immuneT','crackT','weakT','pushH','pushT','pattern','phase','step','spare0','spare1'] as const;      // 36
+ 'immuneT','crackT','weakT','pushH','pushT','pattern','phase','step','points','side'] as const;          // 36
 export const SHOT = ['kind','owner','slot','x','y','px','py','vx','vy','r','life','pierce','homing','power',
  'type','lastHit'] as const;                                                                           // 16
 export const AREA = ['shape','owner','source','x','y','heading','a','b','windup','windupMax','active','every',
@@ -243,8 +243,8 @@ export function heroSpec(state: RiftState): HeroSpec;                           
 | Archetype (from zone) | Points | HP | Speed u | Attack, power | Warning / pause in ticks |
 |---|---|---|---|---|---|
 | Schwärmer (1) | 1 | 60 | 60 | circle 0.8, 40 | 36 / 90 |
-| Renner (1) | 2 | 140 | 56 | lane 5×1, charges, 70 | 42 / 120 |
-| Schütze (1) | 2 | 110 | 40 | shot 85 u/tick with aim line, 50 | 36 / 120 |
+| Renner (1) | 2 | 140 | 56 | lane 5×1, charges, 65 | 42 / 150 |
+| Schütze (1) | 2 | 110 | 40 | shot 85 u/tick with aim line, 30 | 36 / 165 |
 | Werfer (2) | 3 | 150 | 36 | circle 1.5 on your spot, 70 | 54 / 150 |
 | Wächter (2) | 4 | 320 | 32 | cone 90°, 90; frontal damage −60 % | 48 / 120 |
 | Rufer (3) | 5 | 220 | 36 | calls 3 Schwärmer | 72 / 300 |
@@ -263,6 +263,17 @@ HP per zone ×1 / 1.4 / 1.8.
 // G/rooms.ts, D-4: needs neither RiftState nor buildMap
 export function roomSpec(o: Pick<RoomSpec, 'room'|'kind'|'risk'|'warnPct'>, seed: string): RoomSpec;
 ```
+
+**Settled in D-4:**
+
+- **Waves:** at most 2 Renner, 1 Schütze, 3 Werfer, 2 Wächter and 1 Rufer per wave; draw weights 6 for Schwärmer, 2 each, 1 for Rufer. A Rufer calls at most 4 times. Swarm rooms are 1 in 4 fights of zones 2 and 3.
+- **Elites** (`elite` on the wave foe): swift ones warn at 70 % (never below 30 ticks), shield ones have 30 % HP on top, splitting ones leave Schwärmer. Zone 1 has Renner only.
+- **A room without waves is a stage:** foes walk but never attack, and it never clears. Bosses only walk until D-6b.
+- **Steering and attacking use the same view** (`seesYou`, 128 u wide), or foes freeze at wall edges. Foe column `side` is the side of a pillar and the pause after turning round.
+- **Spawn rifts** live in the area pool as `RIFT_SHAPE` 5, outside `AREA_SHAPE`. New events: `warn`, `guard`, `wave`, `cleared`.
+- **Five zone-1 fights, simple bot, 3,000 untuned seeds:** Pikachu 74.8 %, Bulbasaur 78.9, Charmander 74.9, Squirtle 77.9, Eevee 86.4, Riolu 80.8; the good bot wins all. Rooms take 27–33 s.
+- **The bot decides the level:** with `LATE` 12 the same kits win 25–45 %, with 0 nobody wins. So the numbers compare rooms and kits, not players. Tune on one seed prefix and report on another.
+- **Open for D-6b:** in zones 2 and 3 the 18 kits lie far apart (good bot 2.5–100 % over four fights without boons).
 
 ## 6. Boons and items
 
@@ -458,7 +469,7 @@ The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (1
 - **Lead only:** `angular.json` and `src/testing/`.
 - **Unlisted route:** `data: { unlisted: true }`. The two registry checks in `app-pages.spec.ts` skip it until D-7. `app.routes.spec.ts` and the German title change in D-2a.
 - **`tools/rift-sim.mjs`** bundles G in memory with esbuild (0.28.2 in the lock file, not a direct dependency) and imports the result.
-- **Bots:** the simple bot walks away and uses ready attacks. The good bot also dodges with a 12-tick reaction.
+- **Bots:** the simple bot walks away, uses ready attacks and steps out of a warning late, 15 ticks before the hit (`LATE`, a definition, not a tuning knob). The good bot also dodges with a 12-tick reaction.
 - **CI** simulates at most 20 full runs or 20 s; larger sweeps run locally. Golden replays use fixture constants, so tuning does not break them.
 - Before D-7: run the replays once in Firefox and WebKit, and play one real session on a phone.
 
