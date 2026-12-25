@@ -5,8 +5,13 @@ import {
   fixtureRoom,
   randomLog,
 } from '../../../testing/rift-replay';
-import type { RoomSpec } from './types';
-import { createWorld, stepWorld, type World } from './world';
+import { POKEMON_TYPES } from '../../core/utils/type-chart';
+import { claimArea, startFoeArea } from './areas';
+import { AREA_SHAPE, SHOT_KIND } from './codes';
+import { encodeInput } from './input';
+import { fireFoeShot, fireShot } from './shots';
+import type { HeroSpec, RiftMove, RoomSpec } from './types';
+import { AREA_CAP, FOE_CAP, H, SHOT_CAP, createWorld, stepWorld, type World } from './world';
 
 /**
  * What a tick costs with the 80 foes the engine is built for: time and memory. `npm run verify`
@@ -28,6 +33,91 @@ const pressed = Int32Array.from(
   randomLog('cost', WARM_UP).flatMap(([input, ticks]) => Array<number>(ticks).fill(input)),
 );
 
+/** The dearest attacks: electric ones jump, dark ones ask who winds up, fans fill the pool. */
+function fighter(): HeroSpec {
+  const attack = (type: RiftMove['type'], shape: RiftMove['shape']): RiftMove => ({
+    ...fixtureHero().moves[0]!,
+    type,
+    shape,
+    drain: 50,
+    recoil: 33,
+    ailment: { id: 'burn', chance: 50 },
+  });
+  return fixtureHero({
+    moves: [
+      attack('electric', 'patch'),
+      attack('dark', 'ring'),
+      attack('bug', 'fan'),
+      attack('ice', 'lane'),
+    ],
+  });
+}
+
+/** All four attacks held on top of the way somebody walks. */
+const fighting = pressed.map(
+  (input) => input | encodeInput({ angle: 0, moving: false, dodge: false, attacks: 15 }),
+);
+
+/**
+ * Keeps both pools full and everybody on their feet. An eighth of the shots and half of the areas
+ * are yours; your patches hit on every tenth tick here, more often than in the game.
+ */
+function refill(w: World): void {
+  const { h, foe, area, shot } = w;
+  h[H.hp] = h[H.maxHp]!;
+  for (let i = 0; i < FOE_CAP; i++) if (foe.kind[i] !== 0) foe.hp[i] = 5000;
+  for (let i = 0; i < SHOT_CAP; i++) {
+    if (shot.kind[i] !== 0) continue;
+    const from = i % FOES;
+    if (i % 8 === 0) fireShot(w, 2, SHOT_KIND.lead, i * 37, 400, from, 1);
+    else fireFoeShot(w, from, i * 37, 85, 50, 1 + (i % POKEMON_TYPES.length));
+  }
+  for (let i = 0; i < AREA_CAP; i++) {
+    if (area.shape[i] !== 0) continue;
+    const from = i % FOES;
+    const [x, y] = [foe.x[from]!, foe.y[from]!];
+    if (i % 2) {
+      startFoeArea(w, from, 1 + (i % 4), x, y, i * 5, 3000, 40, 40, 60, 1 + (i % 18));
+      continue;
+    }
+    const own = claimArea(w, AREA_SHAPE.circle);
+    area.source[own] = i % 4;
+    area.x[own] = x;
+    area.y[own] = y;
+    area.a[own] = 1229;
+    area.active[own] = 60 + i;
+    area.every[own] = 10;
+    area.power[own] = 250;
+    area.type[own] = 1;
+  }
+}
+
+/** One tick of a fight that never ends. */
+const fightTick =
+  (w: World) =>
+  (t: number): void => {
+    refill(w);
+    stepWorld(w, fighting[t]!);
+  };
+
+function battle(room: RoomSpec): World {
+  const w = createWorld(room, fighter(), 'cost');
+  crowd(w, FOES);
+  return w;
+}
+
+/**
+ * While coverage is counted, the engine optimises less, and then the fractions inside `SeededRng`
+ * are put into memory, 16 bytes each. A fight asks for many, so there it shows memory that is
+ * neither the rules' nor used in the game.
+ */
+function countsCoverage(): boolean {
+  const { __vitest_worker__: worker } = globalThis as unknown as {
+    __vitest_worker__?: { config?: { coverage?: { enabled?: boolean } } };
+  };
+  return worker?.config?.coverage?.enabled === true;
+}
+
 describe('the cost of a tick', () => {
   it.each([
     ['open room', emptyRoom(21, 21)],
@@ -35,14 +125,39 @@ describe('the cost of a tick', () => {
   ])('stays below 1 ms with 80 foes (%s)', (name, room) => {
     const w = crowded(room);
     for (const input of pressed) stepWorld(w, input);
+    expectQuick(name, w, pressed);
+  });
+
+  it('stays below 1 ms with 80 foes and full pools', () => {
+    const w = battle(fixtureRoom());
+    const tick = fightTick(w);
+    for (let t = 0; t < WARM_UP; t++) tick(t);
+    const full = w.shot.kind.filter(Boolean).length + w.area.shape.filter(Boolean).length;
+    expect(full).toBeGreaterThan((SHOT_CAP + AREA_CAP) * 0.75);
+    expect(w.h[H.alive]).toBe(FOES);
+    expectQuick('full pools', w, fighting, refill);
+  });
+
+  /** Plays in small batches. What `prepare` does before every tick is not counted. */
+  function expectQuick(
+    name: string,
+    w: World,
+    inputs: Int32Array,
+    prepare?: (w: World) => void,
+  ): void {
     const batches = 101;
     const batch = 20;
     const measure = (): number => {
       const times: number[] = [];
       for (let b = 0; b < batches; b++) {
-        const from = performance.now();
-        for (let t = 0; t < batch; t++) stepWorld(w, pressed[(b * batch + t) % WARM_UP]!);
-        times.push((performance.now() - from) / batch);
+        let spent = 0;
+        for (let t = 0; t < batch; t++) {
+          prepare?.(w);
+          const from = performance.now();
+          stepWorld(w, inputs[(b * batch + t) % WARM_UP]!);
+          spent += performance.now() - from;
+        }
+        times.push(spent / batch);
       }
       return times.sort((a, b) => a - b)[batches >> 1]!;
     };
@@ -51,15 +166,39 @@ describe('the cost of a tick', () => {
     for (let more = 0; more < 2 && median >= LIMIT; more++) median = Math.min(median, measure());
     console.log(`Rift tick, 80 foes, ${name}: median ${median.toFixed(4)} ms`);
     expect(median).toBeLessThan(LIMIT);
+  }
+
+  it('is no memory at all while you walk', () => {
+    const w = crowded(fixtureRoom());
+    expectNoMemory('walking', (t) => stepWorld(w, pressed[t]!), 1, 400);
   });
 
-  it('is no memory at all', () => {
+  it.skipIf(countsCoverage())('is no memory at all in a fight with full pools', () => {
+    const w = battle(fixtureRoom());
+    // Longer, until the rare paths are optimised too, and so that rare memory shows.
+    expectNoMemory('fighting', fightTick(w), 5, 1600);
+  });
+
+  /** `warmUps`: how often all inputs are played before `ticks` ticks count. */
+  function expectNoMemory(
+    name: string,
+    tick: (t: number) => void,
+    warmUps: number,
+    ticks: number,
+  ): void {
+    const { without, withObject } = memoryPerTick(name, tick, warmUps, ticks);
+    // The measurement itself is tested too: one small object per tick must show.
+    expect(withObject).toBeGreaterThan(15);
+    // Low enough to notice even a single object per dodge.
+    expect(without).toBeLessThan(0.25);
+  }
+
+  /** Bytes per tick. */
+  function memoryPerTick(name: string, tick: (t: number) => void, warmUps: number, ticks: number) {
     const { process } = globalThis as unknown as {
       process: { memoryUsage(): { heapUsed: number } };
     };
-    const w = crowded(fixtureRoom());
-    for (const input of pressed) stepWorld(w, input);
-    const ticks = 400;
+    for (let t = 0; t < warmUps * WARM_UP; t++) tick(t % WARM_UP);
     let kept: unknown = null;
     /** Bytes. The least of many tries, because the engine itself uses memory now and then. */
     const bytes = (work: () => void): number => {
@@ -75,19 +214,16 @@ describe('the cost of a tick', () => {
     };
     const run = (objects: boolean) => () => {
       for (let t = 0; t < ticks; t++) {
-        stepWorld(w, pressed[t]!);
+        tick(t);
         if (objects) kept = { tick: t, first: kept === null };
       }
     };
     const reading = bytes(() => undefined);
-    // The measurement itself is tested too: one small object per tick must show.
     const withObject = (bytes(run(true)) - reading) / ticks;
     const without = (bytes(run(false)) - reading) / ticks;
     console.log(
-      `Rift tick, 80 foes: ${without.toFixed(2)} bytes, with an object ${withObject.toFixed(2)}`,
+      `Rift tick, 80 foes, ${name}: ${without.toFixed(2)} bytes, with an object ${withObject.toFixed(2)}`,
     );
-    expect(withObject).toBeGreaterThan(15);
-    // Low enough to notice even a single object per dodge.
-    expect(without).toBeLessThan(0.25);
-  });
+    return { without, withObject };
+  }
 });

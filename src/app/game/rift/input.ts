@@ -77,6 +77,11 @@ export function readInput(h: Int32Array, input: number): void {
   h[H.bufferT] = counts;
 }
 
+/** Whether the button is down in this input. */
+export function isHeld(input: number, button: number): boolean {
+  return ((input >> (FIRST_BUTTON + button)) & 1) === 1;
+}
+
 /** Whether a press of the button is waiting to be acted on. */
 export function isWaiting(h: Int32Array, button: number): boolean {
   return ((h[H.bufferBits]! >> button) & 1) === 1;

@@ -7,7 +7,8 @@
  *   npm run verify -- lint format   # only the named jobs
  *
  * The tests stay one job on purpose: Vitest already spreads them over all cores, and coverage
- * from separately bundled parts cannot be merged reliably. Failing jobs print the end of their log.
+ * from separately bundled parts cannot be merged reliably. `cost` repeats one spec without coverage,
+ * because coverage hides what a tick of the Rift Hunter really costs. Failing jobs print the end of their log.
  */
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
@@ -19,6 +20,7 @@ const JOBS = {
   format: 'npm run --silent format:check',
   i18n: 'npm run --silent i18n:check',
   tests: 'npm run --silent test:ci',
+  cost: 'npm run --silent test:cost',
   build: 'npm run --silent build',
 };
 
@@ -56,7 +58,9 @@ function run(name) {
 const names = wanted.length ? wanted : Object.keys(JOBS);
 // The tests use every core and some are timing-sensitive: they run once the rest is done.
 // With few cores the build also waits for its turn.
-const alone = names.filter((n) => n === 'tests' || (n === 'build' && availableParallelism() < 8));
+const alone = names.filter(
+  (n) => n === 'tests' || n === 'cost' || (n === 'build' && availableParallelism() < 8),
+);
 const together = names.filter((n) => !alone.includes(n));
 const results = await Promise.all(together.map(run));
 for (const n of alone) results.push(await run(n));

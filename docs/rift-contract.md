@@ -131,7 +131,7 @@ export function outcome(w: World): Outcome;
 |---|---|
 | Slow strength | `slowPct`; the stronger slow wins |
 | Frozen or stunned foe | `freezeT`, `stunT` |
-| Chill, Drache row | `chill`+`chillT` (180 ticks); `streak`+`streakT` (120 ticks) |
+| Chill, Drache row | `chill`+`chillT` (180 ticks); `streak`+`streakT` (cooldown of the feeding attack + 120 ticks) |
 | Elektro dodge, Wasser Set 4 | `nextHit`, `castCount` |
 | Metronom, Fokusgurt, Pflanze Set 4 | `lastSlot`+`sameCount`, `beltUsed`, `revived` |
 | Heals below 1 HP | `healFrac`, hundredths |
@@ -158,6 +158,8 @@ export type InputLog = readonly (readonly [input: number, ticks: number])[];   /
 A blocked step is led around the corner within the same tick, never against the push.
 
 **Settled in D-1:** `Mods` percentages count from 100 (−10 % is 90). `spawn` and `holes` are tile coordinates; outside the room is wall. The dodge cooldown runs from start to start and the direction is fixed during the roll. Foes never push or block you. `evN` restarts every tick, so read events after each tick. `layout.ts` holds the columns and `World`; `world.ts` exports them. After foes moved, call `fillGrid` again before looking up neighbours. A foe pushed dead centre at a pillar can stand still, so the foe AI (D-4) steers around pillars. A room without waves never clears.
+
+**Settled in D-3b:** The cooldown starts when an attack goes off; a dodge during the wind-up costs nothing. Areas hit each foe once, patches on every pulse. Lanes, dashes and shots end at walls (not Ghost); cones, rings, blasts and patches do not. Recoil is paid once per cast (at most 10 % of max HP, never the last HP). Electric jumps and the Dragon row count once per cast; the Dragon row lasts until 120 ticks after the cooldown of the attack that fed it. A warning started inside a tick does not count that tick, so 30 ticks are 30 inputs. Your own ailments come from the type of the foe's attack. A homing shot follows one foe, never a newcomer in the same place. A quick Dragon attack never shortens a row. When `ev` is full, a more important event replaces the latest of the least important: first you and `down`, then defeats and heals, then the rest. `hit0` of a foe area holds its starting tick. Only what your body would hit stops a dash. Remove foes only through `loseFoeHp`/`defeat`, which also frees shots and areas that belong to them. `areaPct` also widens the aiming range of cone and ring.
 
 **Random streams:** ``new SeededRng(`${seed}:${stream}:${room}`)`` with `map` (doors and families, room 0), `waves` (fixed before entry), `fight` (AI, crits, rolls), `offers`, `shop`, `riddle`. Fight luck never changes later rooms. `Session.rng` stays unused.
 
@@ -188,7 +190,7 @@ At attack = defence = 100, power 40 with STAB deals about 26, power 90 about 56,
 
 **Dodge:** 12 ticks at 205 u (2.4 tiles), invulnerable on ticks 1–9, cooldown 54. It cancels wind-ups. Without a direction you roll away from the nearest foe. A hit avoided this way shows „Perfekt!“ and takes 30 ticks off all cooldowns, at most every 120 ticks.
 
-**Shapes:** shot 6 tiles at 171 u/tick; fan 3 shots, 40 % each; cone 90°, 2.5 tiles; lane 6 × 0.8; blast radius 1.5 at the target; ring radius 3, hole 50 %; dash 2.5; patch radius 1.2, 180 ticks, 25 % every 30 ticks.
+**Shapes:** shot 6 tiles at 171 u/tick; fan 3 shots, 40 % each; cone 90°, 2.5 tiles; lane 6 × 0.8; blast radius 1.5 at the target; ring radius 3, hole 50 %; dash 2.5; patch radius 1.2, 150 ticks, 25 % every 30 ticks.
 
 ```ts
 export function toRiftMove(raw: RawMove, shape: MoveShape, slot: 0|1|2|3): RiftMove;                    // G/kit.ts, D-3a

@@ -52,6 +52,9 @@ jobs:
         run: npm run i18n:check
       - name: Unit tests + coverage thresholds
         run: npm run test:ci
+      # Coverage hides what a tick really costs, so the budget is judged once without it.
+      - name: Cost of a Rift Hunter tick (time, memory)
+        run: npm run test:cost
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -3,25 +3,17 @@
  * whenever they are ready, everything hits. Boons, movement and most type effects are not counted,
  * so this only catches a kit that starts far behind.
  */
-import { effectiveness, type PokemonType } from '../../../core/utils/type-chart';
+import type { PokemonType } from '../../../core/utils/type-chart';
 import { CRIT_CHANCE, CRIT_MULTIPLIER, damageRange } from '../../engine/damage';
+import { SHAPE_HITS, SHAPE_SHARE, typeEffect } from '../damage';
 import { TICK_RATE } from '../fixed';
 import { kitOf, riftStats } from '../kit';
 import type { BossId, Kit, MoveShape } from '../types';
 import { BOSSES, KITS } from './kits';
 import { speciesBase } from './rift-data';
 
-/** What one cast deals in all, against one foe (contract, section 4). */
-const SHAPE_FACTOR: Readonly<Record<MoveShape, number>> = {
-  shot: 1,
-  lane: 1,
-  blast: 1,
-  cone: 1.15,
-  ring: 1.15,
-  dash: 1.15,
-  fan: 3 * 0.4,
-  patch: 6 * 0.25,
-};
+/** What one cast deals in all, against one foe. */
+const shapeFactor = (shape: MoveShape): number => (SHAPE_SHARE[shape] * SHAPE_HITS[shape]) / 1000;
 /** Boss HP (contract, section 7). */
 const BOSS_HP: Readonly<Record<BossId, number>> = { snorlax: 3000, steelix: 5400, giratina: 8000 };
 
@@ -30,7 +22,7 @@ interface Target {
   readonly stats: Kit['stats'];
 }
 
-/** Mean damage per second against a boss; the type effect is limited to 0.67–1.5 there. */
+/** Mean damage per second against a boss. */
 function damagePerSecond(kit: Kit, target: Target): number {
   let sum = 0;
   for (const move of kit.moves) {
@@ -41,13 +33,13 @@ function damagePerSecond(kit: Kit, target: Target): number {
       attack: kit.stats[move.special ? 'special-attack' : 'attack'],
       defense: target.stats[move.special ? 'special-defense' : 'defense'],
       stab: kit.types.includes(move.type) ? 1.5 : 1,
-      typeEffectiveness: Math.min(1.5, Math.max(0.67, effectiveness(move.type, target.types))),
+      typeEffectiveness: typeEffect(move.type, target.types, 'boss'),
       crit: false,
     });
     const mean = range.reduce((total, damage) => total + damage, 0) / range.length;
     const crits = 1 + CRIT_CHANCE * (CRIT_MULTIPLIER - 1);
     const casts = TICK_RATE / (move.cooldown + move.windup);
-    sum += mean * crits * SHAPE_FACTOR[move.shape] * casts;
+    sum += mean * crits * shapeFactor(move.shape) * casts;
   }
   return sum;
 }

@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.7.2 — 2026-12-25
+
+**Rift Hunter learns to fight**
+
+- Behind the scenes: attacks, dodging, damage, status effects and a character of its own for each of the 18 types now work
+  in Rift Hunter. There is nothing to play yet.
+- `npm run verify` and CI also check what a single step of the simulation costs in time and memory.
+
 ## v3.7.1 — 2026-12-24
 
 **Eighteen fighters for Rift Hunter**
