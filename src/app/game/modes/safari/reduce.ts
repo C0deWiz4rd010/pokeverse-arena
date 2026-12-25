@@ -3,6 +3,7 @@ import { drawAreas, waysOf, type AreaTrio } from './areas';
 import { MAX_CHANCE, catchChance, flees, isCaught, meetAt } from './encounter';
 import { BAIT_UNREST, RANKS, SCARE_STEPS, START_STEPS, campCost, isScared, loadout } from './risk';
 import { bagValue, isKnown, pointsNow, varietyOf } from './score';
+import { MAX_REV } from './state';
 import type {
   Meeting,
   Rank,
@@ -13,6 +14,8 @@ import type {
   SafariState,
   Way,
 } from './types';
+
+const nextRev = (s: SafariState): number => Math.min(MAX_REV, s.rev + 1);
 
 type Change = Partial<Omit<SafariState, 'rev' | 'phase'>>;
 
@@ -119,7 +122,7 @@ const copyOf = (s: SafariState): SafariState => ({
 function next(s: SafariState, change: Change): SafariState {
   const meet = change.meet === undefined ? s.meet : change.meet;
   const phase = meet ? 'meet' : 'trail';
-  const to: SafariState = Object.assign(copyOf(s), change, { rev: s.rev + 1, phase } as const);
+  const to: SafariState = Object.assign(copyOf(s), change, { rev: nextRev(s), phase } as const);
   return meet || to.steps > 0 ? to : finish(to, false);
 }
 
@@ -218,7 +221,7 @@ function camp(s: SafariState): SafariState | null {
 function end(s: SafariState, full: boolean): SafariState {
   const over = finish(s, full);
   const last = { t: 'camp', id: varietyOf(s.bag), p: over.banked - s.banked } as const;
-  return { ...over, rev: s.rev + 1, last };
+  return { ...over, rev: nextRev(s), last };
 }
 
 /** Apply one action of the run with this `seed`. */

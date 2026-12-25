@@ -12,7 +12,7 @@ import {
   meeting,
   stateOf,
 } from './safari.testing';
-import { parseSafariState } from './state';
+import { MAX_REV, parseSafariState } from './state';
 import type { Catch, Rank, SafariAction, SafariState } from './types';
 
 const BUTTONS: readonly SafariAction[] = [
@@ -60,6 +60,15 @@ describe('a run', () => {
     expect(presses).toBeGreaterThan(200 * 15);
   });
 
+  it('still loads after the highest count of actions', () => {
+    const top = parseSafariState(saved(stateOf({ rev: MAX_REV })))!;
+    for (const action of [{ t: 'walk' }, { t: 'end' }] as const) {
+      const next = reduce(top, action, 'safari:free:test', CTX);
+      expect(next).not.toBe(top);
+      expect(parseSafariState(saved(next))).toEqual(next);
+    }
+  });
+
   it('is loaded without what does not belong to it', () => {
     const state = meeting(EASY);
     expect(parseSafariState({ ...state, extra: 1 })).toEqual(state);
@@ -89,6 +98,7 @@ describe('a damaged run', () => {
     ['negative unrest', { unrest: -20 }],
     ['too much unrest', { unrest: 1001 }],
     ['too many points', { banked: 20_001 }],
+    ['too many actions', { rev: MAX_REV + 1 }],
     ['a text for a number', { rev: '1' }],
     ['no backpack', { bag: null }],
     ['a species that does not exist', { bag: [{ ...CATCH, id: 1026 }] }],

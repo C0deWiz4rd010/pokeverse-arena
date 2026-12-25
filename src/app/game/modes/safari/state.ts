@@ -12,6 +12,8 @@ const MAX_UNREST = 1000;
 const MAX_POINTS = 20_000;
 /** Points a catch can add at camp: 100, and half as much again for a mixed backpack. */
 const MOST_PER_CATCH = 150;
+/** Actions counted at most; a trip needs about 50. The rules stop there, so a run always loads. */
+export const MAX_REV = 99_999;
 const LASTS = ['caught', 'missed', 'fled', 'scare', 'camp'];
 
 const isInt = (v: unknown, min: number, max: number): v is number =>
@@ -21,7 +23,7 @@ const isAreaId = (v: unknown): v is number => isInt(v, 1, 1e6);
 
 /** The numbers of a state and what they may be. */
 const RANGES: Readonly<Record<string, readonly [min: number, max: number]>> = {
-  rev: [0, Number.MAX_SAFE_INTEGER],
+  rev: [0, MAX_REV],
   rank: [1, 5],
   kit: [0, MAX_KIT],
   at: [0, 2],
