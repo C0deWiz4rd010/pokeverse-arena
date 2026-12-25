@@ -33,7 +33,7 @@ export class FixedStep {
 }
 
 /** Why the game stands still. It goes on when none is left. */
-export type HoldReason = 'hidden' | 'blur' | 'context';
+export type HoldReason = 'hidden' | 'blur' | 'context' | 'pause';
 
 export interface RiftLoopHost {
   /** The input of the next tick. */

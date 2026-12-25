@@ -1,6 +1,6 @@
 /**
- * Fills the pools of areas and shots, so that their picture and its speed can be judged before the
- * foes attack. D-4 replaces it. Its entries have type 0, which the simulation leaves alone (see
+ * Fills the pools of areas and shots far beyond any fight, so that `tools/perf-rift.mjs` can measure
+ * the picture at its limit. Its entries have type 0, which the simulation leaves alone (see
  * `game/rift/codes.ts`); in return every entry with a type is left to the simulation here.
  */
 import { SeededRng } from '../../core/utils/rng';

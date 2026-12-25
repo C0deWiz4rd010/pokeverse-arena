@@ -1,0 +1,95 @@
+/* Scrolls by itself on a very low screen; the page behind it allows no touch gesture at all. */
+.layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  padding: calc(var(--space-3) + var(--safe-top)) calc(var(--space-3) + var(--safe-right))
+    calc(var(--space-3) + var(--safe-bottom)) calc(var(--space-3) + var(--safe-left));
+  overflow-y: auto;
+  background: rgba(5, 6, 15, 0.72);
+  touch-action: pan-y;
+}
+
+.panel {
+  box-sizing: border-box;
+  width: min(26rem, 100%);
+  margin: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+}
+
+h2 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-xl);
+  text-align: center;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-3);
+
+  .btn {
+    min-height: 3rem;
+  }
+}
+
+ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* With large text the key moves below its name before a word has to break. */
+li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+
+  /* The dodge, whose key has the longest name. */
+  &:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.sign {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--c, var(--text));
+  border-radius: 50%;
+}
+
+.name {
+  flex: 1;
+  min-width: min-content;
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
+kbd {
+  margin-left: auto;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--text-dim);
+  border-radius: 5px;
+  background: var(--bg-deep);
+  font:
+    700 var(--fs-sm) / 1.4 system-ui,
+    sans-serif;
+}
+
+p {
+  margin: var(--space-3) 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}

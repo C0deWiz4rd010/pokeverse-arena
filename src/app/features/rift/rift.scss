@@ -5,14 +5,16 @@
   z-index: calc(var(--z-sheet) + 5);
   overflow: hidden;
   background: var(--bg-deep);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .field {
   position: absolute;
   inset: 0;
   line-height: 0;
-  touch-action: none;
-  user-select: none;
 
   /* Keeps its size, which the picture is built for. */
   &.hidden {
@@ -30,7 +32,7 @@
 }
 
 .hint,
-.paused {
+.banner {
   position: absolute;
   margin: 0;
   border-radius: var(--radius-sm);
@@ -40,31 +42,92 @@
   pointer-events: none;
 }
 
+/* Where the stick would be; the round buttons take 170 px on the other side. */
 .hint {
-  bottom: calc(var(--space-2) + var(--safe-bottom));
-  left: 50%;
-  width: max-content;
-  max-width: calc(100% - 2 * var(--space-3) - var(--safe-left) - var(--safe-right));
+  bottom: calc(var(--space-4) + var(--safe-bottom));
+  left: calc(var(--space-3) + var(--safe-left));
+  max-width: calc(100% - 170px - 2 * var(--space-3) - var(--safe-left) - var(--safe-right));
   padding: var(--space-1) var(--space-3);
   font-size: var(--fs-sm);
-  translate: -50% 0;
+  box-sizing: border-box;
+
+  &.swap {
+    right: calc(var(--space-3) + var(--safe-right));
+    left: auto;
+  }
 }
 
-.paused {
-  top: 50%;
+/* Below you and above your thumbs; the status signs at the top may need three lines. */
+.banner {
+  top: 52%;
   left: 50%;
-  padding: var(--space-3) var(--space-5);
-  font-size: var(--fs-xl);
-  font-weight: 700;
-  translate: -50% -50%;
-}
-
-/* A sentence instead of a word. */
-.lost {
   box-sizing: border-box;
   width: max-content;
   max-width: min(22rem, calc(100% - 2 * var(--space-4)));
-  font-size: var(--fs-md);
+  padding: var(--space-3) var(--space-5);
+  translate: -50% -50%;
+
+  /* Here you stand in the middle and the thumbs are at the sides. */
+  @media (orientation: landscape) {
+    top: 75%;
+  }
+}
+
+/* Only a digit, outside the box around you in which foes attack: 4.25 tiles up and down, see
+   `FAIR_Y` and `rift-camera.ts`. The countdown is there to find them and their warnings again. */
+.count {
+  --half-box: 136px;
+
+  position: absolute;
+  /* Just below the box; on a low screen as far down as the round buttons leave room. */
+  top: min(40% + var(--half-box) + 4px, 100% - 198px - var(--safe-bottom));
+  left: 50%;
+  width: 44px;
+  margin: 0;
+  color: var(--text);
+  font-size: 40px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 44px;
+  text-align: center;
+  text-shadow:
+    0 0 3px var(--bg-deep),
+    0 0 3px var(--bg-deep),
+    0 0 8px var(--bg-deep);
+  pointer-events: none;
+  translate: -50%;
+
+  @media (min-width: 480px) {
+    --half-box: 204px;
+  }
+
+  @media (min-width: 640px) {
+    --half-box: 272px;
+  }
+
+  /* Between your HP (17rem) and the pause button, which may have changed places. */
+  @media (orientation: landscape) {
+    top: calc(var(--space-2) + var(--safe-top));
+    left: max(50%, var(--space-2) + var(--safe-left) + 17rem + var(--space-3) + 22px);
+
+    &.swap {
+      left: min(50%, 100% - var(--space-2) - var(--safe-right) - 17rem - var(--space-3) - 22px);
+    }
+  }
+
+  /* No room above the box either: beside it, next to the pause button. */
+  @media (orientation: landscape) and (max-height: 376px) {
+    --beside: calc(var(--space-2) + var(--tap) + var(--space-3));
+
+    right: calc(var(--beside) + var(--safe-right));
+    left: auto;
+    translate: none;
+
+    &.swap {
+      right: auto;
+      left: calc(var(--beside) + var(--safe-left));
+    }
+  }
 }
 
 .note {
@@ -76,6 +139,7 @@
   gap: var(--space-4);
   padding: var(--space-4);
   overflow-y: auto;
+  touch-action: pan-y;
 }
 
 .to-play {

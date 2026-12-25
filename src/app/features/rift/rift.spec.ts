@@ -1,6 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { OverlayService } from '../../core/ui/modal/overlay.service';
+import { TILE } from '../../game/rift/fixed';
 import { AREA_CAP, H, type World } from '../../game/rift/world';
+import { COUNT_FROM, COUNT_MS } from './controls/pause';
 import { RIFT_VIEWS, type RiftView, type RiftViewOptions } from './render/rift-view';
 import { RiftComponent } from './rift';
 
@@ -112,6 +115,214 @@ describe('RiftComponent', () => {
     expect(views.map((view) => view.calls[1])).toEqual(['load 2 8', 'load 0 8']);
   });
 
+  it('plays a real Pokémon with its own attacks', async () => {
+    const names = async (hero?: string) => {
+      const { el, fixture } = await open(hero ? { hero } : {});
+      frame(0);
+      const list = [...el.querySelectorAll('.round')].map((b) => b.getAttribute('aria-label'));
+      fixture.destroy();
+      return list.slice(1, 3);
+    };
+    expect(await names('4')).toEqual(['Attack 1: Ember, J', 'Attack 2: Flame Charge, K']);
+    expect(views[0]!.world!.hero.species).toBe(4);
+    expect(await names('x')).toEqual(await names());
+    expect(views[1]!.world!.hero.species).toBe(25);
+  });
+
+  describe('pause', () => {
+    const COUNTDOWN = COUNT_FROM * COUNT_MS;
+    const press = (key: string, target: EventTarget = document.body) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const dialog = (el: HTMLElement) => el.querySelector<HTMLElement>('[role="dialog"]');
+
+    /** Counts to zero without real time; Angular needs its own timers in between. */
+    async function count(settle: () => Promise<void>, act: () => void) {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      act();
+      vi.advanceTimersByTime(COUNTDOWN);
+      vi.useRealTimers();
+      await settle();
+    }
+
+    it('opens with Escape, starts on "Continue" and goes on after a countdown', async () => {
+      const { el, fixture, settle } = await open();
+      frame(0);
+      frame(50);
+      const world = views[0]!.world!;
+      const before = world.h[H.tick]!;
+      press('Escape');
+      await settle();
+      expect(document.activeElement!.textContent).toContain('Continue');
+      frame(1000);
+      expect(world.h[H.tick]).toBe(before);
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      (document.activeElement as HTMLElement).click();
+      vi.advanceTimersByTime(COUNTDOWN - 1);
+      frame(2000);
+      expect(world.h[H.tick]).toBe(before);
+      vi.advanceTimersByTime(1);
+      vi.useRealTimers();
+      await settle();
+      expect(dialog(el)).toBeNull();
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+      frame(3000);
+      frame(3050);
+      expect(world.h[H.tick]).toBe(before + 3);
+      fixture.destroy();
+    });
+
+    it('counts visibly, and Escape opens the menu again', async () => {
+      const { el, fixture, settle } = await open();
+      el.querySelector<HTMLElement>('.pause')!.click();
+      await settle();
+      press('Escape', document.activeElement!);
+      await settle();
+      expect(dialog(el)).toBeNull();
+      // Only the number is to be seen, because words would lie over the fight.
+      expect(el.querySelector('.count .sr-only')!.textContent).toBe('Get ready!');
+      expect(el.querySelector('.count .number')!.textContent).toBe('3');
+      press('Escape');
+      await settle();
+      expect(dialog(el)).not.toBeNull();
+      expect(el.querySelector('.count')).toBeNull();
+      fixture.destroy();
+    });
+
+    it('stays open for a key that is held a little too long', async () => {
+      const { el, fixture, settle } = await open();
+      const repeat = (key: string) => {
+        const init = { key, repeat: true, bubbles: true, cancelable: true };
+        return document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', init));
+      };
+      press('Escape');
+      await settle();
+      repeat('Escape');
+      await settle();
+      expect(dialog(el)).not.toBeNull();
+      // Enter on the pause button: its repeats would click "Continue", which has the focus by now.
+      expect([repeat('Enter'), repeat(' '), repeat('Tab')]).toEqual([false, false, true]);
+      expect(press('Enter', document.activeElement!)).toBe(true);
+      press('Escape', document.activeElement!);
+      await settle();
+      expect(dialog(el)).toBeNull();
+      fixture.destroy();
+    });
+
+    it('is open for whoever comes back to a window in which it began without them', async () => {
+      let go = () => {};
+      door = new Promise((resolve) => (go = resolve));
+      const { el, fixture, settle } = await open();
+      window.dispatchEvent(new Event('blur'));
+      go();
+      await settle();
+      expect(dialog(el)).not.toBeNull();
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      expect(dialog(el)).not.toBeNull();
+      frame(0);
+      frame(50);
+      expect(views[0]!.world).toBeNull();
+      fixture.destroy();
+    });
+
+    it('takes nothing that was held into the menu and back', async () => {
+      const { fixture, settle } = await open();
+      const world = () => views[0]!.world!;
+      frame(0);
+      press('d');
+      frame(50);
+      const x = world().h[H.x]!;
+      expect(x).toBeGreaterThan(world().room.spawn[0] * TILE + TILE / 2);
+      press('Escape');
+      await settle();
+      await count(settle, () => (document.activeElement as HTMLElement).click());
+      frame(1000);
+      frame(1050);
+      expect(world().h[H.x]).toBe(x);
+      fixture.destroy();
+    });
+
+    it('waits while the search of the app is open', async () => {
+      const { el, fixture, settle } = await open();
+      frame(0);
+      frame(50);
+      const world = views[0]!.world!;
+      const before = world.h[H.tick]!;
+      const palette = document.createElement('div');
+      document.body.append(palette);
+      const layer = TestBed.inject(OverlayService).open(palette);
+      await settle();
+      frame(100);
+      expect(world.h[H.tick]).toBe(before);
+      expect(dialog(el)).toBeNull();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      layer.release();
+      TestBed.tick();
+      vi.advanceTimersByTime(COUNTDOWN);
+      vi.useRealTimers();
+      await settle();
+      frame(1000);
+      frame(1050);
+      expect(world.h[H.tick]).toBe(before + 3);
+      palette.remove();
+      fixture.destroy();
+    });
+
+    it('waits for a search that opens in the moment in which the menu closes', async () => {
+      const { el, fixture, settle } = await open();
+      press('Escape');
+      await settle();
+      const palette = document.createElement('div');
+      document.body.append(palette);
+      (document.activeElement as HTMLElement).click();
+      const layer = TestBed.inject(OverlayService).open(palette);
+      await settle();
+      expect([dialog(el), el.querySelector('.count')]).toEqual([null, null]);
+      layer.release();
+      await settle();
+      expect(el.querySelector('.count')).not.toBeNull();
+      palette.remove();
+      fixture.destroy();
+    });
+
+    it('is open for whoever comes back to a tab that was loading in the back', async () => {
+      vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      const { el, fixture } = await open();
+      expect(dialog(el)).not.toBeNull();
+      fixture.destroy();
+    });
+
+    it('closes when the picture does not come back, and the focus stays on the page', async () => {
+      const { el, fixture, settle } = await open();
+      press('Escape');
+      await settle();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      views[0]!.options.lost(true);
+      vi.advanceTimersByTime(5000);
+      vi.useRealTimers();
+      await settle();
+      expect(dialog(el)).toBeNull();
+      expect(document.activeElement).toBe(el.querySelector('h1'));
+      expect(TestBed.inject(OverlayService).anyOpen()).toBe(false);
+      fixture.destroy();
+    });
+  });
+
+  it('begins a new fight after a short countdown when one is over', async () => {
+    const { el, fixture, settle } = await open();
+    frame(0);
+    const first = views[0]!.world!;
+    first.h[H.hp] = 0;
+    frame(50);
+    await settle();
+    expect(el.querySelector('.count')).not.toBeNull();
+    expect(views[0]!.calls.filter((call) => call === 'room')).toHaveLength(2);
+    expect(el.querySelector('[role="meter"]')!.getAttribute('aria-valuenow')).toBe(
+      String(first.h[H.maxHp]),
+    );
+    fixture.destroy();
+  });
+
   it('measures a full crowd only when asked', async () => {
     const plain = await open();
     expect(window.riftStats).toBeUndefined();
@@ -180,7 +391,7 @@ describe('RiftComponent', () => {
     frame(0);
     views[0]!.options.lost(true);
     await settle();
-    expect(el.querySelector('.paused')!.textContent).toContain('will be right back');
+    expect(el.querySelector('.banner')!.textContent).toContain('will be right back');
     const world = views[0]!.world!;
     const before = world.h[H.tick];
     frame(100);
@@ -188,13 +399,13 @@ describe('RiftComponent', () => {
     expect(world.h[H.tick]).toBe(before);
     views[0]!.options.lost(false);
     await settle();
-    expect(el.querySelector('.paused')).toBeNull();
+    expect(el.querySelector('.banner')).toBeNull();
     frame(300);
     frame(350);
     expect(world.h[H.tick]).toBe(before! + 3);
     window.dispatchEvent(new Event('blur'));
     await settle();
-    expect(el.querySelector('.paused')!.textContent).toBe('Paused');
+    expect(el.querySelector('[role="dialog"]')!.textContent).toContain('Paused');
     fixture.destroy();
   });
 
@@ -203,7 +414,7 @@ describe('RiftComponent', () => {
     frame(0);
     frame(50);
     const world = views[0]!.world!;
-    el.querySelector<HTMLElement>('.leave')!.focus();
+    el.querySelector<HTMLElement>('.pause')!.focus();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     views[0]!.options.lost(true);
     vi.advanceTimersByTime(4900);
@@ -221,7 +432,7 @@ describe('RiftComponent', () => {
     el.querySelector<HTMLButtonElement>('pv-state button')!.click();
     await settle();
     expect(views[1]!.calls).toEqual(['mount', 'load 0 8', 'room']);
-    expect(el.querySelector('.paused')).toBeNull();
+    expect(el.querySelector('.banner')).toBeNull();
     frame(300);
     frame(350);
     expect(views[1]!.world).toBe(world);

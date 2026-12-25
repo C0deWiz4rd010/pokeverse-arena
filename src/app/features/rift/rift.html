@@ -1,4 +1,4 @@
-<section class="rift">
+<section class="rift" (contextmenu)="$event.preventDefault()">
   <h1 #heading class="sr-only" tabindex="-1">{{ 'Rift Hunter' | t }}</h1>
   <div
     #field
@@ -13,9 +13,34 @@
       <div class="note">
         <pv-state kind="loading" [title]="'Opening the rift…'" [card]="false" />
       </div>
+      <a class="btn leave" routerLink="/play">{{ 'Back to Play' | t }}</a>
     }
     @case ('running') {
-      <p class="hint">{{ 'Walk with the arrow keys or WASD, dodge with Space.' | t }}</p>
+      <pv-rift-controls
+        [input]="input"
+        [buttons]="buttons()"
+        [views]="hud.state()?.buttons ?? []"
+        [swap]="swap()"
+      />
+      <pv-rift-hud
+        [state]="hud.state()"
+        [mode]="input.mode()"
+        [swap]="swap()"
+        (pause)="pause.open()"
+      />
+      @if (!input.walked()) {
+        @switch (input.mode()) {
+          @case ('keys') {
+            <p class="hint" [class.swap]="swap()">{{ 'Walk: WASD or arrow keys' | t }}</p>
+          }
+          @case ('pad') {
+            <p class="hint" [class.swap]="swap()">{{ 'Walk: left stick or d-pad' | t }}</p>
+          }
+        }
+      }
+      @if (pause.state() === 'menu') {
+        <pv-rift-pause [buttons]="buttons()" [mode]="input.mode()" (goOn)="goOn()" />
+      }
     }
     @case ('unsupported') {
       <div class="note">
@@ -46,18 +71,18 @@
     }
   }
 
-  @if (phase() === 'loading' || phase() === 'running') {
-    <a #leave class="btn leave" routerLink="/play">{{ 'Back to Play' | t }}</a>
-  }
-
   <div aria-live="polite">
     @if (phase() === 'running') {
       @if (pictureLost()) {
-        <p class="paused lost">
+        <p class="banner">
           {{ 'The picture is gone for a moment and will be right back.' | t }}
         </p>
-      } @else if (paused()) {
-        <p class="paused">{{ 'Paused' | t }}</p>
+      } @else if (pause.state() === 'count') {
+        <p class="count" [class.swap]="swap()">
+          <span class="sr-only">{{ 'Get ready!' | t }}</span>
+          <!-- Read out, the numbers would come too late. -->
+          <span class="number" aria-hidden="true">{{ pause.count() }}</span>
+        </p>
       }
     }
   </div>

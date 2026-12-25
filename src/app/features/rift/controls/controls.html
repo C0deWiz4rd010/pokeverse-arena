@@ -1,0 +1,36 @@
+<div class="zone" (pointerdown)="grab($event)"></div>
+
+@if (stick(); as s) {
+  <span class="ring" aria-hidden="true" [style.left.px]="s.x" [style.top.px]="s.y">
+    <span class="knob" [style.translate]="s.dx + 'px ' + s.dy + 'px'"></span>
+  </span>
+} @else if (input().mode() === 'touch') {
+  <span class="ring resting" aria-hidden="true"><span class="knob"></span></span>
+}
+
+<div class="cluster" role="group" [attr.aria-label]="'Attacks and dodge' | t">
+  @for (button of list(); track button.id) {
+    <!-- `mousedown` would take the focus, and then the space bar would press this instead. -->
+    <button
+      type="button"
+      tabindex="-1"
+      class="round"
+      [class]="'b' + button.id"
+      [class.held]="button.held"
+      [class.cooling]="button.view.left > 0"
+      [style.--c]="button.color"
+      [style.--left]="button.view.left + '%'"
+      [attr.aria-label]="button.key ? button.name + ', ' + button.key : button.name"
+      (pointerdown)="press($event, button.id)"
+      (mousedown)="$event.preventDefault()"
+    >
+      <pv-icon class="sign" [name]="button.icon" />
+      @if (button.view.seconds) {
+        <span class="seconds">{{ button.view.seconds }}</span>
+      }
+      @if (button.key) {
+        <kbd>{{ button.key }}</kbd>
+      }
+    </button>
+  }
+</div>

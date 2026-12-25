@@ -1,0 +1,193 @@
+@use 'sass:list';
+
+/* Sizes and places are those of docs/rift-contract.md, section 10: middles in pixels from the lower
+   right corner, at least 12 px between two circles. */
+$places: (
+  0: (
+    60px,
+    134px,
+    52px,
+  ),
+  1: (
+    76px,
+    58px,
+    78px,
+  ),
+  2: (
+    56px,
+    142px,
+    122px,
+  ),
+  3: (
+    56px,
+    104px,
+    180px,
+  ),
+  4: (
+    56px,
+    36px,
+    172px,
+  ),
+);
+
+:host {
+  position: absolute;
+  inset: 0;
+  /* Between the controls a touch goes to the room. */
+  pointer-events: none;
+}
+
+.zone,
+.round {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.zone {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 45%;
+  height: 55%;
+}
+
+.ring {
+  position: absolute;
+  box-sizing: border-box;
+  width: 112px;
+  height: 112px;
+  border: 3px solid rgba(255, 255, 255, 0.75);
+  border-radius: 50%;
+  background: rgba(11, 10, 31, 0.35);
+  box-shadow: 0 0 0 1px rgba(11, 10, 31, 0.7);
+  translate: -50% -50%;
+}
+
+.knob {
+  position: absolute;
+  inset: 0;
+  width: 48px;
+  height: 48px;
+  margin: auto;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 0 2px rgba(11, 10, 31, 0.7);
+}
+
+/* Shows where the thumb belongs until it is there. */
+.resting {
+  bottom: calc(22px + var(--safe-bottom));
+  left: calc(16px + var(--safe-left));
+  opacity: 0.45;
+  translate: none;
+}
+
+.cluster {
+  position: absolute;
+  right: var(--safe-right);
+  bottom: var(--safe-bottom);
+  width: 170px;
+  height: 208px;
+}
+
+.round {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 3px solid var(--c, var(--text));
+  border-radius: 50%;
+  background: var(--glass-solid);
+  box-shadow: 0 0 0 1px rgba(11, 10, 31, 0.8);
+  color: var(--text);
+  font-size: 1.5rem;
+  -webkit-tap-highlight-color: transparent;
+
+  /* What is left of the cooldown runs out clockwise. */
+  &.cooling::before {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(rgba(169, 167, 201, 0.4) var(--left), transparent 0);
+    content: '';
+  }
+
+  &.cooling .sign {
+    opacity: 0.4;
+  }
+
+  &.held {
+    background: color-mix(in srgb, var(--c, var(--text)) 45%, var(--surface-solid));
+    box-shadow: 0 0 0 3px var(--text);
+  }
+}
+
+@each $id, $place in $places {
+  $size: list.nth($place, 1);
+  .b#{$id} {
+    right: list.nth($place, 2) - $size * 0.5;
+    bottom: list.nth($place, 3) - $size * 0.5;
+    width: $size;
+    height: $size;
+  }
+}
+
+.b1 {
+  font-size: 2rem;
+}
+
+.sign,
+.seconds {
+  grid-area: 1 / 1;
+}
+
+.seconds {
+  position: relative;
+  font-size: 1.375rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow:
+    0 0 3px var(--bg-deep),
+    0 0 6px var(--bg-deep);
+}
+
+kbd {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  padding: 0 0.35rem;
+  border: 1px solid var(--text-dim);
+  border-radius: 5px;
+  background: var(--surface-solid);
+  color: var(--text);
+  font:
+    700 var(--fs-xs) / 1.3 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  translate: -50% 0;
+}
+
+:host(.swap) {
+  .zone {
+    right: 0;
+    left: auto;
+  }
+
+  .resting {
+    right: calc(16px + var(--safe-right));
+    left: auto;
+  }
+
+  .cluster {
+    right: auto;
+    left: var(--safe-left);
+  }
+
+  @each $id, $place in $places {
+    .b#{$id} {
+      right: auto;
+      left: list.nth($place, 2) - list.nth($place, 1) * 0.5;
+    }
+  }
+}

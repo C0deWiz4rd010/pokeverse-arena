@@ -48,7 +48,7 @@ Abschnitt 13. Zahlen dürfen sich in den dort genannten Bändern ändern, Regeln
 | D-0 | Vertrag und dieser Restplan | ✅ |
 | D-1 | Kern in `game/rift/`: Takt, Bewegung, Ausweichen, Kollision, Hash, Messung mit 80 Gegnern | ✅ v3.7.0 |
 | D-2a | Bild und Tempo; Seite noch nicht verlinkt. **Entscheidungspunkt:** 60 fps bei 4-facher Drosselung | ✅ v3.7.3 |
-| D-2b | Steuerung (Tastatur, Gamepad, zwei Daumen), Anzeige, Pause | offen |
+| D-2b | Steuerung (Tastatur, Gamepad, zwei Daumen), Anzeige, Pause | ✅ v3.7.5 |
 | D-3a | `tools/gen-rift-data.mjs`: Attackenwerte für 18 Pokémon (gibt es offline noch nicht) | ✅ v3.7.1 |
 | D-3b | Attacken, 18 Typen, Statuseffekte | ✅ v3.7.2 |
 | D-4 | Gegner, Wellen, Räume, Test-Bots, `tools/rift-sim.mjs` | ✅ v3.7.4 |

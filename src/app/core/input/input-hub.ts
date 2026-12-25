@@ -40,6 +40,8 @@ export interface InputContext {
   press(press: InputPress): boolean;
   /** Every context hears releases, so nothing stays held under a layer above. */
   release?(action: InputAction): void;
+  /** The same for every key, with the name it had when it went down. */
+  releaseKey?(key: string): void;
   /** One gamepad frame; null means "not yours, forget what is held". True when handled. */
   pad?(state: PadState | null): boolean;
   /** Forget held input (window blur, tab hidden). */
@@ -81,6 +83,8 @@ export class InputHub {
   private shift = false;
   /** An overlay was open when the key went down, even if it has closed itself since. */
   private shielded = false;
+  /** Physical key → what it was called when it went down: with Shift, "1" comes up as "!". */
+  private readonly names = new Map<string, string>();
 
   constructor(private readonly overlayOpen: () => boolean = () => false) {}
 
@@ -132,6 +136,7 @@ export class InputHub {
   /** Forget everything held. */
   readonly reset = (): void => {
     this.shift = false;
+    this.names.clear();
     for (const c of this.contexts) c.reset?.();
   };
 
@@ -150,6 +155,7 @@ export class InputHub {
     window.removeEventListener('blur', this.reset);
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.shift = false;
+    this.names.clear();
   }
 
   private readonly onCapture = (): void => {
@@ -165,6 +171,7 @@ export class InputHub {
     if (shielded || this.overlayOpen() || isTyping(e.target)) return;
     // Enter/Space on a focused button or link belongs to that control
     if ((e.key === 'Enter' || e.key === ' ') && isControl(e.target)) return;
+    if (e.code && !e.repeat) this.names.set(e.code, e.key);
     const used = this.top()?.press({
       action: KEY_ACTION[e.key] ?? null,
       key: e.key,
@@ -178,6 +185,9 @@ export class InputHub {
     this.shift = e.shiftKey;
     const action = KEY_ACTION[e.key];
     if (action) for (const c of this.contexts) c.release?.(action);
+    const key = this.names.get(e.code) ?? e.key;
+    this.names.delete(e.code);
+    for (const c of this.contexts) c.releaseKey?.(key);
   };
 
   private readonly onVisibility = (): void => {

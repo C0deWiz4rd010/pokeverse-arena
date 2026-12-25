@@ -12,6 +12,11 @@ export interface PadState {
   bPressed: boolean;
   /** Select / View, only on the frame it went down. */
   selectPressed?: boolean;
+  /** Left stick, -1 to 1 each, as the pad reports it: whoever reads it needs a dead zone. */
+  ax?: number;
+  ay?: number;
+  /** Every button that is down: bit `i` = button `i` of the standard layout. */
+  held?: number;
   /** A direction to move focus in: newly pressed, then auto-repeating while held. */
   nav: Direction | null;
 }
@@ -40,6 +45,9 @@ export class GamepadPoller {
     run: false,
     aPressed: false,
     bPressed: false,
+    ax: 0,
+    ay: 0,
+    held: 0,
     nav: null,
   };
 
@@ -89,6 +97,11 @@ export class GamepadPoller {
     const s = this.state;
     const ax = gp.axes[0] ?? 0;
     const ay = gp.axes[1] ?? 0;
+    s.ax = ax;
+    s.ay = ay;
+    s.held = 0;
+    for (let i = 0; i < Math.min(gp.buttons.length, 31); i++)
+      if (gp.buttons[i]!.pressed) s.held |= 1 << i;
     s.up = ay < -0.5 || !!gp.buttons[12]?.pressed;
     s.down = ay > 0.5 || !!gp.buttons[13]?.pressed;
     s.left = ax < -0.5 || !!gp.buttons[14]?.pressed;

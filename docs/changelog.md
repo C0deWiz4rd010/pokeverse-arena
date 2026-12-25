@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.7.5 — 2026-12-25
+
+**Rift Hunter in your hands**
+
+- Behind the scenes: Rift Hunter can be steered with keyboard, gamepad or two thumbs, shows HP, attacks and status, and
+  pauses by itself when you look away. A short countdown brings you back into the fight.
+
 ## v3.7.4 — 2026-12-25
 
 **Foes for Rift Hunter**

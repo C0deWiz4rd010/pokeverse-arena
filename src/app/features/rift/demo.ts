@@ -1,7 +1,18 @@
-/** A small room, a Pokémon and foes to look at until D-4 brings the real ones. */
+/** A small room to play in and to measure until the real run comes with D-6a. */
 import type { PokemonType } from '../../core/utils/type-chart';
-import type { HeroSpec, Mods, RiftMove, RoomSpec } from '../../game/rift/types';
-import { FOE_CAP, KIND, addFoe, createWorld, tileCentre, type World } from '../../game/rift/world';
+import { speciesBase } from '../../game/rift/data/rift-data';
+import { heroFromKit, kitOf } from '../../game/rift/kit';
+import type { HeroSpec, Mods, RoomSpec } from '../../game/rift/types';
+import {
+  FOE_CAP,
+  H,
+  KIND,
+  addFoe,
+  createWorld,
+  outcome,
+  tileCentre,
+  type World,
+} from '../../game/rift/world';
 
 type Zone = RoomSpec['zone'];
 
@@ -42,16 +53,21 @@ const BOSSES: readonly (readonly [kind: number, species: number, type: PokemonTy
   [KIND.giratina, 487, 'ghost'],
 ];
 const FOE_HP = 60;
+/** In a fight nobody calls for help: the room has no picture of those who would come. */
+const FIGHTERS = FOES.filter(([kind]) => kind !== KIND.caller);
+const FIGHT_FOES = 8;
+/** Long enough to try every attack. */
+const FIGHT_HP = 150;
 
 /** Everybody who can appear in this zone, for the picture to load. */
-export function demoSpecies(zone: Zone): number[] {
-  return [HERO, ...FOES.map(([, species]) => species), BOSSES[zone]![1]];
+export function demoSpecies(zone: Zone, hero = HERO): number[] {
+  return [hero, ...FOES.map(([, species]) => species), BOSSES[zone]![1]];
 }
 
 /** The main type of the species above. */
 export function demoType(species: number): PokemonType {
-  if (species === HERO) return 'electric';
-  return [...FOES, ...BOSSES].find((foe) => foe[1] === species)?.[2] ?? 'normal';
+  const foe = [...FOES, ...BOSSES].find((one) => one[1] === species);
+  return foe?.[2] ?? speciesBase(species)?.types[0] ?? 'normal';
 }
 
 const NO_MODS: Mods = {
@@ -67,36 +83,10 @@ const NO_MODS: Mods = {
   critPct: 100,
 };
 
-const TACKLE: RiftMove = {
-  slug: 'tackle',
-  type: 'normal',
-  special: false,
-  power: 40,
-  shape: 'cone',
-  cooldown: 30,
-  windup: 4,
-  homing: false,
-  drain: 0,
-  recoil: 0,
-};
-
-export function demoHero(): HeroSpec {
-  return {
-    species: HERO,
-    types: ['electric'],
-    stats: {
-      hp: 160,
-      attack: 100,
-      defense: 100,
-      'special-attack': 100,
-      'special-defense': 100,
-      speed: 110,
-    },
-    moves: [TACKLE, TACKLE, TACKLE, TACKLE],
-    mods: NO_MODS,
-    hp: 160,
-    revived: false,
-  };
+/** One of the 18 Pokémon with its real stats and attacks; Pikachu for everybody else. */
+export function demoHero(species = HERO): HeroSpec {
+  const kit = kitOf(species) ?? kitOf(HERO)!;
+  return heroFromKit(kit, NO_MODS, kit.stats.hp, false);
 }
 
 export function demoRoom(zone: Zone): RoomSpec {
@@ -118,9 +108,35 @@ export function demoRoom(zone: Zone): RoomSpec {
   };
 }
 
-/** `foes` of all kinds spread over the free tiles; from a full crowd on, the last one is the boss. */
-export function demoWorld(zone: Zone, foes: number): World {
-  const w = createWorld(demoRoom(zone), demoHero(), 'demo');
+/**
+ * A stage: `foes` of all kinds spread over the free tiles, from a full crowd on with the boss as the
+ * last one. They walk but do not attack.
+ */
+export function demoWorld(zone: Zone, foes: number, hero = demoHero()): World {
+  const count = Math.min(foes, FOE_CAP);
+  const boss = count > FOES.length * 4;
+  return populate(createWorld(demoRoom(zone), hero, 'demo'), FOES, count, FOE_HP, boss);
+}
+
+/** A fight: a few foes that attack, and an end. */
+export function demoFight(zone: Zone, hero: HeroSpec): World {
+  // Foes only attack in a room with waves. This one is empty, because everybody is there already.
+  const room: RoomSpec = { ...demoRoom(zone), waves: [{ foes: [] }] };
+  return populate(createWorld(room, hero, 'demo'), FIGHTERS, FIGHT_FOES, FIGHT_HP);
+}
+
+/** Whether the fight has ended, one way or the other. */
+export function demoOver(w: World): boolean {
+  return outcome(w) !== 'running' || w.h[H.alive] === 0;
+}
+
+function populate(
+  w: World,
+  kinds: typeof FOES,
+  count: number,
+  hp: number,
+  withBoss = false,
+): World {
   const { room } = w;
   const [startX, startY] = room.spawn;
   const free = [...room.solid.keys()].filter((tile) => {
@@ -128,14 +144,13 @@ export function demoWorld(zone: Zone, foes: number): World {
     const y = Math.floor(tile / room.w);
     return room.solid[tile] === 0 && Math.max(Math.abs(x - startX), Math.abs(y - startY)) > 3;
   });
-  const count = Math.min(foes, FOE_CAP);
   for (let n = 0; n < count; n++) {
-    const boss = count > FOES.length * 4 && n === count - 1;
-    const [kind, species] = boss ? BOSSES[zone]! : FOES[n % FOES.length]!;
+    const boss = withBoss && n === count - 1;
+    const [kind, species] = boss ? BOSSES[room.zone]! : kinds[n % kinds.length]!;
     const tile = free[Math.floor((n * free.length) / count)]!;
     // The boss is wider than a gap between wall and tile, so it gets the free space in the middle.
     const [x, y] = boss ? [startX + 4, startY] : [tile % room.w, Math.floor(tile / room.w)];
-    addFoe(w, kind, species, tileCentre(x), tileCentre(y), FOE_HP);
+    addFoe(w, kind, species, tileCentre(x), tileCentre(y), hp);
   }
   return w;
 }

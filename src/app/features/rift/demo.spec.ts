@@ -14,7 +14,7 @@ import {
   stepWorld,
   type World,
 } from '../../game/rift/world';
-import { demoSpecies, demoType, demoWorld } from './demo';
+import { demoFight, demoHero, demoOver, demoSpecies, demoType, demoWorld } from './demo';
 import { DemoAttacks } from './demo-attacks';
 
 const used = (column: Int32Array) => column.filter((value) => value !== 0).length;
@@ -53,6 +53,29 @@ describe('the demo room', () => {
   it('knows the types for the stand-ins', () => {
     expect([25, 60, 208].map(demoType)).toEqual(['electric', 'water', 'steel']);
     expect(demoType(9999)).toBe('normal');
+    expect(demoType(4)).toBe('fire');
+  });
+
+  it('plays the real kit, and Pikachu for a species without one', () => {
+    const hero = demoHero(143);
+    expect([hero.species, demoHero(4).species]).toEqual([25, 4]);
+    expect(new Set(hero.moves.map((move) => move.shape)).size).toBe(4);
+    expect(hero.hp).toBe(hero.stats.hp);
+  });
+
+  it('is over when you are down or nobody is left, and not before', () => {
+    const w = demoFight(1, demoHero());
+    expect(used(w.foe.kind)).toBe(8);
+    expect(w.foe.kind.includes(KIND.caller)).toBe(false);
+    for (let t = 0; t < 30; t++) stepWorld(w, 0);
+    expect(demoOver(w)).toBe(false);
+    const down = demoFight(1, demoHero());
+    down.h[H.hp] = 0;
+    stepWorld(down, 0);
+    expect(demoOver(down)).toBe(true);
+    w.foe.kind.fill(0);
+    w.h[H.alive] = 0;
+    expect(demoOver(w)).toBe(true);
   });
 });
 
