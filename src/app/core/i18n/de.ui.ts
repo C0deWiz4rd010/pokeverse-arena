@@ -174,6 +174,7 @@ export const DE_UI: Readonly<Record<string, string>> = {
   'Goal egg group': 'Eigruppe des Ziels',
   'Goal color': 'Farbe des Ziels',
   'Goal shape': 'Form des Ziels',
+  'Undiscovered': 'Unbekannt',
   'Undiscovered (never counts)': 'Unbekannt (zählt nie)',
   'Name the Pokémon from the card.': 'Benenne das Pokémon anhand der Karte.',
   'Name the Pokémon.': 'Benenne das Pokémon.',

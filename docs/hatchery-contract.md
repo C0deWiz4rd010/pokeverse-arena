@@ -153,7 +153,7 @@ Seeds: `hatchery:2027-01-15` (daily), `hatchery:free:<base 36>`. **A reload repe
 - `parseHatcheryState` returns null (never half a run) unless: integers in range (`week ≤ weeks + 1`, values 0–31, nature 0–24, `left` 1–4, `money ≤ 20000`, `points ≤ 20000`), at most 20 animals and eggs, ids unique and below `nextId`, places, items and trainee point to animals in the stable, nobody twice, at most 4 moves, at most 3 orders with one of kind 3, at most 12 offers, 40 pairs, 40 deliveries.
 - The **note is never trusted**: on loading, `check` replays it with the real animals (the genetics too); a damaged or unprovable one becomes null and is searched again. Pairs with ids that no longer exist are dropped.
 - `fitsData`: a line or move that a newer file no longer has → only `end` is allowed, and the page says why.
-- Settle once: `meta.settled === seed` → null. Then for a daily run `finishDaily` → `award` (only if `closed`), diary activity, meta. A crash in between never pays twice.
+- Settle once: `meta.settled === seed` → null. Then for a daily run `finishDaily` → `award` (only if `closed`), diary activity, meta. A crash in between never pays twice. `seal` checks and writes `settled` the same way, because it can come twice.
 - `moved`: hatched animals go to `CollectionService.register(dex, { shiny, source: 'hatchery' })`. They are no catches: no diary report `catch`, and the week pass task "Catch {0} Pokémon" does not count them. It also writes the longest chain to the meta when an animal hatches.
 ## 6. Rewards
 - Daily run only, and only when it was closed with `finish`: 0 without a delivery, else 40 + 10 per star + 10 for the big order, at most 80. Free runs pay nothing. No milestones.

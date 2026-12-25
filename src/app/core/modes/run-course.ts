@@ -1,0 +1,347 @@
+/**
+ * The course of a run, the same for every E mode: booking the one scored attempt of a day, saving
+ * after every action, settling a finished run once, free runs, practice runs in memory, and other
+ * tabs. The mode brings its rules as {@link CourseRules}; its page asks the player before a run is
+ * replaced. Only lazy mode pages use this, which keeps it out of the startup bundle.
+ */
+import { DestroyRef, computed, inject, signal, type Signal } from '@angular/core';
+import { dailyKey } from '../../game/daily/daily';
+import type { ModeId } from '../../game/modes/mode-ids';
+import { step, type Session } from '../../game/run/session';
+import type { SeededRng } from '../utils/rng';
+import { ModesStore } from './modes.store';
+
+/**
+ * 'offline' = data is missing: nothing was booked or replaced. 'blocked' = not booked or not saved,
+ * or another tab has moved on, so ask the player again.
+ */
+export type StartResult = 'started' | 'offline' | 'blocked';
+
+/** Coins of a run just settled: `granted` is less than `due` when the daily cap cut it. */
+export interface Payout {
+  readonly day: string;
+  readonly granted: number;
+  readonly due: number;
+}
+
+export interface CourseNotice {
+  /** Grows with every notice, so the same one can be announced again. */
+  readonly n: number;
+  /** 'synced' = another tab moved on; 'unsaved' = the browser refused to save. */
+  readonly kind: 'synced' | 'unsaved';
+}
+
+/** What a mode adds to the course. `rev` grows with every accepted action. */
+export interface CourseRules<S extends { readonly rev: number }, A> {
+  readonly mode: ModeId;
+  /** Version of the state shape. */
+  readonly v: number;
+  /** Name of the lock under which a run is settled. */
+  readonly settleLock: string;
+  /** Whether the mode saves free runs; without them a stored run without a day is ignored. */
+  readonly free: boolean;
+  /** The state from the save, or null when it cannot be resumed. */
+  parse(raw: unknown): S | null;
+  /** False while data is missing: nothing is reduced or settled. */
+  ready(): boolean;
+  /** One action; the same object back = refused. */
+  reduce(state: S, action: A, rng: SeededRng, seed: string): S;
+  isOver(state: S): boolean;
+  /**
+   * Record a finished run and pay a daily one. Runs under the lock and may run again at any time,
+   * so it checks first what is already recorded. Null = nothing paid now.
+   */
+  settle(run: Session<S>): Payout | null;
+  /**
+   * Record an unfinished run that is replaced: never pays, never touches the run slot. Like
+   * {@link settle} it may run again for the same run, and the run may be settled already (a tab
+   * that died in between, a refused save). So it checks first what is recorded, and leaves the
+   * same mark as settle, or a run resumed after its seal would count twice.
+   */
+  seal(run: Session<S>): void;
+  /** Once per accepted action of the stored run, after saving (also when that was refused). */
+  moved?(before: S, after: Session<S>): void;
+  /** Read the meta progress again: another tab may have changed it. */
+  reread?(): void;
+}
+
+/** Build the course of a mode; needs an injection context, whose end also ends its listening. */
+export const createRunCourse = <S extends { readonly rev: number }, A>(
+  rules: CourseRules<S, A>,
+): RunCourse<S, A> => new RunCourse(rules, inject(ModesStore), inject(DestroyRef));
+
+export class RunCourse<S extends { readonly rev: number }, A> {
+  private readonly _today = signal(dailyKey());
+  /** UTC day; moves on with {@link refresh} and with every start. */
+  readonly today = this._today.asReadonly();
+
+  private readonly _run = signal<Session<S> | null>(null);
+  /** The run of the slot, whatever its day; no day = a free run. */
+  readonly run = this._run.asReadonly();
+  private readonly _practice = signal<Session<S> | null>(null);
+  /** A run in memory only: never saved, never settled. */
+  readonly practice = this._practice.asReadonly();
+  /** The state on screen: the practice run, else the stored one. */
+  readonly state: Signal<S | null> = computed(
+    () => (this._practice() ?? this._run())?.state ?? null,
+  );
+
+  private readonly _payout = signal<Payout | null>(null);
+  /** Coins of the run in the slot; never those of an older one that was replaced. */
+  readonly payout: Signal<Payout | null> = computed(() => {
+    const payout = this._payout();
+    return payout?.day === this._run()?.day ? payout : null;
+  });
+  private readonly _notice = signal<CourseNotice | null>(null);
+  readonly notice = this._notice.asReadonly();
+
+  private starting = false;
+
+  /** Use {@link createRunCourse}. */
+  constructor(
+    private readonly rules: CourseRules<S, A>,
+    private readonly store: ModesStore,
+    destroyRef: DestroyRef,
+  ) {
+    this._run.set(this.stored());
+    store.subscribe(() => this.refresh(), destroyRef);
+  }
+
+  /** What the slot holds right now, which another tab may have changed since {@link run}. */
+  stored(): Session<S> | null {
+    const { mode, v, free } = this.rules;
+    const run = this.store.run(mode, v, (raw) => this.rules.parse(raw));
+    return run && (free || run.day) ? run : null;
+  }
+
+  /** Read the saves again (another tab, a new day, coming back to the tab). */
+  refresh(): void {
+    this._today.set(dailyKey());
+    this.rules.reread?.();
+    const own = this._run();
+    const stored = this.stored();
+    if (own && !this.isPassed(own, stored)) return;
+    this._run.set(stored);
+    if (own && !this._practice()) this.say('synced');
+  }
+
+  /**
+   * Start today's run, or adopt it when the slot already has it. `build` gets the day and returns
+   * its session, or null when data is missing. An open older run is closed with what it has.
+   */
+  startDaily(build: (today: string) => Promise<Session<S> | null>): Promise<StartResult> {
+    return this.once((asked) => this.book(build, asked));
+  }
+
+  /** Start a free run. An open run gives way only once the new one is saved. */
+  startFree(session: Session<S>): Promise<StartResult> {
+    return this.once(async (asked) => {
+      this.enter();
+      // A finished run that cannot be settled now would be lost.
+      if (!this.rules.ready()) return 'offline';
+      const done = await this.settleOld();
+      const open = this.unrecorded(done);
+      if (open && this.outdated(asked, open)) return 'blocked';
+      return this.replace(open, session);
+    });
+  }
+
+  startPractice(session: Session<S>): void {
+    this._practice.set(session);
+  }
+
+  leavePractice(): void {
+    this._practice.set(null);
+  }
+
+  /** Continue the run of the slot, also an older one. False when there is none. */
+  async resume(): Promise<boolean> {
+    this.leavePractice();
+    const stored = this.stored();
+    this._run.set(stored);
+    if (stored) await this.settle(stored);
+    return stored !== null;
+  }
+
+  /** Apply one action to the run on screen; the stored run is saved and, once over, settled. */
+  async dispatch(action: A): Promise<void> {
+    if (!this.rules.ready()) return;
+    const practice = this._practice();
+    if (practice) {
+      const next = this.apply(practice, action);
+      if (next.state !== practice.state) this._practice.set(next);
+      return;
+    }
+    const own = this._run();
+    if (!own) return;
+    const stored = this.stored();
+    if (this.isPassed(own, stored)) {
+      this._run.set(stored);
+      this.rules.reread?.();
+      this.say('synced');
+      return;
+    }
+    const next = this.apply(own, action);
+    if (next.state === own.state) return;
+    this._run.set(next);
+    if (!this.store.saveRun(next)) this.say('unsaved');
+    this.rules.moved?.(own.state, next);
+    await this.settle(next);
+  }
+
+  /** Settle the run on screen if it was left unsettled, e.g. once its data has loaded. */
+  async settleStored(): Promise<void> {
+    const run = this._run();
+    if (run) await this.settle(run);
+  }
+
+  /**
+   * One start at a time: a second press must not book or replace anything. `start` gets the run
+   * the player was asked about. It has to be kept from the beginning: while a start waits, the
+   * storage event of another tab already puts the newer run on screen.
+   */
+  private async once(
+    start: (asked: Session<S> | null) => Promise<StartResult>,
+  ): Promise<StartResult> {
+    if (this.starting) return 'blocked';
+    this.starting = true;
+    try {
+      return await start(this._run());
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  private enter(): string {
+    this.leavePractice();
+    const today = dailyKey();
+    this._today.set(today);
+    return today;
+  }
+
+  private async book(
+    build: (today: string) => Promise<Session<S> | null>,
+    asked: Session<S> | null,
+  ): Promise<StartResult> {
+    const { rules, store } = this;
+    const today = this.enter();
+    if (this.adopt(today)) return 'started';
+    // Build before anything is consumed.
+    const session = await build(today);
+    if (!session || !rules.ready()) return 'offline';
+    const done = await this.settleOld();
+    // Waiting can take a while: the day may be over, or another tab may have started its run.
+    if (dailyKey() !== today) return this.book(build, asked);
+    if (this.adopt(today)) return 'started';
+
+    const old = this.stored();
+    // Before booking, because only the booked day takes a result.
+    if (old?.day && !rules.isOver(old.state)) this.close(old, done);
+    else {
+      const free = this.unrecorded(done);
+      if (free && this.outdated(asked, free)) return 'blocked';
+    }
+
+    // A booked day without a run (closed between the two writes) is rebuilt, not booked again.
+    const record = store.daily(rules.mode);
+    const booked =
+      (record.key === today && !record.finished) || (await store.beginDaily(rules.mode));
+    // Midnight passed on the way to the lock: the new day is booked and needs its own run.
+    if (booked && store.daily(rules.mode).key !== today) return this.book(build, asked);
+    // Another tab may have saved its run while we waited.
+    if (this.adopt(today)) return 'started';
+    if (!booked) return 'blocked';
+    const open = this.unrecorded(done);
+    if (open && this.outdated(asked, open)) return 'blocked';
+    return this.replace(open, session);
+  }
+
+  /** Show the stored run if it is the one of `today`. */
+  private adopt(today: string): boolean {
+    const stored = this.stored();
+    if (stored?.day !== today) return false;
+    this._run.set(stored);
+    void this.settle(stored);
+    return true;
+  }
+
+  /**
+   * Settle a finished run before a start replaces it, while its day still takes the result.
+   * Returns its seed. The end may be known only on screen, when its last save was refused.
+   */
+  private async settleOld(): Promise<string | null> {
+    const stored = this.stored();
+    if (!stored) return null;
+    const own = this._run();
+    const old = own?.seed === stored.seed && this.rules.isOver(own.state) ? own : stored;
+    if (!this.rules.isOver(old.state)) return null;
+    await this.settle(old);
+    return old.seed;
+  }
+
+  /** The run of the slot that a start may not simply overwrite: all but the one just settled. */
+  private unrecorded(done: string | null): Session<S> | null {
+    const stored = this.stored();
+    return stored?.seed === done ? null : stored;
+  }
+
+  /** The player was `asked` about an older state than `open`: show it, so the page can ask again. */
+  private outdated(asked: Session<S> | null, open: Session<S>): boolean {
+    if (asked && !this.isPassed(asked, open)) return false;
+    this.refresh();
+    return true;
+  }
+
+  /** Save the new run over the old one, and only then give up an open one. */
+  private replace(open: Session<S> | null, session: Session<S>): StartResult {
+    if (!this.store.saveRun(session)) return 'blocked';
+    if (open) this.rules.seal(open);
+    this._payout.set(null);
+    this._run.set(session);
+    return 'started';
+  }
+
+  /** Close an unfinished older day; one that is `done` is recorded already. */
+  private close(run: Session<S>, done: string | null): void {
+    if (run.seed !== done) this.rules.seal(run);
+    this.store.clearRun(this.rules.mode);
+    this._run.set(null);
+  }
+
+  /** Record a finished run and pay it, exactly once. Safe to call again at any time. */
+  private async settle(run: Session<S>): Promise<void> {
+    const { rules } = this;
+    if (!rules.ready() || !rules.isOver(run.state)) return;
+    const pay = () => {
+      // Replaced while this waited: whoever took the slot has settled or sealed the run before.
+      const stored = this.stored();
+      if (stored && stored.seed !== run.seed) return;
+      const payout = rules.settle(run);
+      // Null must not take away what is already shown.
+      if (payout) this._payout.set(payout);
+    };
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    if (!locks) return pay();
+    try {
+      await locks.request(rules.settleLock, pay);
+    } catch {
+      // Locks refused (sandboxed frame): the checks of the rules still hold.
+      pay();
+    }
+  }
+
+  private apply(run: Session<S>, action: A): Session<S> {
+    return step(run, (state, rng) => this.rules.reduce(state, action, rng, run.seed));
+  }
+
+  /** Another tab is further: another run, more actions than ours, or nothing left in the slot. */
+  private isPassed(own: Session<S>, stored: Session<S> | null): boolean {
+    // With free runs a finished one stays to be read until something takes its place.
+    if (!stored) return !(this.rules.free && this.rules.isOver(own.state));
+    return stored.day !== own.day || stored.seed !== own.seed || stored.state.rev > own.state.rev;
+  }
+
+  private say(kind: CourseNotice['kind']): void {
+    this._notice.update((old) => ({ n: (old?.n ?? 0) + 1, kind }));
+  }
+}

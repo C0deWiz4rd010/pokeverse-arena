@@ -76,6 +76,18 @@ export function attemptSeed(matchId: string, attempt: number, runSalt?: string |
   return `${salt}${matchId}#${Math.max(0, Math.floor(attempt))}`;
 }
 
+/**
+ * Seed of one derived stream of a run, e.g. `safari:2027-01-15:meet:7`. A mode that draws from
+ * its own stream for every purpose and round never shifts later luck by an earlier choice, and a
+ * reload repeats what was drawn instead of rolling again.
+ */
+export const streamSeed = (seed: string, stream: string, round: number | string): string =>
+  `${seed}:${stream}:${round}`;
+
+/** A fresh generator for that stream; ask again and it starts from the beginning. */
+export const streamRng = (seed: string, stream: string, round: number | string): SeededRng =>
+  new SeededRng(streamSeed(seed, stream, round));
+
 /** Counts attempts per match id, so every retry of the same match gets its own seed. */
 export class AttemptCounter {
   private readonly attempts = new Map<string, number>();

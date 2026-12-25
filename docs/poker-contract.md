@@ -177,7 +177,7 @@ export interface PokerMeta { readonly v: 1; readonly settled: string | null; rea
 | `shop` | null | set: 3 cards, ≤ 2 charms, `roll` ≤ 60 | null |
 | `won`, `quit` | false, false | false, false | at most one is true; `won` only with `cleared` 15 |
 - The final score holds the whole winning hand: 41 % of won runs end above 9,999 (sim, highest 13,725). Above 25,000 is impossible (target ≤ 9,700 + hand < 15,300), so 99,999 is safe. `asPokerMeta` keeps the good fields; a deck's stake is 1 to 8; `rounds` ≤ 999,999.
-- **Settle once:** `if (meta.settled === seed) return null`; then for a daily run `finishDaily` → `award`, then the diary, then meta with `settled = seed`. `seal` (a replaced run) adds rounds, book and best hand the same way, without coins; a sealed daily run gets its rounds as the result.
+- **Settle once:** `if (meta.settled === seed) return null`; then for a daily run `finishDaily` → `award`, then the diary, then meta with `settled = seed`. `seal` (a replaced run) adds rounds, book and best hand the same way, without coins and behind the same `settled` guard, because it can come twice; a sealed daily run gets its rounds as the result.
 - A changed `decks.ts` or a new price table does not touch a running game: deck and offers are stored; targets and prices are read again. So a later balance change may move a target, never a card.
 ## 6. Rewards
 - Daily run only: 30 coins from 5 rounds, 60 from 10, **100** for all 15; *Give up* pays 0 (`dailyCoins(rounds, quit)`). Free runs, stakes and unlocks pay nothing; no milestones.

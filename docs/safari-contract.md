@@ -86,7 +86,7 @@ export interface CourseRules<S extends { readonly rev: number }, A> {
   reduce(state: S, action: A, rng: SeededRng, seed: string): S;  // the same object = refused
   isOver(state: S): boolean;
   settle(run: Session<S>): Payout | null;           // under the lock; may run again at any time; null = nothing booked now
-  seal(run: Session<S>): void;                      // records of an unfinished run that is replaced; never pays, never clears the slot
+  seal(run: Session<S>): void;                      // records of a run that is replaced; may repeat, may get a settled run; never pays, never clears the slot
   moved?(before: S, after: Session<S>): void;       // once per accepted action of the stored run, after saving
   reread?(): void;                                  // read the meta again: in every refresh() and when dispatch() finds another tab ahead
 }
@@ -116,6 +116,15 @@ One start at a time, a second call gives `'blocked'`. Both leave practice and se
 | 7 | old run open **without** a day → `seal(old)`; show the new run, `payout` null | old run open → `seal(old)`; the same |
 
 So an open free run stays in the slot and on screen until the new run is saved over it, and the Daybook, which never has a stored run without a day, keeps today's order of `book()` byte for byte. If another tab has moved an open run without a day further than the one on screen, both starts `refresh()` and return `'blocked'`: the player was asked about an older state.
+
+**Settled in E-0b:**
+- **Guard for `settle` and `seal`:** first `meta.settled === seed`, then `finishDaily`, then the records together with `settled = seed`. `seal` can come twice and for a run that is already settled.
+- **What "moved on" compares with** is the run on screen when the start began, not the one now: the storage event of the other tab arrives in between. It is checked before booking and again before saving; `startFree` checks dated runs too. A run that another tab finished but has not settled also gives `'blocked'`.
+- **Midnight during a start:** if the booked day is not the day of the session, the start begins again for the new day.
+- **A finished run stays on screen** when its slot is empty or unreadable, but only with `free: true`. The Daybook goes to null as before.
+- **`stored()`** reads the slot afresh. `startFree` gives `'offline'` while `ready()` is false, because a finished run could not be settled first.
+- **Pages:** an open "replace this run?" question closes or asks again on the notice `'synced'`.
+- **Known and kept:** a tab that dies between saving the new run and sealing the old one loses the record of the old one, never coins twice.
 
 ```ts
 // Safari: G/types.ts
@@ -155,7 +164,7 @@ export interface SafariMeta { readonly v: 1; readonly settled: string | null; re
 2. **`today`:** `dispatch` does not move it when it adopts another tab's run; only `refresh` and `start` do.
 3. **`ready()` false:** `dispatch` returns before it looks at the other tab. `start` still adopts a stored page of today and returns `'started'`.
 4. **`settle` returning null** must not clear a payout that is already shown. After a crash between booking and meta it still writes `daily` and `meta`.
-5. **`settleStored()`** settles the run in memory and does not read the slot again.
+5. **`settleStored()`** settles the run in memory. Since E-0b it does nothing when the slot holds another run, because whoever took the slot has settled the old one.
 6. **A start** settles an adopted page without waiting, so `'started'` can come before the settlement ends.
 7. **Refused saves:** the action still counts in the tab, 'unsaved' is announced, and a filled page is settled and paid anyway; `moved` runs in that case too.
 8. **Notices:** `refresh` gives none while a practice page is open or when the tab had no run before. **`resume()`** changes neither `today` nor meta and gives no notice.
