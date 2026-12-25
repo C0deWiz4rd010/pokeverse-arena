@@ -16,9 +16,11 @@ const KBPS = 48;
 /** Mean level all tracks are brought to, so switching areas does not jump in loudness. */
 const TARGET_RMS = 0.09;
 
-/** key (used by the game) → file in the pack. */
+/**
+ * key (used by the game) → file in the pack. `title` is missing on purpose: it is not from the pack
+ * (see public/rpg/LICENSE.md), and running this script must not overwrite it.
+ */
 const TRACKS = {
-  title: '1 - Adventure Begin.ogg',
   town: '4 - Village.ogg',
   route: '23 - Road.ogg',
   cave: '2 - The Cave.ogg',

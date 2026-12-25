@@ -10,8 +10,12 @@ gorgeous pack.
 - `sheets/*.png` — atlases and tilesets built from the full pack (downloaded from itch.io) by
   `tools/build-rpg-atlas.mjs`: animals, emotes, floors, nature, houses, water, relief, camp, world map, volcano, small animations, interior floors and walls, a bed, ground details, tall-grass beds,
   palms and recoloured roofs.
-- `music/*.opus` — loops from the pack's `Audio/Musics`, re-encoded and levelled by
+- `music/*.opus` except `title.opus` — loops from the pack's `Audio/Musics`, re-encoded and levelled by
   `tools/build-rpg-music.mjs` (the file ↔ track list is in that script).
+
+**The title music** (`music/title.opus`, "The Keeper's Hearth") is not from the pack and not CC0: it was
+generated with AI, by Google Gemini on 2026-12-25, for this project. It was turned into a loop (its ending
+lies over its beginning) and re-encoded; Google marks such tracks with an inaudible watermark (SynthID).
 
 **The people** (walking figures and portraits, the player included) are not from any pack: the
 project draws them itself from layered parts in `src/app/game/rpg/trainer/`.
