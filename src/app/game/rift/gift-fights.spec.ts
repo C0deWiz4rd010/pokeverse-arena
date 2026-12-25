@@ -1,8 +1,8 @@
 /**
  * Boons, sets and items in whole fights: they never take a place your own attacks need, chains come
  * to an end, and a copy goes on alike. How much each of them is worth is measured by
- * `node tools/rift-sim.mjs --gifts`; here is only a small part of it, so that a gift that has become
- * useless or far too strong is noticed at once.
+ * `node tools/rift-sim.mjs --gifts`; here is what it measures, and `gift-worth.spec.ts` plays a small
+ * part of it.
  */
 import {
   ROLL,
@@ -14,13 +14,7 @@ import {
   stage,
   wait,
 } from '../../../testing/rift-build';
-import {
-  effectOf,
-  giftCases,
-  playRound,
-  playersOf,
-  type Fight,
-} from '../../../testing/rift-measure';
+import { giftCases, playersOf } from '../../../testing/rift-measure';
 import { SeededRng } from '../../core/utils/rng';
 import { BOONS_LEAVE_FREE, claimArea } from './area-pool';
 import { SLOTS, SOURCE } from './boon-moves';
@@ -204,10 +198,8 @@ describe('a fight with everything at once', () => {
   });
 });
 
-describe('what a gift is worth (small version)', () => {
+describe('how a gift is measured', () => {
   const cases = new Map(giftCases().map((one) => [one.name, one]));
-  /** The 40 fights without a build; every case below is compared with them. */
-  let without: readonly Fight[] | undefined;
 
   it('everything is measured, each rank and each set', () => {
     for (const id of BOON_IDS) {
@@ -241,19 +233,4 @@ describe('what a gift is worth (small version)', () => {
       expect(one.with.kits).toBe(one.without.kits);
     }
   });
-
-  // One round of the 40 fights; the tool plays 20 and says how sure it is.
-  it.each(['grass-first ★1', 'leftovers', 'fire-first ★1', 'electric-others ★1'])(
-    '%s changes 3 to 30 percent',
-    (name) => {
-      const one = cases.get(name)!;
-      expect(one.without.mods).toBe(NO_MODS);
-      without ??= playRound(one.without, 'quick');
-      const { effect } = effectOf(without, playRound(one.with, 'quick'));
-      expect(effect).toBeGreaterThan(3);
-      expect(effect).toBeLessThan(30);
-    },
-    // Slow while coverage is counted.
-    60_000,
-  );
 });

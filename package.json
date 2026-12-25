@@ -14,7 +14,7 @@
     "format:check": "prettier --check \"src/**/*.{ts,scss,html}\" \"tools/**/*.mjs\" \".github/**/*.yml\"",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json",
     "test:ci": "ng test --no-watch --coverage",
-    "test:cost": "ng test --no-watch --include src/app/game/rift/cost.spec.ts",
+    "test:cost": "ng test --no-watch --include src/app/game/rift/cost.spec.ts --include src/app/game/rift/gift-worth.spec.ts",
     "verify": "node tools/verify.mjs",
     "postbuild": "node tools/postbuild.mjs",
     "i18n:check": "node tools/i18n-check.mjs",

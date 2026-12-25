@@ -5,6 +5,7 @@ import {
   fixtureRoom,
   randomLog,
 } from '../../../testing/rift-replay';
+import { countsCoverage } from '../../../testing/coverage';
 import { modsOf } from '../../../testing/rift-build';
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
 import { claimArea, startFoeArea } from './areas';
@@ -188,18 +189,6 @@ const thinkTick =
     stepWorld(w, fighting[t]!);
   };
 
-/**
- * While coverage is counted, the engine optimises less, and then the fractions inside `SeededRng`
- * are put into memory, 16 bytes each. A fight asks for many, so there it shows memory that is
- * neither the rules' nor used in the game.
- */
-function countsCoverage(): boolean {
-  const { __vitest_worker__: worker } = globalThis as unknown as {
-    __vitest_worker__?: { config?: { coverage?: { enabled?: boolean } } };
-  };
-  return worker?.config?.coverage?.enabled === true;
-}
-
 describe('the cost of a tick', () => {
   it.each([
     ['open room', emptyRoom(21, 21)],
@@ -287,6 +276,9 @@ describe('the cost of a tick', () => {
     expectNoMemory('walking', (t) => stepWorld(w, pressed[t]!), 1, 400);
   });
 
+  // While coverage is counted, the engine optimises less, and then the fractions inside `SeededRng`
+  // are put into memory, 16 bytes each. A fight asks for many, so there it would show memory that is
+  // neither the rules' nor used in the game.
   it.skipIf(countsCoverage())('is no memory at all in a fight with full pools', () => {
     const w = battle(fixtureRoom());
     // Longer, until the rare paths are optimised too, and so that rare memory shows.
