@@ -52,61 +52,61 @@ Start with 4 Marks. A won round pays 3, +1 per unused hand, +1 per unused swap, 
 - **Offers.** `focus` = the most frequent word per feature in the deck now (tie: order of `WORDS`). Pool for stage `s` = 0 to 4 of the round just won: sum of stats from `250 + 20 s` up to 450 / 480 / 520 / 560 / no limit; legendary and mythical only from `s = 3`. Card 1 matches at least **two** focus words, card 2 the focus color or type, card 3 is free. Remove species already offered before each pick; an empty list falls back to the whole pool. The page says it: "fits your deck", "fits a little", "surprise".
 - Charms: `charmOrder` draws **all** open charms one after the other without putting back (list = the open charms in the order of 2.5; weight common 3, uncommon 2, rare 1; `x = int(1, sum)`, the first whose running sum is ≥ `x`). The shop offers the first two you do not own.
 
-**2.5 The 24 charms.** Names are the official item names (PokéAPI CSV). *Gain* = change of the win rate in points when the run starts with this charm (sim, 3,000 runs each, error ±1.1). For comparison: 4 / 6 / 8 extra Marks at the start bring +4.3 / +7.1 / +9.3. *Rule* = value for the test player (section 10).
+**2.5 The 24 charms.** Names are the official item names (PokéAPI CSV). *Gain* = change of the win rate in points when the run starts with this charm (E3-2b, 3,000 runs each, error ±1.0). For comparison: 4 / 6 / 8 extra Marks at the start bring +5.1 / +6.5 / +9.4. *Rule* = value for the test player (section 10).
 | id | English → German | Kind | Effect | Gain | Rule |
 |---|---|---|---|---|---|
-| `float-stone` | Float Stone → Leichtstein | common | below 10 kg: +8 chips | +5.1 | c |
-| `iron-ball` | Iron Ball → Eisenkugel | common | 100 kg or more: +15 chips | +2.0 | c |
-| `eviolite` | Eviolite → Evolith | common | can still evolve: +6 chips | +4.7 | c |
-| `muscle-band` | Muscle Band → Muskelband | common | every card +4 chips | +4.9 | c |
-| `everstone` | Everstone → Ewigstein | common | species without family: +15 chips | +2.1 | c |
-| `silk-scarf` | Silk Scarf → Seidenschal | common | only one type: +7 chips | +7.1 | c |
-| `macho-brace` | Macho Brace → Machoschiene | common | evolved and fully grown: +10 chips | +3.4 | c |
-| `prism-scale` | Prism Scale → Schönschuppe | uncommon | color bonus × 150 % | +10.9 | 20 / 8 |
-| `expert-belt` | Expert Belt → Expertengurt | uncommon | type bonus × 150 % | +8.1 | 20 / 8 |
-| `metal-powder` | Metal Powder → Metallstaub | uncommon | shape bonus × 175 % | +6.3 | 18 / 6 |
-| `oval-stone` | Oval Stone → Ovaler Stein | uncommon | egg group bonus × 200 % | +8.3 | 16 / 6 |
-| `scope-lens` | Scope Lens → Scope-Linse | uncommon | the third-best bonus counts too | +3.4 | 10 |
-| `soothe-bell` | Soothe Bell → Sanftglocke | uncommon | two played cards of one family (`chain`; two equal species too): the biggest group of every feature counts +1 (from 2 cards, at most 5) | +3.4 | 10 |
-| `binding-band` | Binding Band → Klammerband | uncommon | 5 cards, each in one of the counting groups: +15 % | +9.2 | 11 |
-| `quick-claw` | Quick Claw → Flinkklaue | uncommon | first hand of a round +50 % | +10.6 | 15 |
-| `focus-sash` | Focus Sash → Fokusgurt | uncommon | last hand of a round +80 % | +11.9 | 20 |
-| `life-orb` | Life Orb → Leben-Orb | uncommon | +25 %, but one swap less | +11.2 | 11 |
-| `metronome` | Metronome → Metronom | uncommon | same best feature as the hand before: +25 % per hand in a row, at most 75 | +8.8 | 11 |
-| `kings-rock` | King's Rock → King-Stein | uncommon | a played card has 52 or more chips of its own: +30 % | +2.7 | 30 × min(1, such cards / 6) |
-| `lucky-egg` | Lucky Egg → Glücks-Ei | rare | **+2 %** per round won with it | +7.9 | max(4, 1.5 × rounds left) |
-| `amulet-coin` | Amulet Coin → Münzamulett | common | **+2 Marks** per won round | +9.9 | 12, from round 8: 2 |
-| `leftovers` | Leftovers → Überreste | common | +2 swaps | +7.9 | 11 |
-| `big-root` | Big Root → Großwurzel | common | a swap may change up to 5 cards | +4.1 | 7 |
-| `exp-share` | Exp. Share → EP-Teiler | uncommon | evolving costs 1 Mark | +9.9 | 10, from round 8: 4 |
-- `c` = 100 × share of matching cards × chips added / mean chips of the deck. "20 / 8" = the feature is / is not among the two most frequent focus features. No charm is above +12 and none is harmful. Lucky Egg and Amulet Coin were 3 % and 3 Marks: with the new targets that gave +17 and +15.
+| `float-stone` | Float Stone → Leichtstein | common | below 10 kg: +8 chips | +6.0 | c |
+| `iron-ball` | Iron Ball → Eisenkugel | common | 100 kg or more: +15 chips | +1.9 | c |
+| `eviolite` | Eviolite → Evolith | common | can still evolve: +6 chips | +6.4 | c |
+| `muscle-band` | Muscle Band → Muskelband | common | every card +4 chips | +6.1 | c |
+| `everstone` | Everstone → Ewigstein | common | species without family: +15 chips | +3.3 | c |
+| `silk-scarf` | Silk Scarf → Seidenschal | common | only one type: +7 chips | +7.4 | c |
+| `macho-brace` | Macho Brace → Machoschiene | common | evolved and fully grown: +10 chips | +3.0 | c |
+| `prism-scale` | Prism Scale → Schönschuppe | uncommon | color bonus × 150 % | +11.6 | 20 / 8 |
+| `expert-belt` | Expert Belt → Expertengurt | uncommon | type bonus × 150 % | +9.0 | 20 / 8 |
+| `metal-powder` | Metal Powder → Metallstaub | uncommon | shape bonus × 175 % | +8.5 | 18 / 6 |
+| `oval-stone` | Oval Stone → Ovaler Stein | uncommon | egg group bonus × 200 % | +9.9 | 16 / 6 |
+| `scope-lens` | Scope Lens → Scope-Linse | uncommon | the third-best bonus counts too | +4.5 | 10 |
+| `soothe-bell` | Soothe Bell → Sanftglocke | uncommon | two played cards of one family (`chain`; two equal species too): the biggest group of every feature counts +1 (from 2 cards, at most 5) | +4.4 | 10 |
+| `binding-band` | Binding Band → Klammerband | uncommon | 5 cards, each in one of the counting groups: +15 % | +9.5 | 11 |
+| `quick-claw` | Quick Claw → Flinkklaue | uncommon | first hand of a round +50 % | +12.6 | 15 |
+| `focus-sash` | Focus Sash → Fokusgurt | uncommon | last hand of a round +80 % | +11.8 | 20 |
+| `life-orb` | Life Orb → Leben-Orb | uncommon | +25 %, but one swap less | +10.6 | 11 |
+| `metronome` | Metronome → Metronom | uncommon | same best feature as the hand before: +25 % per hand in a row, at most 75 | +9.2 | 11 |
+| `kings-rock` | King's Rock → King-Stein | uncommon | a played card has 52 or more chips of its own: +30 % | +4.3 | 30 × min(1, such cards / 6) |
+| `lucky-egg` | Lucky Egg → Glücks-Ei | rare | **+2 %** per round won with it | +9.9 | max(4, 1.5 × rounds left) |
+| `amulet-coin` | Amulet Coin → Münzamulett | common | **+2 Marks** per won round | +11.4 | 12, from round 8: 2 |
+| `leftovers` | Leftovers → Überreste | common | +2 swaps | +7.2 | 11 |
+| `big-root` | Big Root → Großwurzel | common | a swap may change up to 5 cards | +6.7 | 7 |
+| `exp-share` | Exp. Share → EP-Teiler | uncommon | evolving costs 1 Mark | +9.3 | 10, from round 8: 4 |
+- `c` = 100 × share of matching cards × chips added / mean chips of the deck. "20 / 8" = the feature is / is not among the two most frequent focus features. No charm is above +13 and none is harmful. Lucky Egg and Amulet Coin were 3 % and 3 Marks: with the new targets that gave +17 and +15.
 - Order: chips charms first, then the boss cut. Swaps: `max(0, 3 + charms)`, then the boss limit. `eggs` (rounds won while owning the Lucky Egg) is kept when it is sold. "The hand before" (Metronome, Echo) means the same round: `prev` and `streak` start empty in every round; after a hand `streak` = +1 with the same best feature, 1 with another one, and null / 0 without a combo. Metronome pays 25 × `streak` before the hand.
 - **2.6 Targets** of rounds 1 to 15 (**bold** = boss): 700, 900, **1000**, 1700, 2200, **2900**, 4700, 6000, **6300**, 8000, 8000, **8000**, 8700, 8700, **8700**. The first five stay easy on purpose; from round 8 on every stage has a round that hurts.
 
 **2.7 Bosses** (B). `streamRng(seed,'bosses',0)`: first `pick` of the last boss from the pool L **without the bosses barred for this deck** (`dusk`: no `fog`, `ember`: no `mirrors`; only as last boss), then of the first from E without it, then `shuffle` of the rest and the first three for rounds 6, 9, 12. **All five are shown from the start of the run**, so you can build against the last one. *Lost* = share of runs lost in round 15 with this boss (sim, 600 runs per deck).
 | id | Name → German | Rule | Short text on the table | Pool | Lost |
 |---|---|---|---|---|---|
-| `fog` | Fog → Nebel | colors do not count | Colors don't count → Farben zählen nicht | L | 29 % |
-| `jumble` | Mixed Types → Typen-Wirrwarr | types do not count | Types don't count → Typen zählen nicht | L | 14 % |
-| `mirrors` | Hall of Mirrors → Spiegelkabinett | shape and egg group do not count | Only color and type count → Nur Farbe und Typ zählen | L | 24 % |
-| `ceiling` | Low Ceiling → Niedrige Decke | 1 m or taller: `idiv(chips × 3, 4)` | 1 m and taller: −25 % chips → Ab 1 m Größe: −25 % Chips | E L | 9 % |
-| `nest` | Back to the Nest → Zurück ins Nest | evolved Pokémon (`evolvesFrom` set): `idiv(chips × 3, 4)` | Evolved: −25 % chips → Entwickelte: −25 % Chips | L | 19 % |
-| `short` | Short Day → Kurzer Tag | 3 hands instead of 4 | Only 3 hands → Nur 3 Hände | E L | 35 % |
-| `echo` | Echo → Echo | same best feature as the hand before: `idiv(combo, 2)` | Last {0}: now half → Zuletzt {0}: jetzt halb | L | 28 % |
-| `tunnel` | Tunnel Vision → Tunnelblick | the second and third bonus count half (`idiv`) | Best bonus full, others half → Bester Bonus ganz, Rest halb | L | 17 % |
+| `fog` | Fog → Nebel | colors do not count | Colors don't count → Farben zählen nicht | L | 20 % |
+| `jumble` | Mixed Types → Typen-Wirrwarr | types do not count | Types don't count → Typen zählen nicht | L | 16 % |
+| `mirrors` | Hall of Mirrors → Spiegelkabinett | shape and egg group do not count | Only color and type count → Nur Farbe und Typ zählen | L | 21 % |
+| `ceiling` | Low Ceiling → Niedrige Decke | 1 m or taller: `idiv(chips × 3, 4)` | 1 m and taller: −25 % chips → Ab 1 m Größe: −25 % Chips | E L | 8 % |
+| `nest` | Back to the Nest → Zurück ins Nest | evolved Pokémon (`evolvesFrom` set): `idiv(chips × 3, 4)` | Evolved: −25 % chips → Entwickelte: −25 % Chips | L | 17 % |
+| `short` | Short Day → Kurzer Tag | 3 hands instead of 4 | Only 3 hands → Nur 3 Hände | E L | 33 % |
+| `echo` | Echo → Echo | same best feature as the hand before: `idiv(combo, 2)` | Last {0}: now half → Zuletzt {0}: jetzt halb | L | 25 % |
+| `tunnel` | Tunnel Vision → Tunnelblick | the second and third bonus count half (`idiv`) | Best bonus full, others half → Bester Bonus ganz, Rest halb | L | 18 % |
 | `sticky` | Sticky Fingers → Klebrige Finger | at most 1 swap | At most 1 swap → Höchstens 1 Tausch | E | – |
 | `sleepy` | Sleepy Charm → Müder Glücksbringer | your oldest charm does nothing | Asleep: {0} → Eingeschlafen: {0} | – | – |
-- Every allowed pair of deck and last boss is won in 35 to 67 % of runs (sim): lowest Dusk + Echo and Sky + Echo, highest Grove + Low Ceiling. The barred pairs would be 14 % (Dusk + Fog) and 32 % (Ember + Mirrors).
+- Every allowed pair of deck and last boss is won in 37 to 64 % of runs (E3-2b): lowest Ember + Short Day and Sky + Echo, highest Grove + Mixed Types and Grove + Low Ceiling. The barred pairs would be 16 % (Dusk + Fog) and 24 % (Ember + Mirrors).
 
-**2.8 Starter decks** (32 species, each ≤ 450, at most 2 of a family, no legendaries). The ids are fixed in `decks.ts`. *Open* = rounds won in all runs together. *Win %* = sensible player with all 24 charms / with the charms that are open when the deck opens (sim, n = 3,000).
+**2.8 Starter decks** (32 species, each ≤ 450, at most 2 of a family, no legendaries). The ids are fixed in `decks.ts`. *Open* = rounds won in all runs together. *Win %* = sensible player with all 24 charms / with the charms that are open when the deck opens (E3-2b, n = 3,000, ±0.9).
 | id | Name → German | Open | Theme | Win % | Species |
 |---|---|---|---|---|---|
-| `meadow` | Meadow → Wiese | 0 | brown, Normal, quadruped, Field | 50.7 / 52.8 | 12, 20, 64, 72, 105, 118, 133, 155, 161, 162, 209, 263, 287, 307, 311, 315, 355, 361, 399, 415, 506, 519, 599, 622, 661, 667, 679, 728, 734, 739, 854, 928 |
-| `tide` | Tide → Flut | 0 | blue, Water, upright, Field | 46.6 / 50.7 | 4, 7, 8, 35, 43, 60, 61, 92, 102, 200, 287, 307, 331, 363, 364, 434, 524, 529, 535, 610, 613, 659, 667, 694, 728, 729, 731, 739, 742, 782, 835, 909 |
-| `ember` | Ember → Glut | 10 | red, Fire, quadruped, Field | 54.7 / 53.2 | 37, 58, 77, 100, 109, 140, 176, 255, 302, 304, 322, 325, 327, 328, 331, 339, 374, 387, 459, 479, 498, 519, 554, 627, 633, 653, 667, 702, 725, 726, 742, 909 |
-| `grove` | Grove → Hain | 25 | green, Grass, upright, Field | 56.3 / 54.9 | 1, 2, 50, 53, 77, 104, 113, 138, 175, 179, 188, 195, 200, 216, 255, 278, 304, 361, 425, 433, 495, 496, 509, 574, 653, 810, 811, 816, 856, 885, 907, 951 |
-| `sky` | Sky → Himmel | 45 | brown, Normal, wings, Field | 45.1 / 45.6 | 16, 17, 21, 22, 35, 53, 66, 83, 95, 161, 163, 202, 302, 341, 349, 353, 363, 393, 396, 397, 412, 451, 570, 622, 650, 659, 702, 722, 813, 854, 926, 935 |
-| `dusk` | Dusk → Abenddämmerung | 70 | purple, Poison, upright, Amorphous | 53.1 / 50.1 | 23, 24, 50, 64, 88, 92, 93, 105, 109, 118, 148, 158, 172, 202, 204, 231, 246, 265, 296, 312, 316, 331, 351, 355, 406, 422, 425, 434, 451, 572, 661, 714 |
+| `meadow` | Meadow → Wiese | 0 | brown, Normal, quadruped, Field | 53.0 / 50.1 | 12, 20, 64, 72, 105, 118, 133, 155, 161, 162, 209, 263, 287, 307, 311, 315, 355, 361, 399, 415, 506, 519, 599, 622, 661, 667, 679, 728, 734, 739, 854, 928 |
+| `tide` | Tide → Flut | 0 | blue, Water, upright, Field | 47.6 / 53.5 | 4, 7, 8, 35, 43, 60, 61, 92, 102, 200, 287, 307, 331, 363, 364, 434, 524, 529, 535, 610, 613, 659, 667, 694, 728, 729, 731, 739, 742, 782, 835, 909 |
+| `ember` | Ember → Glut | 10 | red, Fire, quadruped, Field | 50.5 / 52.4 | 21, 37, 51, 58, 77, 100, 109, 140, 163, 302, 304, 322, 325, 328, 339, 374, 387, 446, 479, 498, 511, 554, 627, 633, 653, 690, 725, 726, 850, 909, 926, 950 |
+| `grove` | Grove → Hain | 25 | green, Grass, upright, Field | 56.5 / 57.6 | 1, 2, 50, 53, 77, 104, 113, 138, 175, 179, 188, 195, 200, 216, 255, 278, 304, 361, 425, 433, 495, 496, 509, 574, 653, 810, 811, 816, 856, 885, 907, 951 |
+| `sky` | Sky → Himmel | 45 | brown, Normal, wings, Field | 45.6 / 46.5 | 16, 17, 21, 22, 35, 53, 66, 83, 95, 161, 163, 202, 302, 341, 349, 353, 363, 393, 396, 397, 412, 451, 570, 622, 650, 659, 702, 722, 813, 854, 926, 935 |
+| `dusk` | Dusk → Abenddämmerung | 70 | purple, Poison, upright, Amorphous | 51.3 / 51.3 | 23, 24, 50, 64, 88, 92, 93, 105, 109, 118, 148, 158, 172, 202, 204, 231, 246, 265, 296, 312, 316, 331, 351, 355, 406, 422, 425, 434, 451, 572, 661, 714 |
 - **Charms open** at the start: `float-stone, iron-ball, eviolite, muscle-band, everstone, silk-scarf, prism-scale, expert-belt, quick-claw, focus-sash, amulet-coin, leftovers, big-root, exp-share`. Then one each at 5 `metal-powder`, 15 `macho-brace`, 20 `kings-rock`, 30 `oval-stone`, 35 `life-orb`, 40 `soothe-bell`, 50 `metronome`, 55 `binding-band`, 60 `scope-lens`, 65 `lucky-egg` rounds won. Unlocks add variety, not power (table above); Life Orb comes later because its drawback needs explaining.
 - **2.9 Stakes** 1 to 8 (free runs only). Each includes all lower ones; a win opens the next one for this deck. "+4 %" = `idiv(target × 104, 5000) × 50`, applied one after the other. In brackets: win rate of the sensible player / of an optimizer (sim). 1 none (52 / 81) · 2 start with 1 Mark instead of 4 (49 / 73) · 3 all targets +4 % (37 / 68) · 4 a boss pays 1 Mark instead of 3 (26 / 54) · 5 boss targets +4 % (20 / 50) · 6 uncommon and rare charms cost 1 more (13 / 40) · 7 targets from round 7 on +4 % (8 / 32) · 8 release costs 3 (3 / 14). Last targets at stake 7 and 8: 9,350, 9,350, 9,700.
 - **2.10 Daily run.** Seed `poker:<day>`, stake 1, deck `DECK_IDS[floor(Date.parse(day) / 86400000) % 6]`, **all 24 charms**, whatever is unlocked. The same deck, bosses, first shuffle and **order of charms** for everybody; a charm you already own is skipped, so two players may see different ones. Card offers follow your own deck. No shared list of results, there is no server.
@@ -266,17 +266,27 @@ One commit each. Only the lead edits `app.routes.ts`, `app-pages.ts`, `page-deta
 | Button reaches round 5 | mean ≥ 85 %, every deck ≥ 70 % | 96, 94, 95, 91, 93, 78; mean 91; wins 0 % |
 | Each charm from the start | −2 to +14 points | +2.0 to +11.9 |
 | Each allowed pair of deck and last boss (600 runs) | 20 to 75 % wins | 35 to 67 % |
+| **Never buying a card** (`--table cards`), all and opening charms | at most 5 points better than the sensible player, every deck | −1.6 (Sky) to −50.9 (Tide) after the new Ember list |
 | A feature is one of the two that count (from round 4) | none above 75 %, none below 20 % of hands | color 61, type 58, shape 31, egg group 47 |
 | Hands + swaps per run | 45 to 70 | 39 + 15, plus about 50 presses in 14 shops: estimated 20 to 25 minutes |
 - **`sim.spec.ts`** checks only what 150 seeds can carry: mean of all decks 42 to 58 %, each deck 33 to 67 %, button mean ≥ 80 %. Resampled from 3,000 runs per deck, a sound balance fails this in 0.5 % of cases; the tight bands would fail in 70 %.
 - **First 8 cards**, 4,000 deals each: chance in % that a group has at least 3 / 4 / 5 cards, for color · type · shape · egg group; median points; share without any combo in rounds 1 to 3. 32 random species ≤ 450: 45/8/1 · 44/8/1 · 49/12/2 · 65/24/7; median 327. **Meadow** 76/43/16 · 78/42/16 · 61/22/4 · 79/43/15; 457; 12 %. **Tide** 69/33/10 · 50/14/2 · 63/20/5 · 83/42/12; 385; 26 %. **Ember** 56/15/2 · 71/33/10 · 71/33/10 · 87/59/27; 445; 19 %. **Grove** 55/19/5 · 50/14/2 · 85/39/10 · 94/64/30; 480; 41 %. **Sky** 70/34/11 · 67/29/8 · 58/15/3 · 84/38/10; 367; 22 %. **Dusk** 67/25/7 · 57/20/4 · 28/2/0 · 66/21/4; 350; 23 %.
 - **Hands really played**, sensible player, stages 1 to 5: median 575 / 1,116 / 1,757 / 2,244 / 2,479 points; five of a kind in 29 / 69 / 94 / 99 / 100 %; charm percentage 4 / 14 / 23 / 30 / 34. Winning decks have 25 cards (median).
 - **Tuning.** Allowed: targets (steps of 50 or 100), prices by 1, charm numbers by a third, deck lists. Not allowed without the user: hands, swaps, bonus table, coins. Tune with one seed prefix and report another; after a change print all tables again.
+**Settled in E3-2b** (fresh seeds, rules as built; the column "Prototype" above stays for comparison):
+- Mean 50.8 %, decks 10.9 points apart. Loss per round in %: 0 0 0.2 0 0 · 0.8 1.0 2.9 10.7 6.1 · 1.7 16.9 1.5 0.9 20.3. Never swap 7, always swap 34, only charms, only cards or no release 0. Child reaches round 5 in 35 %, button in 93 %. Features color 62, type 56, shape 32, egg group 47 %.
+- **Stakes 1 to 8:** sensible 51 / 46 / 35 / 26 / 19 / 12 / 7 / 2, optimizer (120 runs, ±4) 73 / 65 / 49 / 48 / 42 / 25 / 18 / 8. They replace the numbers in 2.9.
+- **Highest values seen:** 7,838 points in one hand (8,152 with the old Ember list), final score 15,382; 42 % of wins end above 9,999.
+- **First 8 cards, Ember:** 71/27/6 · 64/25/7 · 68/33/10 · 80/49/20; median 456; 15 % without a combo.
+- `tools/poker-sim.mjs --table win|players|cards|charms|bosses|decks|stakes|saves` prints every band with its error. `--table saves` is the full check of the parser (198,000 states, none refused).
+- `sim.spec.ts` plays 100 seeds per deck, not 150, and takes about 13 s; it runs in `test:cost`.
+
 ## 11. Open risks
 - **Late hands look alike.** From round 7 on 94 % of played hands are five of a kind; what is left is the second combo, the chips and the swap. First lever if players find it flat: the `echo` rule with a quarter less for all rounds from 10. Not simulated.
 - **Shopping matters more than playing:** an optimizer wins about 80 %, a random shopper 0 %. "Fits your deck" and `Best hand` help, but whether a 9-year-old gets past round 6 can only be seen by watching one play.
 - **Rounds 12 and 15 decide most runs** (18 and 21 % of those who get there), rounds 13 and 14 almost nothing. Rounds 6 and 7 are still easy; raising them costs the child bots nothing, but wins of Tide and Sky.
-- **Ember without buying cards** wins 62 % instead of 55 % (every other deck 2 to 45 %). Not a trap, but the next number to look at if players find it. The optimizer numbers come from 120 runs per stake (±4). Dusk has almost no shape combo at first and hangs on its filler cards. No change of a deck list, a charm or an unlock order without a new simulation: with 14 other first charms Meadow fell to 32 %.
+- **Never buying cards** was the best simple rule for Ember (65 to 77 % against 53 to 57 %). Nine of its species were changed in E3-2b: now 40 against 51 to 53 %. In Sky buying cards is worth only about its price.
+- **Whoever shops well but never releases cards wins 0 %.** So the shop page shows the deck size next to `Release` and the hint `A smaller deck finds its combos more often.` → `Ein kleineres Deck findet seine Kombos öfter.` The optimizer numbers come from 120 runs per stake (±4). Dusk has almost no shape combo at first and hangs on its filler cards. No change of a deck list, a charm or an unlock order without a new simulation: with 14 other first charms Meadow fell to 32 %.
 - Pikachu and Snorlax count as evolved (their babies came later): the card says "evolved", or `nest` surprises. Names over 10 letters end in an ellipsis at 320 px. Never tested: real phones, real gamepads, real screen readers.
 ## 12. Problems of the review and what was decided
 | # | Problem | Decision |

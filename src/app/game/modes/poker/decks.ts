@@ -1,6 +1,8 @@
 /**
  * The six starter decks (`docs/poker-contract.md`, section 2.8): fixed lists of 32 species, found by
- * the simulation. A changed list needs a new simulation; a running game keeps its own copy.
+ * the simulation. A changed list needs a new simulation; a running game keeps its own copy. A deck
+ * whose best 20 cards already share too much is best left alone, and then the shop has nothing to
+ * sell: `node tools/poker-sim.mjs --table cards` looks for that.
  */
 import type { DeckId } from './types';
 
@@ -30,8 +32,8 @@ export const DECKS: Readonly<Record<DeckId, Deck>> = {
   ember: {
     open: 10,
     species: [
-      37, 58, 77, 100, 109, 140, 176, 255, 302, 304, 322, 325, 327, 328, 331, 339,
-      374, 387, 459, 479, 498, 519, 554, 627, 633, 653, 667, 702, 725, 726, 742, 909,
+      21, 37, 51, 58, 77, 100, 109, 140, 163, 302, 304, 322, 325, 328, 339, 374,
+      387, 446, 479, 498, 511, 554, 627, 633, 653, 690, 725, 726, 850, 909, 926, 950,
     ],
   },
   grove: {
