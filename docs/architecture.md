@@ -10,7 +10,9 @@ engines (PixiJS, Three.js) and the German dictionary are separate chunks. TypeSc
 src/app/
   core/
     api/        PokeApiClient (throttled, retrying, deduplicated, 404 memo), endpoint builders, German species names,
-                precomputed Pokédex index (public/data/dex-index.json)
+                precomputed Pokédex index (public/data/dex-index.json),
+                Safari Expedition areas, one file per region (public/data/safari, loaded and validated by
+                safari-data.ts, built by tools/gen-safari.mjs, kept offline after the first use)
     battle/     BattlerFactory — builds engine-ready Battlers from PokéAPI data (shared by every battle mode)
     cache/      CacheService — IndexedDB response cache (TTL sweep, LRU memory mirror) + the savegame store
     storage/    EnvelopeStore + SaveService (versioned `pv:` saves, legacy-key import), migrations, backup,
