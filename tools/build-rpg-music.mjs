@@ -9,7 +9,7 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
-import { chromium } from 'playwright';
+import { openBrowser } from './lib/browser.mjs';
 
 const OUT = 'public/rpg/music';
 const KBPS = 48;
@@ -171,7 +171,7 @@ const server = createServer(async (req, res) => {
   res.end(await readFile(file));
 }).listen(0);
 const base = `http://localhost:${server.address().port}/`;
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await openBrowser();
 const tab = await browser.newPage();
 await tab.goto(base);
 let total = 0;

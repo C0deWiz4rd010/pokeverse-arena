@@ -4,13 +4,14 @@
  *   PERF_BASE=http://localhost:4300 PERF_THROTTLE=4 PW_CHANNEL=chrome node tools/perf-overworld.mjs
  *
  * Starts a new game, walks for ~6 s with the CPU throttled (default 4×) and reports the
- * average fps and the slow-frame percentiles measured with requestAnimationFrame.
+ * average fps and the slow-frame percentiles measured with requestAnimationFrame. Fails when the
+ * overworld is not reached, instead of measuring whatever page is open.
  */
-import { chromium } from 'playwright';
+import { openBrowser } from './lib/browser.mjs';
 
 const BASE = process.env.PERF_BASE ?? 'http://localhost:4300';
 const THROTTLE = Number(process.env.PERF_THROTTLE ?? 4);
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await openBrowser();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-US' });
 const page = await ctx.newPage();
 await page.goto(`${BASE}/#/adventure`, { waitUntil: 'domcontentloaded' });
@@ -25,6 +26,8 @@ await page
   .locator('button', { hasText: /New Adventure/i })
   .first()
   .click();
+// The trainer form: name and look are filled in already.
+await page.locator('.cr-start').click();
 
 async function clearDialogue(n = 10) {
   for (let i = 0; i < n; i++) {
@@ -41,13 +44,9 @@ async function clearDialogue(n = 10) {
   }
 }
 await clearDialogue(8);
-await page
-  .locator('.starter button, [class*=starter] button')
-  .first()
-  .click({ timeout: 4000 })
-  .catch(() => {});
+await page.locator('.starter button, pv-starter button').first().click();
 await clearDialogue(8);
-await page.waitForSelector('.party-hud .ph-mon', { timeout: 10000 }).catch(() => {});
+await page.waitForSelector('.party-hud .ph-mon', { timeout: 10000 });
 
 const cdp = await ctx.newCDPSession(page);
 await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });

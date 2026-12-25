@@ -9,7 +9,7 @@
  *
  * Screenshots land in .ui-shots/ (gitignored) for visual inspection.
  */
-import { chromium } from 'playwright';
+import { openBrowser } from './lib/browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -18,7 +18,7 @@ const OUT = fileURLToPath(new URL('../.ui-shots', import.meta.url));
 await mkdir(OUT, { recursive: true });
 
 const errors = [];
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await openBrowser();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 950 }, locale: 'en-US' });
 const page = await ctx.newPage();
 page.on('console', (m) => {

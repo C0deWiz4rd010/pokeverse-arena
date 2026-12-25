@@ -13,7 +13,7 @@
  * Env: SHOTS_BASE, PERF_THROTTLE, PERF_DPR, PERF_SECONDS, PERF_ZONES ("0,1,2"), PW_CHANNEL.
  */
 import { cpus } from 'node:os';
-import { chromium } from 'playwright';
+import { openBrowser } from './lib/browser.mjs';
 
 const BASE = process.env.SHOTS_BASE ?? 'http://localhost:4300';
 const THROTTLE = Number(process.env.PERF_THROTTLE ?? 4);
@@ -22,7 +22,7 @@ const SECONDS = Number(process.env.PERF_SECONDS ?? 10);
 const ZONES = (process.env.PERF_ZONES ?? '0,1,2').split(',');
 const BUDGET = { simMs: 1.5, fps: 58, p95: 20 };
 
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await openBrowser();
 const ctx = await browser.newContext({
   viewport: { width: 375, height: 812 },
   deviceScaleFactor: DPR,

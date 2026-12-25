@@ -10,11 +10,11 @@
  * routes that were never visited, in English and German. Every check looks for real app UI
  * (the route's own heading), so Chrome's offline page or an error screen cannot pass.
  */
-import { chromium } from 'playwright';
+import { openBrowser } from './lib/browser.mjs';
 
 const BASE = process.env.OFFLINE_BASE ?? 'http://pv.localhost:4300';
 const problems = [];
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await openBrowser();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US' });
 const page = await ctx.newPage();
 page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));

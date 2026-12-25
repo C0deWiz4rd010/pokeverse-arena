@@ -11,7 +11,7 @@
  *      PW_CHANNEL (e.g. "chrome" for the installed browser).
  * The Adventure (#/adventure, the RPG) is checked screen by screen, see adventure-states.mjs.
  */
-import { chromium } from 'playwright';
+import { openBrowser } from './lib/browser.mjs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { walkAdventure } from './adventure-states.mjs';
 
@@ -102,7 +102,7 @@ async function scan(page, route, locale) {
 }
 
 await waitForServer();
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await openBrowser();
 
 async function newContext(locale) {
   const ctx = await browser.newContext({

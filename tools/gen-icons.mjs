@@ -2,7 +2,7 @@
  * Renders the PNG icon set from public/icon.svg (+ the full-bleed maskable variant).
  * Run after changing the SVGs:  node tools/gen-icons.mjs
  */
-import { chromium } from 'playwright';
+import { openBrowser } from './lib/browser.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -14,7 +14,7 @@ const JOBS = [
   { svg: 'icon-maskable.svg', out: 'apple-touch-icon.png', size: 180 },
 ];
 
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await openBrowser();
 const page = await browser.newPage();
 for (const { svg, out, size } of JOBS) {
   const markup = (await readFile(pub(svg), 'utf8')).replace(

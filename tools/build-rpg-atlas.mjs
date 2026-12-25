@@ -7,7 +7,7 @@
  */
 import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { chromium } from 'playwright';
+import { openBrowser } from './lib/browser.mjs';
 import { ANIMALS, EMOTES } from '../src/app/game/rpg/cast.ts';
 
 const [pack, backgrounds] = process.argv.slice(2);
@@ -53,7 +53,7 @@ async function walk(dir) {
   return all.filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
 }
 
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await openBrowser();
 const tab = await browser.newPage();
 
 /** Draw `parts` ({ src, sx, sy, w, h, x, y }) onto one transparent canvas and store it as PNG. */

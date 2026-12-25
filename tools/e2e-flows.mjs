@@ -12,14 +12,14 @@
  *  10. Duel: two random teams, both choose behind the curtain, until somebody wins
  * Fails on any console/page error. Needs network access to PokéAPI (like the adventure flow).
  */
-import { chromium } from 'playwright';
+import { openBrowser } from './lib/browser.mjs';
 
 const BASE = process.env.SHOTS_BASE ?? 'http://localhost:4200';
 const errors = [];
 const log = (...a) => console.log('▸', ...a);
 const fail = (msg) => errors.push(msg);
 
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await openBrowser();
 const ctx = await browser.newContext({
   viewport: { width: 1280, height: 900 },
   locale: 'en-US',

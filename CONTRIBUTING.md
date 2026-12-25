@@ -8,6 +8,8 @@ You need Node (`engines` in `package.json`; `.nvmrc` names the major that CI use
 npm ci
 npm start                              # http://localhost:4200
 npx playwright install chromium        # once, for the browser checks (or set PW_CHANNEL=chrome)
+                                       # test browsers draw without the graphics card; only the
+                                       # perf-* tools need it: PW_GPU=1
 ```
 
 ## Checks

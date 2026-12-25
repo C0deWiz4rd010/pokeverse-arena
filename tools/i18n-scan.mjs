@@ -17,7 +17,7 @@
  * suspicious lines instead of the first 15 per route. The Adventure (#/adventure, the RPG) is
  * checked screen by screen, see adventure-states.mjs.
  */
-import { chromium } from 'playwright';
+import { openBrowser } from './lib/browser.mjs';
 import { knownEnglish } from './i18n-dict.mjs';
 import { walkAdventure } from './adventure-states.mjs';
 
@@ -76,7 +76,7 @@ async function waitForServer() {
 }
 
 await waitForServer();
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await openBrowser();
 async function newPage() {
   const ctx = await browser.newContext({
     viewport: { width: 1280, height: 900 },

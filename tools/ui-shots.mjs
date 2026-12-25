@@ -10,7 +10,7 @@
  * The app uses hash routing (withHashLocation), so routes are "#/path".
  * Output goes to .ui-shots/ (gitignored).
  */
-import { chromium } from 'playwright';
+import { openBrowser } from './lib/browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -59,7 +59,7 @@ const slug = (r) =>
 await mkdir(OUT, { recursive: true });
 
 const errors = [];
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await openBrowser();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 if (process.env.SHOTS_LOCALE)
   await ctx.addInitScript((l) => localStorage.setItem('pv:locale', l), process.env.SHOTS_LOCALE);
