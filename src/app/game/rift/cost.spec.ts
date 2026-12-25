@@ -14,13 +14,15 @@ import type { HeroSpec, RiftMove, RoomSpec } from './types';
 import { AREA_CAP, FOE_CAP, H, SHOT_CAP, createWorld, stepWorld, type World } from './world';
 
 /**
- * What a tick costs with the 80 foes the engine is built for: time and memory. `npm run verify`
- * runs this with coverage, which makes a tick about ten times slower; the limits hold there too.
+ * What a tick costs with the 80 foes the engine is built for: time and memory. `npm run test:cost`
+ * judges the budget. Under coverage a tick is about ten times slower and shares the computer with
+ * all the other specs, so there the limit only catches a tick that got out of hand.
  */
 const FOES = 80;
 const WARM_UP = 2000;
 /** Milliseconds per tick; the budget of the contract for a computer that runs the tests. */
 const LIMIT = 1;
+const LIMIT_WITH_COVERAGE = 4;
 
 function crowded(room: RoomSpec): World {
   const w = createWorld(room, fixtureHero(), 'cost');
@@ -213,11 +215,12 @@ describe('the cost of a tick', () => {
       }
       return times.sort((a, b) => a - b)[batches >> 1]!;
     };
+    const limit = countsCoverage() ? LIMIT_WITH_COVERAGE : LIMIT;
     let median = measure();
     // Other programs can only make it slower, so a slow result gets two more chances.
-    for (let more = 0; more < 2 && median >= LIMIT; more++) median = Math.min(median, measure());
+    for (let more = 0; more < 2 && median >= limit; more++) median = Math.min(median, measure());
     console.log(`Rift tick, 80 foes, ${name}: median ${median.toFixed(4)} ms`);
-    expect(median).toBeLessThan(LIMIT);
+    expect(median).toBeLessThan(limit);
   }
 
   it('is no memory at all while you walk', () => {
