@@ -156,8 +156,8 @@ export interface PokerMeta { readonly v: 1; readonly settled: string | null; rea
 | `G/deck.ts`, `G/decks.ts`, `G/targets.ts` | `dealRound(seed, state)`, `refill(seed, state)`, `focusOf(deck, traits)`; `DECKS`, `DECK_IDS`, `dailyDeck(day)`, `openDecks(rounds)`; `targetOf(round, stake)`, `STAKES` |
 | `G/charms.ts`, `G/bosses.ts` | `CHARMS` (table 2.5), `openCharms(rounds)`; `BOSSES`, `NEVER_LAST`, `bossesFor(seed, deckId)`, `bossAt(seed, deckId, round)` |
 | `G/shop.ts` | `offers(seed, state, roll, traits): Shop`, `charmOrder(seed, round, roll, open)`, `cardPrice(chips)`, `charmPrice(id, stake)`, `evolutionsOf(id, traits)`, `income(state, boss)` |
-| `G/state.ts`, `G/reduce.ts` | `parsePokerState(raw): PokerState \| null`; `startPoker(seed, deckId, stake, pool, traits)`, `reduce(state, action, seed, traits)`: **the same object = refused** |
-| `G/meta.ts`, `G/share.ts` | `EMPTY_META`, `asPokerMeta`, `applyRun(meta, seed, state)`, `peekPoker`, `dailyCoins(rounds, quit)`; `buildPokerShare` |
+| `G/state.ts`, `G/reduce.ts` | `parsePokerState(raw): PokerState \| null`; `startPoker(seed, deckId, stake, pool)`, `reduce(state, action, seed, traits)`: **the same object = refused** |
+| `G/meta.ts`, `G/share.ts` | `EMPTY_META`, `asPokerMeta`, `applyRun(meta, seed, state, traits)`, `peekPoker`, `dailyCoins(rounds, quit)`; `buildPokerShare` |
 | `src/testing/poker-bot.ts`, `tools/poker-sim.mjs` | the players of section 10; bundled with esbuild and threads like `tools/rift-sim.mjs` |
 | `F/poker.ts`, `poker.service.ts`, `poker-assets.ts`, `start.ts`, `table.ts`, `hand-card.ts`, `shop.ts`, `pick-cards.ts`, `book.ts`, `result.ts` | page, `createRunCourse` rules, data, one component per screen |
 - **`WORDS`** is a fixed constant, *append only, never reorder*. All ties, the focus and the digits of the combo book use its order. color: green red blue white brown yellow purple pink gray black · type: order of `POKEMON_TYPES` · shape: quadruped upright armor squiggle bug-wings wings humanoid legs blob heads tentacles arms fish ball · egg: monster plant dragon water1 bug flying ground fairy humanshape water3 mineral indeterminate water2. `no-eggs` and `ditto` are missing on purpose. Reason: `parseTraits` drops the lists of the file and sorts types, so the file order is not there at run time. The label comes from E-0.
@@ -172,7 +172,7 @@ export interface PokerMeta { readonly v: 1; readonly settled: string | null; rea
 | `modes:poker:run` | session `v: 1`, state `gen: 1` | after every accepted action, about 110 times a run | < 1.2 kB (measured 0.85 kB, full shop, 40 cards) |
 | `modes:poker:meta` | `v: 1` | when a run ends or is replaced | < 0.4 kB |
 | `modes:poker:daily` | `DailyRunRecord`, result = rounds won | when booked and when finished | < 0.2 kB |
-- `parsePokerState` gives null (never half a run) unless all of this holds. Every phase: known deck; stake 1 to 8; `deck` 20 to 40 ids from 1 to 1025; charm ids known, different, ≤ 5; `eggs` 0 to `cleared`; `again` 0 to 20; `money` ≤ 9,999 (21 seen); `pool` ≤ 999,999; `bestHand` ≤ 99,999; `book` 55 digits 0 3 4 5; `last` null or 1 to 5 ids from 1 to 1025 with points ≤ 99,999; all numbers integers ≥ 0. Per phase:
+- `parsePokerState` gives null (never half a run) unless all of this holds. Every phase: known deck; stake 1 to 8; `deck` 20 to 40 ids from 1 to 1025; charm ids known, different, ≤ 5; `eggs` 0 to `cleared`; `again` + `hands` + `swaps` ≤ 9; `rev` ≤ 99,999, capped by the rules; `money` ≤ 9,999 (21 seen); `pool` ≤ 999,999; `bestHand` ≤ 99,999; `book` 55 digits 0 3 4 5; `last` null or 1 to 5 ids from 1 to 1025 with points ≤ 99,999; all numbers integers ≥ 0. Per phase:
 
 | Field | `play` | `shop` | `end` |
 |---|---|---|---|
@@ -186,6 +186,14 @@ export interface PokerMeta { readonly v: 1; readonly settled: string | null; rea
 - The final score holds the whole winning hand: 41 % of won runs end above 9,999 (sim, highest 13,725). Above 25,000 is impossible (target ≤ 9,700 + hand < 15,300), so 99,999 is safe. `asPokerMeta` keeps the good fields; a deck's stake is 1 to 8; `rounds` ≤ 999,999.
 - **Settle once:** `if (meta.settled === seed) return null`; then for a daily run `finishDaily` → `award`, then the diary, then meta with `settled = seed`. `seal` (a replaced run) adds rounds, book and best hand the same way, without coins and behind the same `settled` guard, because it can come twice; a sealed daily run gets its rounds as the result.
 - A changed `decks.ts` or a new price table does not touch a running game: deck and offers are stored; targets and prices are read again. So a later balance change may move a target, never a card.
+**Settled in E3-2a2:**
+- Two more files: `G/trade.ts` (the actions of the shop) and `G/book.ts` (the digits of the combo book). The parser also refuses a shop that offers a charm twice or one that is owned.
+- **`applyRun` serves settle and seal** and returns the same object when `settled === seed`. A replaced run adds rounds, book and best hand but does not count in `runs`; one given up does. A daily win opens stake 2 as well.
+- **Replacing a charm:** the value of the old one counts towards the price; `over` is null while fewer than 5 charms are owned.
+- **The price of evolving follows the charms owned at that moment** (prototype: fixed when the shop opened), so E3-2b may find other numbers for the Exp. Share. It works in the shop also after a round of the Sleepy Charm. Round 15 pays no Marks.
+- After a reload in the shop the income of the last round is unknown: then `Round won! You get {0} Marks.` is left out.
+- `peekPoker().round` is the next round while the shop is open.
+
 ## 6. Rewards
 - Daily run only: 30 coins from 5 rounds, 60 from 10, **100** for all 15; *Give up* pays 0 (`dailyCoins(rounds, quit)`). Free runs, stakes and unlocks pay nothing; no milestones.
 - Paid with `ModesStore.award('poker', due)`. The cap is shared: after Daybook (60) and Safari (70) only 20 are left. `<pv-payout-line>` then shows `+20 coins` and the existing sentence `Daily coin limit reached.` ("Tageslimit für Münzen erreicht."). The start page says before the run: `Up to {0} coins today` / `Heute noch bis zu {0} Münzen` = min(100, 150 − already paid).

@@ -77,8 +77,8 @@ heißt, steht dort in Abschnitt 9.
 | E2-4b | Ränge, Ausrüstung, Fangbuch, Erfolge; danach Release auf `main` | offen |
 | E3-1 | Kombos, Punkte, Decks in `game/modes/poker/` mit Tabellen-Tests | ✅ v3.7.7 |
 | E3-2a1 | 24 Glücksbringer und Boss-Regeln | ✅ v3.7.7 |
-| E3-2a2 (v3.9.0) | Laden, Ablauf eines Laufs, sicheres Laden alter Stände | offen |
-| E3-2b | Balance per Simulation, Werkzeug `tools/poker-sim.mjs` | offen |
+| E3-2a2 | Laden, Ablauf eines Laufs, sicheres Laden alter Stände | ✅ v3.7.7 |
+| E3-2b (v3.9.0) | Balance per Simulation, Werkzeug `tools/poker-sim.mjs` | offen |
 | E3-3a | Tisch: 8 Karten auf 320 px ohne Scrollen, Vorschau, Fortsetzen; noch nicht verlinkt | offen |
 | E3-3b | Laden, Entwickeln, Freilassen, Deck-Ansicht, Gamepad, Ton, Hinweise | offen |
 | E3-4a | Tageslauf, Freischaltungen, Münzen, Eintrag auf „Spielen“. **Ab hier öffentlich** | offen |
