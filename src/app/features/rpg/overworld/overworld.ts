@@ -16,7 +16,8 @@ import { VOID, drawOp, drawRect, loadSheets, paintScene, type Painted, type Shee
 import { CHAR_LIFT, TILE_PX, charFrameRect, type Rect } from './atlas';
 import { lookFor } from '../../../game/rpg/trainer/cast-looks';
 import { TrainerArt } from '../ui/trainer-art';
-import { buildScene, gardenPlants, spentOn, type GardenPlant } from './scene';
+import { gardenPlants, type GardenPlant } from './garden-plants';
+import { buildScene, spentOn } from './scene';
 import { plotsOf } from '../../../game/rpg/garden';
 import type { ScenePlan } from './plan';
 import { ITEM_BALL, LEAFY_PLANT, SPROUT_PLANT, berryCluster, plantFruit } from './props';

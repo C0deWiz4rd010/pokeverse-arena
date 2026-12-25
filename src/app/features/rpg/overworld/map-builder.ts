@@ -1,6 +1,6 @@
 import { TILE_PX, tileHash } from './atlas';
 import { ITEM_BALL, LEAFY_PLANT, SPROUT_PLANT, berryCluster, plantFruit } from './props';
-import type { GardenPlant } from './scene';
+import type { GardenPlant } from './garden-plants';
 import type { Op, ScenePlan } from './plan';
 import type { MapDef } from '../../../game/rpg/rpg-types';
 import type { Theme } from '../../../game/rpg/regions';

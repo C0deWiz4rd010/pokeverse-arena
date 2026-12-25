@@ -364,6 +364,8 @@ export interface RiftView { mount(host: HTMLElement): Promise<void>; load(zone: 
 
 **Budget (375×812, 4× CPU, 80 foes):** simulation ≤ 1.5 ms per tick, average ≥ 58 fps, frame p95 ≤ 20 ms. Lazy route ≤ 120 kB without Pixi. Start bundle limits do not change.
 
+**Settled in D-2a:** You are drawn a second time over the crowd (70 %, front half of the ring) and an arrow above your head lies over everything, in every view and quality. Decoration in cave and crater is flat, so only pillars look solid. An even slow beat (30 Hz screen) keeps full quality; savings that do not help are taken back. A lost graphics context shows a sentence and after 5 visible seconds the `failed` state; a retry goes on in the same world. Measured at 4× throttling with 80 foes on a quiet computer: 59–60 fps, p95 16.8 ms, 0.3–0.4 ms per tick. A busy computer misses it, so `perf-rift` prints the load.
+
 ## 10. Controls and HUD
 
 The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (100). Header, footer and navigation are `inert`, scrolling is locked, `touch-action` is `none`.

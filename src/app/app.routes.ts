@@ -150,6 +150,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/daybook/daybook').then((m) => m.DaybookComponent),
   },
   {
+    // Not in any menu yet: it becomes public with step D-7 of docs/rift-contract.md.
+    path: 'rift',
+    data: { unlisted: true },
+    title: 'Rift Hunter · PokéVerse Arena',
+    loadComponent: () => import('./features/rift/rift').then((m) => m.RiftComponent),
+  },
+  {
     // Unknown URLs get a real "not found" page (the address stays as typed) instead of
     // silently landing on Home.
     path: '**',

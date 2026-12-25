@@ -1,0 +1,186 @@
+/** Small drawn art that every room needs: shadow, warning sign, digits, shots, puffs, foe signs. */
+import { KIND } from '../../../game/rift/world';
+import type { Pixi, PTexture } from '../../rpg/overworld/pixi-types';
+import { SheetTextures, newCanvas } from './sheet-textures';
+
+/** Canvas pixels per art pixel. */
+export const DETAIL = 4;
+
+const DARK = '#14101f';
+const CELL = 64;
+const COLUMNS = 8;
+
+type Draw = (g: CanvasRenderingContext2D) => void;
+
+/** Signs on a 24-unit field around the middle, one per kind of foe, for stand-ins without a picture. */
+const KIND_SIGNS: readonly (readonly [kind: number, path: string])[] = [
+  [KIND.swarmer, 'M-7 5h.1M7 5h.1M0-6h.1'],
+  [KIND.runner, 'M-7-7l7 7-7 7M1-7l7 7-7 7'],
+  [KIND.shooter, 'M-8 0h16M0-8v16M5 0a5 5 0 1 1-10 0a5 5 0 1 1 10 0'],
+  [KIND.thrower, 'M-8 7C-6-9 6-9 8 7M4 3l4 4 3-5'],
+  [KIND.guard, 'M0-9l8 3v6c0 5-4 7-8 9c-4-2-8-4-8-9v-6z'],
+  [KIND.caller, 'M-8-3v6h4l6 5v-16l-6 5zM6-4q4 4 0 8'],
+  [KIND.snorlax, 'M-9 6v-12l5 5 4-7 4 7 5-5v12z'],
+  [KIND.steelix, 'M-9 6v-12l5 5 4-7 4 7 5-5v12z'],
+  [KIND.giratina, 'M-9 6v-12l5 5 4-7 4 7 5-5v12z'],
+];
+
+function outlined(g: CanvasRenderingContext2D, fill: string, width: number): void {
+  g.lineJoin = 'round';
+  g.lineWidth = width;
+  g.strokeStyle = DARK;
+  g.stroke();
+  g.fillStyle = fill;
+  g.fill();
+}
+
+function glyph(g: CanvasRenderingContext2D, text: string, size: number): void {
+  g.font = `900 ${size}px system-ui, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = 9;
+  g.strokeStyle = DARK;
+  g.strokeText(text, 0, 2);
+  g.fillStyle = '#ffffff';
+  g.fillText(text, 0, 2);
+}
+
+/** Yours: a round drop of light. */
+const heroShot: Draw = (g) => {
+  g.beginPath();
+  g.arc(0, 0, 20, 0, Math.PI * 2);
+  outlined(g, '#9fdcff', 6);
+  g.beginPath();
+  g.arc(0, 0, 10, 0, Math.PI * 2);
+  g.fillStyle = '#ffffff';
+  g.fill();
+};
+
+/** Theirs: a star with points, in the colours of the warnings. */
+const foeShot: Draw = (g) => {
+  g.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const r = i % 2 ? 15 : 25;
+    g.lineTo(Math.cos((i * Math.PI) / 8) * r, Math.sin((i * Math.PI) / 8) * r);
+  }
+  g.closePath();
+  outlined(g, '#ffffff', 8);
+  g.beginPath();
+  g.arc(0, 0, 11, 0, Math.PI * 2);
+  g.fillStyle = '#ff5a2a';
+  g.fill();
+};
+
+const shadow: Draw = (g) => {
+  g.beginPath();
+  g.ellipse(0, 0, 30, 15, 0, 0, Math.PI * 2);
+  g.fillStyle = 'rgba(8, 6, 20, 0.42)';
+  g.fill();
+};
+
+/** The pale rim around your feet, up to this angle; half a turn is the part in front of you. */
+function heroRim(g: CanvasRenderingContext2D, to: number): void {
+  g.beginPath();
+  g.ellipse(0, 0, 28, 13, 0, 0, to);
+  g.lineWidth = 7;
+  g.strokeStyle = DARK;
+  g.stroke();
+  g.lineWidth = 4;
+  g.strokeStyle = '#c8ecff';
+  g.stroke();
+}
+
+/** Under you: the shadow with the rim. */
+const heroSpot: Draw = (g) => {
+  shadow(g);
+  heroRim(g, Math.PI * 2);
+};
+
+/** Over your head and over everybody: the only arrow in the room. */
+const heroArrow: Draw = (g) => {
+  g.beginPath();
+  g.moveTo(-16, -11);
+  g.lineTo(16, -11);
+  g.lineTo(0, 13);
+  g.closePath();
+  outlined(g, '#c8ecff', 8);
+};
+
+const puff: Draw = (g) => {
+  g.fillStyle = '#ffffff';
+  g.fillRect(-6, -6, 12, 12);
+};
+
+const foeSign =
+  (path: string): Draw =>
+  (g) => {
+    g.beginPath();
+    g.arc(0, 0, 28, 0, Math.PI * 2);
+    outlined(g, '#2b2440', 5);
+    g.scale(1.6, 1.6);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 3.4;
+    g.lineCap = g.lineJoin = 'round';
+    g.stroke(new Path2D(path));
+  };
+
+export class EffectSheet {
+  readonly shadow: PTexture;
+  readonly alert: PTexture;
+  readonly puff: PTexture;
+  /** By `owner`. */
+  readonly shots: readonly PTexture[];
+  readonly digits: readonly PTexture[];
+  readonly minus: PTexture;
+  readonly heroSpot: PTexture;
+  readonly heroFront: PTexture;
+  readonly heroArrow: PTexture;
+  /** By `kind`; the first is empty. */
+  readonly signs: readonly PTexture[];
+  private readonly sheet: SheetTextures;
+
+  constructor(PIXI: Pixi) {
+    const draws: Draw[] = [
+      shadow,
+      (g) => glyph(g, '!', 54),
+      puff,
+      heroShot,
+      foeShot,
+      (g) => glyph(g, '−', 40),
+      ...Array.from(
+        { length: 10 },
+        (_, n): Draw =>
+          (g) =>
+            glyph(g, String(n), 40),
+      ),
+      heroSpot,
+      (g) => heroRim(g, Math.PI),
+      heroArrow,
+      ...KIND_SIGNS.map(([, path]) => foeSign(path)),
+    ];
+    const [canvas, g] = newCanvas(COLUMNS * CELL, Math.ceil(draws.length / COLUMNS) * CELL);
+    draws.forEach((draw, i) => {
+      g.save();
+      g.translate((i % COLUMNS) * CELL + CELL / 2, Math.floor(i / COLUMNS) * CELL + CELL / 2);
+      draw(g);
+      g.restore();
+    });
+    const sheet = (this.sheet = new SheetTextures(PIXI, canvas, 'linear'));
+    const cuts = draws.map((_, i) =>
+      sheet.cut((i % COLUMNS) * CELL, Math.floor(i / COLUMNS) * CELL, CELL, CELL),
+    );
+    [this.shadow, this.alert, this.puff] = cuts as [PTexture, PTexture, PTexture];
+    this.shots = cuts.slice(3, 5);
+    this.minus = cuts[5]!;
+    this.digits = cuts.slice(6, 16);
+    this.heroSpot = cuts[16]!;
+    this.heroFront = cuts[17]!;
+    this.heroArrow = cuts[18]!;
+    this.signs = [PIXI.Texture.EMPTY, ...cuts.slice(19)];
+  }
+
+  destroy(): void {
+    this.sheet.destroy();
+  }
+}

@@ -3,9 +3,8 @@
  * PixiJS and the canvas renderer draw. Pure; walkability is never decided here.
  */
 import { isDepths } from '../../../game/rpg/depths/ids';
-import { buildingFor, themeFor, type CaveTheme, type OutdoorTheme, type TreeArt } from '../../../game/rpg/regions';
-import { GROW_MS } from '../../../game/rpg/garden';
-import type { BerryId, MapDef, Plot, RpgSave, TileKind } from '../../../game/rpg/rpg-types';
+import { buildingFor, themeFor, type CaveTheme, type OutdoorTheme, type Theme, type TreeArt } from '../../../game/rpg/regions';
+import type { MapDef, RpgSave, TileKind } from '../../../game/rpg/rpg-types';
 import { TILE_PX, blobCell, blobMask, tileHash } from './atlas';
 import { drawBuilding, findBuildings } from './buildings';
 import { furnishRoom } from './interiors';
@@ -44,27 +43,8 @@ export function spentOn(map: MapDef, save: RpgSave | null): ReadonlySet<string> 
   return isDepths(map.id) ? new Set(save?.depths?.run?.used) : NONE_SPENT;
 }
 
-/** A garden plant as it is drawn: a seedling up to half time, then leaves, then fruit. */
-export interface GardenPlant {
-  readonly x: number;
-  readonly y: number;
-  readonly stage: 'sprout' | 'leafy' | 'ripe';
-  readonly berry: BerryId;
-}
-
-/** The plots with something growing in them. */
-export function gardenPlants(map: MapDef, plots: readonly (Plot | null)[], now: number): GardenPlant[] {
-  return (map.plots ?? []).flatMap((p, i) => {
-    const plot = plots[i];
-    if (!plot) return [];
-    const left = plot.readyAt - now;
-    const stage = left <= 0 ? 'ripe' : left <= GROW_MS[plot.berry] / 2 ? 'leafy' : 'sprout';
-    return [{ x: p.x, y: p.y, stage, berry: plot.berry }];
-  });
-}
-
-export function buildScene(map: MapDef, spent: ReadonlySet<string> = NONE_SPENT): ScenePlan {
-  const theme = themeFor(map.id);
+/** `theme` is the look for maps that are not places of the Adventure. */
+export function buildScene(map: MapDef, spent: ReadonlySet<string> = NONE_SPENT, theme: Theme = themeFor(map.id)): ScenePlan {
   if (theme.kind === 'interior') return furnishRoom(map, theme);
   if (theme.kind === 'cave') return caveScene(map, theme, spent);
   return outdoorScene(map, theme);

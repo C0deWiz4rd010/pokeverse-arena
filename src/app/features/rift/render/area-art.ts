@@ -1,0 +1,138 @@
+/**
+ * The picture of one attack area: what it covers, its rim and the filling that grows until the hit.
+ * Drawn once per size, so that lines keep their width, and used as textures from then on.
+ */
+import { AREA_SHAPE, OWNER } from '../../../game/rift/codes';
+import { ART_PX, TURN } from '../../../game/rift/fixed';
+import type { Pixi, PTexture } from '../../rpg/overworld/pixi-types';
+import { SheetTextures, newCanvas } from './sheet-textures';
+
+/** Canvas pixels per art pixel. */
+const DETAIL = 2;
+/** Room for the rim around the shape. */
+const EDGE = 5;
+/** A ring cannot grow by stretching, so it gets this many pictures. */
+const RING_STEPS = 5;
+
+export interface AreaArt {
+  readonly base: PTexture;
+  readonly rim: PTexture;
+  /** One picture that is stretched, or one per step for a ring. */
+  readonly grow: readonly PTexture[];
+  /** Where (x, y) of the area lies in the pictures, 0 to 1. */
+  readonly anchorX: number;
+  readonly anchorY: number;
+  /** Which way the filling is stretched. */
+  readonly growX: boolean;
+  readonly growY: boolean;
+  /** World size of one canvas pixel. */
+  readonly scale: number;
+  destroy(): void;
+}
+
+/** Outline around (0, 0) that points right; `part` is how far the filling of a ring has come. */
+function outline(shape: number, a: number, b: number, part = 1): Path2D {
+  const path = new Path2D();
+  const full = Math.PI * 2;
+  if (shape === AREA_SHAPE.ring) {
+    path.arc(0, 0, b + (a - b) * part, 0, full);
+    path.closePath();
+    path.moveTo(b, 0);
+    path.arc(0, 0, b, 0, full);
+  } else if (shape === AREA_SHAPE.cone) {
+    const half = (Math.min(b, TURN / 2) / TURN) * full;
+    path.moveTo(0, 0);
+    path.arc(0, 0, a, -half, half);
+    path.closePath();
+  } else if (shape === AREA_SHAPE.lane) {
+    path.rect(0, -b, a, 2 * b);
+  } else {
+    path.arc(0, 0, a, 0, full);
+  }
+  return path;
+}
+
+/** Diagonal lines: the mark of danger that needs no colour. */
+function hatch(g: CanvasRenderingContext2D, size: number): void {
+  g.beginPath();
+  for (let d = -2 * size; d < 2 * size; d += 14) {
+    g.moveTo(d, -size);
+    g.lineTo(d + 2 * size, size);
+  }
+  g.strokeStyle = 'rgba(255, 214, 170, 0.55)';
+  g.lineWidth = 3;
+  g.stroke();
+}
+
+function dots(g: CanvasRenderingContext2D, size: number): void {
+  g.fillStyle = 'rgba(225, 245, 255, 0.6)';
+  for (let y = -size, row = 0; y < size; y += 10, row++)
+    for (let x = -size + (row % 2) * 6; x < size; x += 12) g.fillRect(x - 1, y - 1, 3, 3);
+}
+
+function drawRim(g: CanvasRenderingContext2D, path: Path2D, foe: boolean): void {
+  g.lineCap = g.lineJoin = 'round';
+  g.lineWidth = foe ? 7 : 5;
+  g.strokeStyle = foe ? '#2a0d0a' : 'rgba(12, 30, 60, 0.7)';
+  if (!foe) g.setLineDash([1, 9]);
+  g.stroke(path);
+  g.lineWidth = 3;
+  g.strokeStyle = foe ? '#ffffff' : '#c8ecff';
+  g.stroke(path);
+}
+
+export function drawArea(
+  PIXI: Pixi,
+  shape: number,
+  owner: number,
+  aUnits: number,
+  bUnits: number,
+): AreaArt {
+  const foe = owner === OWNER.foe;
+  const a = (aUnits / ART_PX) * DETAIL;
+  const b = shape === AREA_SHAPE.cone ? bUnits : (bUnits / ART_PX) * DETAIL;
+  const forward = shape === AREA_SHAPE.lane || (shape === AREA_SHAPE.cone && b <= TURN / 4);
+  const back = forward ? 0 : a;
+  const side = shape === AREA_SHAPE.lane ? b : a;
+  const w = Math.ceil(back + a) + 2 * EDGE;
+  const h = Math.ceil(2 * side) + 2 * EDGE;
+  const steps = shape === AREA_SHAPE.ring ? RING_STEPS : 1;
+  const [canvas, g] = newCanvas(w * (2 + steps), h);
+  const at = (cell: number, draw: () => void): void => {
+    g.save();
+    g.translate(cell * w + EDGE + back, h / 2);
+    draw();
+    g.restore();
+  };
+  const whole = outline(shape, a, b);
+  at(0, () => {
+    g.save();
+    g.clip(whole, 'evenodd');
+    g.fillStyle = foe ? 'rgba(255, 84, 40, 0.3)' : 'rgba(150, 215, 255, 0.24)';
+    g.fillRect(-back, -side, back + a, 2 * side);
+    if (foe) hatch(g, a + side);
+    else dots(g, a + side);
+    g.restore();
+    drawRim(g, whole, foe);
+  });
+  at(1, () => drawRim(g, whole, foe));
+  for (let step = 0; step < steps; step++) {
+    at(2 + step, () => {
+      g.fillStyle = foe ? 'rgba(255, 70, 26, 0.62)' : 'rgba(150, 215, 255, 0.4)';
+      g.fill(outline(shape, a, b, (step + 1) / steps), 'evenodd');
+    });
+  }
+  const sheet = new SheetTextures(PIXI, canvas, 'linear');
+  const cut = (cell: number): PTexture => sheet.cut(cell * w, 0, w, h);
+  return {
+    base: cut(0),
+    rim: cut(1),
+    grow: Array.from({ length: steps }, (_, step) => cut(2 + step)),
+    anchorX: (EDGE + back) / w,
+    anchorY: 0.5,
+    growX: steps === 1,
+    growY: steps === 1 && shape !== AREA_SHAPE.lane,
+    scale: 1 / DETAIL,
+    destroy: () => sheet.destroy(),
+  };
+}

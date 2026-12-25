@@ -79,6 +79,7 @@
             "coverageInclude": ["src/app/**/*.ts"],
             "coverageExclude": [
               "src/app/features/rpg/**",
+              "src/app/features/rift/render/**",
               "src/app/features/battle/pixi/**",
               "src/app/features/home/hero-scene.ts",
               "src/app/features/pokedex/showcase/**",

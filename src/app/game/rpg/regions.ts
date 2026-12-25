@@ -312,7 +312,7 @@ const ROCKY_CAVE: CaveTheme = {
 };
 
 /** The Crystal Depths: bluer and denser with crystal, turning violet further down. */
-const DEPTHS: CaveTheme = { ...ROCKY_CAVE, wallTint: 0x5868b8, floorTint: 0x9aa8d8, crystalEvery: 2 };
+export const DEPTHS: CaveTheme = { ...ROCKY_CAVE, wallTint: 0x5868b8, floorTint: 0x9aa8d8, crystalEvery: 2 };
 const DEEP_DEPTHS: CaveTheme = { ...DEPTHS, wallTint: 0x7a58b0 };
 
 export const THEMES: Readonly<Record<string, Theme>> = {

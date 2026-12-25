@@ -1,0 +1,64 @@
+<section class="rift">
+  <h1 #heading class="sr-only" tabindex="-1">{{ 'Rift Hunter' | t }}</h1>
+  <div
+    #field
+    class="field"
+    role="img"
+    [class.hidden]="phase() !== 'running'"
+    [attr.aria-label]="'Your Pokémon in a room full of foes' | t"
+  ></div>
+
+  @switch (phase()) {
+    @case ('loading') {
+      <div class="note">
+        <pv-state kind="loading" [title]="'Opening the rift…'" [card]="false" />
+      </div>
+    }
+    @case ('running') {
+      <p class="hint">{{ 'Walk with the arrow keys or WASD, dodge with Space.' | t }}</p>
+    }
+    @case ('unsupported') {
+      <div class="note">
+        <pv-state
+          kind="empty"
+          icon="triangle-alert"
+          [title]="'This browser cannot show Rift Hunter'"
+          [text]="'The game draws with WebGL, and that is missing or switched off here. The other games work without it.'"
+        />
+        <a class="btn btn-primary to-play" routerLink="/play">{{ 'Back to Play' | t }}</a>
+      </div>
+    }
+    @case ('failed') {
+      <div class="note">
+        <pv-state
+          kind="error"
+          [title]="pictureLost() ? 'The picture is gone' : 'The rift did not open'"
+          [text]="
+            pictureLost()
+              ? 'Your device has not brought it back. Try again: your room is still there.'
+              : 'Check your connection and try again.'
+          "
+          [actionLabel]="'Try again'"
+          (action)="retry()"
+        />
+        <a class="btn btn-ghost to-play" routerLink="/play">{{ 'Back to Play' | t }}</a>
+      </div>
+    }
+  }
+
+  @if (phase() === 'loading' || phase() === 'running') {
+    <a #leave class="btn leave" routerLink="/play">{{ 'Back to Play' | t }}</a>
+  }
+
+  <div aria-live="polite">
+    @if (phase() === 'running') {
+      @if (pictureLost()) {
+        <p class="paused lost">
+          {{ 'The picture is gone for a moment and will be right back.' | t }}
+        </p>
+      } @else if (paused()) {
+        <p class="paused">{{ 'Paused' | t }}</p>
+      }
+    }
+  </div>
+</section>

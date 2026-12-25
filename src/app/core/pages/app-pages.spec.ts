@@ -1,8 +1,12 @@
+import type { Route } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { routes } from '../../app.routes';
 import { DE } from '../i18n/de.bundle';
 import { APP_PAGES, NAV_GROUPS, NAV_PAGES, NAV_SECTIONS, pageByPath } from './app-pages';
 import { HOME_PAGES, PAGE_DETAILS } from './page-details';
+
+/** Pages that can be opened but are not finished: no menu and no search may name them. */
+const isListed = (r: Route) => !r.data?.['unlisted'];
 
 describe('APP_PAGES registry', () => {
   it('has one entry per page route', () => {
@@ -10,8 +14,14 @@ describe('APP_PAGES registry', () => {
       .filter(
         (r) => r.path !== undefined && !r.redirectTo && !r.path.includes(':') && r.path !== '**',
       )
+      .filter(isListed)
       .map((r) => '/' + r.path);
     for (const path of paths) expect(pageByPath(path), path).toBeDefined();
+  });
+
+  it('does not name a page that is not finished', () => {
+    const hidden = routes.filter((r) => !isListed(r)).map((r) => '/' + r.path);
+    expect(hidden.filter((path) => pageByPath(path))).toEqual([]);
   });
 
   it('has unique paths', () => {
@@ -28,6 +38,7 @@ describe('APP_PAGES registry', () => {
     // Not destinations of their own: Home (the brand link), detail pages and "not found".
     const expected = routes
       .filter((r) => r.path && !r.redirectTo && !r.path.includes(':') && r.path !== '**')
+      .filter(isListed)
       .map((r) => '/' + r.path);
     const listed = NAV_SECTIONS.flatMap((s) => s.pages.map((p) => p.path));
     expect([...listed].sort()).toEqual([...expected].sort());

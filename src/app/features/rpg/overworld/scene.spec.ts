@@ -2,7 +2,8 @@ import { MAPS } from '../../../game/rpg/maps';
 import { THEMES, buildingFor, themeFor } from '../../../game/rpg/regions';
 import { TILE_PX } from './atlas';
 import { findBuildings } from './buildings';
-import { buildScene, gardenPlants, treeSpots } from './scene';
+import { gardenPlants } from './garden-plants';
+import { buildScene, treeSpots } from './scene';
 import { GROW_MS } from '../../../game/rpg/garden';
 import { depthsMap } from '../../../game/rpg/depths/layout';
 
@@ -25,6 +26,13 @@ describe('overworld scene', () => {
       }
       expect(plan.ground.length, map.id).toBeGreaterThanOrEqual(map.width * map.height * 0.6);
     }
+  });
+
+  it('dresses a map that is no place of the Adventure in the look it is given', () => {
+    const map = { ...MAPS['route-1']!, id: 'elsewhere', warps: [] };
+    const looks = ['route-1', 'starfall-crater'].map((id) => buildScene(map, undefined, THEMES[id]));
+    expect(looks[0]).not.toEqual(looks[1]);
+    expect(looks[0]!.ground.length).toBeGreaterThan(0);
   });
 
   it('puts every building door on a warp', () => {

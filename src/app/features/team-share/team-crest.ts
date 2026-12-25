@@ -2,30 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { tr } from '../../core/i18n/i18n-params';
 import { titleCase } from '../../core/ui/format';
-import { ICONS, type IconName } from '../../core/ui/icon/icons.data';
+import { ICONS } from '../../core/ui/icon/icons.data';
+import { TYPE_ICONS } from '../../core/ui/icon/type-icons';
 import type { PokemonType } from '../../core/utils/type-chart';
 import { crestOf, crestSvg } from '../../game/team/crest';
-
-const TYPE_ICONS: Readonly<Record<PokemonType, IconName>> = {
-  normal: 'star',
-  fire: 'flame',
-  water: 'droplet',
-  electric: 'zap',
-  grass: 'leaf',
-  ice: 'snowflake',
-  fighting: 'dumbbell',
-  poison: 'flask-conical',
-  ground: 'mountain',
-  flying: 'feather',
-  psychic: 'brain',
-  bug: 'bug',
-  rock: 'gem',
-  ghost: 'ghost',
-  dragon: 'crown',
-  dark: 'moon',
-  steel: 'cog',
-  fairy: 'wand-sparkles',
-};
 
 export interface CrestMember {
   readonly id: number;

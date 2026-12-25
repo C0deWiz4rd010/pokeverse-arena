@@ -1,0 +1,83 @@
+/* Fills the screen, over the app's bars and under its dialogs. */
+.rift {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-sheet) + 5);
+  overflow: hidden;
+  background: var(--bg-deep);
+}
+
+.field {
+  position: absolute;
+  inset: 0;
+  line-height: 0;
+  touch-action: none;
+  user-select: none;
+
+  /* Keeps its size, which the picture is built for. */
+  &.hidden {
+    visibility: hidden;
+  }
+}
+
+.leave {
+  position: absolute;
+  top: calc(var(--space-2) + var(--safe-top));
+  right: calc(var(--space-2) + var(--safe-right));
+  min-width: var(--tap);
+  min-height: var(--tap);
+  background: var(--glass-solid);
+}
+
+.hint,
+.paused {
+  position: absolute;
+  margin: 0;
+  border-radius: var(--radius-sm);
+  background: var(--glass-solid);
+  color: var(--text);
+  text-align: center;
+  pointer-events: none;
+}
+
+.hint {
+  bottom: calc(var(--space-2) + var(--safe-bottom));
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--space-3) - var(--safe-left) - var(--safe-right));
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--fs-sm);
+  translate: -50% 0;
+}
+
+.paused {
+  top: 50%;
+  left: 50%;
+  padding: var(--space-3) var(--space-5);
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  translate: -50% -50%;
+}
+
+/* A sentence instead of a word. */
+.lost {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(22rem, calc(100% - 2 * var(--space-4)));
+  font-size: var(--fs-md);
+}
+
+.note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+
+.to-play {
+  min-height: var(--tap);
+}
