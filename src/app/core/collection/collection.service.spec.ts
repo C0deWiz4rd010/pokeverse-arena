@@ -66,4 +66,19 @@ describe('CollectionService', () => {
     expect(c.isCaught(25)).toBe(true);
     expect(save().read<number[]>(CAUGHT_KEY, [])).toEqual([25, 4]);
   });
+
+  it('saves a refused catch when the same one is registered again', () => {
+    const c = svc();
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    c.register(25, { shiny: true });
+    expect(c.isSaved(25)).toBe(false);
+    full.mockRestore();
+    // Known already, so not new; but now it is written.
+    expect(c.register(25, { shiny: true })).toBe(false);
+    expect(c.isSaved(25)).toBe(true);
+    expect(save().read<number[]>(CAUGHT_KEY, [])).toEqual([25]);
+    expect(save().read<number[]>(SHINY_KEY, [])).toEqual([25]);
+  });
 });

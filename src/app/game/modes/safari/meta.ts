@@ -5,6 +5,7 @@
 import { asCount, asIdList, isRecord, type Guard } from '../../../core/storage/guards';
 import { isNationalDexId } from '../../../core/utils/dex';
 import { SAFARI_REGIONS, speciesOf } from './areas';
+import { MAX_BALLS, MAX_POINTS, MAX_STEPS } from './limits';
 import { stars } from './score';
 import type { Catch, Rank, RegionId, SafariMeta, SafariRegion, SafariState } from './types';
 
@@ -31,6 +32,10 @@ export const EMPTY_SAFARI_META: SafariMeta = {
 };
 
 const count = (v: unknown): number => asCount(v) ?? 0;
+const upTo = (v: unknown, max: number): number | null => {
+  const n = asCount(v);
+  return n !== undefined && n <= max ? n : null;
+};
 const isAreaKey = (key: string): boolean => /^[1-9]\d{0,5}$/.test(key);
 
 function asBook(v: unknown): SafariMeta['book'] {
@@ -126,18 +131,25 @@ export interface SafariPeek {
   readonly points: number;
 }
 
-/** The open run, from the raw meta and run saves (nothing is validated beyond need). */
+/**
+ * The open run, from the raw meta and run saves. What is shown must be in range, or Play would keep
+ * offering a damaged run that the page refuses; the rest is checked only there.
+ */
 export function peekSafari(rawMeta: unknown, rawRun: unknown): SafariPeek | null {
   if (!isRecord(rawRun) || rawRun['mode'] !== 'safari' || rawRun['v'] !== 1) return null;
   const { seed, day, state } = rawRun;
   if (typeof seed !== 'string' || !isRecord(state)) return null;
   // Given up in another tab, or finished.
   if (isRecord(rawMeta) && rawMeta['settled'] === seed) return null;
-  if (state['phase'] !== 'trail' && state['phase'] !== 'meet') return null;
+  const { phase } = state;
+  if (phase !== 'trail' && phase !== 'meet') return null;
+  if ((phase === 'meet') !== isRecord(state['meet'])) return null;
   const region = SAFARI_REGIONS.find((id) => id === state['region']);
-  const steps = asCount(state['steps']);
-  const balls = asCount(state['balls']);
-  const points = asCount(state['banked']);
-  if (!region || steps === undefined || balls === undefined || points === undefined) return null;
+  const steps = upTo(state['steps'], MAX_STEPS);
+  const balls = upTo(state['balls'], MAX_BALLS);
+  const points = upTo(state['banked'], MAX_POINTS);
+  if (!region || steps === null || balls === null || points === null) return null;
+  // Without steps only an open meeting is left to play, and a meeting always has a ball.
+  if (phase === 'meet' ? !balls : !steps) return null;
   return { region, day: typeof day === 'string' ? day : null, steps, balls, points };
 }

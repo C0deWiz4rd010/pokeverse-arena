@@ -1,0 +1,193 @@
+/* Pixel art at whole multiples of its size, so it stays crisp. */
+:host {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: #0d1030;
+}
+
+.land,
+.land i {
+  position: absolute;
+  image-rendering: pixelated;
+}
+
+.land {
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--sky);
+}
+
+:host(:not([data-place='field'])) .land {
+  background: none;
+}
+
+.cover {
+  inset: 0;
+  background-size: cover;
+  background-position: center 60%;
+}
+
+:host([data-place='cave']) .cover {
+  background-image: var(--cave);
+  filter: brightness(0.62) saturate(0.85);
+}
+
+:host([data-place='shore']) .cover {
+  background-image: var(--beach);
+  background-position: 70% 100%;
+  filter: saturate(0.8) brightness(0.92);
+}
+
+.clouds {
+  top: 6%;
+  left: 0;
+  width: calc(100% + 288px);
+  height: 48px;
+  background: var(--clouds) 0 0 / 288px 48px repeat-x;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clouds {
+    animation: drift 120s linear infinite;
+  }
+  .flame {
+    animation: flicker 0.9s steps(2, jump-none) infinite alternate;
+  }
+}
+
+@keyframes drift {
+  to {
+    transform: translateX(-288px);
+  }
+}
+
+@keyframes flicker {
+  to {
+    transform: scale(0.86, 1.12);
+  }
+}
+
+.range {
+  right: 0;
+  bottom: 38%;
+  left: 0;
+  height: 62px;
+  background: var(--range) 30px 0 / 112px 62px repeat-x;
+  filter: brightness(1.35) saturate(0.7);
+}
+
+.floor {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 40%;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 10px, rgba(20, 70, 30, 0.14) 10px 13px),
+    linear-gradient(180deg, #8ccb62 0 4px, #5ba34a 4px, #3f7f3e);
+}
+
+/* 64 × 48 groups of three trees */
+.wood {
+  width: 128px;
+  height: 96px;
+  background: var(--nature) 0 -64px / 768px 672px no-repeat;
+
+  &.left {
+    bottom: 26%;
+    left: -58px;
+  }
+  &.right {
+    right: -66px;
+    bottom: 30%;
+    background-position: -128px -64px;
+  }
+  &.far {
+    bottom: 38%;
+    left: 34%;
+    width: 64px;
+    height: 48px;
+    background-position: 0 -32px;
+    background-size: 384px 336px;
+    opacity: 0.75;
+  }
+}
+
+/* 16 × 16 plants */
+.tuft {
+  width: 32px;
+  height: 32px;
+  background: var(--nature) -96px -320px / 768px 672px no-repeat;
+
+  &.one {
+    bottom: 6%;
+    left: 8%;
+  }
+  &.two {
+    bottom: 3%;
+    left: 46%;
+    background-position: 0 -352px;
+  }
+  &.three {
+    right: 5%;
+    bottom: 2%;
+    background-position: -160px -320px;
+  }
+}
+
+.gear {
+  background: var(--gear) no-repeat;
+  background-size: 736px 288px;
+}
+
+.tent {
+  bottom: 18%;
+  left: calc(50% - 48px);
+  width: 96px;
+  height: 96px;
+  background-position: -128px 0;
+}
+
+.log {
+  bottom: 12%;
+  left: calc(50% - 132px);
+  width: 64px;
+  height: 32px;
+  background-position: -224px -224px;
+}
+
+.pit {
+  bottom: 4%;
+  left: calc(50% + 52px);
+  width: 64px;
+  height: 64px;
+  background-position: -384px -160px;
+}
+
+.barrel {
+  bottom: 24%;
+  left: calc(50% + 116px);
+  width: 32px;
+  height: 32px;
+  background-position: -128px -160px;
+}
+
+.flame {
+  bottom: calc(4% + 24px);
+  left: calc(50% + 74px);
+  width: 20px;
+  height: 28px;
+  border-radius: 50% 50% 45% 45% / 70% 70% 30% 30%;
+  background: radial-gradient(
+    ellipse at 50% 85%,
+    #fff3b0 0 22%,
+    #ffc23c 24% 48%,
+    #ff7a2f 50% 78%,
+    transparent 80%
+  );
+  transform-origin: 50% 100%;
+}

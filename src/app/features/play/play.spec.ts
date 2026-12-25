@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DE } from '../../core/i18n/de.bundle';
 import { DE_C3_PROGRESS } from '../../core/i18n/de.c3-progress';
 import { pageByPath } from '../../core/pages/app-pages';
 import { appStore } from '../../core/storage/envelope-store';
@@ -17,6 +18,7 @@ import {
   battleDaily,
   odysseyDaily,
   odysseyResume,
+  safariResume,
   spireDaily,
   spireResume,
   tournamentResume,
@@ -170,6 +172,28 @@ describe('mode status', () => {
     expect(rows.map((r) => [r.id, r.detail.params])).toEqual([['rpg:2', ['Red', 1, 2]]]);
   });
 
+  it('names an open safari and forgets it once it is over or recorded', () => {
+    const seed = 'safari:free:a';
+    const state = { region: 'unova', phase: 'trail', steps: 1, balls: 9, banked: 240 };
+    const run = { v: 1, mode: 'safari', seed, rng: 1, state };
+    const rows = (data: object) => safariResume(context({ ...data }));
+    expect(rows({ 'modes:safari:run': run })).toEqual([
+      {
+        id: 'modes:safari:run',
+        detail: {
+          text: '{0} · Steps {1} · Safe points {2}',
+          params: ['Unova', 1, 240],
+          translate: [0],
+        },
+      },
+    ]);
+    const over = { ...run, state: { ...state, phase: 'end' } };
+    expect(rows({ 'modes:safari:run': over })).toEqual([]);
+    const meta = { v: 1, settled: seed };
+    expect(rows({ 'modes:safari:run': run, 'modes:safari:meta': meta })).toEqual([]);
+    expect(rows({ 'modes:safari:run': 'nonsense' })).toEqual([]);
+  });
+
   it("reports today's outbreak and board progress only", () => {
     const save = {
       name: 'Red',
@@ -188,8 +212,11 @@ describe('mode status', () => {
     expect(adventureNews(data, '2026-12-24')).toEqual([]);
   });
 
-  it('lists only registered pages', () => {
-    for (const card of MODE_CARDS) expect(pageByPath(card.path), card.path).toBeDefined();
+  it('lists only registered pages, with a German line each', () => {
+    for (const card of MODE_CARDS) {
+      expect(pageByPath(card.path), card.path).toBeDefined();
+      expect(DE[card.text], card.text).toBeTruthy();
+    }
   });
 });
 
@@ -285,6 +312,20 @@ describe('PlayComponent', () => {
     expect(el.textContent).toContain('0 of 7 done');
     expect(el.textContent).toContain('Nothing unfinished.');
     expect(localStorage.length).toBe(0);
+  });
+
+  it('leads back into an open safari and has no daily card for it', async () => {
+    const meet = { id: 506, level: 5, throws: 0, baited: false };
+    const state = { region: 'unova', phase: 'meet', meet, steps: 12, balls: 9, banked: 240 };
+    const data = { v: 1, mode: 'safari', seed: 'safari:free:a', rng: 1, state };
+    localStorage.setItem('pv:modes:safari:run', JSON.stringify({ v: 1, data }));
+    const { el } = await create();
+    const row = el.querySelector<HTMLAnchorElement>('a.run')!;
+    expect(row.getAttribute('href')).toBe('/safari');
+    expect(row.querySelector('strong')!.textContent.trim()).toBe('Safari Expedition');
+    expect(row.textContent).toContain('Unova · Steps 12 · Safe points 240');
+    expect(el.querySelector('a.mode[href="/safari"]')).not.toBeNull();
+    expect(el.querySelector('a.today[href="/safari"]')).toBeNull();
   });
 
   it('starts the daily fight only from an open card', async () => {

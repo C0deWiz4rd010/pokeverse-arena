@@ -1,0 +1,22 @@
+:host {
+  display: block;
+  width: min(1040px, 100%);
+  margin-inline: auto;
+}
+
+.notice {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  width: min(34rem, 100%);
+  margin-inline: auto;
+  padding: var(--space-5) var(--space-3);
+  text-align: center;
+
+  p {
+    margin: 0;
+  }
+  .btn {
+    min-height: var(--tap);
+  }
+}

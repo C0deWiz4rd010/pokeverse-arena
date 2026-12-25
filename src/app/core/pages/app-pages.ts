@@ -207,6 +207,14 @@ export const APP_PAGES: readonly AppPage[] = [
     group: 'adventure',
   },
   {
+    path: '/safari',
+    navLabel: 'Safari',
+    title: 'Safari Expedition',
+    icon: 'tree-palm',
+    hint: 'Catch, dare more, get back to camp',
+    group: 'adventure',
+  },
+  {
     path: '/profile',
     navLabel: 'Profile',
     title: 'Trainer Profile',

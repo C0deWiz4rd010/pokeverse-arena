@@ -1,0 +1,70 @@
+<div class="safari">
+  <pv-page-header
+    icon="tree-palm"
+    [class.sr-only]="screen() === 'trail' || screen() === 'camp'"
+    [title]="'Safari Expedition' | t"
+    [subtitle]="'Fill your backpack, but be back at camp in time.' | t"
+  />
+  <p class="sr-only" aria-live="polite">{{ live() }}</p>
+
+  @switch (screen()) {
+    @case ('start') {
+      <pv-safari-start
+        [packing]="packing()"
+        [lost]="lost()"
+        [blocked]="blocked()"
+        (go)="start($event)"
+        (resume)="resume()"
+        (reload)="reload()"
+      />
+    }
+    @case ('loading') {
+      <pv-spinner label="Packing your backpack…" />
+    }
+    @case ('camp') {
+      <pv-safari-camp
+        [state]="state()!"
+        [areas]="safari.areas()!"
+        (choose)="choose($event)"
+        (setOff)="setOff()"
+        (finish)="finish()"
+      />
+    }
+    @case ('trail') {
+      <pv-safari-trail
+        [state]="state()!"
+        [area]="area()!"
+        [locked]="locked()"
+        [wobble]="wobble()"
+        [refused]="refusal()"
+        (press)="press($event)"
+        (way)="pickWay($event)"
+      />
+    }
+    @case ('result') {
+      <pv-safari-result [state]="state()!" (again)="again()" (back)="home()" />
+    }
+    @default {
+      <div class="glass notice" role="alert">
+        @if (screen() === 'gone') {
+          <p tabindex="-1">
+            {{ 'This area no longer exists. End the expedition: your points stay.' | t }}
+          </p>
+        } @else {
+          <p tabindex="-1">{{ 'This region needs the internet once.' | t }}</p>
+          <button class="btn btn-primary" type="button" (click)="retry()">
+            {{ 'Try again' | t }}
+          </button>
+        }
+        @if (safari.traits().length) {
+          <button class="btn" type="button" (click)="finish(screen() === 'gone')">
+            {{ 'End the expedition' | t }}
+          </button>
+        }
+        <button class="btn" type="button" data-pad-back (click)="home()">
+          {{ 'Another region' | t }}
+        </button>
+      </div>
+    }
+  }
+</div>

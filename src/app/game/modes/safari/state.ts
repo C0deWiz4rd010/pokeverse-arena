@@ -2,14 +2,12 @@
 import { isRecord } from '../../../core/storage/guards';
 import { isNationalDexId } from '../../../core/utils/dex';
 import { SAFARI_REGIONS, WAYS } from './areas';
+import { MAX_BALLS, MAX_POINTS, MAX_STEPS } from './limits';
 import { BAIT_UNREST, RANKS } from './risk';
 import type { Catch, Last, Meeting, SafariState } from './types';
 
-const MAX_STEPS = 30;
-const MAX_BALLS = 22;
 const MAX_KIT = 6;
 const MAX_UNREST = 1000;
-const MAX_POINTS = 20_000;
 /** Points a catch can add at camp: 100, and half as much again for a mixed backpack. */
 const MOST_PER_CATCH = 150;
 /** Actions counted at most; a trip needs about 50. The rules stop there, so a run always loads. */

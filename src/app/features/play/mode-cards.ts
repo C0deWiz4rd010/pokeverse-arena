@@ -8,12 +8,14 @@ import type { IconName } from '../../core/ui/icon/icons.data';
 import {
   RPG_SAVE_KEYS,
   DAYBOOK_KEYS,
+  SAFARI_KEYS,
   adventureResume,
   battleDaily,
   daybookDaily,
   daybookResume,
   odysseyDaily,
   odysseyResume,
+  safariResume,
   spireDaily,
   spireResume,
   tournamentResume,
@@ -101,6 +103,13 @@ const ENTRIES: readonly ModeEntry[] = [
     keys: DAYBOOK_KEYS,
     today: { title: 'Daybook', read: daybookDaily },
     resume: daybookResume,
+  },
+  {
+    path: '/safari',
+    text: 'Catch Pokémon and bring your backpack to camp in time.',
+    accent: 'var(--type-grass)',
+    keys: SAFARI_KEYS,
+    resume: safariResume,
   },
   {
     path: '/showdown',

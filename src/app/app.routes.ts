@@ -150,6 +150,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/daybook/daybook').then((m) => m.DaybookComponent),
   },
   {
+    path: 'safari',
+    title: 'Safari Expedition · PokéVerse Arena',
+    loadComponent: () => import('./features/safari/safari').then((m) => m.SafariComponent),
+  },
+  {
     // Not in any menu yet: it becomes public with step D-7 of docs/rift-contract.md.
     path: 'rift',
     data: { unlisted: true },

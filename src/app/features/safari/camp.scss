@@ -1,0 +1,244 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+}
+
+/* What gets the focus must not end up under the bar and the tab bar. */
+.camp {
+  --clear: calc(var(--bottom-offset) + 6rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  width: min(34rem, 100%);
+  margin-inline: auto;
+}
+
+.arrival {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass-solid);
+}
+
+/* On a small phone the first area has to be seen whole above the button, and that a second follows. */
+.picture {
+  height: clamp(2.75rem, calc(var(--dvh) * 100 - 37.25rem), 7.5rem);
+  border: 0;
+  border-radius: 0;
+}
+
+h2 {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin: 0;
+  padding: 0.25rem 0.7rem;
+  border-radius: 0 0 var(--radius-sm) 0;
+  background: rgba(10, 9, 30, 0.82);
+  font-size: var(--fs-md);
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+.said {
+  margin: 0;
+  padding: 0.4rem 0.7rem;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.25;
+
+  &[data-last='camp'] {
+    border-top: 2px solid var(--success);
+  }
+  &[data-last='scare'] {
+    border-top: 2px solid var(--danger);
+  }
+}
+
+.areas {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.area {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--glass-solid);
+  --sprite: 68px;
+}
+
+/* Not by colour alone: the mark turns into a check as well. */
+.chosen {
+  border-color: var(--accent-3);
+  box-shadow: 0 0 0 1px var(--accent-3);
+}
+
+.pick {
+  scroll-margin-block: var(--space-3) var(--clear);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid var(--accent-3);
+  border-radius: 50% 50% 50% 0;
+  color: var(--accent-3);
+  font-weight: 800;
+}
+
+.chosen .mark {
+  background: var(--accent-3);
+  color: var(--on-accent);
+}
+
+.title {
+  display: grid;
+  min-width: 0;
+  line-height: 1.2;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+
+  small {
+    color: var(--text-dim);
+    font-size: var(--fs-xs);
+  }
+}
+
+.more,
+.legend {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+/* Always at hand, however far down the areas go. */
+.bar {
+  position: sticky;
+  bottom: calc(var(--bottom-offset) + var(--space-2));
+  z-index: var(--z-raised);
+  display: grid;
+  padding: var(--space-1);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  box-shadow:
+    0 0 0 1px var(--glass-border),
+    var(--shadow);
+}
+
+.go {
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0.2rem var(--space-2);
+  font-size: var(--fs-md);
+
+  small {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.end {
+  justify-self: center;
+  min-height: var(--tap);
+}
+
+@include up(md) {
+  .camp {
+    gap: var(--space-3);
+    width: 100%;
+  }
+  .picture {
+    height: 12rem;
+  }
+  .bar {
+    justify-self: center;
+    width: min(28rem, 100%);
+  }
+  .areas {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* No picture here, and the button beside the heading, or they would cover the areas. */
+@include short {
+  .camp {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    gap: var(--space-2);
+    width: 100%;
+
+    > * {
+      grid-column: 1 / -1;
+    }
+    > .arrival {
+      grid-column: 1;
+    }
+    > .bar {
+      grid-area: 1 / 2;
+    }
+  }
+  /* The areas first: how far the next star is can wait below them. */
+  pv-safari-stars,
+  .legend,
+  .end {
+    order: 1;
+  }
+  .picture {
+    display: none;
+  }
+  h2 {
+    position: static;
+    padding-bottom: 0;
+    background: none;
+  }
+  .said {
+    padding-top: 0.1rem;
+    font-size: var(--fs-xs);
+
+    &[data-last] {
+      border-top: 0;
+    }
+  }
+  .areas {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .area {
+    --sprite: 56px;
+  }
+  .bar {
+    position: static;
+    width: auto;
+    max-width: 14rem;
+    box-shadow: none;
+    background: none;
+    padding: 0;
+  }
+}

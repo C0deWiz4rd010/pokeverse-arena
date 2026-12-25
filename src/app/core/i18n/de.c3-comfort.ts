@@ -92,6 +92,7 @@ export const DE_C3_COMFORT: Readonly<Record<string, string>> = {
   'Duel · PokéVerse Arena': 'Duell · PokéVerse Arena',
   'Play · PokéVerse Arena': 'Spielen · PokéVerse Arena',
   'Daybook · PokéVerse Arena': 'Tagesheft · PokéVerse Arena',
+  'Safari Expedition · PokéVerse Arena': 'Safari-Expedition · PokéVerse Arena',
   // Search words of the command palette (lower case, like the typed text).
   'team moves nature build doctor weakness fix': 'team attacken wesen bauen doktor schwäche verbessern',
   'share link qr import export picture crest': 'teilen link qr code importieren exportieren bild wappen',
@@ -101,4 +102,5 @@ export const DE_C3_COMFORT: Readonly<Record<string, string>> = {
   'mega alola galar hisui paldea form variant compare': 'mega alola galar hisui paldea form variante vergleichen',
   'daily today week pass tasks my stamps continue resume modes games hub': 'täglich heute woche wochenpass aufgaben meine stempel weiterspielen fortsetzen modi spiele übersicht',
   'daily puzzle quiz riddle cry silhouette': 'täglich rätsel quiz ruf schattenriss silhouette',
+  'safari zone catch expedition camp backpack bait risk region': 'safari zone fangen expedition lager rucksack köder risiko region',
 };

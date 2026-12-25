@@ -2,6 +2,12 @@
 export const DE_UI: Readonly<Record<string, string>> = {
   'Types': 'Typen',
   'Daybook': 'Tagesheft',
+  'Safari': 'Safari',
+  'Safari Expedition': 'Safari-Expedition',
+  'Catch, dare more, get back to camp': 'Fangen, mehr wagen, zurück ins Lager',
+  'Fill your backpack with wild Pokémon and get back to camp before it gets too risky.': 'Füll deinen Rucksack mit wilden Pokémon und geh zurück ins Lager, bevor es zu riskant wird.',
+  'Catch Pokémon and bring your backpack to camp in time.': 'Fang Pokémon und bring deinen Rucksack rechtzeitig ins Lager.',
+  '{0} · Steps {1} · Safe points {2}': '{0} · Schritte {1} · Sichere Punkte {2}',
   'Four puzzles a day': 'Vier Rätsel am Tag',
   'Four puzzles a day, the same for everyone.': 'Vier Rätsel am Tag, für alle gleich.',
   'Four small puzzles a day.': 'Vier kleine Rätsel am Tag.',

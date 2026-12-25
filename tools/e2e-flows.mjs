@@ -10,9 +10,13 @@
  *   8. Forms Lab: Charizard's second form can be compared
  *   9. Type training: a whole round, whatever the answers
  *  10. Duel: two random teams, both choose behind the curtain, until somebody wins
+ *  11. Safari: five steps, a camp, a reload and the end; Play offers no finished run
+ *  12. Safari on the two smallest screens: no word in the picture is cut, every button is in sight
  * Fails on any console/page error. Needs network access to PokéAPI (like the adventure flow).
  */
 import { openBrowser } from './lib/browser.mjs';
+import { FIT_SIZES, checkSafariFit } from './safari-fit.mjs';
+import { walkSafari } from './safari-states.mjs';
 
 const BASE = process.env.SHOTS_BASE ?? 'http://localhost:4200';
 const errors = [];
@@ -219,6 +223,43 @@ await flow('duel', async () => {
     await page.waitForTimeout(150);
   }
   return `: ${await winner.innerText({ timeout: 1000 })}`;
+});
+
+/* ---- 11 · Safari Expedition --------------------------------------------------------------------- */
+await flow('safari', async () => {
+  // Its own context: the walk needs a profile without a Safari save, and moving pictures.
+  const own = await browser.newContext({ locale: 'en-US', viewport: { width: 375, height: 780 } });
+  try {
+    const trip = await openPage(own);
+    let resumable = 0;
+    const { steps, points } = await walkSafari(trip, BASE, async (screen) => {
+      if (screen !== 'start with an open run') return;
+      const play = await openPage(own);
+      await play.goto(`${BASE}/#/play`, { waitUntil: 'domcontentloaded' });
+      await play.locator('a.run[href="#/safari"]').waitFor({ timeout: 20000 });
+      resumable = await play.locator('a.run').count();
+      await play.close();
+    });
+    if (resumable !== 1) throw new Error(`Play showed ${resumable} unfinished runs`);
+    await trip.goto(`${BASE}/#/play`, { waitUntil: 'domcontentloaded' });
+    await trip.locator('a.mode[href="#/safari"]').waitFor({ timeout: 20000 });
+    if (await trip.locator('a.run').count()) throw new Error('Play still offers the finished run');
+    return `: ${steps} steps, ${points} points`;
+  } finally {
+    await own.close();
+  }
+});
+
+/* ---- 12 · Safari: the tightest pictures --------------------------------------------------------- */
+await flow('safari fit', async () => {
+  const faults = [];
+  for (const size of FIT_SIZES) {
+    for (const german of [true, false]) {
+      faults.push(...(await checkSafariFit(browser, BASE, size, german)));
+    }
+  }
+  faults.slice(3).forEach((one) => fail(`safari fit: ${one}`));
+  if (faults.length) throw new Error(faults.slice(0, 3).join('; '));
 });
 
 await browser.close();

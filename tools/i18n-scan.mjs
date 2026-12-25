@@ -14,12 +14,13 @@
  *   SHOTS_BASE=http://localhost:4300 npm run i18n:scan  # against `node tools/serve-dist.mjs`
  *
  * Env: SHOTS_BASE (default http://localhost:4200), PW_CHANNEL, I18N_SCAN_VERBOSE=1 lists all
- * suspicious lines instead of the first 15 per route. The Adventure (#/adventure, the RPG) is
- * checked screen by screen, see adventure-states.mjs.
+ * suspicious lines instead of the first 15 per route. The Adventure (#/adventure, the RPG) and the
+ * Safari are checked screen by screen, see adventure-states.mjs and safari-states.mjs.
  */
 import { openBrowser } from './lib/browser.mjs';
 import { knownEnglish } from './i18n-dict.mjs';
 import { walkAdventure } from './adventure-states.mjs';
+import { walkSafari } from './safari-states.mjs';
 
 const BASE = (process.env.SHOTS_BASE ?? 'http://localhost:4200').replace(/\/+$/, '');
 const VERBOSE = process.env.I18N_SCAN_VERBOSE === '1';
@@ -52,8 +53,11 @@ const ALL = [
   '#/adventure',
   '#/play',
   '#/daybook',
+  '#/safari',
 ];
 const routes = process.argv[2] ? process.argv[2].split(',') : ALL;
+/** Routes with screens that a route load never shows. */
+const WALKS = { '#/adventure': walkAdventure, '#/safari': walkSafari };
 
 const ENGLISH =
   /\b(the|and|your|you|you're|with|from|this|that|for|of|to|is|are|will|have|has|into|once|every|each|more|than|not|only|first|then|their|when|before|after|can|per|any|all|its|it's|one|new|best|win|lose)\b/i;
@@ -93,10 +97,11 @@ let missing = 0;
 let suspicious = 0;
 const failures = [];
 for (const r of routes) {
-  if (r.startsWith('#/adventure')) {
+  const walk = WALKS[r];
+  if (walk) {
     // Its own context: the walk starts a new game.
     const own = await newPage();
-    await walkAdventure(own, BASE, (screen) => report(own, `${r} (${screen})`)).catch((e) =>
+    await walk(own, BASE, (screen) => report(own, `${r} (${screen})`)).catch((e) =>
       failures.push(`${r}: ${e.message.split('\n')[0]}`),
     );
     await own.context().close();

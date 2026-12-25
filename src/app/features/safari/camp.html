@@ -1,0 +1,73 @@
+<section class="camp">
+  <header class="arrival">
+    <pv-safari-scene class="picture" [camp]="true" />
+    <h2 tabindex="-1">
+      {{ (fresh() ? 'Your camp in {0}' : 'At camp') | t: [regionName()] }}
+    </h2>
+    @if (words.last(state()); as said) {
+      <p class="said" [attr.data-last]="state().last?.t">{{ said }}</p>
+    } @else if (fresh()) {
+      <p class="said">
+        {{ 'Where do you want to go? You can change your mind at every camp.' | t }}
+      </p>
+    }
+  </header>
+
+  <pv-safari-values [state]="state()" />
+  @if (!fresh()) {
+    <pv-safari-stars [points]="state().banked" />
+  }
+
+  <div class="areas" role="group" [attr.aria-label]="'Choose an area' | t">
+    @for (card of cards(); track card.area.id) {
+      <article class="area" [class.chosen]="card.chosen">
+        <button
+          class="pick"
+          type="button"
+          [attr.aria-pressed]="card.chosen"
+          (click)="choose.emit({ i: card.i })"
+        >
+          <span class="mark" aria-hidden="true">
+            @if (card.chosen) {
+              <pv-icon name="check" />
+            } @else {
+              {{ card.i + 1 }}
+            }
+          </span>
+          <span class="title">
+            <strong>{{ card.name }}</strong>
+            <small>{{ card.game }}</small>
+          </span>
+        </button>
+        <pv-safari-way-picker
+          [area]="card.area"
+          [way]="card.way"
+          [label]="'Ways: {0}' | t: [card.name]"
+          (pick)="choose.emit({ i: card.i, way: $event })"
+        />
+        <pv-safari-sight-list [sights]="card.common" />
+        <p class="more">{{ 'More: {0} · new to you: {1}' | t: [card.more, card.unseen] }}</p>
+      </article>
+    }
+  </div>
+  @if (half()) {
+    <p class="legend">{{ '½ = caught already in this expedition' | t }}</p>
+  }
+
+  <div class="bar">
+    @if (state().balls) {
+      <button class="btn btn-primary go" type="button" (click)="setOff.emit()">
+        <span>{{ 'Set off' | t }}</span
+        >&ngsp;
+        <small>{{ goal() }}</small>
+      </button>
+    } @else {
+      <p class="more">{{ 'You have no balls left.' | t }}</p>
+    }
+  </div>
+  @if (!fresh()) {
+    <button class="btn end" type="button" (click)="finish.emit()">
+      {{ 'End the expedition' | t }}
+    </button>
+  }
+</section>

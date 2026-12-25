@@ -5,7 +5,7 @@ A global, keyboard-first launcher: from anywhere in the app, `Ctrl+K` / `⌘K` (
 ## What it does
 
 - **Recent**: with an empty query, the last eight Pokémon detail pages visited (most recent first, with sprite thumbnails).
-- **Go to**: every page of the registry `core/pages/app-pages.ts` (Home, the Pokédex pages, the battle modes, Adventure, Play, Daybook, the Lab, Trainer Profile and Settings). Matching uses the page title and hidden search words, in English and in the active translation, so `gym` or `orden` finds Arena and `roguelike` finds Spire and Odyssey.
+- **Go to**: every page of the registry `core/pages/app-pages.ts` (Home, the Pokédex pages, the battle modes, Adventure, Play, Daybook, Safari, the Lab, Trainer Profile and Settings). Matching uses the page title and hidden search words, in English and in the active translation, so `gym` or `orden` finds Arena and `roguelike` finds Spire and Odyssey.
 - **Actions** (filtered by label too):
   - Fight the Daily Challenge (`/battle?daily=1`)
   - Surprise me: random Pokémon (id 1-1025)

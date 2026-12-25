@@ -6,6 +6,20 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.8.0',
+    date: '2026-12-25',
+    en: [
+      'New mode: the Safari Expedition. Catch Pokémon in 387 real places of 8 regions.',
+      'Every step is a risk: bring your backpack to camp before something scares you.',
+      'You find it on the Play page.',
+    ],
+    de: [
+      'Neuer Modus: die Safari-Expedition. Fang Pokémon an 387 echten Orten in 8 Regionen.',
+      'Jeder Schritt ist ein Risiko: Bring deinen Rucksack rechtzeitig ins Lager!',
+      'Du findest sie auf der Seite „Spielen“.',
+    ],
+  },
+  {
     version: '3.7.6',
     date: '2026-12-25',
     en: ['The Adventure has new, calm title music: "The Keeper\'s Hearth".'],

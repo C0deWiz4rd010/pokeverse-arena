@@ -1,0 +1,95 @@
+/**
+ * Plays a short Safari Expedition: start, five steps with a ball at the first Pokémon, a camp, a
+ * reload in between and the end. e2e-flows runs it as a test; e2e-axe and i18n-scan look at every
+ * screen on the way, because opening the route shows only the first one.
+ * Needs a browser context without a Safari save. The luck of a run is new every time, so the walk
+ * reads the saved run instead of expecting a certain one. All data is part of the app.
+ */
+const RUN_KEY = 'pv:modes:safari:run';
+const META_KEY = 'pv:modes:safari:meta';
+const STEPS = 5;
+const SLOW = { timeout: 20000 };
+
+const stored = (page, key) =>
+  page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null')?.data ?? null, key);
+const savedState = async (page) => (await stored(page, RUN_KEY))?.state;
+
+function expect(ok, what) {
+  if (!ok) throw new Error(`safari: ${what}`);
+}
+
+/** Press a button of the trail and wait until the run is saved and presses count again. */
+async function press(page, key) {
+  const { rev } = await savedState(page);
+  await page.locator(`pv-safari-trail [data-key="${key}"]:not([aria-disabled])`).click(SLOW);
+  await page.waitForFunction(
+    ([k, old]) => JSON.parse(localStorage.getItem(k)).data.state.rev > old,
+    [RUN_KEY, rev],
+    SLOW,
+  );
+  // The run is saved before the page is drawn again: without this the old screen still counts.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  const state = await savedState(page);
+  const isAtCamp = state.phase === 'trail' && !state.bag.length && !state.unrest;
+  await page
+    .locator(isAtCamp ? 'pv-safari-camp' : 'pv-safari-trail [data-key="l"]:not([aria-disabled])')
+    .waitFor(SLOW);
+  return state;
+}
+
+/** `check(label)` is awaited on every screen. Throws when the run does not go as it should. */
+export async function walkSafari(page, base, check = async () => {}) {
+  await page.goto(`${base}/#/safari`, { waitUntil: 'domcontentloaded' });
+  await page.locator('[data-region="kanto"]').waitFor(SLOW);
+  await check('start');
+  await page.locator('[data-region="kanto"]').click();
+  const camp = page.locator('pv-safari-camp');
+  await camp.waitFor(SLOW);
+  await check('first camp');
+
+  let state = await savedState(page);
+  let thrown = false;
+  // A scare leads to camp by itself; then one more step is needed to have a reason to go there.
+  while (state.walks < STEPS || !state.unrest) {
+    if (await camp.count()) await page.locator('pv-safari-camp .go').click();
+    if (!state.walks) await check('trail');
+    const { walks } = state;
+    state = await press(page, '3');
+    expect(state.walks === walks + 1, `one press made ${state.walks - walks} steps`);
+    if (state.meet && !thrown) {
+      thrown = true;
+      await check('meeting');
+      const { balls } = state;
+      state = await press(page, '1');
+      expect(state.balls === balls - 1, 'a throw did not cost one ball');
+      await check('after a throw');
+    }
+  }
+
+  const { camps } = state;
+  state = await press(page, 'l');
+  await camp.waitFor(SLOW);
+  expect(state.camps === camps + 1 && !state.unrest && !state.bag.length, 'no camp was made');
+  await check('camp');
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const resume = page.locator('pv-safari-start .open button');
+  await resume.waitFor(SLOW);
+  const again = await savedState(page);
+  expect(JSON.stringify(again) === JSON.stringify(state), 'the reload changed the run');
+  await check('start with an open run');
+  await resume.click();
+  await page.locator('pv-safari-camp .end').click(SLOW);
+  await page.locator('[role="alertdialog"]').waitFor(SLOW);
+  await check('question before the end');
+  await page.locator('[role="alertdialog"] .confirm').click();
+  await page.locator('pv-safari-result').waitFor(SLOW);
+  await check('result');
+
+  const [run, meta] = [await stored(page, RUN_KEY), await stored(page, META_KEY)];
+  expect(run.state.phase === 'end' && run.state.banked === state.banked, 'the end cost points');
+  expect(meta?.runs === 1 && meta.settled === run.seed, 'the run was not recorded once');
+  return { steps: state.walks, points: run.state.banked };
+}

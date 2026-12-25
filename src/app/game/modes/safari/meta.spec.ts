@@ -1,6 +1,7 @@
 import { speciesOf } from './areas';
 import { EMPTY_SAFARI_META, addToBook, applyRun, asSafariMeta, peekSafari } from './meta';
 import { SHIPPED, TINY, stateOf } from './safari.testing';
+import { parseSafariState } from './state';
 import type { Catch, SafariMeta, SafariState } from './types';
 
 const caught = (a: number, ...ids: number[]): Catch[] => ids.map((id) => ({ id, p: 30, a }));
@@ -165,5 +166,21 @@ describe('the glance at the open run', () => {
     }
     expect(peekSafari(null, run({}, { region: 'paldea' }))).toBeNull();
     expect(peekSafari(null, run({}, { steps: 'x' }))).toBeNull();
+  });
+
+  // The page shows an empty board then, so Play must not offer to continue.
+  it.each([{ steps: 99 }, { steps: 0 }, { balls: 23 }, { banked: 20_001 }, { phase: 'meet' }])(
+    'does not offer a run that the page refuses as damaged: %o',
+    (damage) => {
+      const raw = run({}, damage);
+      expect(parseSafariState(raw.state)).toBeNull();
+      expect(peekSafari(null, raw)).toBeNull();
+    },
+  );
+
+  it('offers a run on its last step while a Pokémon is there', () => {
+    const meet = { id: 25, level: 5, throws: 0, baited: false };
+    const raw = run({}, { steps: 0, phase: 'meet', meet });
+    expect(peekSafari(null, raw)).toMatchObject({ steps: 0 });
   });
 });

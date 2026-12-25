@@ -4,6 +4,16 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.8.0 — 2026-12-25
+
+**Safari Expedition: a new mode (E2-3)**
+
+- **New on the Play page: the Safari Expedition.** Pick one of 8 regions, choose between three areas and walk, fish or surf. Every Pokémon is worth points once it is safe at camp. Each step raises the risk that something scares you and your backpack is gone: go on, or back to camp?
+- **387 real areas** from the games with the Pokémon that live there, and 612 species. What you catch and bring to camp counts for your living dex.
+- **By touch, keyboard and gamepad,** in German and English, from 320 px. A region you opened once works without internet, and a run goes on after a reload, also in another tab.
+- **Dex Poker (not visible yet):** simulated players have checked that all six decks are fair.
+- Still to come: the daily run with coins, ranks, equipment and the Safari book.
+
 ## v3.7.7 — 2026-12-25
 
 **Rift Hunter: a whole run through 15 rooms (D-6a), and what the new modes stand on**

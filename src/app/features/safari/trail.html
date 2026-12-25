@@ -1,0 +1,154 @@
+<section class="trail" [class.wobble]="wobble()">
+  <h2 class="sr-only" tabindex="-1">{{ words.area(area()) }}</h2>
+
+  <pv-safari-scene
+    class="picture"
+    [class.met]="state().meet"
+    [class.told]="said()"
+    [class.last-stretch]="words.stretch(state())"
+    [place]="place()"
+  >
+    @if (words.stretch(state()); as banner) {
+      <p class="banner">
+        <strong>{{ banner }}</strong
+        >&ngsp;<span class="advice">{{ words.advice(state()) }}</span>
+      </p>
+    } @else {
+      <p class="sign">{{ words.area(area()) }}</p>
+    }
+
+    @if (state().meet; as meet) {
+      <div class="plate">
+        <strong class="name">{{ words.species(meet.id) }}</strong>
+        <span>{{ 'Lv {0} · {1} points' | t: [meet.level, now()?.points ?? 0] }}</span>
+        @if (known()) {
+          <span class="known">{{ 'Caught already: half the points' | t }}</span>
+        }
+        @if (meet.baited) {
+          <span class="known baited">{{ 'It likes your bait' | t }}</span>
+        }
+      </div>
+      <div class="stand">
+        <i class="shadow" aria-hidden="true"></i>
+        @for (id of [meet.id]; track state().walks) {
+          <img class="mon" [src]="sprite(id)" alt="" width="96" height="96" />
+        }
+        @if (wobble()) {
+          <i class="thrown" aria-hidden="true"></i>
+        }
+      </div>
+    } @else {
+      <div class="here">
+        <p class="often">{{ 'Common here' | t }}</p>
+        <pv-safari-sight-list [sights]="sights().common" />
+      </div>
+    }
+    @if (said(); as text) {
+      <p class="said" [attr.data-last]="refused() ? 'refused' : state().last?.t">{{ text }}</p>
+    }
+  </pv-safari-scene>
+
+  <div class="facts">
+    <pv-safari-values [state]="state()" />
+    <p class="worth">
+      <span class="bag">
+        <pv-safari-glyph name="bag" />
+        {{ 'Backpack' | t }} <b>{{ bag() }}</b>
+        @if (variety()) {
+          <small aria-hidden="true">×{{ times() }}</small>
+          <span class="sr-only">{{
+            '{0} different species: points times {1}' | t: [variety(), times()]
+          }}</span>
+        }
+      </span>
+      <span class="safe">
+        <pv-safari-glyph name="tent" />
+        {{ 'Safe' | t }} <b>{{ state().banked }}</b>
+        <span class="stars" aria-hidden="true">{{ safeStars() }}</span>
+      </span>
+    </p>
+    <pv-safari-way-picker
+      [area]="area()"
+      [way]="state().way"
+      [label]="'Your way' | t"
+      [locked]="locked()"
+      (pick)="way.emit($event)"
+    />
+  </div>
+
+  <div class="buttons">
+    <button
+      class="btn ball"
+      [class.btn-primary]="now()"
+      [class.off]="!now()"
+      type="button"
+      data-key="1"
+      [attr.aria-disabled]="locked() || !now() || null"
+      [attr.aria-keyshortcuts]="keys() ? '1' : null"
+      (click)="press.emit('ball')"
+    >
+      <pv-safari-glyph name="ball" />
+      @if (now(); as odds) {
+        {{ 'Ball · {0}%' | t: [odds.chance] }}
+      } @else {
+        {{ 'Ball' | t }}
+      }
+      @if (keys()) {
+        <kbd aria-hidden="true">1</kbd>
+      }
+    </button>
+    <button
+      class="btn half"
+      [class.off]="!canBait()"
+      type="button"
+      data-key="2"
+      [attr.aria-disabled]="locked() || !canBait() || null"
+      [attr.aria-keyshortcuts]="keys() ? '2' : null"
+      (click)="press.emit('bait')"
+    >
+      <span>{{ 'Bait' | t }}</span
+      >&ngsp;
+      <small>{{ '+15%' | t }}</small>
+      @if (keys()) {
+        <kbd aria-hidden="true">2</kbd>
+      }
+    </button>
+    <button
+      class="btn half walk"
+      [class.btn-primary]="!now() && canWalk()"
+      [class.off]="!canWalk()"
+      type="button"
+      data-key="3"
+      data-pad-back
+      [attr.aria-disabled]="locked() || !canWalk() || null"
+      [attr.aria-keyshortcuts]="keys() ? '3' : null"
+      (click)="press.emit('walk')"
+    >
+      <span>{{ 'Go on' | t }}</span
+      >&ngsp;
+      <small>{{ 'Risk {0}%' | t: [words.percent(state().unrest)] }}</small>
+      @if (keys()) {
+        <kbd aria-hidden="true">3</kbd>
+      }
+    </button>
+    <button
+      class="btn camp"
+      [class.btn-primary]="camp().main"
+      type="button"
+      data-key="l"
+      [attr.aria-disabled]="locked() || null"
+      [attr.aria-keyshortcuts]="keys() ? 'L' : null"
+      (click)="press.emit('camp')"
+    >
+      <pv-safari-glyph name="tent" />
+      <span>{{ camp().text }}</span
+      >&ngsp;
+      @if (camp().detail) {
+        <small>{{ camp().detail }}</small>
+      }
+      @if (keys()) {
+        <kbd aria-hidden="true">L</kbd>
+      }
+    </button>
+  </div>
+</section>

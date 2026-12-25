@@ -49,6 +49,11 @@ export class CollectionService {
     return this._shiny().has(dex);
   }
 
+  /** False while a catch is only in memory, because the browser refused to save it. */
+  isSaved(dex: number): boolean {
+    return !this.unsavedCaught.has(dex);
+  }
+
   /**
    * Record a catch. Only real National Dex numbers count (fusions and forms do not).
    * Returns true when the species is new to the collection.
@@ -58,12 +63,13 @@ export class CollectionService {
     // Re-read first so a write from another part of the app is never dropped.
     this.refresh();
     const isNew = !this._caught().has(dex);
-    if (isNew) {
+    // One that could not be saved is written again: nothing else would before the next new species.
+    if (isNew || !this.isSaved(dex)) {
       const next = new Set(this._caught()).add(dex);
       this._caught.set(next);
       this.persist(CAUGHT_KEY, next, dex, this.unsavedCaught);
     }
-    if (opts.shiny && !this._shiny().has(dex)) {
+    if (opts.shiny && (!this._shiny().has(dex) || this.unsavedShiny.has(dex))) {
       const next = new Set(this._shiny()).add(dex);
       this._shiny.set(next);
       this.persist(SHINY_KEY, next, dex, this.unsavedShiny);

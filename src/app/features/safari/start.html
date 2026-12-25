@@ -1,0 +1,131 @@
+<div class="board">
+  @if (blocked()) {
+    <div class="glass note" role="alert">
+      <p tabindex="-1">
+        {{ "Your expedition is open in another tab or your browser can't save." | t }}
+      </p>
+      <button class="btn" type="button" (click)="reload.emit()">{{ 'Reload' | t }}</button>
+    </div>
+  }
+
+  @if (safari.open(); as run) {
+    <section class="glass open">
+      <h2>{{ 'Your expedition in {0}' | t: [words.region(run.region)] }}</h2>
+      <p class="left">
+        <span
+          ><pv-safari-glyph name="steps" /> {{ 'Steps' | t }} <b>{{ run.steps }}</b></span
+        >
+        <span
+          ><pv-safari-glyph name="ball" /> {{ 'Balls' | t }} <b>{{ run.balls }}</b></span
+        >
+        <span
+          ><pv-safari-glyph name="tent" /> {{ 'Safe' | t }} <b>{{ run.banked }}</b></span
+        >
+      </p>
+      <button
+        class="btn btn-primary"
+        type="button"
+        [disabled]="packing() !== null"
+        (click)="resume.emit()"
+      >
+        {{ 'Resume' | t }} <pv-icon name="arrow-right" />
+      </button>
+    </section>
+  } @else if (over(); as run) {
+    <section class="glass over">
+      <h2>{{ 'Your last expedition: {0}' | t: [run.region] }}</h2>
+      <p>
+        {{ run.last }}
+        <b>{{ run.points }}</b> {{ run.points | tn: 'point' : 'points' }} ·
+        {{ '{0} of 3 stars' | t: [run.stars] }}
+      </p>
+      <button class="btn" type="button" [disabled]="packing() !== null" (click)="resume.emit()">
+        {{ 'Show the result' | t }}
+      </button>
+    </section>
+  }
+
+  <section class="where" aria-labelledby="safari-where">
+    <h2 id="safari-where" tabindex="-1">{{ 'Where to?' | t }}</h2>
+    <ul class="regions">
+      @for (tile of tiles; track tile.id) {
+        <li>
+          <button
+            type="button"
+            [attr.data-region]="tile.id"
+            [style.--sky]="tile.sky"
+            [attr.aria-busy]="packing() === tile.id || null"
+            (click)="go.emit(tile.id)"
+          >
+            <span class="view" aria-hidden="true">
+              <img [src]="tile.sprite" alt="" width="96" height="96" />
+            </span>
+            <span class="name">{{ words.region(tile.id) }}</span
+            >&ngsp;
+            @if (packing() === tile.id) {
+              <span class="mark">{{ 'Packing…' | t }}</span>
+            } @else if (lost() === tile.id) {
+              <span class="mark lost">
+                <pv-icon name="triangle-alert" />
+                <span>{{ 'This region needs the internet once.' | t }}</span>
+              </span>
+            } @else if (safari.kept().has(tile.id)) {
+              <span class="mark"><pv-icon name="check" /> {{ 'Available offline' | t }}</span>
+            }
+          </button>
+        </li>
+      }
+    </ul>
+  </section>
+
+  <section class="glass how" [class.first]="beginner()" aria-labelledby="safari-how">
+    <h2 id="safari-how">{{ 'How it works' | t }}</h2>
+    <ol>
+      <li>
+        <pv-safari-glyph name="ball" />
+        <span>{{ 'Catch Pokémon. The rarer they are, the more points they bring.' | t }}</span>
+      </li>
+      <li>
+        <pv-safari-glyph name="steps" />
+        <span>{{
+          'Every step gets riskier: a scare costs you your backpack and 2 more steps.' | t
+        }}</span>
+      </li>
+      <li>
+        <pv-safari-glyph name="bait" />
+        <span>{{ 'Bait makes a Pokémon easier to catch, but the next step riskier.' | t }}</span>
+      </li>
+      <li>
+        <pv-safari-glyph name="tent" />
+        <span>{{
+          'Bring your backpack to camp in time. Different species make it worth more.' | t
+        }}</span>
+      </li>
+    </ol>
+  </section>
+
+  @if (safari.meta().runs; as runs) {
+    <section class="glass record" aria-labelledby="safari-record">
+      <h2 id="safari-record">{{ 'Your record' | t }}</h2>
+      <dl>
+        <div>
+          <dt>{{ 'Stars' | t }}</dt>
+          <dd><pv-icon name="star" /> {{ safari.meta().stars }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'Most points' | t }}</dt>
+          <dd>{{ safari.meta().best }}</dd>
+        </div>
+        <div>
+          <dt>{{ runs | tn: 'Expedition' : 'Expeditions' }}</dt>
+          <dd>{{ runs }}</dd>
+        </div>
+      </dl>
+    </section>
+  }
+
+  <p class="world">
+    {{ 'In the World Explorer every catch is safe. Here you risk it.' | t }}
+    <a class="btn" routerLink="/world"><pv-icon name="map" /> {{ 'World Explorer' | t }}</a>
+  </p>
+</div>

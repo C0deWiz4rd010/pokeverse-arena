@@ -160,6 +160,14 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
       accent: 'var(--accent-3)',
     },
   },
+  '/safari': {
+    keywords: 'safari zone catch expedition camp backpack bait risk region',
+    home: {
+      title: 'Safari Expedition',
+      text: 'Fill your backpack with wild Pokémon and get back to camp before it gets too risky.',
+      accent: 'var(--type-grass)',
+    },
+  },
   '/profile': {
     keywords: 'trainer stats records',
     home: {

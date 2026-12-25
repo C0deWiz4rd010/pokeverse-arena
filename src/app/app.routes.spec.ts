@@ -34,6 +34,7 @@ describe('route table', () => {
       'adventure',
       'play',
       'daybook',
+      'safari',
       'rift',
       '**',
     ]);

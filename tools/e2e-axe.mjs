@@ -9,11 +9,13 @@
  *
  * Env: SHOTS_BASE (default http://localhost:4200), AXE_LOCALES (default "en,de"),
  *      PW_CHANNEL (e.g. "chrome" for the installed browser).
- * The Adventure (#/adventure, the RPG) is checked screen by screen, see adventure-states.mjs.
+ * The Adventure (#/adventure, the RPG) and the Safari are checked screen by screen, see
+ * adventure-states.mjs and safari-states.mjs.
  */
 import { openBrowser } from './lib/browser.mjs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { walkAdventure } from './adventure-states.mjs';
+import { walkSafari } from './safari-states.mjs';
 
 const BASE = (process.env.SHOTS_BASE ?? 'http://localhost:4200').replace(/\/+$/, '');
 const LOCALES = (process.env.AXE_LOCALES ?? 'en,de').split(',').map((l) => l.trim());
@@ -46,8 +48,11 @@ const ALL = [
   '#/adventure',
   '#/play',
   '#/daybook',
+  '#/safari',
 ];
 const routes = process.argv[2] ? process.argv[2].split(',') : ALL;
+/** Routes with screens that a route load never shows. */
+const WALKS = { '#/adventure': walkAdventure, '#/safari': walkSafari };
 
 /**
  * Elements axe must not scan. Only decorative third-party/canvas output belongs here — never
@@ -121,10 +126,11 @@ for (const locale of LOCALES) {
   const page = await ctx.newPage();
 
   for (const route of routes) {
-    if (route.startsWith('#/adventure')) {
+    const walk = WALKS[route];
+    if (walk) {
       // Its own context: the walk starts a new game.
       const own = await newContext(locale);
-      await walkAdventure(await own.newPage(), BASE, (screen) =>
+      await walk(await own.newPage(), BASE, (screen) =>
         scan(own.pages()[0], `${route} (${screen})`, locale),
       ).catch((e) => errors.push(`${route} [${locale}]: ${e.message.split('\n')[0]}`));
       await own.close();

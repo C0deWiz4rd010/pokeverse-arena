@@ -1,0 +1,110 @@
+<div class="result">
+  <div class="column">
+    <section class="glass sheet">
+      <pv-safari-scene class="picture" [camp]="true">
+        <p class="stars">
+          <span aria-hidden="true">{{ starRow() }}</span>
+          <span class="sr-only">{{ '{0} of 3 stars' | t: [count()] }}</span>
+        </p>
+      </pv-safari-scene>
+      <div class="text">
+        <h2 tabindex="-1">{{ heading() | t }}</h2>
+        <p class="region">{{ regionName() }}</p>
+        <p class="points">
+          <strong>{{ state().banked }}</strong> {{ state().banked | tn: 'point' : 'points' }}
+        </p>
+        @if (safari.news().record) {
+          <p class="pill"><pv-icon name="trophy" /> {{ 'Your best expedition so far!' | t }}</p>
+        }
+        @if (state().last?.t === 'scare') {
+          <p class="note">{{ words.last(state()) }}</p>
+        }
+        @if (halved(); as less) {
+          <p class="note">
+            @if (less.points) {
+              {{
+                'Too few steps for the way to camp: your backpack counted half ({0} points less).'
+                  | t: [less.points]
+              }}
+            } @else {
+              {{ 'You ran out of steps: what was in your backpack counted half.' | t }}
+            }
+          </p>
+        }
+        <pv-safari-stars [points]="state().banked" [over]="true" />
+      </div>
+    </section>
+
+    <section class="glass facts" [attr.aria-label]="'What happened' | t">
+      @if (best(); as top) {
+        <p class="top">
+          <img [src]="sprite(top.id)" alt="" width="96" height="96" />
+          <span>
+            <small>{{ 'Best catch' | t }}</small>
+            <strong>{{ words.species(top.id) }}</strong>
+            <span>{{ '{0} pts' | t: [top.p] }}</span>
+          </span>
+        </p>
+      } @else {
+        <p class="empty">{{ 'No Pokémon came home with you this time.' | t }}</p>
+      }
+      <dl>
+        <div>
+          <dt>{{ 'Species' | t }}</dt>
+          <dd>{{ variety() }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'Trips to camp' | t }}</dt>
+          <dd>{{ state().camps }}</dd>
+        </div>
+        <div>
+          <dt>{{ 'Scares' | t }}</dt>
+          <dd>{{ state().scares }}</dd>
+        </div>
+      </dl>
+    </section>
+  </div>
+  <div class="column">
+    @for (place of places(); track place.id) {
+      <section class="glass place">
+        <h3>
+          <span>{{ place.name }}</span>
+          @if (place.all) {
+            <small>
+              @if (place.complete) {
+                <pv-icon name="check" />
+              }
+              {{ 'Safari book: {0} of {1}' | t: [place.have, place.all] }}
+            </small>
+          }
+        </h3>
+        <ul>
+          @for (mon of place.species; track mon.id) {
+            <li [class.new]="mon.isNew">
+              <img [src]="sprite(mon.id)" alt="" width="96" height="96" />
+              <span>
+                {{ words.species(mon.id) }}
+                @if (mon.times > 1) {
+                  <b>×{{ mon.times }}</b>
+                }
+              </span>
+              @if (mon.isNew) {
+                <em>{{ 'New!' | t }}</em>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-primary" type="button" (click)="again.emit()">
+      <pv-icon name="refresh-cw" /> {{ 'Off to {0} again' | t: [regionName()] }}
+    </button>
+    <button class="btn" type="button" data-pad-back (click)="back.emit()">
+      <pv-icon name="map" /> {{ 'Another region' | t }}
+    </button>
+    <a class="btn" routerLink="/play">{{ 'All modes' | t }}</a>
+  </div>
+</div>
