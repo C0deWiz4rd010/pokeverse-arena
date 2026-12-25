@@ -78,7 +78,7 @@ describe('the 18 types in play', () => {
     const w: World = createWorld(ROOM, hero, 'story');
     const { h, foe, area } = w;
     const at = (dx: number, dy: number) =>
-      addFoe(w, KIND.thrower, NEUTRAL, h[H.x]! + dx * TILE, h[H.y]! + dy * TILE, 4000);
+      addFoe(w, KIND.swarmer, NEUTRAL, h[H.x]! + dx * TILE, h[H.y]! + dy * TILE, 4000);
     at(2, 0);
     at(3, 0);
     at(2.5, 1.5);

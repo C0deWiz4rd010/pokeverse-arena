@@ -6,6 +6,7 @@ import { isBoss } from './codes';
 import { damageToFoe, damageToHero, rollCrit, shareOf } from './damage';
 import { EV, STATUS, YOU, emit } from './events';
 import { TILE, headingOf, idiv } from './fixed';
+import { FRONT_PCT, isFrontal, pierceShield } from './guard';
 import { FOE_CAP, H, type World } from './layout';
 import { addShield, drain, loseFoeHp, loseHeroHp, recoil } from './health';
 import { DODGE_SAFE_TICKS, DODGE_TICKS } from './hero';
@@ -105,6 +106,10 @@ function strike(w: World, i: number, slot: number, move: RiftMove, share: number
   if (move.type === 'dragon') part = plus(part, STREAK_BONUS * Math.max(0, h[H.streak]! - 1));
   if (move.type === 'dark' && isWindingUp(w, i)) part = plus(part, DARK_BONUS);
   if (foe.crackT[i]! > 0) part = plus(part, CRACK_BONUS);
+  if (isFrontal(w, i)) {
+    part = idiv(part * FRONT_PCT, 100);
+    emit(w, EV.guard, i, 0);
+  }
   if (foe.sleepT[i]! > 0) {
     part = plus(part, SLEEP_BONUS);
     foe.sleepT[i] = 0;
@@ -112,7 +117,7 @@ function strike(w: World, i: number, slot: number, move: RiftMove, share: number
   const crit = isCrit(w, move);
   const damage = shareOf(damageToFoe(w, i, slot, crit), part);
   emit(w, crit ? EV.crit : EV.hit, i, damage);
-  return loseFoeHp(w, i, damage);
+  return loseFoeHp(w, i, pierceShield(w, i, damage));
 }
 
 function plus(part: number, pct: number): number {

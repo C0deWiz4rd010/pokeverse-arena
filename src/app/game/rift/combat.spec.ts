@@ -79,8 +79,9 @@ function fightLog(seed: string, ticks: number): number[] {
 }
 
 /**
- * Foes that attack and come back, until D-4 brings the real ones. It looks at nothing but the
- * world, so a copy goes on alike.
+ * Foes that come back and attack with every shape and type, a boss among them. The room is a stage,
+ * so they do nothing by themselves but walk; `waves.spec.ts` records the real fights. This looks at
+ * nothing but the world, so a copy goes on alike.
  */
 function provoke(w: World, foes: number): void {
   const { h, foe, room } = w;

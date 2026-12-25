@@ -1,7 +1,8 @@
 import { emptyRoom, fixtureHero } from '../../../testing/rift-replay';
 import { startFoeArea } from './areas';
-import { AREA_SHAPE, typeCode } from './codes';
+import { AREA_SHAPE, FOE_STATE, typeCode } from './codes';
 import { EV, STATUS, YOU } from './events';
+import { ARCHETYPES } from './foes';
 import { encodeInput } from './input';
 import {
   IMMUNE_TICKS,
@@ -23,8 +24,8 @@ import type { AilmentId, HeroSpec, RiftMove } from './types';
 import { EVENT_SIZE, FOE, H, KIND, addFoe, createWorld, stepWorld, type World } from './world';
 
 const NEUTRAL = 9999;
-/** Pace of the stand-in for the foe AI. */
-const PACE = 40;
+/** Of the throwers that walk about here. */
+const PACE = ARCHETYPES.thrower.speed;
 
 function world(hero: Partial<HeroSpec> = {}): World {
   return createWorld(emptyRoom(21, 21), fixtureHero(hero), 'status');
@@ -39,10 +40,14 @@ const spore = (id: AilmentId): RiftMove => ({
   cooldown: 9999,
   ailment: { id, chance: 100 },
 });
-/** A foe far to the right that walks towards you. */
+/** A foe far to the right that is walking towards you. */
 function walker(w: World, over: { kind?: number; species?: number; hp?: number } = {}): number {
   const { kind = KIND.thrower, species = NEUTRAL, hp = 960 } = over;
-  return addFoe(w, kind, species, w.h[H.x]! + 8000, w.h[H.y]!, hp);
+  const i = addFoe(w, kind, species, w.h[H.x]! + 8000, w.h[H.y]!, hp);
+  // Or it would stand still until it thinks for the first time.
+  w.foe.state[i] = FOE_STATE.walking;
+  w.foe.heading[i] = 128;
+  return i;
 }
 const ticks = (w: World, count: number, each?: () => void) => {
   for (let t = 0; t < count; t++) {
@@ -127,7 +132,7 @@ describe('slower foes', () => {
     const w = world();
     const i = walker(w);
     slowFoe(w, i, 30, 60, STATUS.slow);
-    expect(steps(w, i, 62)).toEqual([...Array(60).fill(28), PACE, PACE]);
+    expect(steps(w, i, 62)).toEqual([...Array(60).fill(25), PACE, PACE]);
   });
 
   it('paralysis halves the pace for 180 ticks, a boss loses 30 % at most', () => {
@@ -164,6 +169,7 @@ describe('stopped foes', () => {
     ticks(w, 181);
     expect(w.foe.chill[i]).toBe(0);
     w.foe.x[i] = w.h[H.x]! + 8000;
+    w.foe.state[i] = FOE_STATE.walking;
     for (let n = 0; n < 3; n++) chillFoe(w, i, 1);
     expect(events(w).at(-1)).toEqual([EV.status, i, STATUS.freeze]);
     expect([w.foe.chill[i], w.foe.freezeT[i]]).toEqual([0, 61]);
@@ -225,8 +231,11 @@ describe('other problems of foes', () => {
     });
     expect(towards).toBeLessThan(60);
     expect(w.foe.confuseT[i]).toBe(1);
-    expect(steps(w, i, 1)[0]).toBeGreaterThan(30);
+    ticks(w, 1);
     expect(w.foe.confuseT[i]).toBe(0);
+    // Once it has thought again.
+    ticks(w, 3);
+    expect(steps(w, i, 1)[0]).toBeGreaterThan(30);
   });
 
   it('burnt and weakened ones deal less', () => {
@@ -247,7 +256,7 @@ describe('other problems of foes', () => {
     ['paralysis', 595],
     ['freeze', 9999],
     ['poison', 436],
-    ['toxic', 43],
+    ['toxic', 1],
   ] as const)('%s and the immunity of species %i', (ailment, species) => {
     const w = world();
     const i = walker(w, { species });

@@ -15,6 +15,8 @@ export type AilmentId =
   | 'confusion';
 export type ArchetypeId = 'swarmer' | 'runner' | 'shooter' | 'thrower' | 'guard' | 'caller';
 export type BossId = 'snorlax' | 'steelix' | 'giratina';
+/** What is special about an elite foe, apart from its HP. */
+export type EliteId = 'swift' | 'shield' | 'split';
 export type FamilyId = 'fire' | 'electric' | 'ice' | 'water' | 'grass' | 'rock';
 export type BoonId = `${FamilyId}-${'first' | 'others' | 'dodge' | 'passive'}`;
 export type ItemId =
@@ -101,6 +103,8 @@ export interface Wave {
     readonly species: number;
     /** Index into {@link RoomSpec.holes}. */
     readonly hole: number;
+    /** Only the strong foe of an elite room has this. */
+    readonly elite?: EliteId;
   }[];
 }
 

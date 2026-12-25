@@ -22,6 +22,7 @@ function defeat(w: World, i: number): void {
   foe.kind[i] = 0;
   h[H.alive] = h[H.alive]! - 1;
   h[H.kills] = h[H.kills]! + 1;
+  h[H.pointsLeft] = h[H.pointsLeft]! - foe.points[i]!;
   dropAreas(w, i);
   releaseShots(w, i);
 }

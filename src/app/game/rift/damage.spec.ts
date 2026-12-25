@@ -141,8 +141,8 @@ describe('damage to you', () => {
       outcomes(() => damageToHero(w, species, typeCode(type), 60, false)).at(-1)!;
     // Geodude attacks with its fists, Oddish with its powders.
     expect(foeSheet(74).special).toBe(false);
-    expect(foeSheet(43).special).toBe(true);
-    expect(most(74, 'normal')).toBeGreaterThan(most(43, 'normal') * 1.5);
+    expect(foeSheet(1).special).toBe(true);
+    expect(most(74, 'normal')).toBeGreaterThan(most(1, 'normal') * 1.5);
     const ratio = most(74, 'electric') / most(74, 'normal');
     expect(ratio).toBeGreaterThan(1.4);
     expect(ratio).toBeLessThan(1.6);

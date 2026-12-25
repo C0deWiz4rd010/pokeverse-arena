@@ -51,7 +51,7 @@ Abschnitt 13. Zahlen dürfen sich in den dort genannten Bändern ändern, Regeln
 | D-2b | Steuerung (Tastatur, Gamepad, zwei Daumen), Anzeige, Pause | offen |
 | D-3a | `tools/gen-rift-data.mjs`: Attackenwerte für 18 Pokémon (gibt es offline noch nicht) | ✅ v3.7.1 |
 | D-3b | Attacken, 18 Typen, Statuseffekte | ✅ v3.7.2 |
-| D-4 | Gegner, Wellen, Räume, Test-Bots, `tools/rift-sim.mjs` | offen |
+| D-4 | Gegner, Wellen, Räume, Test-Bots, `tools/rift-sim.mjs` | ✅ v3.7.4 |
 | D-5 | Gaben, Sets, Items, Angebote | offen |
 | D-6a | Weg mit Türen, Händler, Rast, Rätsel, Elite-Räume | offen |
 | D-6b | Drei Bosse und Balance je Starter | offen |

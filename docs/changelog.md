@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.7.4 — 2026-12-25
+
+**Foes for Rift Hunter**
+
+- Behind the scenes: six kinds of foes with their own way to walk and attack, waves, rooms for all three zones and test
+  players that measure how hard a fight is. Every hit is announced for at least half a second.
+
 ## v3.7.3 — 2026-12-25
 
 **Rift Hunter gets a picture**

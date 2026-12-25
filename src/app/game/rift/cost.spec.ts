@@ -7,7 +7,7 @@ import {
 } from '../../../testing/rift-replay';
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
 import { claimArea, startFoeArea } from './areas';
-import { AREA_SHAPE, SHOT_KIND } from './codes';
+import { AREA_SHAPE, FOE_STATE, SHOT_KIND } from './codes';
 import { encodeInput } from './input';
 import { fireFoeShot, fireShot } from './shots';
 import type { HeroSpec, RiftMove, RoomSpec } from './types';
@@ -107,6 +107,42 @@ function battle(room: RoomSpec): World {
 }
 
 /**
+ * The foes of the game: all six kinds think, attack and call, and whoever falls is replaced. The
+ * wave is empty, but because there is one the room is no stage, and so many places are free that
+ * callers find room.
+ */
+function thinking(): World {
+  const room: RoomSpec = { ...fixtureRoom(), zone: 2, waves: [{ foes: [] }] };
+  const w = createWorld(room, fighter(), 'cost');
+  crowd(w, FOES);
+  w.h[H.aliveMax] = FOE_CAP;
+  for (let i = 0; i < FOES; i++) w.foe.kind[i] = 1 + (i % 6);
+  return w;
+}
+
+/** Nobody ever falls, and called ones go again, so that there is always somebody to call. */
+function restore({ h, foe }: World): void {
+  h[H.hp] = h[H.maxHp]!;
+  for (let i = 0; i < FOE_CAP; i++) {
+    if (foe.kind[i] === 0) continue;
+    foe.hp[i] = 5000;
+    foe.step[i] = 0;
+    // Six times as many attacks as in the game.
+    foe.cd[i] = Math.min(foe.cd[i]!, foe.t[i]! + 20);
+    if (i < FOES) continue;
+    foe.kind[i] = 0;
+    h[H.alive] = h[H.alive]! - 1;
+  }
+}
+
+const thinkTick =
+  (w: World) =>
+  (t: number): void => {
+    restore(w);
+    stepWorld(w, fighting[t]!);
+  };
+
+/**
  * While coverage is counted, the engine optimises less, and then the fractions inside `SeededRng`
  * are put into memory, 16 bytes each. A fight asks for many, so there it shows memory that is
  * neither the rules' nor used in the game.
@@ -136,6 +172,22 @@ describe('the cost of a tick', () => {
     expect(full).toBeGreaterThan((SHOT_CAP + AREA_CAP) * 0.75);
     expect(w.h[H.alive]).toBe(FOES);
     expectQuick('full pools', w, fighting, refill);
+  });
+
+  it('stays below 1 ms with 80 foes that think and attack', () => {
+    const w = thinking();
+    const tick = thinkTick(w);
+    const seen = new Set<number>();
+    for (let t = 0; t < WARM_UP; t++) {
+      tick(t);
+      for (let i = 0; i < FOES; i++) {
+        if (w.foe.state[i] === FOE_STATE.warning) seen.add(w.foe.kind[i]!);
+      }
+    }
+    // Everybody has had a turn, so all of it is measured.
+    expect([...seen].sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(w.h[H.alive]).toBeGreaterThanOrEqual(FOES);
+    expectQuick('thinking', w, fighting, restore);
   });
 
   /** Plays in small batches. What `prepare` does before every tick is not counted. */
@@ -177,6 +229,11 @@ describe('the cost of a tick', () => {
     const w = battle(fixtureRoom());
     // Longer, until the rare paths are optimised too, and so that rare memory shows.
     expectNoMemory('fighting', fightTick(w), 5, 1600);
+  });
+
+  it.skipIf(countsCoverage())('is no memory at all for foes that think and attack', () => {
+    const w = thinking();
+    expectNoMemory('thinking', thinkTick(w), 5, 1600);
   });
 
   /** `warmUps`: how often all inputs are played before `ticks` ticks count. */

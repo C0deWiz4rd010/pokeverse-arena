@@ -9,6 +9,7 @@ import {
   roomFrom,
 } from '../../../testing/rift-replay';
 import { FOE_RADIUS, HERO_RADIUS, PUSH_MAX, SUM_MAX } from './collide';
+import { ARCHETYPES } from './foes';
 import { DODGE_SPEED } from './hero';
 import { ROOM_MAX, TILE, TRIG_ONE, TURN, headingOf, isqrt } from './fixed';
 import { decodeInput, encodeInput } from './input';
@@ -153,8 +154,9 @@ describe('foes', () => {
     addFoe(w, KIND.swarmer, 1, x + 4000, y + 1000, 60);
     playLog(w, [[0, 200]]);
     const away = Math.hypot(w.foe.x[0]! - x, w.foe.y[0]! - y);
-    expect(away).toBeLessThanOrEqual(620);
-    expect(away).toBeGreaterThan(570);
+    // It thinks every fourth tick, so it can take three steps too many.
+    expect(away).toBeLessThanOrEqual(ARCHETYPES.swarmer.far);
+    expect(away).toBeGreaterThan(ARCHETYPES.swarmer.far - 4 * ARCHETYPES.swarmer.speed);
     expect([w.h[H.x], w.h[H.y]]).toEqual([x, y]);
     expect([w.foe.px[0], w.foe.py[0]]).toEqual([w.foe.x[0], w.foe.y[0]]);
   });
@@ -255,6 +257,9 @@ describe('whatever you press', () => {
       for (let i = 0; i < 12; i++) {
         addFoe(two, one.foe.kind[i]!, 1, mirrorX(one.foe.x[i]!), mirrorY(one.foe.y[i]!), 60);
       }
+      // Foes only matter for a dodge without a direction. They decide by their number on which side
+      // they pass a pillar, which has no mirror image, so they stay where they are.
+      for (const w of [one, two]) w.foe.stunT.fill(700 + 1);
       for (const [input, ticks] of randomLog(`mirror ${round}`, 700)) {
         const parts = decodeInput(input);
         const mirrored = encodeInput({ ...parts, angle: flip(parts.angle) });

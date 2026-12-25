@@ -1,6 +1,7 @@
 /** What the numbers in the pools of shots and areas mean. */
 import { POKEMON_TYPES, type PokemonType } from '../../core/utils/type-chart';
 import { KIND } from './layout';
+import type { EliteId } from './types';
 
 /** Column `owner` of shots and areas. */
 export const OWNER = { hero: 0, foe: 1 } as const;
@@ -16,6 +17,26 @@ export const AREA_SHAPE = {
   /** `a` = length from (x, y) along `heading`, `b` = half the width. */
   lane: 4,
 } as const;
+
+/**
+ * One more value of the column `shape`: a rift out of which a foe will come. It hurts nobody and is
+ * no attack, so it stands apart from {@link AREA_SHAPE}. `a` = radius, `windup` runs down to the
+ * moment somebody steps out, `source` = the foe that called, or -1 for a wave. See `rifts.ts`.
+ */
+export const RIFT_SHAPE = 5;
+
+/** Column `state` of foes. */
+export const FOE_STATE = {
+  standing: 0,
+  walking: 1,
+  /** Its attack is announced; it stands still until `t` is 0. */
+  warning: 2,
+  /** A runner after its attack: it rushes along the lane it has announced. */
+  charging: 3,
+} as const;
+
+/** Column `elite` of foes; 0 = a usual one. */
+export const ELITE: Readonly<Record<EliteId, number>> = { swift: 1, shield: 2, split: 3 };
 
 /**
  * Column `kind` of shots; 0 = free. What happens once per attack and not once per hit hangs on the

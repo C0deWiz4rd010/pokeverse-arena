@@ -7,8 +7,8 @@
  *
  * If a tick has more events than places, one that matters more takes the place of the latest of
  * those that matter least; the others stay in the order in which they happened. First comes what
- * happens to you or you do, `down` among it, then defeats and your heals, then the hits, status,
- * jumps and losses of foes. In a room of 28 foes only the last ones can be missing.
+ * happens to you or you do, `down` among it, then defeats, your heals and new warnings, then the
+ * hits, status, jumps and losses of foes. In a room of 28 foes only the last ones can be missing.
  */
 import { EVENT_CAP, EVENT_SIZE, H, type World } from './layout';
 
@@ -36,7 +36,7 @@ export const EV = {
   heal: 9,
   /** You got a shield; value = HP it can take in addition. */
   shield: 10,
-  /** Your shield took a hit or a part of it; value = HP. */
+  /** A shield took a hit or a part of it, yours or that of an elite; value = HP. */
   block: 11,
   /** You broke off the attack a foe was preparing. */
   interrupt: 12,
@@ -44,6 +44,14 @@ export const EV = {
   jump: 13,
   /** You have no HP left. */
   down: 14,
+  /** A foe announces an attack, to be heard as well as seen; value = its kind. */
+  warn: 15,
+  /** The front of a guard takes most of the hit that follows. */
+  guard: 16,
+  /** A wave begins; value = its number, from 1. */
+  wave: 17,
+  /** Everybody is defeated and nobody comes any more. */
+  cleared: 18,
 } as const;
 
 /** Values of {@link EV.status}. */
@@ -63,7 +71,7 @@ export const STATUS = {
 
 /** How much an event matters when places are short. Heals can come once per foe that was hit. */
 function rankOf(code: number, who: number): number {
-  if (code === EV.defeat || code === EV.heal) return 1;
+  if (code === EV.defeat || code === EV.heal || code === EV.warn) return 1;
   return who === YOU ? 2 : 0;
 }
 

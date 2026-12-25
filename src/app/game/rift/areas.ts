@@ -10,7 +10,7 @@
  *   over. `source` = index of the foe, `power` = power of the attack; 0 only shows where it aims.
  *   `hit0` = the tick in which it started, because marks are only needed for foes.
  */
-import { AREA_SHAPE, OWNER } from './codes';
+import { AREA_SHAPE, OWNER, RIFT_SHAPE } from './codes';
 import { FOE_RADIUS, HERO_RADIUS } from './collide';
 import { hitFoe, hitHero, payRecoil } from './effects';
 import { headingOf, idiv } from './fixed';
@@ -84,6 +84,7 @@ export function runAreas(w: World): void {
 
 function runFoeArea(w: World, i: number): void {
   const { area, foe, h } = w;
+  if (area.shape[i] === RIFT_SHAPE) return;
   if (area.windup[i]! > 0) {
     // Nobody has seen it yet.
     if (area.hit0[i] === h[H.tick]) return;

@@ -16,6 +16,7 @@
  * Moves whose price the simulation does not know (charging, recharging, own stats dropping) are
  * left out: here they would be nothing but strong.
  */
+import type { PokemonType } from '../../../core/utils/type-chart';
 import type { ArchetypeId, BossId, MoveShape } from '../types';
 
 export type KitMove = readonly [slug: string, shape: MoveShape];
@@ -35,6 +36,8 @@ export interface FoeDef {
   readonly kind: ArchetypeId;
   /** 0 Blossom Meadow, 1 Crystal Cave, 2 Starfall Crater. */
   readonly zone: 0 | 1 | 2;
+  /** Type of its attack where that is not its first type. */
+  readonly attack?: PokemonType;
 }
 
 export interface BossDef {
@@ -62,12 +65,14 @@ export const KITS: readonly KitDef[] = [
     ['thunderbolt', 'shot'],
     ['play-rough', 'cone'],
   ),
+  // No Giga Drain and no Grass as attack 1, although both suit it: every Grass hit heals, HP are
+  // carried from room to room, and with either of them it won back more than zone 1 can take.
   freeKit(
     1,
     'bulbasaur',
-    ['razor-leaf', 'fan'],
-    ['knock-off', 'cone'],
-    ['giga-drain', 'patch'],
+    ['acid-spray', 'fan'],
+    ['knock-off', 'dash'],
+    ['seed-bomb', 'patch'],
     ['sludge-bomb', 'blast'],
   ),
   freeKit(
@@ -94,10 +99,12 @@ export const KITS: readonly KitDef[] = [
     ['bite', 'cone'],
     ['hyper-voice', 'ring'],
   ),
+  // Force Palm flies, as a wave: as a cone it kept Lucario within reach of everybody, and it fell
+  // behind the other five.
   freeKit(
     448,
     'lucario',
-    ['force-palm', 'cone'],
+    ['force-palm', 'shot'],
     ['extreme-speed', 'dash'],
     ['aura-sphere', 'shot'],
     ['dragon-pulse', 'lane'],
@@ -202,21 +209,26 @@ export const KITS: readonly KitDef[] = [
   ),
 ];
 
-const foe = (zone: FoeDef['zone'], kind: ArchetypeId, species: number, slug: string): FoeDef => ({
-  species,
-  slug,
-  kind,
-  zone,
-});
+const foe = (
+  zone: FoeDef['zone'],
+  kind: ArchetypeId,
+  species: number,
+  slug: string,
+  attack?: PokemonType,
+): FoeDef => ({ species, slug, kind, zone, ...(attack && { attack }) });
 
-/** Each zone has every archetype that may appear there (contract, section 5). */
+/**
+ * Each zone has every archetype that may appear there (contract, section 5). In zone 1 the two
+ * species of a kind attack with different types: with nothing but Grass shooters one starter would
+ * lose three times as many HP as another, before anybody has played well or badly.
+ */
 export const FOES: readonly FoeDef[] = [
   foe(0, 'swarmer', 10, 'caterpie'),
   foe(0, 'swarmer', 187, 'hoppip'),
   foe(0, 'runner', 19, 'rattata'),
-  foe(0, 'runner', 84, 'doduo'),
-  foe(0, 'shooter', 43, 'oddish'),
-  foe(0, 'shooter', 406, 'budew'),
+  foe(0, 'runner', 84, 'doduo', 'flying'),
+  foe(0, 'shooter', 60, 'poliwag'),
+  foe(0, 'shooter', 37, 'vulpix'),
 
   foe(1, 'swarmer', 41, 'zubat'),
   foe(1, 'swarmer', 595, 'joltik'),

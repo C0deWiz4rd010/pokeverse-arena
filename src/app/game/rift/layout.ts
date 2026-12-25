@@ -22,14 +22,14 @@ export const HEAD = [
   'dodgeCd', 'dashT', 'invulnT', 'bufferBits', 'bufferT', 'castSlot', 'castT', 'cd0', 'cd1', 'cd2', 'cd3', 'perfectCd',
   'burnT', 'poisonT', 'toxic', 'slowT', 'slowPct', 'chill', 'chillT', 'shield', 'healFrac', 'hits', 'streak', 'streakT',
   'nextHit', 'castCount', 'lastSlot', 'sameCount', 'beltUsed', 'revived', 'wave', 'waveT', 'spawnI', 'alive', 'pointsLeft',
-  'nextId', 'rngFight', 'taken', 'dealt', 'kills', 'spare0', 'spare1', 'spare2', 'spare3',
+  'nextId', 'rngFight', 'taken', 'dealt', 'kills', 'aliveMax', 'wavePoints', 'spare2', 'spare3',
 ] as const;
 
 // prettier-ignore
 export const FOE = [
   'kind', 'species', 'id', 'x', 'y', 'px', 'py', 'heading', 'hp', 'maxHp', 'state', 't', 'cd', 'elite',
   'shield', 'burnT', 'poisonT', 'toxic', 'slowT', 'slowPct', 'chill', 'chillT', 'freezeT', 'stunT', 'sleepT', 'confuseT',
-  'immuneT', 'crackT', 'weakT', 'pushH', 'pushT', 'pattern', 'phase', 'step', 'spare0', 'spare1',
+  'immuneT', 'crackT', 'weakT', 'pushH', 'pushT', 'pattern', 'phase', 'step', 'points', 'side',
 ] as const;
 
 // prettier-ignore

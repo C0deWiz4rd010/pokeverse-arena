@@ -393,6 +393,8 @@ The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (1
 - **HUD (DOM):** HP bar with number, room dots, Funken, 44-px pause button, boss bar, status icons with text. Attack buttons show type symbol, sweep and seconds. At most 10 updates per second.
 - **Additive input changes:** `InputContext.releaseKey?(key: string)`; `PadState.ax`, `ay`, `held` (button bitmask). `RiftInput` registers at level `overworld`.
 
+**Settled in D-2b:** After every pause, search or lost window focus a countdown of 3 × 0.6 s runs, also with reduced motion; it is a digit outside the fairness box and never runs while the window has no focus. „Weiter“ puts the focus on the heading, because Space on the pause button would open the menu again. On touch every finger can press pause, „Weiter“ and „Verlassen“, also while another one holds the stick. Attack 1 fires by itself only while foes are alive. Buttons held when a menu closes count again after they were released. `pv-rift-hud` has a free slot for room dots, Funken and the boss bar; `swap` in `rift.ts` mirrors everything and waits for its option (D-8).
+
 ## 11. Accessibility
 
 - **Options:** tempo 70/85/100 %; warnings 100/130/160 %; damage taken 100/70/40 %; auto attack; swap sides; calm view; strong outlines; vibration. Warnings and damage change from the next room, the rest at once.
