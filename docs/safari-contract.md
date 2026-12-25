@@ -156,7 +156,7 @@ export interface SafariMeta { readonly v: 1; readonly settled: string | null; re
 |---|---|
 | `C/api/safari-data.ts` | `parseSafariRegion(raw, id)`, `SAFARI_LOADER` (token, `(id) => Promise<SafariRegion>`), `isKept(id)` (asks `caches.match`) |
 | `G/areas.ts`, `G/encounter.ts`, `G/risk.ts` | `SAFARI_REGIONS`, `dailyRegion(day)`, `drawAreas(seed, region)`, `waysOf(area)`, `speciesOf(area)`, `meetAt(seed, n, spots)`, `catchChance(c, baited)`, `isCaught`, `isScared`, `flees`, `RANKS` |
-| `G/score.ts` | `pointsFor(c)`, `bagValue(bag)`, `stars(points)`, `dailyCoins(stars)`, `kitFor(stars)` |
+| `G/score.ts` | `pointsFor(c)`, `bagValue(bag)`, `stars(points)`, `dailyCoins(points)`, `kitFor(stars)` |
 | `G/reduce.ts`, `G/state.ts`, `G/meta.ts` | `startSafari`, `reduce(state, action, seed, ctx)`, `parseSafariState`, `asSafariMeta`, `applyRun`, `addToBook`, `peekSafari` |
 | `F/safari.service.ts`, `F/safari.ts`, `F/start.ts`, `F/trail.ts`, `F/camp.ts`, `F/result.ts`, `F/book.ts`; `src/testing/safari-bot.ts`, `G/sim.spec.ts` | page, one component per screen; the strategies of table 2.7 |
 ### What the trace of E-0a showed about the real service (E-0b keeps all of it)
@@ -179,7 +179,7 @@ Record again only for an intended change; how, stands in the head of `daybook.tr
 | Key | Version | Written | Size |
 |---|---|---|---|
 | `modes:safari:run` | session `v: 1`, state `gen: 1` | after every accepted action | < 2 kB |
-| `modes:safari:meta` | `v: 1` | at every camp that brings something new, and at the end | ≤ 21 kB with the whole book full (4,573 pairs) |
+| `modes:safari:meta` | `v: 1` | at every camp that brings something new, and at the end | ≤ 22 kB with the whole book full (4,573 pairs) |
 | `modes:safari:daily` | `DailyRunRecord` | when booked and when finished | < 0.2 kB |
 
 - One slot: starting another run while one is open asks first. A free run given up counts for nothing, but its secured catches stay. A daily run given up stays used; its secured points become today's result, without coins.
@@ -249,6 +249,14 @@ Header 64 + its margins 19 + page padding 10 + tab bar 74 leave **473 px**; the 
 - **File:** `{"v":1,"games":{"crystal":["Crystal","Kristall"]},"areas":[{"id","loc","en","de","game","place","foot":[[id,weight,min,max]…],"rod":[…],"surf":[…]}]}`, areas by id. Sizes: section 1, plus about 0.3 kB per file for `games`.
 - **Offline:** a region works after its first visit, without a change to `sw.js`. `isKept` marks it on the start page. A missing file says "This region needs the internet once." ("Für diese Region brauchst du einmal Internet.") and books nothing, so the daily attempt is not used up. Sprites come from the CDN cache; without one the usual placeholder shows, and the name is always there as text.
 **Settled in E2-1:** "The most species" counts only ways with at least 2 species, so two Kanto areas use another game than in the prototype and Kanto has 135 species. Run section 10 against the shipped files. German area names for Galar do not exist in the source; the descriptions in brackets are our own. The parser refuses files with fewer than 3 places and species above 1025. The sentence "This region needs the internet once." belongs to the page (E2-3).
+
+**Settled in E2-2:**
+- `dailyCoins(points)`: 0 points pay nothing, and 0 stars could not tell that apart. `Date.parse(day)` is the only use of `Date`.
+- **`parseSafariState` also refuses what could become unreadable later:** `max(walks, scares, camps) + steps ≤ 30`, `balls + bag + done + throws ≤ 22`, unrest that could pass 1000, `banked + (balls + bag) × 150 ≤ 20,000`. More steps or balls in `risk.ts` need new limits in `state.ts`.
+- An area missing in newer data: only `end` works and counts in full. Region file not loaded: only `end`, at the normal price.
+- `last` stays `caught`, `missed`, `fled` or `scare` when a run ends by itself; the page has to say that the backpack counted half. `isFinalStretch` is also true at 0 balls, where the page shows no banner.
+- One look through the binoculars at camp shows all three areas of that step. A daily run with 2 stars opens rank 2 too.
+- `course.spec.ts` runs the rules in the real `RunCourse`: pattern for `safari.service.ts`. `sim.spec.ts` runs in `test:cost`.
 
 ## 9. Steps
 One commit each. The lead updates the table in `docs/handoff.md` (E-0 and E2-4 are now two steps each). Only the lead edits `app.routes.ts`, `app-pages.ts`, `de.*.ts`, `profile.ts`, the changelog and the version. A builder hands over texts and achievements as a list.

@@ -53,7 +53,7 @@ jobs:
       - name: Unit tests + coverage thresholds
         run: npm run test:ci
       # Coverage hides what a tick really costs and makes whole fights slow, so these run without it.
-      - name: Rift Hunter without coverage (time and memory of a tick, worth of boons)
+      - name: Measurements without coverage (cost of a Rift Hunter tick, worth of boons, Safari balance)
         run: npm run test:cost
       - uses: actions/upload-artifact@v4
         if: always()

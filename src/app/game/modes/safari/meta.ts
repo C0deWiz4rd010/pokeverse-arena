@@ -1,0 +1,143 @@
+/**
+ * The long-term progress of the Safari and a glance at its saves. The Play page and the profile
+ * read this file, so it must stay small: no imports of traits, region data or the rules of a run.
+ */
+import { asCount, asIdList, isRecord, type Guard } from '../../../core/storage/guards';
+import { isNationalDexId } from '../../../core/utils/dex';
+import { SAFARI_REGIONS, speciesOf } from './areas';
+import { stars } from './score';
+import type { Catch, Rank, RegionId, SafariMeta, SafariRegion, SafariState } from './types';
+
+export const SAFARI_META_KEY = 'modes:safari:meta';
+export const SAFARI_RUN_KEY = 'modes:safari:run';
+
+/** Room for a full book (387 areas, at most 33 species each) and later data. */
+const MAX_AREAS = 600;
+const MAX_SPECIES = 60;
+const TOP_RANK = 5;
+/** Stars that open the next rank. */
+const RANK_STARS = 2;
+
+export const EMPTY_SAFARI_META: SafariMeta = {
+  v: 1,
+  settled: null,
+  runs: 0,
+  stars: 0,
+  best: 0,
+  rank: 1,
+  calm: 0,
+  book: {},
+  complete: [],
+};
+
+const count = (v: unknown): number => asCount(v) ?? 0;
+const isAreaKey = (key: string): boolean => /^[1-9]\d{0,5}$/.test(key);
+
+function asBook(v: unknown): SafariMeta['book'] {
+  if (!isRecord(v)) return {};
+  const book: Record<string, readonly number[]> = {};
+  for (const [area, raw] of Object.entries(v)
+    .filter(([key]) => isAreaKey(key))
+    .slice(0, MAX_AREAS)) {
+    const ids = (asIdList(raw) ?? []).filter(isNationalDexId).slice(0, MAX_SPECIES);
+    if (ids.length) book[area] = ids;
+  }
+  return book;
+}
+
+/** Damaged fields fall back to empty, so one bad entry never costs the whole book. */
+export const asSafariMeta: Guard<SafariMeta> = (v) => {
+  if (!isRecord(v) || v['v'] !== 1) return undefined;
+  const { settled, rank } = v;
+  return {
+    v: 1,
+    settled: typeof settled === 'string' && settled.length <= 100 ? settled : null,
+    runs: count(v['runs']),
+    stars: count(v['stars']),
+    best: count(v['best']),
+    rank: Math.min(TOP_RANK, Math.max(1, count(rank))) as Rank,
+    calm: count(v['calm']),
+    book: asBook(v['book']),
+    complete: (asIdList(v['complete']) ?? []).slice(0, MAX_AREAS),
+  };
+};
+
+/**
+ * Write catches that are safe into the book. The same object back = nothing new. `region` says
+ * when an area is complete; one that is stays so, also when a newer data file adds species.
+ */
+export function addToBook(
+  meta: SafariMeta,
+  catches: readonly Catch[],
+  region: SafariRegion | null,
+): SafariMeta {
+  const book: Record<string, readonly number[]> = { ...meta.book };
+  let isNew = false;
+  for (const { id, a } of catches) {
+    const ids = book[a] ?? [];
+    if (ids.includes(id) || ids.length >= MAX_SPECIES) continue;
+    if (!ids.length && Object.keys(book).length >= MAX_AREAS) continue;
+    book[a] = [...ids, id].sort((x, y) => x - y);
+    isNew = true;
+  }
+  const full = (region?.areas ?? []).filter(
+    (area) =>
+      catches.some(({ a }) => a === area.id) &&
+      !meta.complete.includes(area.id) &&
+      speciesOf(area).every((id) => book[area.id]?.includes(id)),
+  );
+  if (!isNew && !full.length) return meta;
+  return { ...meta, book, complete: [...meta.complete, ...full.map((area) => area.id)] };
+}
+
+/**
+ * Record a run once, for settle and for seal. One that was given up only leaves its safe species
+ * and the mark: it brings no stars and counts for nothing else.
+ */
+export function applyRun(
+  meta: SafariMeta,
+  seed: string,
+  run: SafariState,
+  region: SafariRegion | null,
+): SafariMeta {
+  if (meta.settled === seed) return meta;
+  const next = { ...addToBook(meta, run.done, region), settled: seed };
+  if (run.phase !== 'end') return next;
+  const won = stars(run.banked);
+  const opened = won >= RANK_STARS ? Math.min(TOP_RANK, run.rank + 1) : 1;
+  return {
+    ...next,
+    runs: meta.runs + 1,
+    stars: meta.stars + won,
+    best: Math.max(meta.best, run.banked),
+    rank: Math.max(meta.rank, opened) as Rank,
+    calm: meta.calm + (won > 0 && run.scares === 0 ? 1 : 0),
+  };
+}
+
+/** An open run as the Play page shows it. */
+export interface SafariPeek {
+  readonly region: RegionId;
+  /** The day of a daily run, whatever day it is now; null = a free run. */
+  readonly day: string | null;
+  readonly steps: number;
+  readonly balls: number;
+  /** Points that are safe. */
+  readonly points: number;
+}
+
+/** The open run, from the raw meta and run saves (nothing is validated beyond need). */
+export function peekSafari(rawMeta: unknown, rawRun: unknown): SafariPeek | null {
+  if (!isRecord(rawRun) || rawRun['mode'] !== 'safari' || rawRun['v'] !== 1) return null;
+  const { seed, day, state } = rawRun;
+  if (typeof seed !== 'string' || !isRecord(state)) return null;
+  // Given up in another tab, or finished.
+  if (isRecord(rawMeta) && rawMeta['settled'] === seed) return null;
+  if (state['phase'] !== 'trail' && state['phase'] !== 'meet') return null;
+  const region = SAFARI_REGIONS.find((id) => id === state['region']);
+  const steps = asCount(state['steps']);
+  const balls = asCount(state['balls']);
+  const points = asCount(state['banked']);
+  if (!region || steps === undefined || balls === undefined || points === undefined) return null;
+  return { region, day: typeof day === 'string' ? day : null, steps, balls, points };
+}
