@@ -3247,6 +3247,669 @@
       },
       { "do": "B: refresh" }
     ],
+    "two tabs, and one only learns that the page is filled": [
+      {
+        "do": "A: open",
+        "shows": {
+          "A": {
+            "page": null,
+            "rev": null,
+            "puzzle": null,
+            "today": "2026-12-23",
+            "status": "ready",
+            "resume": null,
+            "stale": null,
+            "done": null,
+            "streak": 0,
+            "pages": 0,
+            "paid": null,
+            "notice": null
+          }
+        }
+      },
+      {
+        "do": "B: open",
+        "shows": {
+          "B": {
+            "page": null,
+            "rev": null,
+            "puzzle": null,
+            "today": "2026-12-23",
+            "status": "ready",
+            "resume": null,
+            "stale": null,
+            "done": null,
+            "streak": 0,
+            "pages": 0,
+            "paid": null,
+            "notice": null
+          }
+        }
+      },
+      {
+        "do": "B: start",
+        "gives": "started",
+        "writes": "daily @pv-modes-daily:daybook, run",
+        "shows": { "B": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
+        "saved": {
+          "daily": {
+            "v": 1,
+            "data": {
+              "key": "2026-12-23",
+              "result": 0,
+              "finished": false,
+              "best": 0,
+              "days": 1,
+              "streak": 1
+            }
+          },
+          "run": {
+            "v": 1,
+            "data": {
+              "v": 1,
+              "mode": "daybook",
+              "seed": "daybook:2026-12-23",
+              "rng": 2129038633,
+              "state": {
+                "gen": 1,
+                "rev": 0,
+                "date": "2026-12-23",
+                "step": 0,
+                "screen": "solve",
+                "dossier": {
+                  "answer": 424,
+                  "textLang": "en",
+                  "hints": 0,
+                  "guesses": [],
+                  "status": "open"
+                },
+                "cry": { "answer": 311, "guesses": [], "mode": "audio", "status": "open" },
+                "lineup": {
+                  "key": "w",
+                  "ids": [63, 637, 316, 212, 113],
+                  "order": [63, 637, 316, 212, 113],
+                  "first": null,
+                  "checks": 0,
+                  "status": "open"
+                },
+                "bridge": { "start": 415, "goal": 105, "path": [415], "undos": 0, "status": "open" }
+              },
+              "day": "2026-12-23"
+            }
+          }
+        },
+        "raw": "f992462b"
+      },
+      {
+        "do": "the tabs hear of it",
+        "shows": { "A": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 } }
+      },
+      {
+        "do": "B: giveUp",
+        "writes": "run",
+        "shows": { "B": { "rev": 1, "puzzle": "1 solved" } },
+        "saved": {
+          "run": {
+            "data.state.rev": 1,
+            "data.state.screen": "solved",
+            "data.state.dossier.status": "failed"
+          }
+        },
+        "raw": "14c37f9f"
+      },
+      {
+        "do": "B: next",
+        "writes": "run",
+        "shows": { "B": { "rev": 2, "puzzle": "2 solve", "resume": 2 } },
+        "saved": {
+          "run": { "data.state.rev": 2, "data.state.step": 1, "data.state.screen": "solve" }
+        },
+        "raw": "16f58d2d"
+      },
+      {
+        "do": "B: giveUp",
+        "writes": "run",
+        "shows": { "B": { "rev": 3, "puzzle": "2 solved" } },
+        "saved": {
+          "run": {
+            "data.state.rev": 3,
+            "data.state.screen": "solved",
+            "data.state.cry.status": "failed"
+          }
+        },
+        "raw": "a6e0f2b1"
+      },
+      {
+        "do": "B: next",
+        "writes": "run",
+        "shows": { "B": { "rev": 4, "puzzle": "3 solve", "resume": 3 } },
+        "saved": {
+          "run": { "data.state.rev": 4, "data.state.step": 2, "data.state.screen": "solve" }
+        },
+        "raw": "48ddf171"
+      },
+      {
+        "do": "B: giveUp",
+        "writes": "run",
+        "shows": { "B": { "rev": 5, "puzzle": "3 solved" } },
+        "saved": {
+          "run": {
+            "data.state.rev": 5,
+            "data.state.screen": "solved",
+            "data.state.lineup.status": "failed"
+          }
+        },
+        "raw": "947bdcdf"
+      },
+      {
+        "do": "B: next",
+        "writes": "run",
+        "shows": { "B": { "rev": 6, "puzzle": "4 solve", "resume": 4 } },
+        "saved": {
+          "run": { "data.state.rev": 6, "data.state.step": 3, "data.state.screen": "solve" }
+        },
+        "raw": "759aae58"
+      },
+      {
+        "do": "B: stepTo 10",
+        "writes": "run",
+        "shows": { "B": { "rev": 7 } },
+        "saved": { "run": { "data.state.rev": 7, "data.state.bridge.path": [415, 10] } },
+        "raw": "8d33790c"
+      },
+      {
+        "do": "B: stepTo 328",
+        "writes": "run, daily @pv-daybook-settle, modes:coins @pv-daybook-settle, progress:journal @pv-daybook-settle, meta @pv-daybook-settle",
+        "shows": {
+          "B": {
+            "rev": 8,
+            "puzzle": "4 solved",
+            "resume": null,
+            "done": "0+0+0+100",
+            "streak": 1,
+            "pages": 1,
+            "paid": "40 of 40 for 2026-12-23"
+          }
+        },
+        "saved": {
+          "daily": { "data.result": 100, "data.finished": true, "data.best": 100 },
+          "run": {
+            "data.state.rev": 8,
+            "data.state.screen": "solved",
+            "data.state.bridge.path": [415, 10, 328, 105],
+            "data.state.bridge.status": "solved"
+          },
+          "modes:coins": {
+            "v": 1,
+            "data": { "total": 40, "day": "2026-12-23", "today": 40, "milestones": {} }
+          },
+          "meta": {
+            "v": 1,
+            "data": {
+              "v": 1,
+              "history": [{ "day": "2026-12-23", "scores": [0, 0, 0, 100], "complete": true }],
+              "lastDay": "2026-12-23",
+              "streak": 1,
+              "best": 1,
+              "pages": 1,
+              "perfect": 0,
+              "shortBridges": 1
+            }
+          },
+          "progress:journal": {
+            "v": 1,
+            "data": {
+              "since": "2026-12-23",
+              "recent": [],
+              "modes": {},
+              "vsType": {},
+              "streak": 0,
+              "best": 0,
+              "days": [
+                {
+                  "n": 0,
+                  "w": 0,
+                  "modes": [],
+                  "types": 0,
+                  "used": [],
+                  "c": 0,
+                  "acts": ["daybook"],
+                  "d": "2026-12-23"
+                }
+              ]
+            }
+          }
+        },
+        "raw": "aef12996"
+      },
+      {
+        "do": "the tabs hear of it",
+        "shows": {
+          "A": {
+            "rev": 8,
+            "puzzle": "4 solved",
+            "resume": null,
+            "done": "0+0+0+100",
+            "streak": 1,
+            "pages": 1,
+            "notice": "1 synced"
+          }
+        }
+      },
+      {
+        "do": "B: next",
+        "writes": "run",
+        "shows": { "B": { "rev": 9, "puzzle": "4 result" } },
+        "saved": { "run": { "data.state.rev": 9, "data.state.screen": "result" } },
+        "raw": "fc88ac9b"
+      },
+      {
+        "do": "the tabs hear of it",
+        "shows": { "A": { "rev": 9, "puzzle": "4 result", "notice": "2 synced" } }
+      },
+      {
+        "do": "B: start",
+        "gives": "started",
+        "writes": "daily @pv-modes-daily:daybook, run",
+        "shows": {
+          "B": {
+            "page": "2026-12-24",
+            "rev": 0,
+            "puzzle": "1 solve",
+            "today": "2026-12-24",
+            "resume": 1,
+            "done": null,
+            "paid": null
+          }
+        },
+        "saved": {
+          "daily": {
+            "data.key": "2026-12-24",
+            "data.result": 0,
+            "data.finished": false,
+            "data.days": 2,
+            "data.streak": 2
+          },
+          "run": {
+            "data.seed": "daybook:2026-12-24",
+            "data.rng": 3107746709,
+            "data.state.rev": 0,
+            "data.state.date": "2026-12-24",
+            "data.state.step": 0,
+            "data.state.screen": "solve",
+            "data.state.dossier.answer": 51,
+            "data.state.dossier.status": "open",
+            "data.state.cry.answer": 56,
+            "data.state.cry.status": "open",
+            "data.state.lineup.key": "h",
+            "data.state.lineup.ids": [667, 522, 571, 151, 45],
+            "data.state.lineup.order": [667, 522, 571, 151, 45],
+            "data.state.lineup.status": "open",
+            "data.state.bridge.start": 220,
+            "data.state.bridge.goal": 15,
+            "data.state.bridge.path": [220],
+            "data.state.bridge.status": "open",
+            "data.day": "2026-12-24"
+          }
+        },
+        "raw": "9611b5e0"
+      },
+      {
+        "do": "the tabs hear of it",
+        "shows": {
+          "A": {
+            "page": "2026-12-24",
+            "rev": 0,
+            "puzzle": "1 solve",
+            "today": "2026-12-24",
+            "resume": 1,
+            "done": null,
+            "notice": "3 synced"
+          }
+        }
+      },
+      {
+        "do": "B: giveUp",
+        "writes": "run",
+        "shows": { "B": { "rev": 1, "puzzle": "1 solved" } },
+        "saved": {
+          "run": {
+            "data.state.rev": 1,
+            "data.state.screen": "solved",
+            "data.state.dossier.status": "failed"
+          }
+        },
+        "raw": "ed316a0a"
+      },
+      {
+        "do": "B: next",
+        "writes": "run",
+        "shows": { "B": { "rev": 2, "puzzle": "2 solve", "resume": 2 } },
+        "saved": {
+          "run": { "data.state.rev": 2, "data.state.step": 1, "data.state.screen": "solve" }
+        },
+        "raw": "657c701e"
+      },
+      {
+        "do": "B: giveUp",
+        "writes": "run",
+        "shows": { "B": { "rev": 3, "puzzle": "2 solved" } },
+        "saved": {
+          "run": {
+            "data.state.rev": 3,
+            "data.state.screen": "solved",
+            "data.state.cry.status": "failed"
+          }
+        },
+        "raw": "abe7436f"
+      },
+      {
+        "do": "B: next",
+        "writes": "run",
+        "shows": { "B": { "rev": 4, "puzzle": "3 solve", "resume": 3 } },
+        "saved": {
+          "run": { "data.state.rev": 4, "data.state.step": 2, "data.state.screen": "solve" }
+        },
+        "raw": "7d291b46"
+      },
+      {
+        "do": "B: giveUp",
+        "writes": "run",
+        "shows": { "B": { "rev": 5, "puzzle": "3 solved" } },
+        "saved": {
+          "run": {
+            "data.state.rev": 5,
+            "data.state.screen": "solved",
+            "data.state.lineup.status": "failed"
+          }
+        },
+        "raw": "3b1cc9e0"
+      },
+      {
+        "do": "B: next",
+        "writes": "run",
+        "shows": { "B": { "rev": 6, "puzzle": "4 solve", "resume": 4 } },
+        "saved": {
+          "run": { "data.state.rev": 6, "data.state.step": 3, "data.state.screen": "solve" }
+        },
+        "raw": "e3cdbac4"
+      },
+      {
+        "do": "B: stepTo 25",
+        "writes": "run",
+        "shows": { "B": { "rev": 7 } },
+        "saved": { "run": { "data.state.rev": 7, "data.state.bridge.path": [220, 25] } },
+        "raw": "31a44b26"
+      },
+      {
+        "do": "B: stepTo, and the tab dies after the first write",
+        "writes": "run",
+        "saved": {
+          "run": {
+            "data.state.rev": 8,
+            "data.state.screen": "solved",
+            "data.state.bridge.path": [220, 25, 595, 15],
+            "data.state.bridge.status": "solved"
+          }
+        },
+        "raw": "784ef5bd"
+      },
+      {
+        "do": "A: start (the other tab died before the page was paid)",
+        "gives": "started",
+        "writes": "daily @pv-daybook-settle, modes:coins @pv-daybook-settle, progress:journal @pv-daybook-settle, meta @pv-daybook-settle",
+        "shows": {
+          "A": {
+            "rev": 8,
+            "puzzle": "4 solved",
+            "resume": null,
+            "done": "0+0+0+100",
+            "streak": 2,
+            "pages": 2,
+            "paid": "40 of 40 for 2026-12-24"
+          }
+        },
+        "saved": {
+          "modes:coins": { "data.total": 80, "data.day": "2026-12-24" },
+          "daily": { "data.result": 100, "data.finished": true },
+          "meta": {
+            "data.history": [
+              { "day": "2026-12-24", "scores": [0, 0, 0, 100], "complete": true },
+              { "day": "2026-12-23", "scores": [0, 0, 0, 100], "complete": true }
+            ],
+            "data.lastDay": "2026-12-24",
+            "data.streak": 2,
+            "data.best": 2,
+            "data.pages": 2,
+            "data.shortBridges": 2
+          },
+          "progress:journal": {
+            "data.days": [
+              {
+                "d": "2026-12-23",
+                "n": 0,
+                "w": 0,
+                "modes": [],
+                "types": 0,
+                "used": [],
+                "c": 0,
+                "acts": ["daybook"]
+              },
+              {
+                "n": 0,
+                "w": 0,
+                "modes": [],
+                "types": 0,
+                "used": [],
+                "c": 0,
+                "acts": ["daybook"],
+                "d": "2026-12-24"
+              }
+            ]
+          }
+        },
+        "raw": "ab1b0943"
+      },
+      { "do": "A: start (the page is paid)", "gives": "started" },
+      {
+        "do": "B: open",
+        "shows": {
+          "B": {
+            "rev": 8,
+            "puzzle": "4 solved",
+            "today": "2026-12-25",
+            "resume": null,
+            "streak": 2,
+            "pages": 2
+          }
+        }
+      },
+      {
+        "do": "B: start",
+        "gives": "started",
+        "writes": "daily @pv-modes-daily:daybook, run",
+        "shows": { "B": { "page": "2026-12-25", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
+        "saved": {
+          "daily": {
+            "data.key": "2026-12-25",
+            "data.result": 0,
+            "data.finished": false,
+            "data.days": 3,
+            "data.streak": 3
+          },
+          "run": {
+            "data.seed": "daybook:2026-12-25",
+            "data.rng": 4086454785,
+            "data.state.rev": 0,
+            "data.state.date": "2026-12-25",
+            "data.state.step": 0,
+            "data.state.screen": "solve",
+            "data.state.dossier.answer": 674,
+            "data.state.dossier.status": "open",
+            "data.state.cry.answer": 181,
+            "data.state.cry.status": "open",
+            "data.state.lineup.key": "w",
+            "data.state.lineup.ids": [531, 3, 54, 473, 472],
+            "data.state.lineup.order": [531, 3, 54, 473, 472],
+            "data.state.lineup.status": "open",
+            "data.state.bridge.start": 78,
+            "data.state.bridge.goal": 212,
+            "data.state.bridge.path": [78],
+            "data.state.bridge.status": "open",
+            "data.day": "2026-12-25"
+          }
+        },
+        "raw": "656282e1"
+      },
+      {
+        "do": "B: giveUp",
+        "writes": "run",
+        "shows": { "B": { "rev": 1, "puzzle": "1 solved" } },
+        "saved": {
+          "run": {
+            "data.state.rev": 1,
+            "data.state.screen": "solved",
+            "data.state.dossier.status": "failed"
+          }
+        },
+        "raw": "8e73937c"
+      },
+      {
+        "do": "B: next",
+        "writes": "run",
+        "shows": { "B": { "rev": 2, "puzzle": "2 solve", "resume": 2 } },
+        "saved": {
+          "run": { "data.state.rev": 2, "data.state.step": 1, "data.state.screen": "solve" }
+        },
+        "raw": "ae79ede8"
+      },
+      {
+        "do": "B: giveUp",
+        "writes": "run",
+        "shows": { "B": { "rev": 3, "puzzle": "2 solved" } },
+        "saved": {
+          "run": {
+            "data.state.rev": 3,
+            "data.state.screen": "solved",
+            "data.state.cry.status": "failed"
+          }
+        },
+        "raw": "e46c2ec3"
+      },
+      {
+        "do": "B: next",
+        "writes": "run",
+        "shows": { "B": { "rev": 4, "puzzle": "3 solve", "resume": 3 } },
+        "saved": {
+          "run": { "data.state.rev": 4, "data.state.step": 2, "data.state.screen": "solve" }
+        },
+        "raw": "8d0f7749"
+      },
+      {
+        "do": "B: giveUp",
+        "writes": "run",
+        "shows": { "B": { "rev": 5, "puzzle": "3 solved" } },
+        "saved": {
+          "run": {
+            "data.state.rev": 5,
+            "data.state.screen": "solved",
+            "data.state.lineup.status": "failed"
+          }
+        },
+        "raw": "5792ea3b"
+      },
+      {
+        "do": "B: next",
+        "writes": "run",
+        "shows": { "B": { "rev": 6, "puzzle": "4 solve", "resume": 4 } },
+        "saved": {
+          "run": { "data.state.rev": 6, "data.state.step": 3, "data.state.screen": "solve" }
+        },
+        "raw": "41fcf76"
+      },
+      {
+        "do": "B: stepTo 25",
+        "writes": "run",
+        "shows": { "B": { "rev": 7 } },
+        "saved": { "run": { "data.state.rev": 7, "data.state.bridge.path": [78, 25] } },
+        "raw": "1c9085e3"
+      },
+      {
+        "do": "B: stepTo, and the tab dies after the first write",
+        "writes": "run",
+        "saved": {
+          "run": {
+            "data.state.rev": 8,
+            "data.state.screen": "solved",
+            "data.state.bridge.path": [78, 25, 595, 212],
+            "data.state.bridge.status": "solved"
+          }
+        },
+        "raw": "282d8496"
+      },
+      {
+        "do": "A: resume",
+        "gives": true,
+        "writes": "daily @pv-daybook-settle, modes:coins @pv-daybook-settle, progress:journal @pv-daybook-settle, meta @pv-daybook-settle",
+        "shows": {
+          "A": { "page": "2026-12-25", "streak": 3, "pages": 3, "paid": "40 of 40 for 2026-12-25" }
+        },
+        "saved": {
+          "modes:coins": { "data.total": 120, "data.day": "2026-12-25" },
+          "daily": { "data.result": 100, "data.finished": true },
+          "meta": {
+            "data.history": [
+              { "day": "2026-12-25", "scores": [0, 0, 0, 100], "complete": true },
+              { "day": "2026-12-24", "scores": [0, 0, 0, 100], "complete": true },
+              { "day": "2026-12-23", "scores": [0, 0, 0, 100], "complete": true }
+            ],
+            "data.lastDay": "2026-12-25",
+            "data.streak": 3,
+            "data.best": 3,
+            "data.pages": 3,
+            "data.shortBridges": 3
+          },
+          "progress:journal": {
+            "data.days": [
+              {
+                "d": "2026-12-23",
+                "n": 0,
+                "w": 0,
+                "modes": [],
+                "types": 0,
+                "used": [],
+                "c": 0,
+                "acts": ["daybook"]
+              },
+              {
+                "d": "2026-12-24",
+                "n": 0,
+                "w": 0,
+                "modes": [],
+                "types": 0,
+                "used": [],
+                "c": 0,
+                "acts": ["daybook"]
+              },
+              {
+                "n": 0,
+                "w": 0,
+                "modes": [],
+                "types": 0,
+                "used": [],
+                "c": 0,
+                "acts": ["daybook"],
+                "d": "2026-12-25"
+              }
+            ]
+          }
+        },
+        "raw": "400b6c84"
+      },
+      { "do": "A: refresh", "shows": { "A": { "today": "2026-12-25" } } },
+      { "do": "A: resume", "gives": true },
+      { "do": "A: reload", "shows": { "A": { "paid": null, "notice": null } } }
+    ],
     "two tabs at the same moment": [
       {
         "do": "A: open",

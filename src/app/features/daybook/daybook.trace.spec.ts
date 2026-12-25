@@ -398,6 +398,19 @@ class Tracer {
     return left;
   }
 
+  /** The tab dies after the first write of its next action, while the others stay open. */
+  async dies(action: DaybookAction, tab: string): Promise<void> {
+    this.writes = [];
+    this.after = [];
+    await this.book(tab).dispatch(action);
+    await this.quiet();
+    this.restore(this.after[0]!);
+    this.writes = this.writes.slice(0, 1);
+    this.tabs.get(tab)!.close();
+    this.tabs.delete(tab);
+    this.note(`${tab}: ${action.t}, and the tab dies after the first write`);
+  }
+
   close(): void {
     for (const tab of this.tabs.values()) tab.close();
     this.tabs.clear();
@@ -654,6 +667,38 @@ const SCRIPTS: Readonly<Record<string, (run: Tracer) => Promise<void>>> = {
     await run.act({ t: 'hint' }, 'A');
     await run.refresh('B');
     await run.refresh('B');
+  },
+
+  async 'two tabs, and one only learns that the page is filled'(run) {
+    run.at('2026-12-23T12:00:00Z');
+    await run.open('A');
+    await run.open('B');
+    await run.start('B');
+    await run.hear();
+    await run.rush('B');
+    await run.solve('B');
+    await run.hear();
+    await run.act({ t: 'next' }, 'B');
+    await run.hear();
+
+    // B saves the filled page and is gone before it is paid. A has not heard of it and pays.
+    run.at('2026-12-24T12:00:00Z');
+    await run.start('B');
+    await run.hear();
+    await run.rush('B');
+    await run.dies(await run.nearly('B'), 'B');
+    await run.start('A', 'the other tab died before the page was paid');
+    await run.start('A', 'the page is paid');
+
+    run.at('2026-12-25T12:00:00Z');
+    await run.open('B');
+    await run.start('B');
+    await run.rush('B');
+    await run.dies(await run.nearly('B'), 'B');
+    await run.resume('A');
+    await run.refresh('A');
+    await run.resume('A');
+    await run.open('A');
   },
 
   async 'two tabs at the same moment'(run) {
