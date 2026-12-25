@@ -57,6 +57,13 @@ const run = ([name, file, env]) =>
     p.on('close', (code) => {
       const secs = Math.round((Date.now() - started) / 1000);
       console.log(`\n▶ ${name} (${secs} s)\n${out}`);
+      // The log of a run needs a login on GitHub, its annotations do not.
+      if (code !== 0 && process.env.GITHUB_ACTIONS) {
+        const faults = out.split('\n').filter((line) => /✘|Error/.test(line));
+        const text = (faults.length ? faults : out.trim().split('\n')).slice(-10).join('\n');
+        const safe = text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+        console.log(`::error title=${name}::${safe}`);
+      }
       resolve([name, code ?? 1]);
     });
   });

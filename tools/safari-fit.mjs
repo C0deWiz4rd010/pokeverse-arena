@@ -9,6 +9,11 @@ export const FIT_SIZES = [
   [320, 640],
   [568, 320],
 ];
+/**
+ * The same letters on every computer: Arial, or Liberation Sans, which is exactly as wide. The font
+ * of the system decides otherwise, and the one of Linux is wider than any on a phone.
+ */
+const FONT = "body { font-family: Arial, 'Liberation Sans', sans-serif !important; }";
 
 /** Golduck, and Oricorio, whose German name is one of the longest. */
 const [DUCK, LONG] = [55, 741];
@@ -90,6 +95,7 @@ export async function checkSafariFit(browser, base, [width, height], german, loo
       await page.locator('pv-safari-start .open button').click(SLOW);
       if (!base.unrest) await page.locator('pv-safari-camp .go').click(SLOW);
       await page.locator('pv-safari-trail').waitFor(SLOW);
+      await page.addStyleTag({ content: FONT });
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(200);
       const found = await page.evaluate(measure);
