@@ -242,7 +242,7 @@ describe('boons that cannot work', () => {
   it('or a Pokémon that does it with its moves', () => {
     const who = (id: BoonId) =>
       KITS.filter(({ species }) => offered(species, [], id)).map(({ slug }) => slug);
-    expect(who('fire-passive')).toEqual(['charmander', 'crobat', 'dragonite', 'clefairy']);
+    expect(who('fire-passive')).toEqual(['charmander', 'crobat', 'dragonite']);
     expect(who('ice-passive')).toEqual([
       'pikachu',
       'bulbasaur',
@@ -255,7 +255,7 @@ describe('boons that cannot work', () => {
       'gengar',
       'metagross',
     ]);
-    expect(who('water-passive')).toEqual(['squirtle']);
+    expect(who('water-passive')).toEqual(['squirtle', 'clefairy']);
   });
 
   it('are missing even when their family is all you own', () => {

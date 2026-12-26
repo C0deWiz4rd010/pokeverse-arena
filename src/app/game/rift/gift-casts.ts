@@ -8,10 +8,13 @@ import { addShield, loseHeroHp } from './health';
 import { METRONOME_MOST } from './items';
 import { H, type World } from './layout';
 
+/** Only attack 4 pays for the Life Orb: with all three slow ones it cost more than it gave. */
+const ORB_SLOT = 3;
+
 /** Your attack `slot` goes off towards `heading`; its hits come later. */
 export function castGifts(w: World, slot: number, heading: number): void {
   const { h, gift } = w;
-  if (gift[GIFT['life-orb']]! > 0 && slot > 0) payOrb(w);
+  if (gift[GIFT['life-orb']]! > 0 && slot === ORB_SLOT) payOrb(w);
   if (gift[GIFT.metronome]! > 0) {
     const again = h[H.lastSlot] === slot + 1;
     h[H.sameCount] = again ? Math.min(METRONOME_MOST, h[H.sameCount]! + 1) : 0;

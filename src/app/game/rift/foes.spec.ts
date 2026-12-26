@@ -2,7 +2,7 @@ import { emptyRoom, fixtureHero } from '../../../testing/rift-replay';
 import { POKEMON_TYPES } from '../../core/utils/type-chart';
 import { WARNING_MIN } from './areas';
 import { ELITE, typeOfCode } from './codes';
-import { FOES } from './data/kits';
+import { BOSSES, FOES } from './data/kits';
 import {
   ARCHETYPES,
   ARCHETYPE_OF,
@@ -49,7 +49,13 @@ describe('the table of foes', () => {
       expect(ARCHETYPE_OF[code]).toBe(row);
       expect([SPEED[code], NEAR[code], FAR[code]]).toEqual([row.speed, row.near, row.far]);
     }
-    expect(ARCHETYPE_OF[KIND.snorlax]).toBeUndefined();
+  });
+
+  it('has the pace of the bosses too, but nothing else about them', () => {
+    for (const { slug, speed } of BOSSES) {
+      expect(ARCHETYPE_OF[KIND[slug]], slug).toBeUndefined();
+      expect([SPEED[KIND[slug]], NEAR[KIND[slug]], FAR[KIND[slug]]]).toEqual([speed, 0, 1280]);
+    }
   });
 
   it('gives more HP in later zones', () => {
@@ -100,6 +106,16 @@ describe('a foe that enters', () => {
     ) as [number, number, number];
     expect([swift, shield, split].map((i) => w.foe.hp[i])).toEqual([560, 560, 560]);
     expect([swift, shield, split].map((i) => w.foe.shield[i])).toEqual([0, 168, 0]);
+  });
+
+  it('has the HP of its own table as a boss, whatever the zone', () => {
+    for (const { slug, species, hp } of BOSSES) {
+      const w = world(1);
+      const i = enterFoe(w, KIND[slug], species, 5000, 5000, 0, 0);
+      expect([w.foe.hp[i], w.foe.maxHp[i], w.foe.species[i]]).toEqual([hp, hp, species]);
+      // It begins when its room says so.
+      expect(w.foe.phase[i]).toBe(0);
+    }
   });
 
   it('does not enter a full pool', () => {

@@ -8,6 +8,7 @@ import { buildScene } from '../../rpg/overworld/scene';
 import { VOID, loadSheets, paintScene, type Sheets } from '../../rpg/overworld/tile-renderer';
 import { roomMap, zoneTheme } from '../room-map';
 import { Areas } from './areas';
+import { BossShow } from './boss-show';
 import { EffectSheet } from './effect-sheet';
 import { FigureAtlas } from './figure-atlas';
 import { Figures } from './figures';
@@ -23,9 +24,8 @@ import { Shots } from './shots';
 
 /** Effects never jump further than this, whatever held a frame up. */
 const LONGEST_FRAME_MS = 50;
-const SHAKE_MS = 180;
-/** Art pixels. */
-const SHAKE = 1.5;
+/** When you are hurt: art pixels and milliseconds. */
+const HURT = [1.5, 180] as const;
 
 /** Everything on the screen, built once per WebGL context. */
 interface Stage {
@@ -42,6 +42,7 @@ interface Stage {
   readonly moments: Moments;
   readonly numbers: Numbers;
   readonly puffs: Puffs;
+  readonly boss: BossShow;
 }
 
 /** What the painted scenery covers, in art pixels. */
@@ -71,7 +72,10 @@ export class PixiRiftView implements RiftView {
   private drawMs = 0;
   /** Device pixels per CSS pixel in full quality. */
   private readonly sharpness: number;
+  /** Milliseconds the picture still shakes, out of so many, and how far. */
   private shake = 0;
+  private shakeMs = 1;
+  private shakeSize = 0;
   /** What was drawn last, to draw it again after a resize or a lost context. */
   private shown: World | null = null;
 
@@ -161,6 +165,7 @@ export class PixiRiftView implements RiftView {
     stage.moments.clear();
     stage.numbers.clear();
     stage.puffs.clear();
+    stage.boss.clear();
     this.shown = null;
     this.shake = 0;
   }
@@ -169,6 +174,7 @@ export class PixiRiftView implements RiftView {
 
   ticked(w: World): void {
     this.stage?.moments.ticked(w);
+    this.stage?.boss.ticked(w);
   }
 
   draw(w: World, alpha: number): void {
@@ -186,7 +192,7 @@ export class PixiRiftView implements RiftView {
   private paint(w: World): void {
     const { stage, frame, zoom } = this;
     if (!stage || this.contextLost) return;
-    const { app, world, areas, figures, shots, moments, numbers, puffs } = stage;
+    const { app, world, areas, figures, shots, moments, numbers, puffs, boss } = stage;
     const { level } = this.quality;
     const withPuffs = !frame.calm && level < QUALITY.noParticles;
     frame.scale = zoom * app.renderer.resolution;
@@ -197,26 +203,39 @@ export class PixiRiftView implements RiftView {
     numbers.draw(frame);
     puffs.draw(frame);
 
-    if (figures.heroHurt && !frame.calm) this.shake = SHAKE_MS;
+    if (figures.heroHurt) this.jolt(HURT);
+    if (boss.jolt) this.jolt(boss.jolt);
+    boss.jolt = null;
     let dx = 0;
     let dy = 0;
     if (this.shake > 0) {
-      const strength = (SHAKE * this.shake) / SHAKE_MS;
+      const strength = (this.shakeSize * this.shake) / this.shakeMs;
       dx = (Math.random() * 2 - 1) * strength;
       dy = (Math.random() * 2 - 1) * strength;
       this.shake -= frame.dt;
     }
+    boss.look(w, frame, figures.heroX, figures.heroY);
     const { width, height } = app.screen;
     const { left, top, right, bottom } = this.bounds;
     const eye = Math.round(height * eyeLevel(width, height));
-    const x = cameraAxis(figures.heroX + dx, Math.round(width / 2), width, zoom, left, right);
-    const y = cameraAxis(figures.heroY + dy, eye, height, zoom, top, bottom);
+    const x = cameraAxis(boss.eyeX + dx, Math.round(width / 2), width, zoom, left, right);
+    const y = cameraAxis(boss.eyeY + dy, eye, height, zoom, top, bottom);
     const { resolution } = app.renderer;
     world.position.set(
       Math.round(x * resolution) / resolution,
       Math.round(y * resolution) / resolution,
     );
+    const { x: atX, y: atY } = world.position;
+    boss.draw(w, frame, app.screen, zoom, atX, atY, figures.heroX, figures.heroY, withPuffs);
     app.render();
+  }
+
+  /** The stronger one goes on. Calm motion never shakes. */
+  private jolt([size, ms]: readonly [number, number]): void {
+    if (this.frame.calm) return;
+    if (this.shake > 0 && (this.shakeSize * this.shake) / this.shakeMs > size) return;
+    this.shakeSize = size;
+    this.shake = this.shakeMs = ms;
   }
 
   resize(): void {
@@ -311,6 +330,7 @@ function buildStage(PIXI: Pixi, app: PApplication): Stage {
   const sheet = new EffectSheet(PIXI);
   const puffs = new Puffs(PIXI, effects, sheet);
   const numbers = new Numbers(PIXI, amounts, sheet);
+  const moments = new Moments(PIXI, { effects, top }, sheet);
   return {
     PIXI,
     app,
@@ -320,7 +340,8 @@ function buildStage(PIXI: Pixi, app: PApplication): Stage {
     sheet,
     puffs,
     numbers,
-    moments: new Moments(PIXI, { effects, top }, sheet),
+    moments,
+    boss: new BossShow(PIXI, top, sheet, moments, puffs),
     areas: new Areas(PIXI, floor, rims),
     figures: new Figures(PIXI, { shadows, bodies, front, signs, top }, sheet, numbers, puffs),
     shots: new Shots(PIXI, effects, sheet),

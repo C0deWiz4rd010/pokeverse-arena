@@ -10,6 +10,7 @@ import { DAMAGE_ROLLS, STAB_MULTIPLIER, computeDamage, type DamageInput } from '
 import { canApplyStatus, type StatusCondition } from '../engine/status';
 import { isYours } from './boon-moves';
 import { isBoss, typeOfCode } from './codes';
+import { BOSSES } from './data/kits';
 import { speciesBase } from './data/rift-data';
 import { idiv } from './fixed';
 import { riftStats } from './kit';
@@ -44,10 +45,13 @@ export const SHAPE_HITS: Readonly<Record<MoveShape, number>> = {
 
 /* ------------------------------------------------------------- type effect */
 
-/** Without these limits a boss would take eight times as long with one kit as with another. */
+/**
+ * The least and the most, by who is hit. `boss` holds in both directions: without it a boss would
+ * take eight times as long with one kit as with another, and one kit would hardly feel its hits.
+ */
 const EFFECT_LIMITS = {
   foe: [0.25, 2],
-  boss: [0.67, 1.5],
+  boss: [0.8, 1.5],
   hero: [0.5, 1.5],
 } as const;
 
@@ -69,6 +73,7 @@ export interface FoeSheet {
   readonly stats: Kit['stats'];
   /** Foes attack with their better side. */
   readonly special: boolean;
+  readonly boss: boolean;
   /** Status problems this species cannot get. */
   readonly noBurn: boolean;
   readonly noPoison: boolean;
@@ -86,6 +91,9 @@ const AVERAGE: Kit['stats'] = {
   speed: 100,
 };
 
+/** Outside of the function, because one that holds a closure takes memory on every call. */
+const BOSS_SPECIES: ReadonlySet<number> = new Set(BOSSES.map(({ species }) => species));
+
 /** The data never changes, so all worlds share what was looked up. */
 const sheets = new Map<number, FoeSheet>();
 
@@ -99,6 +107,7 @@ export function foeSheet(species: number): FoeSheet {
       types,
       stats,
       special: stats['special-attack'] > stats.attack,
+      boss: BOSS_SPECIES.has(species),
       noBurn: !canApplyStatus('burn', types, 'none'),
       noPoison: !canApplyStatus('poison', types, 'none'),
       noParalysis: !canApplyStatus('paralysis', types, 'none'),
@@ -164,6 +173,7 @@ const SOURCES = 32;
 /**
  * Rolls the damage of your attack `source` against foe `i`, before everything that is not in the
  * games. Attacks of boons get nothing for being of your own type, or they would suit some better.
+ * Of a boss both defences count as their mean, so that no kit is stuck at the wrong one.
  */
 export function damageToFoe(w: World, i: number, source: number, crit: boolean): number {
   const { hero, foe } = w;
@@ -175,10 +185,11 @@ export function damageToFoe(w: World, i: number, source: number, crit: boolean):
   if (!outcomes) {
     const { types, stats } = foeSheet(species);
     const move = w.attacks[source]!;
+    const { defense, 'special-defense': spDef } = stats;
     outcomes = allOutcomes({
       power: move.power,
       attack: hero.stats[move.special ? 'special-attack' : 'attack'],
-      defense: stats[move.special ? 'special-defense' : 'defense'],
+      defense: boss ? idiv(defense + spDef, 2) : move.special ? spDef : defense,
       stab: isYours(source) && hero.types.includes(move.type) ? STAB_MULTIPLIER : 1,
       typeEffectiveness: typeEffect(move.type, types, boss ? 'boss' : 'foe'),
     });
@@ -188,7 +199,7 @@ export function damageToFoe(w: World, i: number, source: number, crit: boolean):
 }
 
 /** What foes deal compared with the formula, per zone. */
-const ZONE_MODIFIER = [0.6, 0.72, 0.84] as const;
+const ZONE_MODIFIER = [0.6, 0.72, 1.75] as const;
 
 /** Rolls the damage a species deals to you, before your protection. `power` is below 1024. */
 export function damageToHero(
@@ -203,13 +214,13 @@ export function damageToHero(
   const key = ((species * 32 + type) * 1024 + power) * 4 + room.zone;
   let outcomes = toHero.get(key);
   if (!outcomes) {
-    const { stats, special } = foeSheet(species);
+    const { stats, special, boss } = foeSheet(species);
     outcomes = allOutcomes({
       power,
       attack: stats[special ? 'special-attack' : 'attack'],
       defense: hero.stats[special ? 'special-defense' : 'defense'],
       stab: 1,
-      typeEffectiveness: typeEffect(typeOfCode(type), hero.types, 'hero'),
+      typeEffectiveness: typeEffect(typeOfCode(type), hero.types, boss ? 'boss' : 'hero'),
       modifier: ZONE_MODIFIER[room.zone],
     });
     toHero.set(key, outcomes);

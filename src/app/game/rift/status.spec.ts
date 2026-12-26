@@ -68,10 +68,10 @@ describe('losses of a foe', () => {
   it.each([
     ['burn', 960, KIND.thrower, 6, 10],
     ['burn', 50, KIND.thrower, 6, 1],
-    ['burn', 3000, KIND.snorlax, 6, 7],
+    ['burn', 3000, KIND.snorlax, 6, 3],
     ['poison', 960, KIND.thrower, 12, 10],
     ['toxic', 960, KIND.thrower, 12, 15],
-    ['toxic', 5400, KIND.steelix, 12, 21],
+    ['toxic', 5400, KIND.steelix, 12, 10],
   ] as const)('%s with %i HP, kind %i: %i times %i', (ailment, hp, kind, times, loss) => {
     // Whenever it begins, the number of losses is the same.
     for (const wait of [0, 1, 13, 29]) {

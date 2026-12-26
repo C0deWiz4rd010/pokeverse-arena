@@ -1,8 +1,10 @@
 /** You and the foes: picture, shadow and the signs above them, sorted from back to front. */
 import { FOE_RADIUS, HERO_RADIUS } from '../../../game/rift/collide';
+import { isBoss } from '../../../game/rift/codes';
 import { ART_PX, TURN } from '../../../game/rift/fixed';
 import { FOE_CAP, H, KIND, type World } from '../../../game/rift/world';
 import type { Pixi, PContainer, PSprite, PTexture } from '../../rpg/overworld/pixi-types';
+import { airOf, crouchOf, grownOf, liftOf, squashOf } from './boss-moves';
 import { DETAIL, type EffectSheet } from './effect-sheet';
 import { BESIDE_MARKS, EliteMarks } from './elite-marks';
 import type { FigureAtlas } from './figure-atlas';
@@ -35,6 +37,13 @@ const ELITE_SIZE = 1.25;
 const ALERT = 0.9;
 const ALERT_POP = 0.7;
 const ALERT_POP_MS = 160;
+/** The "!" of a boss is so many times as large. */
+const BOSS_ALERT = 1.7;
+/** A heavy body takes longer steps and lifts itself higher. */
+const BOSS_PACE = 0.5;
+const BOSS_HOP = 1.5;
+/** The second phase shows in its colour too; words and bar say it first. */
+const ANGRY = 0xffb4a8;
 /** How strongly you show through whoever stands in front of you. */
 const THROUGH = 0.7;
 /** You are never drawn larger than this (art pixels), whatever species you are. */
@@ -89,6 +98,8 @@ export class Figures {
   private readonly flash = new Float32Array(COUNT);
   /** Until somebody may flash again. */
   private readonly rest = new Float32Array(COUNT);
+  /** Milliseconds since a boss stepped out of its rift; there is never more than one. */
+  private bossAge = 0;
   /** `y` of a free place is infinite, so where somebody fell is kept here. */
   private readonly lastY = new Float32Array(COUNT);
   private wasDodging = false;
@@ -180,30 +191,42 @@ export class Figures {
         ? h[H.x] !== h[H.px] || h[H.y] !== h[H.py]
         : foe.x[i] !== foe.px[i] || foe.y[i] !== foe.py[i];
       // Everybody hops at another moment, or the crowd would look like one creature.
-      const hop = moves && !frame.calm ? Math.abs(Math.sin(step + i * 1.7)) * HOP : 0;
+      const boss = !hero && isBoss(kind);
+      const pace = boss ? step * BOSS_PACE : step;
+      const air = boss ? airOf(w, i, frame.alpha) : 0;
+      const hop =
+        moves && !frame.calm && !air
+          ? Math.abs(Math.sin(pace + i * 1.7)) * HOP * (boss ? BOSS_HOP : 1)
+          : 0;
+      const lift = boss ? liftOf(air, frame.calm) : 0;
       const { width, height } = figure.body;
       const elite = hero ? 0 : foe.elite[i]!;
       const size = hero
         ? Math.min(0.5, HERO_LONGEST / Math.max(width, height))
-        : SIZE[kind]! * (elite ? ELITE_SIZE : 1);
+        : SIZE[kind]! *
+          (elite ? ELITE_SIZE : 1) *
+          (boss && !frame.calm ? grownOf(this.bossAge) : 1);
+      const tall = boss && !frame.calm ? squashOf(crouchOf(w, i, frame.alpha), air) : 1;
+      const wide = size * (2 - tall);
       const feet = snap(y + radius * 0.6, frame);
       body.texture = this.flash[i]! > 0 ? figure.white : figure.body;
-      body.scale.set(this.right[i] ? -size : size, size);
-      body.position.set(snap(x, frame), feet - snap(hop, frame));
+      body.tint = boss && foe.phase[i] === 2 ? ANGRY : 0xffffff;
+      body.scale.set(this.right[i] ? -wide : wide, size * tall);
+      body.position.set(snap(x, frame), feet - snap(hop + lift, frame));
       const target = hero ? 0 : aiming[i]!;
       // Leaning is part of the warning, so calm motion keeps it.
-      body.rotation = target ? (this.right[i] ? LEAN : -LEAN) : 0;
+      body.rotation = target && !air ? (this.right[i] ? LEAN : -LEAN) : 0;
       shadow.texture = hero ? this.sheet.heroSpot : this.sheet.shadow;
       shadow.position.set(x, feet);
-      shadow.scale.set((radius * 1.3) / SHADOW_RADIUS / DETAIL);
-      const top = feet - height * size;
+      shadow.scale.set(((radius * 1.3) / SHADOW_RADIUS / DETAIL) * (1 - air * 0.35));
+      const top = feet - lift - height * size * tall;
       if (hero) this.showHero(body, shadow, top);
       if (elite) this.elites.show(w, i, x, top, height * size);
       const alert = this.alerts[place]!;
       if (target) {
         alert.position.set(elite ? x + BESIDE_MARKS : x, top - 5);
         const fresh = frame.calm ? 0 : Math.max(0, 1 - moments.warned[i]! / ALERT_POP_MS);
-        alert.scale.set((ALERT + ALERT_POP * fresh) / DETAIL);
+        alert.scale.set(((ALERT + ALERT_POP * fresh) * (boss ? BOSS_ALERT : 1)) / DETAIL);
       } else {
         alert.position.set(PARKED);
       }
@@ -274,6 +297,7 @@ export class Figures {
     puffs: boolean,
   ): void {
     this.heroHurt = false;
+    this.bossAge += frame.dt;
     for (let i = 0; i < COUNT; i++) {
       const hero = i === HERO;
       const id = hero ? 1 : foe.kind[i] ? foe.id[i]! : 0;
@@ -287,7 +311,8 @@ export class Figures {
       if (known && id === this.id[i] && hp < this.hp[i]!) {
         if (!frame.calm && this.rest[i]! <= 0) {
           this.flash[i] = FLASH_MS;
-          this.rest[i] = CALM_GAP_MS;
+          // A large white body flickers more than a small one.
+          this.rest[i] = CALM_GAP_MS * (!hero && isBoss(foe.kind[i]!) ? 3 : 1);
         }
         if (hero) this.heroHurt = true;
         const small = !hero && guarded[i] !== 0;
@@ -295,6 +320,7 @@ export class Figures {
         if (puffs) this.puffs.burst(this.x[i]!, this.y[i]! - 8, 3, SPARK);
       } else if (id !== this.id[i]) {
         this.flash[i] = this.rest[i] = 0;
+        if (!hero && isBoss(foe.kind[i]!)) this.bossAge = 0;
       }
       this.id[i] = id;
       this.hp[i] = hp;

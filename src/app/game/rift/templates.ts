@@ -320,7 +320,7 @@ export const TEMPLATES: Readonly<Record<Zone, readonly Template[]>> = {
   2: CRATER,
 };
 
-/** One per boss: much floor and little to hide behind. The rifts are for whoever Giratina calls. */
+/** One per boss: much floor and little to hide behind. Nobody comes out of these rifts any more. */
 export const BOSS_TEMPLATES: Readonly<Record<BossId, Template>> = {
   snorlax: [
     '#################',

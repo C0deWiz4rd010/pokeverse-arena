@@ -305,7 +305,7 @@ describe('bonuses on the damage', () => {
 });
 
 describe('what a cast does for you', () => {
-  it('steel: 3 % shield per cast up to 15 %, also without a hit', () => {
+  it('steel: every cast fills the shield up to 3 %, also without a hit', () => {
     const w = world('steel', {
       move: { cooldown: 1 },
       hero: { stats: { ...fixtureHero().stats, hp: 200 }, hp: 200 },
@@ -315,8 +315,16 @@ describe('what a cast does for you', () => {
       stepWorld(w, ATTACK);
       seen.push(w.h[H.shield]!);
     }
-    expect(seen.slice(0, 4)).toEqual([6, 12, 18, 24]);
-    expect(seen.at(-1)).toBe(30);
+    expect(new Set(seen)).toEqual(new Set([6]));
+    // What is left of it is filled up, and a larger one from elsewhere stays.
+    for (const [before, after] of [
+      [2, 6],
+      [20, 20],
+    ] as const) {
+      w.h[H.shield] = before;
+      for (let t = 0; t < 2; t++) stepWorld(w, ATTACK);
+      expect(w.h[H.shield]).toBe(after);
+    }
   });
 
   it('flying: the next dodge 10 ticks earlier', () => {
@@ -365,13 +373,14 @@ describe('healing', () => {
     expect(w.h[H.healFrac]).toBe(0);
   });
 
-  it('drains at most 4 % of your maximum per hit, before the healing bonus', () => {
+  it('drains at most 3 % of your maximum per hit, before the healing bonus', () => {
     const w = hurt({ mods: { healPct: 50 } });
     drain(w, 1000, 50);
-    expect([w.h[H.hp], w.h[H.healFrac]]).toEqual([53, 20]);
+    // Half of 4.8 HP.
+    expect([w.h[H.hp], w.h[H.healFrac]]).toEqual([52, 40]);
     const small = hurt();
-    drain(small, 10, 50);
-    expect(small.h[H.hp]).toBe(55);
+    drain(small, 8, 50);
+    expect(small.h[H.hp]).toBe(54);
   });
 
   it('comes from Grass with 6 % of the damage and from the move itself', () => {
@@ -396,7 +405,12 @@ describe('healing', () => {
 
 describe('recoil', () => {
   it('is paid once per cast, for the hardest hit', () => {
-    const w = world('bug', { move: { shape: 'lane', recoil: 33 }, mods: { critPct: 0 } });
+    const w = world('bug', {
+      move: { shape: 'lane', recoil: 33 },
+      mods: { critPct: 0 },
+      // So many that the limit is far away.
+      hero: { stats: { ...fixtureHero().stats, hp: 900 }, hp: 900 },
+    });
     for (const dx of [2, 3, 4]) foeAt(w, dx, 0);
     stepWorld(w, ATTACK);
     const hardest = Math.max(...damageOf(events(w)));
@@ -406,11 +420,11 @@ describe('recoil', () => {
     expect(w.h[H.taken]).toBe(Math.trunc((hardest * 33) / 100));
   });
 
-  it('takes at most a tenth of your maximum and never the last HP', () => {
+  it('takes at most 3 % of your maximum and never the last HP', () => {
     const w = world('bug', { move: { recoil: 33 } });
     payRecoil(w, 0, 1000);
-    expect(w.h[H.hp]).toBe(144);
-    w.h[H.hp] = 5;
+    expect(w.h[H.hp]).toBe(156);
+    w.h[H.hp] = 3;
     payRecoil(w, 0, 1000);
     expect(w.h[H.hp]).toBe(1);
     payRecoil(w, 0, 1000);

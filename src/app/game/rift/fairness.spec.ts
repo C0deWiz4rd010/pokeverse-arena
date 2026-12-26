@@ -9,7 +9,7 @@
 import { NO_MODS, createBot, playRoom, type BotId } from '../../../testing/rift-bot';
 import { ATTACKERS, FAIR_X, FAIR_Y, FOE_SHOT_SPEED } from './ai';
 import { touches } from './areas';
-import { AREA_SHAPE, OWNER, RIFT_SHAPE } from './codes';
+import { AREA_SHAPE, OWNER, RIFT_SHAPE, isBoss } from './codes';
 import { HERO_RADIUS } from './collide';
 import { KITS } from './data/kits';
 import { EV, YOU } from './events';
@@ -26,8 +26,9 @@ const env = (
 ).process?.env;
 /** Rooms per zone, kind of room and bot. */
 const SEEDS = Number(env?.['RIFT_SEEDS'] ?? 10);
-/** The contract: no warning is shorter. */
+/** The contract: no warning is shorter, and none of a boss. */
 const SHORTEST = 30;
+const SHORTEST_OF_BOSS = 50;
 
 /** What the checks have met, so that none of them passes because nothing happened. */
 interface Tally {
@@ -135,7 +136,9 @@ class Watcher {
     let hits = 0;
     let losses = 0;
     for (let e = 0; e < w.evN * EVENT_SIZE; e += EVENT_SIZE) {
-      if (ev[e] === EV.warn) this.lookAtStart(w, ev[e + 3]!, ev[e + 4]!);
+      // What a boss does starts at your place or passes it, so you see it from wherever it comes.
+      const isFoe = ev[e] === EV.warn && !isBoss(ev[e + 2]!);
+      if (isFoe) this.lookAtStart(w, ev[e + 3]!, ev[e + 4]!);
       if (ev[e + 1] !== YOU) continue;
       if (ev[e] === EV.hit || ev[e] === EV.crit) hits++;
       if (ev[e] === EV.loss) losses++;
@@ -150,7 +153,7 @@ class Watcher {
   }
 
   /** You were hit: by what, and for how long could you see it? If in doubt, the shorter time. */
-  private explain({ h }: World, before: World): void {
+  private explain({ h, room }: World, before: World): void {
     const { area, shot } = before;
     const [x, y, tick] = [h[H.x]!, h[H.y]!, h[H.tick]!];
     const reach = (r: number) => r + HERO_RADIUS + 1;
@@ -176,7 +179,8 @@ class Watcher {
       this.tally.leastFlight = Math.min(this.tally.leastFlight, tick - this.left[i]!);
     }
     this.expect(seen < Infinity, `tick ${tick}: hit by something nobody could see`);
-    this.expect(seen >= SHORTEST, `tick ${tick}: hit by something seen for ${seen} ticks`);
+    const shortest = room.boss ? SHORTEST_OF_BOSS : SHORTEST;
+    this.expect(seen >= shortest, `tick ${tick}: hit by something seen for ${seen} ticks`);
     this.tally.least = Math.min(this.tally.least, seen);
   }
 
@@ -223,7 +227,7 @@ function heroFor(n: number, zone: RoomSpec['zone']): HeroSpec {
 
 describe('every room', () => {
   const plans = ([0, 1, 2] as const).flatMap((zone) =>
-    (['fight', 'elite'] as const).flatMap((kind) =>
+    (['fight', 'elite', 'boss'] as const).flatMap((kind) =>
       (['simple', 'good'] as const).map((bot) => [zone, kind, bot] as const),
     ),
   );
@@ -233,7 +237,7 @@ describe('every room', () => {
     (zone, kind, bot) => {
       for (let n = 0; n < SEEDS; n++) {
         const seed = `fair ${n}`;
-        const room = zone * 5 + (n % 5);
+        const room = zone * 5 + (kind === 'boss' ? 4 : n % 5);
         // Now and then with longer warnings.
         const warnPct = n % 4 === 3 ? 150 : 100;
         const hero = heroFor(n + zone * 7, zone);

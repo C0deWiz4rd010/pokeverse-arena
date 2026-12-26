@@ -1,8 +1,9 @@
 /** The fights of a run: which room comes, who is in it, and how it ended. */
+import { BOSSES } from '../../../game/rift/data/kits';
 import { TICK_RATE } from '../../../game/rift/fixed';
 import { speciesIn } from '../../../game/rift/foes';
 import { heroSpec, roomOf } from '../../../game/rift/run';
-import { roomSpec, zoneOf } from '../../../game/rift/rooms';
+import { zoneOf } from '../../../game/rift/rooms';
 import type { RoomSpec } from '../../../game/rift/types';
 import { H, createWorld, outcome, type World } from '../../../game/rift/world';
 import type { Course } from '../course';
@@ -23,7 +24,9 @@ export class RunCourse implements Course {
   }
 
   get species(): number[] {
-    return [...new Set([this.run.state().species, ...speciesIn(this.zone)])];
+    const { zone } = this;
+    // The boss from the first room on, or its picture would be missing when it comes.
+    return [...new Set([this.run.state().species, ...speciesIn(zone), BOSSES[zone]!.species])];
   }
 
   get kit() {
@@ -38,7 +41,7 @@ export class RunCourse implements Course {
     const { run } = this;
     const state = run.state();
     this.left = LOOK_BACK;
-    return createWorld(withFoes(roomOf(state, run.seed), run.seed), heroSpec(state), run.seed);
+    return createWorld(roomOf(state, run.seed), heroSpec(state), run.seed);
   }
 
   ticked(w: World): void {
@@ -59,9 +62,4 @@ export class RunCourse implements Course {
       this.run.act({ t: 'cleared', hp: h[H.hp]!, revived, ticks, kills });
     }
   }
-}
-
-/** Until D-6b no boss fights, and an empty room never ends. An elite room stands in for it. */
-function withFoes(room: RoomSpec, seed: string): RoomSpec {
-  return room.waves.length > 0 ? room : roomSpec({ ...room, kind: 'elite' }, seed);
 }

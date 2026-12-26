@@ -63,6 +63,7 @@ export function fakeSheet(): EffectSheet {
     heroSpot: named('spot'),
     heroFront: named('rim'),
     heroArrow: named('arrow'),
+    bossArrow: named('boss arrow'),
     signs: list('sign', 10),
     elites: list('elite', 4),
     waves: list('wave', 2),

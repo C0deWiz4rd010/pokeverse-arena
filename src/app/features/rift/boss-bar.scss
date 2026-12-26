@@ -1,0 +1,171 @@
+/* Upright: a line of its own in the HUD. Wider than the lines above it, for the pause button ends there. */
+:host {
+  display: block;
+  width: calc(100vw - 2 * var(--space-2) - var(--safe-left) - var(--safe-right));
+}
+
+:host(.swap) {
+  /* The line above ends at the other edge now. */
+  justify-self: end;
+}
+
+/* Between your HP (17rem) and the pause button; the HUD is what it is placed in. */
+@media (orientation: landscape), (min-width: 640px) {
+  :host,
+  :host(.swap) {
+    position: absolute;
+    top: 0;
+    right: calc(var(--tap) + var(--space-3));
+    left: calc(17rem + var(--space-3));
+    width: auto;
+    max-width: 30rem;
+    margin-inline: auto;
+  }
+
+  :host(.swap) {
+    right: calc(17rem + var(--space-3));
+    left: calc(var(--tap) + var(--space-3));
+  }
+}
+
+/* Wide enough for the middle of the screen. */
+@media (min-width: 960px) {
+  :host,
+  :host(.swap) {
+    right: calc(17rem + var(--space-3));
+    left: calc(17rem + var(--space-3));
+  }
+}
+
+.boss {
+  display: grid;
+  gap: 2px;
+  box-sizing: border-box;
+  height: var(--tap);
+  align-content: center;
+  padding: 0 var(--space-3);
+  border: 2px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--glass-solid);
+  color: var(--text);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  line-height: 1.15;
+
+  pv-icon {
+    flex: none;
+    color: var(--danger);
+  }
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phase {
+  flex: none;
+  margin-left: auto;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: var(--danger);
+  color: var(--bg-deep);
+  font-size: var(--fs-xs);
+}
+
+.bar {
+  position: relative;
+  display: block;
+  height: 12px;
+  overflow: hidden;
+  border: 1px solid var(--text-dim);
+  border-radius: 4px;
+  background: var(--bg-deep);
+}
+
+.fill,
+.lost {
+  position: absolute;
+  inset: 0;
+  background: var(--danger);
+  transform-origin: left;
+}
+
+/* What the last hits took stays a moment longer. */
+.lost {
+  background: var(--text);
+}
+
+/* Here the second phase begins: a notch through the whole bar. */
+.half {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 3px;
+  border-inline: 2px solid var(--bg-deep);
+  background: var(--text);
+  translate: -50%;
+}
+
+/* It has done its work, so only a thin line is left of it. */
+.second .half {
+  width: 1px;
+  border: 0;
+  background: var(--text-dim);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lost {
+    transition: scale 0.35s 0.25s ease-out;
+  }
+
+  .boss {
+    animation: come 0.35s ease-out;
+  }
+
+  /* Fills up while it steps out of its rift. */
+  .bar {
+    animation: fill 0.8s ease-out;
+  }
+
+  .phase {
+    animation: come 0.35s ease-out;
+  }
+}
+
+@keyframes come {
+  from {
+    opacity: 0;
+    scale: 1.25;
+  }
+}
+
+@keyframes fill {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+@media (forced-colors: active) {
+  .fill,
+  .lost,
+  .half {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .lost {
+    display: none;
+  }
+
+  .half {
+    background: Canvas;
+  }
+}

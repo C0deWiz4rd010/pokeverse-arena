@@ -54,7 +54,7 @@ Abschnitt 13. Zahlen dürfen sich in den dort genannten Bändern ändern, Regeln
 | D-4 | Gegner, Wellen, Räume, Test-Bots, `tools/rift-sim.mjs` | ✅ v3.7.4 |
 | D-5 | Gaben, Sets, Items, Angebote | ✅ v3.7.6 |
 | D-6a | Weg mit Türen, Händler, Rast, Rätsel, Elite-Räume | ✅ v3.7.7 |
-| D-6b | Drei Bosse und Balance je Starter | offen |
+| D-6b | Drei Bosse und Balance je Starter | ✅ v3.9.2 |
 | D-8 | Zugänglichkeit (vor D-7, damit nichts Unfertiges öffentlich wird) | offen |
 | D-7 | Fortsetzen, Ergebnis, Hilfe, Tagebuch, Eintrag auf „Spielen“. **Ab hier öffentlich** | offen |
 | D-9 | Lager und Risssplitter | offen |

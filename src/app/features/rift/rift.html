@@ -1,4 +1,4 @@
-<section class="rift" (contextmenu)="$event.preventDefault()">
+<section class="rift" [class.with-boss]="bossRoom()" (contextmenu)="$event.preventDefault()">
   <h1 #heading class="sr-only" tabindex="-1">{{ 'Rift Hunter' | t }}</h1>
   <div
     #field
@@ -32,9 +32,12 @@
         @if (run(); as r) {
           <pv-rift-progress [state]="r.state()" />
         }
+        @if (hud.state()?.boss; as boss) {
+          <pv-rift-boss-bar [boss]="boss" [swap]="swap()" />
+        }
       </pv-rift-hud>
       @if (words.word(); as word) {
-        @if (pause.state() === 'off') {
+        @if (pause.state() === 'off' && !boss.call()) {
           <p class="word" [class.swap]="swap()">
             <pv-icon [name]="word.icon" />{{ word.text | t }}
           </p>
@@ -117,6 +120,15 @@
     @if (phase() === 'running') {
       @if (place(); as where) {
         <p class="sr-only">{{ where.text | t: where.params }}</p>
+      }
+      <!-- The banner about the lost picture needs the place, and there is nothing to fight. -->
+      @if (!pictureLost()) {
+        @if (boss.call(); as call) {
+          <pv-rift-boss-call [class.swap]="swap()" [call]="call" />
+        }
+        @if (bossHint(); as text) {
+          <p class="boss-hint" [class.swap]="swap()">{{ text | t }}</p>
+        }
       }
       @if (pictureLost()) {
         <p class="banner">

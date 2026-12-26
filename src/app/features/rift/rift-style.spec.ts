@@ -31,6 +31,30 @@ describe('the styles of the rift page', () => {
     expect(count).not.toContain('background');
   });
 
+  /** The live region stands behind the menu in the page, and would be drawn over it. */
+  it('put the pause menu above the words about the boss, which stand still with the game', async () => {
+    const layer = /\.layer \{[\s\S]*?\n\}/.exec(await styles('controls/pause-dialog.scss'))![0];
+    expect(layer).toContain('z-index: 1;');
+    for (const name of ['rift.scss', 'boss-call.scss']) {
+      const own = [...(await styles(name)).matchAll(/z-index: ([^;]+);/g)].map((match) => match[1]);
+      // Only the page itself, over the rest of the app.
+      expect(own.filter((value) => !value!.includes('--z-sheet'))).toEqual([]);
+    }
+  });
+
+  it('keep the small line about a boss out of the box around you on a low screen', async () => {
+    const sheet = await styles('rift.scss');
+    const line = /\n\.boss-hint \{[\s\S]*?\n\}/.exec(sheet)![0];
+    const low =
+      /@media \(orientation: landscape\) and \(max-height: 480px\) \{[\s\S]*?\n {2}\}/.exec(
+        line,
+      )![0];
+    // On the edge below you, between the stick and the buttons and not beside you.
+    expect(low).toContain('bottom: calc(var(--space-2) + var(--safe-bottom));');
+    expect(low).toContain('left: calc(8.5rem + var(--safe-left));');
+    expect(low).toContain('right: calc(11rem + var(--safe-right));');
+  });
+
   it('let the pause menu get narrower than its columns, and words stay whole', async () => {
     const menu = await styles('controls/pause-dialog.scss');
     const columns = [...menu.matchAll(/minmax\((.*), 1fr\)/g)].map((match) => match[1]);

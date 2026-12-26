@@ -14,6 +14,7 @@ import { PARKED, type Frame } from './frame';
 const FLARES = 12;
 const SPARK_MS = 260;
 const HALO_MS = 420;
+const WAVE_MS = 520;
 /** At one figure nothing lights up more than three times a second, however fast the hits come. */
 export const CALM_GAP_MS = 340;
 /** The signs over your head. */
@@ -170,6 +171,11 @@ export class Moments {
   private halo({ h }: World, size: number): void {
     const { halo } = this.sheet;
     this.flare(halo, h[H.x]! / ART_PX, h[H.y]! / ART_PX - 6, size, size * 3, HALO_MS);
+  }
+
+  /** A ring that runs over the floor when a boss comes, lands or falls; it hurts nobody. */
+  wave(x: number, y: number, size: number): void {
+    this.flare(this.sheet.halo, x, y, size / 5, size, WAVE_MS);
   }
 
   private flare(

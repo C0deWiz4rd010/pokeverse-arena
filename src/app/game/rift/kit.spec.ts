@@ -143,9 +143,9 @@ describe('kitOf', () => {
     expect(kit).toMatchObject({ species: 25, types: ['electric'], stats: { hp: 128, speed: 140 } });
     expect(kit.moves.map((m) => [m.slug, m.shape, m.power, m.cooldown, m.windup])).toEqual([
       ['electroweb', 'fan', 55, 36, 5],
-      ['brick-break', 'dash', 75, 195, 4],
-      ['thunderbolt', 'shot', 90, 240, 4],
-      ['play-rough', 'cone', 90, 240, 6],
+      ['brick-break', 'cone', 75, 195, 4],
+      ['thunderbolt', 'ring', 90, 240, 4],
+      ['play-rough', 'blast', 90, 240, 6],
     ]);
   });
 

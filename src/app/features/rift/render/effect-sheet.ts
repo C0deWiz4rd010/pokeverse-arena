@@ -108,6 +108,24 @@ const heroArrow: Draw = (g) => {
   outlined(g, '#c8ecff', 8);
 };
 
+/** At the edge of the picture, on the side where the boss is; points to the right. */
+const bossArrow: Draw = (g) => {
+  g.beginPath();
+  g.moveTo(-14, -24);
+  g.lineTo(26, 0);
+  g.lineTo(-14, 24);
+  g.lineTo(-4, 0);
+  g.closePath();
+  outlined(g, '#ffffff', 10);
+  g.beginPath();
+  g.moveTo(-4, -11);
+  g.lineTo(15, 0);
+  g.lineTo(-4, 11);
+  g.closePath();
+  g.fillStyle = '#ff5a2a';
+  g.fill();
+};
+
 const puff: Draw = (g) => {
   g.fillStyle = '#ffffff';
   g.fillRect(-6, -6, 12, 12);
@@ -137,6 +155,7 @@ export class EffectSheet {
   readonly heroSpot: PTexture;
   readonly heroFront: PTexture;
   readonly heroArrow: PTexture;
+  readonly bossArrow: PTexture;
   /** By `kind`; the first is empty. */
   readonly signs: readonly PTexture[];
   /** By the foe column `elite`; the first is empty. */
@@ -177,6 +196,7 @@ export class EffectSheet {
       wavePip(false),
       wavePip(true),
       solid,
+      bossArrow,
     ];
     const [canvas, g] = newCanvas(COLUMNS * CELL, Math.ceil(draws.length / COLUMNS) * CELL);
     draws.forEach((draw, i) => {
@@ -206,6 +226,7 @@ export class EffectSheet {
     this.tick = cuts[rest + 3]!;
     this.waves = [cuts[rest + 4]!, cuts[rest + 5]!];
     const plain = rest + 6;
+    this.bossArrow = cuts[plain + 1]!;
     this.bar = sheet.cut(
       (plain % COLUMNS) * CELL + (CELL - BAR_CUT) / 2,
       Math.floor(plain / COLUMNS) * CELL + (CELL - BAR_CUT) / 2,

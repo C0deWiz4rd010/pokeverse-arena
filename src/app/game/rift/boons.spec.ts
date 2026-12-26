@@ -11,6 +11,7 @@ import {
   wait,
 } from '../../../testing/rift-build';
 import type { PokemonType } from '../../core/utils/type-chart';
+import { startFoeArea } from './areas';
 import { SOURCE } from './boon-moves';
 import { BOON_IDS, BOON_VALUES, DODGE_BOON_EVERY, FAMILIES, familyOf, partOf } from './boons';
 import { AREA_SHAPE, typeCode } from './codes';
@@ -21,6 +22,7 @@ import { TILE, idiv } from './fixed';
 import { ARCHETYPES } from './foes';
 import { NO_MODS } from './mods';
 import type { BoonId, Mods, RiftMove } from './types';
+import { isWindingUp } from './warnings';
 import { FOE_CAP, H, stepWorld, type World } from './world';
 
 const RANKS = [1, 2] as const;
@@ -274,16 +276,31 @@ describe('Ice', () => {
 });
 
 describe('Water', () => {
-  rule('water-first', 'attack 1 pushes further', (w, value, make) => {
-    const i = foeAt(w, 2, 0);
+  rule('water-first', 'attack 1 breaks off attacks close to you', (w, value, make) => {
+    const about = (world: World, x: number, y: number) => {
+      const i = foeAt(world, x, y);
+      startFoeArea(world, i, AREA_SHAPE.circle, 0, 0, 0, 500, 0, 40, 50, BUG);
+      return i;
+    };
+    const i = about(w, 2.5, 0);
     hit(w, i, 1);
-    expect(w.foe.pushT[i]).toBe(0);
+    expect([w.foe.pushT[i], isWindingUp(w, i)]).toEqual([0, true]);
     hit(w, i, 0);
-    expect([w.foe.pushT[i], w.foe.pushH[i]]).toEqual([value, 0]);
+    expect([w.foe.pushT[i], w.foe.pushH[i], isWindingUp(w, i)]).toEqual([value, 0, false]);
+    // Whoever does not strike stays within reach of your attacks.
+    const calm = foeAt(w, 0, 1.5);
+    hit(w, calm, 0);
+    expect(w.foe.pushT[calm]).toBe(0);
+    const far = about(w, -2.51, 0);
+    hit(w, far, 0);
+    expect([w.foe.pushT[far], isWindingUp(w, far)]).toEqual([0, true]);
     const wet = make(typed('water'));
-    const other = foeAt(wet, 0, 2);
+    const other = about(wet, 0, 1.5);
     hit(wet, other, 0);
     expect([wet.foe.pushT[other], wet.foe.pushH[other]]).toEqual([8 + value, 64]);
+    const own = foeAt(wet, 0, -2);
+    hit(wet, own, 0);
+    expect(wet.foe.pushT[own]).toBe(8);
   });
 
   rule('water-others', 'larger attacks 2–4', (_, value, make) => {

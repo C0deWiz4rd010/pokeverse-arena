@@ -14,8 +14,11 @@ const EDGE = 5;
 /** A ring cannot grow by stretching, so it gets this many pictures. */
 const RING_STEPS = 5;
 
-/** Whose area it is: an attack of the foes, one of yours, or something that one of your boons does. */
-export const LOOK = { foe: 0, yours: 1, boon: 2 } as const;
+/**
+ * Whose area it is: an attack of the foes, one of yours, or something that one of your boons does.
+ * `ghost` = a lane of the foes that no pillar stops.
+ */
+export const LOOK = { foe: 0, yours: 1, boon: 2, ghost: 3 } as const;
 
 export interface AreaArt {
   readonly base: PTexture;
@@ -69,6 +72,21 @@ function hatch(g: CanvasRenderingContext2D, size: number): void {
   g.stroke();
 }
 
+/** Wavy lines along a lane instead of straight ones across it. They lie over the pillars too. */
+function waves(g: CanvasRenderingContext2D, length: number, half: number): void {
+  g.beginPath();
+  for (const y of [-half * 0.42, half * 0.42]) {
+    for (let x = 0; x <= length; x += 3) {
+      const at = y + Math.sin(x / 7) * half * 0.26;
+      if (x) g.lineTo(x, at);
+      else g.moveTo(x, at);
+    }
+  }
+  g.lineWidth = 3.5;
+  g.strokeStyle = 'rgba(255, 226, 246, 0.85)';
+  g.stroke();
+}
+
 function dots(g: CanvasRenderingContext2D, size: number, color: string): void {
   g.fillStyle = color;
   for (let y = -size, row = 0; y < size; y += 10, row++)
@@ -76,8 +94,18 @@ function dots(g: CanvasRenderingContext2D, size: number, color: string): void {
 }
 
 /** By look: what the area covers, and what fills it. A boon is filled with dots instead. */
-const COVER = ['rgba(255, 84, 40, 0.3)', 'rgba(150, 215, 255, 0.24)', 'rgba(150, 215, 255, 0.16)'];
-const FILLING = ['rgba(255, 70, 26, 0.62)', 'rgba(150, 215, 255, 0.4)'];
+const COVER = [
+  'rgba(255, 84, 40, 0.3)',
+  'rgba(150, 215, 255, 0.24)',
+  'rgba(150, 215, 255, 0.16)',
+  'rgba(230, 40, 130, 0.32)',
+];
+const FILLING = [
+  'rgba(255, 70, 26, 0.62)',
+  'rgba(150, 215, 255, 0.4)',
+  '',
+  'rgba(225, 30, 125, 0.6)',
+];
 
 function drawRim(g: CanvasRenderingContext2D, path: Path2D, foe: boolean): void {
   g.lineCap = g.lineJoin = 'round';
@@ -97,7 +125,8 @@ export function drawArea(
   aUnits: number,
   bUnits: number,
 ): AreaArt {
-  const foe = look === LOOK.foe;
+  const ghost = look === LOOK.ghost;
+  const foe = ghost || look === LOOK.foe;
   const boon = look === LOOK.boon;
   const a = (aUnits / ART_PX) * DETAIL;
   const b = shape === AREA_SHAPE.cone ? bUnits : (bUnits / ART_PX) * DETAIL;
@@ -120,12 +149,16 @@ export function drawArea(
     g.clip(whole, 'evenodd');
     g.fillStyle = COVER[look]!;
     g.fillRect(-back, -side, back + a, 2 * side);
-    if (foe) hatch(g, a + side);
+    if (ghost) waves(g, a, b);
+    else if (foe) hatch(g, a + side);
     else if (!boon) dots(g, a + side, 'rgba(225, 245, 255, 0.6)');
     g.restore();
     drawRim(g, whole, foe);
   });
-  at(1, () => drawRim(g, whole, foe));
+  at(1, () => {
+    if (ghost) waves(g, a, b);
+    drawRim(g, whole, foe);
+  });
   for (let step = 0; step < steps; step++) {
     at(2 + step, () => {
       const filling = outline(shape, a, b, (step + 1) / steps);

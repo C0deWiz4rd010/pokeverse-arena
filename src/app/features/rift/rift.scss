@@ -68,6 +68,51 @@
   }
 }
 
+/* A small line for some seconds of a fight, so it lies over as little of the room as possible: above
+   the stick (22 + 112 px high), beside the round buttons. A phone on its side shows hardly more than
+   the box around you in which attacks matter, and there it would hide the lanes next to you: so it is
+   at the bottom between the stick and the buttons, as the large words are in `boss-call.scss`. */
+.boss-hint {
+  position: absolute;
+  bottom: calc(22px + 112px + var(--space-2) + var(--safe-bottom));
+  left: calc(var(--space-2) + var(--safe-left));
+  box-sizing: border-box;
+  max-width: min(
+    15rem,
+    calc(100% - 170px - 2 * var(--space-2) - var(--safe-left) - var(--safe-right))
+  );
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-left: 3px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: var(--glass-solid);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  line-height: 1.25;
+  pointer-events: none;
+
+  &.swap {
+    right: calc(var(--space-2) + var(--safe-right));
+    left: auto;
+  }
+
+  @media (orientation: landscape) and (max-height: 480px) {
+    right: calc(11rem + var(--safe-right));
+    bottom: calc(var(--space-2) + var(--safe-bottom));
+    left: calc(8.5rem + var(--safe-left));
+    width: fit-content;
+    max-width: none;
+    margin-inline: auto;
+    text-align: center;
+
+    &.swap {
+      right: calc(8.5rem + var(--safe-right));
+      left: calc(11rem + var(--safe-left));
+    }
+  }
+}
+
 /* Below you and above your thumbs; the status signs at the top may need three lines. */
 .banner {
   top: 52%;
@@ -140,6 +185,33 @@
     &.swap {
       right: auto;
       left: calc(var(--beside) + var(--safe-left));
+    }
+  }
+}
+
+/* The bar of a boss and the words about it lie where the countdown and the word would be. */
+.with-boss {
+  .count {
+    top: calc(100% - 208px - var(--safe-bottom));
+
+    @media (orientation: landscape) {
+      top: calc(var(--space-2) + var(--tap) + var(--space-2) + var(--safe-top));
+      right: calc(var(--space-2) + var(--safe-right));
+      left: auto;
+      translate: none;
+
+      &.swap {
+        right: auto;
+        left: calc(var(--space-2) + var(--safe-left));
+      }
+    }
+  }
+
+  .word {
+    top: max(40% - var(--half-box) - 2.4rem, 8rem + var(--safe-top));
+
+    @media (orientation: landscape) {
+      top: calc(var(--space-2) + var(--tap) + var(--space-2) + var(--safe-top));
     }
   }
 }

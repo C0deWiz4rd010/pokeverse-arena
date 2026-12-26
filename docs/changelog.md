@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.9.2 — 2026-12-26
+
+**Rift Hunter: three bosses (D-6b, not linked yet)**
+
+- **Rift Hunter** (reachable by address only): Snorlax, Steelix and Giratina wait at the end of the three zones, each with announced attacks, a second phase and a bar of its own. Every attack leaves a safe place and time to react.
+- **Balance:** several Pokémon, boons and sets were adjusted after thousands of simulated runs.
+
 ## v3.9.1 — 2026-12-26
 
 **Dex Poker: combo book, stakes and achievements (E3-4b)**

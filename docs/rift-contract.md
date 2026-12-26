@@ -493,6 +493,20 @@ export function parseRun(raw: unknown): RiftState | null;
 - **Safe tile test** (`bosses.spec.ts`): hero 75 u, walking only, real wall code. For every pattern and pair, warnings at 85 and 100 %, hero grid 1 tile, boss grid 1 tile: a way out after 18 ticks of standing. For the pairs also "the person": stand 15 ticks, shortest way out of part one, stop, 15 ticks after part two the shortest way out of all that is left. The full half-tile grid takes about a minute and belongs into `rift-sim`.
 - **Boss bar and arrow:** the boss is outside the fairness box for up to half of the time if you keep 6 tiles away. The page shows a bar at the top with name, HP and a mark at half, and an arrow at the edge of the picture while the boss is off screen.
 
+**Settled in D-6b** (only what differs from "Decided before D-6b" or must be known):
+
+- **Steelix:** `tail` is a circle of 2432 around itself, warn 72, reach 2.75 tiles, no sight needed (a cone let you win by circling blind). `lanes` lie at you and at ±44, because the outer ones never met anybody further out. Powers: lanes 90, cross 80, tail 100.
+- **Snorlax:** phase 1 is slam, quake (never two leaps in a row); the hole of the quake is 1792.
+- **Giratina:** new `star2` (id 10), five Ghost lanes from **your** spot: 6144 long, half width 460, turns 26/77/128/179/230, warn 54, power 90. Phase 2 is star→ring, star→star2, ring→disc.
+- **Least warnings:** slam 64, quake 70, lanes 56, tail 71, star 52, star2 52, disc 65. **Pairs:** lanes→cross after 34 ticks, star→ring and star→star2 after 42, ring→disc after 48. The two parts must be different patterns, because a pair is recognised by the id of its second part.
+- **Proof:** `rift-sim --proof` checks grids 443, 512 and 700, pairs at warnings of 85, 100, 130 and 160 %. Longer warnings do not make a pair safer, because the time between its parts is fixed. `boss-proof.spec.ts` keeps the narrowest places found, `boss-blind.spec.ts` the blind ways.
+- **`ZONE_MODIFIER`** of zone 3 is 1.75 (was 1.4).
+- **`water-first`:** attack 1 breaks off attacks of foes within 2.5 tiles that are winding up, and pushes those foes. A push alone was worth nothing. **Rock set 2** also gives its shield once when the boss steps out.
+- **Kits:** Pikachu thunderbolt/ring; Crobat heat-wave/ring; Clefairy water-pulse/fan instead of flamethrower/cone (its voice stays a ring: as a fan it beat Snorlax standing still); Gengar acid-spray/fan, giga-drain/shot, shadow-ball/lane, sludge-bomb/patch.
+- **Page:** the call band stands on the other side of you than the boss, a hint line follows for 4 s, the arrow steps aside when it would cover you, and the pause menu lies above all of them.
+- **Measured** (seeds finM, finN, finO): good bot 99.7, walker 84.2, simple 17.3 %; bosses about 54 / 61 / 80 s; sets Rock +17, Electric +16, Grass +15. The walker is just below its limit of 85 %, so do not make the run easier.
+- **Open:** (1) walking blindly round the room of Steelix, 3 tiles from the middle, wins 53 % from 75 % HP and 69 % from full HP, circling it 17 to 31 % from 75 %; Snorlax round the room 35 % from 75 % HP. (2) The walker almost never loses to a boss; runs end in rooms 10 and 11. (3) The simple bot hardly ever wins with Marowak, Tyranitar, Squirtle, Eevee, Dragonite, Metagross and Mamoswine, and wins about 75 % with Clefairy: watch beginners with these first. (4) Mamoswine is on the kit limit with the walker. (5) Whole runs at risk 1 to 5 are not measured (D-10).
+
 ## 8. Saving
 
 - `Session<RiftState>`, `v: 1`, under 2 kB. Save on entering a room and after every action, never mid-room.

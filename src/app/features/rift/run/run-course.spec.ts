@@ -59,8 +59,9 @@ describe('RunCourse', () => {
       } else if (!run.act({ t: 'pick', i: 0 }) && !run.act({ t: 'door', i: 0 }))
         if (!run.act({ t: 'skip' })) run.act({ t: 'answer', i: 0 });
     }
-    // Until D-6b somebody else stands in for the boss, or the room would never end.
-    expect(course.next().room.waves.length).toBeGreaterThan(0);
+    expect(course.next().room).toMatchObject({ kind: 'boss', boss: 'snorlax', waves: [] });
+    // Its picture is loaded with those of the zone.
+    expect(course.species).toContain(143);
     const before = course.species;
     run.act({ t: 'cleared', hp: 99, revived: false, ticks: 1, kills: 1 });
     expect(run.state()).toMatchObject({ phase: 'offer', room: 4 });

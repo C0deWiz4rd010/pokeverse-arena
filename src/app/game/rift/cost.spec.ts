@@ -11,9 +11,11 @@ import { POKEMON_TYPES } from '../../core/utils/type-chart';
 import { claimArea, startFoeArea } from './areas';
 import { SOURCE } from './boon-moves';
 import { BOON_IDS } from './boons';
+import { bossOf } from './bosses';
 import { AREA_SHAPE, FOE_STATE, OWNER, SHOT_KIND } from './codes';
 import { encodeInput } from './input';
 import { ITEM_IDS } from './items';
+import { roomSpec } from './rooms';
 import { fireFoeShot, fireShot } from './shots';
 import type { HeroSpec, RiftMove, RoomSpec } from './types';
 import { AREA_CAP, FOE_CAP, H, SHOT_CAP, createWorld, stepWorld, type World } from './world';
@@ -182,6 +184,30 @@ function restore({ h, foe }: World): void {
   }
 }
 
+/** A boss room with every gift, where the boss attacks all the time and never falls. */
+function bossFight(zone: 0 | 1 | 2): World {
+  const room = roomSpec({ room: zone * 5 + 4, kind: 'boss', risk: 5, warnPct: 85 }, 'cost');
+  const hero = { ...fighter(), mods: modsOf(BOON_IDS, ITEM_IDS, 2) };
+  return createWorld(room, hero, 'cost');
+}
+
+function restoreBoss(w: World): void {
+  const { h, foe } = w;
+  h[H.hp] = h[H.maxHp]!;
+  const i = bossOf(w);
+  if (i < 0) return;
+  foe.hp[i] = 5000;
+  // Only the walk between two patterns is left out.
+  foe.cd[i] = Math.min(foe.cd[i]!, 5);
+}
+
+const bossTick =
+  (w: World) =>
+  (t: number): void => {
+    restoreBoss(w);
+    stepWorld(w, fighting[t]!);
+  };
+
 const thinkTick =
   (w: World) =>
   (t: number): void => {
@@ -240,6 +266,20 @@ describe('the cost of a tick', () => {
     expectQuick('all gifts', w, fighting, restoreGifted);
   });
 
+  it.each([0, 1, 2] as const)('stays below 1 ms with a boss (zone index %i)', (zone) => {
+    const w = bossFight(zone);
+    const tick = bossTick(w);
+    const seen = new Set<number>();
+    for (let t = 0; t < WARM_UP; t++) {
+      tick(t);
+      const i = bossOf(w);
+      if (i >= 0 && w.foe.pattern[i] !== 0) seen.add(w.foe.pattern[i]!);
+    }
+    // All of its attacks in the second phase.
+    expect(seen.size).toBe([3, 3, 4][zone]!);
+    expectQuick(`boss of zone index ${zone}`, w, fighting, restoreBoss);
+  });
+
   /** Plays in small batches. What `prepare` does before every tick is not counted. */
   function expectQuick(
     name: string,
@@ -267,7 +307,7 @@ describe('the cost of a tick', () => {
     let median = measure();
     // Other programs can only make it slower, so a slow result gets two more chances.
     for (let more = 0; more < 2 && median >= limit; more++) median = Math.min(median, measure());
-    console.log(`Rift tick, 80 foes, ${name}: median ${median.toFixed(4)} ms`);
+    console.log(`Rift tick, ${name}: median ${median.toFixed(4)} ms`);
     expect(median).toBeLessThan(limit);
   }
 
@@ -292,6 +332,12 @@ describe('the cost of a tick', () => {
 
   it.skipIf(countsCoverage())('is no memory at all with every boon, set and item', () => {
     expectNoMemory('all gifts', giftTick(gifted()), 5, 1600);
+  });
+
+  it.skipIf(countsCoverage())('is no memory at all with a boss', () => {
+    for (const zone of [0, 1, 2] as const) {
+      expectNoMemory(`boss of zone index ${zone}`, bossTick(bossFight(zone)), 5, 1600);
+    }
   });
 
   /** `warmUps`: how often all inputs are played before `ticks` ticks count. */
@@ -337,7 +383,7 @@ describe('the cost of a tick', () => {
     const withObject = (bytes(run(true)) - reading) / ticks;
     const without = (bytes(run(false)) - reading) / ticks;
     console.log(
-      `Rift tick, 80 foes, ${name}: ${without.toFixed(2)} bytes, with an object ${withObject.toFixed(2)}`,
+      `Rift tick, ${name}: ${without.toFixed(2)} bytes, with an object ${withObject.toFixed(2)}`,
     );
     return { without, withObject };
   }

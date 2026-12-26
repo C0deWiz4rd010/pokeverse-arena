@@ -40,8 +40,8 @@ const CHILLS = 3;
 const LOSS_EVERY = 30;
 const LOSS_PART = 96;
 const TOXIC_PART = 64;
-/** Bosses lose a quarter. */
-const BOSS_PART = 4;
+/** Bosses lose an eighth. With a quarter one burn alone took a fourth of the fight away. */
+const BOSS_PART = 8;
 
 /**
  * Most problems begin after everybody has moved, and the timers of the next tick take one off

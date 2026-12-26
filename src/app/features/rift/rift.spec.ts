@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { SfxService } from '../../core/audio/sfx.service';
 import { OverlayService } from '../../core/ui/modal/overlay.service';
 import { PAGE_RELOAD } from '../../core/update/page-reload';
+import { FOE_STATE } from '../../game/rift/codes';
 import { TILE } from '../../game/rift/fixed';
 import { EV } from '../../game/rift/events';
 import { AREA_CAP, EVENT_SIZE, H, type World } from '../../game/rift/world';
@@ -13,7 +14,7 @@ import { SETTLE_MS } from './offer/settle';
 import { RIFT_VIEWS, type RiftView, type RiftViewOptions } from './render/rift-view';
 import { RiftComponent } from './rift';
 import type { RiftRun } from './run/rift-run';
-import { walkTo } from './run/walk.testing';
+import { CLEARED, walkTo } from './run/walk.testing';
 
 /** A picture that shows nothing and tells what it was asked for. */
 class SilentView implements RiftView {
@@ -126,7 +127,7 @@ describe('RiftComponent', () => {
   it('loads the picture, then runs the room', async () => {
     const { el, fixture } = await open();
     const [view] = views;
-    expect(view!.calls).toEqual(['mount', 'load 0 7', 'room']);
+    expect(view!.calls).toEqual(['mount', 'load 0 8', 'room']);
     expect(el.querySelector('.field')!.classList).not.toContain('hidden');
     expect(el.querySelector('h1')!.textContent).toBe('Rift Hunter');
     frame(0);
@@ -140,7 +141,7 @@ describe('RiftComponent', () => {
   it('takes the zone from the address and ignores nonsense', async () => {
     (await open({ zone: '2' })).fixture.destroy();
     (await open({ zone: 'x' })).fixture.destroy();
-    expect(views.map((view) => view.calls[1])).toEqual(['load 2 8', 'load 0 7']);
+    expect(views.map((view) => view.calls[1])).toEqual(['load 2 9', 'load 0 8']);
   });
 
   it('begins anew with everybody of the new zone when the address changes', async () => {
@@ -153,7 +154,7 @@ describe('RiftComponent', () => {
     await settle();
     expect(first!.calls.at(-1)).toBe('destroy');
     expect(views).toHaveLength(2);
-    expect(views[1]!.calls).toEqual(['mount', 'load 1 8', 'room']);
+    expect(views[1]!.calls).toEqual(['mount', 'load 1 9', 'room']);
     frame(100);
     frame(150);
     expect(views[1]!.world!.room.zone).toBe(1);
@@ -554,7 +555,7 @@ describe('RiftComponent', () => {
       // Painted before the clock runs, or the countdown would show the old room.
       expect(views[0]!.world!.room.room).toBe(1);
       expect(views[0]!.world!.h[H.hp]).toBe(60);
-      expect(loads()).toEqual(['load 0 7']);
+      expect(loads()).toEqual(['load 0 8']);
       expect(document.activeElement).toBe(el.querySelector('h1'));
       expect(text(el)).toContain('Blossom Meadow, room 2 of 5');
       fixture.destroy();
@@ -686,6 +687,56 @@ describe('RiftComponent', () => {
       page.fixture.destroy();
     });
 
+    it('calls out the boss, but not over the message about a lost picture', async () => {
+      const page = await open({ seed: 'a' });
+      const { el, settle } = page;
+      await finish(page);
+      const { run } = page.fixture.componentInstance as unknown as { run: () => RiftRun };
+      walkTo(run(), 'room');
+      while (run().state().room < 4) {
+        run().act(CLEARED);
+        walkTo(run(), 'room');
+      }
+      await onward(page);
+      const world = views[0]!.world!;
+      const call = () => el.querySelector('pv-rift-boss-call .title')?.textContent;
+      expect([world.room.boss, call()]).toEqual(['snorlax', 'Snorlax']);
+      views[0]!.options.lost(true);
+      await settle();
+      expect(el.querySelector('.banner')).not.toBeNull();
+      expect(call()).toBeUndefined();
+      views[0]!.options.lost(false);
+      await settle();
+      expect([el.querySelector('.banner'), call()]).toEqual([null, 'Snorlax']);
+
+      // The menu lies over the words. They stay in the page, or they would be read out once more.
+      el.querySelector<HTMLElement>('.pause')!.click();
+      await settle();
+      const layer = el.querySelector('pv-rift-pause .layer')!;
+      expect([getComputedStyle(layer).zIndex, call()]).toEqual(['1', 'Snorlax']);
+      el.querySelector<HTMLElement>('pv-rift-pause .btn-primary')!.click();
+      await settle();
+      expect([el.querySelector('pv-rift-pause'), call()]).toEqual([null, 'Snorlax']);
+      await countdown(settle);
+
+      // Into its second phase, and until it attacks: the large words go, the small line stays.
+      const play = (until: () => boolean) => {
+        for (let n = 0; n < 400 && !until(); n++) {
+          world.h[H.hp] = world.h[H.maxHp]!;
+          frame((now += 50));
+        }
+        return settle();
+      };
+      await play(() => world.foe.phase[0] === 1);
+      world.foe.hp[0] = world.foe.maxHp[0]! / 2;
+      await play(() => world.foe.phase[0] === 2);
+      const hint = () => el.querySelector('.boss-hint')?.textContent;
+      expect([call(), hint()]).toEqual(['Phase 2', 'Now it jumps twice in a row!']);
+      await play(() => world.foe.state[0] === FOE_STATE.warning);
+      expect([call(), hint()]).toEqual([undefined, 'Now it jumps twice in a row!']);
+      page.fixture.destroy();
+    });
+
     it('does not mind a picture that is lost while you choose', async () => {
       const page = await open({ seed: 'a' });
       await finish(page);
@@ -696,7 +747,7 @@ describe('RiftComponent', () => {
       await page.settle();
       expect(page.el.querySelector('pv-rift-offer')).not.toBeNull();
       await onward(page);
-      expect(views[1]!.calls).toEqual(['mount', 'load 0 7', 'room']);
+      expect(views[1]!.calls).toEqual(['mount', 'load 0 8', 'room']);
       expect(page.el.querySelector('.banner')).toBeNull();
       page.fixture.destroy();
     });
@@ -856,7 +907,7 @@ describe('RiftComponent', () => {
     expect(world.h[H.tick]).toBe(3);
     el.querySelector<HTMLButtonElement>('pv-state button')!.click();
     await settle();
-    expect(views[1]!.calls).toEqual(['mount', 'load 0 7', 'room']);
+    expect(views[1]!.calls).toEqual(['mount', 'load 0 8', 'room']);
     expect(el.querySelector('.banner')).toBeNull();
     // Foes and warnings are where they were, but your eyes are not.
     expect(el.querySelector('.count')).not.toBeNull();

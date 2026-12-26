@@ -171,6 +171,7 @@ describe('RiftHudComponent', () => {
     maxHp: 160,
     statuses: [{ icon: 'shield', text: 'Shield {0}', params: [12], good: true }],
     buttons: [],
+    boss: null,
   };
 
   it('says how you are and has a pause button that names its key', async () => {

@@ -26,6 +26,9 @@ import { UpdateService } from '../../core/update/update.service';
 import { ROOMS_PER_ZONE } from '../../game/rift/map';
 import { zoneOf } from '../../game/rift/rooms';
 import { H, type World } from '../../game/rift/world';
+import { RiftBossBarComponent } from './boss-bar';
+import { RiftBossCallComponent } from './boss-call';
+import { BossFeed } from './boss-feed';
 import { CardMenu } from './cards/card-menu';
 import { RiftCardsComponent } from './cards/run-cards';
 import { RiftControlsComponent } from './controls/controls';
@@ -46,7 +49,7 @@ import { PageFocus } from './page-focus';
 import { RIFT_VIEWS, type RiftView } from './render/rift-view';
 import { RiftLoop } from './rift-loop';
 import { RiftSound } from './rift-sound';
-import { ZONE_NAMES } from './run/names';
+import { BOSS_HINTS, ZONE_NAMES } from './run/names';
 import { RiftProgressComponent } from './run/progress';
 import { Stage } from './stage';
 
@@ -63,6 +66,8 @@ type Phase = 'loading' | 'running' | 'cards' | 'offer' | 'unsupported' | 'failed
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     IconComponent,
+    RiftBossBarComponent,
+    RiftBossCallComponent,
     RiftCardsComponent,
     RiftControlsComponent,
     RiftHudComponent,
@@ -134,6 +139,13 @@ export class RiftComponent implements OnDestroy {
   });
   protected readonly hud = new HudFeed();
   protected readonly words = new WordFeed();
+  protected readonly boss = new BossFeed();
+  protected readonly bossHint = computed(() => {
+    const id = this.boss.hint();
+    return id && BOSS_HINTS[id][1];
+  });
+  /** The bar of the boss needs its place at the top, so other things make room for it. */
+  protected readonly bossRoom = signal(false);
   private readonly sound = new RiftSound(inject(SfxService));
 
   private readonly address = computed(
@@ -175,6 +187,7 @@ export class RiftComponent implements OnDestroy {
       this.course()!.ticked(w);
       this.hud.ticked(w);
       this.words.ticked(w);
+      this.boss.ticked(w);
       this.stage.now?.ticked(w);
       this.sound.ticked(w);
     },
@@ -303,6 +316,8 @@ export class RiftComponent implements OnDestroy {
     view.setRoom(world.room);
     this.hud.look(world);
     this.words.clear();
+    this.boss.enter(world);
+    this.bossRoom.set(world.room.kind === 'boss');
     this.loop.meter = course.meter ?? null;
     this.input.autoAttack.set(course.autoAttack ?? null);
     this.focus.keep();

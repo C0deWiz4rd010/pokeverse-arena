@@ -72,6 +72,18 @@ describe('Areas', () => {
     expect(rims.names.at(-1)).toBe('foe 1 1024 rim');
   });
 
+  it('draws the lanes of the foes that go through pillars unlike all others', () => {
+    const { areas, floor } = setUp();
+    const w = world();
+    const lane = { shape: AREA_SHAPE.lane, windup: 30, windupMax: 30 };
+    put(w, 0, { ...lane, owner: OWNER.foe, type: typeCode('ghost') });
+    put(w, 1, { ...lane, owner: OWNER.foe, type: typeCode('ground') });
+    put(w, 2, { ...lane, owner: OWNER.hero, source: 1, type: typeCode('ghost') });
+    areas.draw(w, FRAME);
+    const looks = bases(floor).map((name) => String(name).split(' ')[0]);
+    expect(looks.sort()).toEqual(['foe', 'ghost', 'yours']);
+  });
+
   it('draws what a boon does weaker than an attack and with dots in the colour of its type', () => {
     document.documentElement.style.setProperty('--type-ice', '#0000ff');
     const { areas, floor, rims } = setUp();

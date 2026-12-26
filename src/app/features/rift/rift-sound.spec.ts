@@ -2,6 +2,9 @@ import type { VoiceLayer } from '../../game/battle/impact-voice';
 import { EV, YOU, emit } from '../../game/rift/events';
 import { TILE } from '../../game/rift/fixed';
 import { H, KIND, addFoe, type World } from '../../game/rift/world';
+import { bossOf } from '../../game/rift/bosses';
+import { FOE_STATE } from '../../game/rift/codes';
+import { bossWorld, playUntil } from './boss-room.testing';
 import { demoWorld } from './demo';
 import { RiftSound, VOICES_MOST } from './rift-sound';
 
@@ -154,6 +157,44 @@ describe('RiftSound', () => {
     });
     // The three bosses share one, for only one of them is ever there.
     expect(new Set(notes).size).toBe(7);
+  });
+
+  it('has a sound of its own for each step of a boss', () => {
+    const layers = ([event]: Event[]) => {
+      expect(later(event!)).toEqual(['boss']);
+      return heard[0]!.layers;
+    };
+    const comes = layers([[EV.phase, 0, 1]]);
+    const rages = layers([[EV.phase, 0, 2]]);
+    const falls = layers([[EV.defeat, 0, KIND.steelix]]);
+    expect(new Set([comes, rages, falls]).size).toBe(3);
+  });
+
+  it('warns of a boss as loud as of somebody near, wherever it is, and deeper', () => {
+    later([EV.warn, 0, KIND.guard]);
+    const near = loudness();
+    later([EV.warn, 1, KIND.giratina]);
+    expect(loudness()).toBeGreaterThanOrEqual(near);
+    expect(Math.min(...heard[0]!.layers.map(({ from }) => from))).toBeLessThan(120);
+  });
+
+  it('lets the ground shake when a boss lands, once', () => {
+    w = bossWorld(0);
+    const keys: string[] = [];
+    const watch = () => {
+      heard = [];
+      now += 16;
+      sound.ticked(w);
+      keys.push(...heard.map(({ key }) => key));
+    };
+    playUntil(w, (_, i) => i >= 0 && w.foe.state[i] === FOE_STATE.leaping, watch);
+    expect(keys).not.toContain('rift-land');
+    playUntil(w, () => w.foe.state[bossOf(w)] !== FOE_STATE.leaping, watch);
+    for (let n = 0; n < 5; n++) {
+      w.evN = 0;
+      watch();
+    }
+    expect(keys.filter((key) => key === 'rift-land')).toHaveLength(1);
   });
 
   it('waits for the first touch, or everything would sound in one go', () => {

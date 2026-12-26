@@ -107,7 +107,10 @@ const BOON_TEXTS: Readonly<Record<BoonId, (n: number) => I18nText>> = {
   'ice-dodge': (n) => tr('Your dodge leaves a ring of ice with power {0}.', [n]),
   'ice-passive': (n) =>
     tr('You deal {0}% more damage to foes that are slowed, chilled or stopped.', [n]),
-  'water-first': (n) => tr('Attack 1 pushes foes {0} tiles further back.', [tiles(n)]),
+  'water-first': (n) =>
+    tr('Attack 1 breaks off attacks close to you and pushes those foes {0} tiles further back.', [
+      tiles(n),
+    ]),
   'water-others': (n) => tr('Attacks 2 to 4 are {0}% larger.', [n]),
   'water-dodge': (n) => tr('Your dodge sends a wave the other way with power {0}.', [n]),
   'water-passive': (n) => tr('Foes that you push into a wall take {0} damage.', [n]),
@@ -172,7 +175,10 @@ const SET_TEXTS: Readonly<Record<FamilyId, Readonly<Record<2 | 4, () => I18nText
   },
   rock: {
     2: () =>
-      tr('You start every wave of foes with a shield worth {0}% of your maximum HP.', [V.rock2]),
+      tr(
+        'You start every wave of foes and every boss fight with a shield worth {0}% of your maximum HP.',
+        [V.rock2],
+      ),
     4: () =>
       lasting(
         V.rock4,
@@ -184,8 +190,7 @@ const SET_TEXTS: Readonly<Record<FamilyId, Readonly<Record<2 | 4, () => I18nText
 
 const I = ITEM_VALUES;
 const ITEM_TEXTS: Readonly<Record<ItemId, () => I18nText>> = {
-  'life-orb': () =>
-    tr('You deal {0}% more damage, but attacks 2 to 4 cost you 1 HP each.', [I['life-orb']]),
+  'life-orb': () => tr('You deal {0}% more damage, but attack 4 costs you 1 HP.', [I['life-orb']]),
   leftovers: () =>
     tr('Every {0} seconds you get back {1}% of your maximum HP.', [
       seconds(LEFTOVERS_EVERY),
@@ -197,7 +202,7 @@ const ITEM_TEXTS: Readonly<Record<ItemId, () => I18nText>> = {
   'quick-claw': () => tr('You wait {0}% less for your next attack.', [I['quick-claw']]),
   'wide-lens': () => tr('Your attacks are {0}% larger.', [I['wide-lens']]),
   // Not "the damage you deal": a burn, a poison or a wall does not ring the bell.
-  'shell-bell': () => tr('You heal by {0}% of the damage your hits deal.', [I['shell-bell']]),
+  'shell-bell': () => tr('You heal 1 HP for every {0} damage your hits deal.', [I['shell-bell']]),
   metronome: () =>
     tr('Every time you repeat an attack it deals {0}% more damage, up to {1} times.', [
       I.metronome,

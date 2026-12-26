@@ -4,9 +4,11 @@
  */
 import { signal } from '@angular/core';
 import type { IconName } from '../../../core/ui/icon/icons.data';
+import { bossOf } from '../../../game/rift/bosses';
 import { TICK_RATE, idiv } from '../../../game/rift/fixed';
 import { DODGE_COOLDOWN } from '../../../game/rift/hero';
-import { H, type World } from '../../../game/rift/world';
+import type { BossId } from '../../../game/rift/types';
+import { H, outcome, type World } from '../../../game/rift/world';
 
 /** Ticks between two looks. */
 const EVERY = TICK_RATE / 10;
@@ -32,15 +34,26 @@ export interface ButtonView {
   readonly seconds: number;
 }
 
+export interface BossView {
+  readonly id: BossId;
+  readonly hp: number;
+  readonly maxHp: number;
+  /** In the second one two of its attacks follow each other. */
+  readonly phase: 1 | 2;
+}
+
 export interface HudState {
   readonly hp: number;
   readonly maxHp: number;
   readonly statuses: readonly StatusView[];
   /** Dodge, then attacks 1–4, numbered as in the input. */
   readonly buttons: readonly ButtonView[];
+  /** Only while it stands in its room. */
+  readonly boss: BossView | null;
 }
 
-export function readHud({ h, hero }: World): HudState {
+export function readHud(w: World): HudState {
+  const { h, hero } = w;
   const hp = h[H.hp]!;
   const maxHp = h[H.maxHp]!;
   const cooldowns = hero.moves.map((move, slot) =>
@@ -51,7 +64,15 @@ export function readHud({ h, hero }: World): HudState {
     maxHp,
     statuses: statusesOf(h),
     buttons: [buttonView(h[H.dodgeCd]!, DODGE_COOLDOWN), ...cooldowns],
+    boss: readBoss(w),
   };
+}
+
+function readBoss(w: World): BossView | null {
+  const { foe, room } = w;
+  const i = room.boss ? bossOf(w) : -1;
+  if (!room.boss || i < 0) return null;
+  return { id: room.boss, hp: foe.hp[i]!, maxHp: foe.maxHp[i]!, phase: foe.phase[i] === 2 ? 2 : 1 };
 }
 
 function buttonView(ticks: number, all: number): ButtonView {
@@ -82,9 +103,9 @@ export class HudFeed {
   });
   readonly state = this.latest.asReadonly();
 
-  /** After every tick. */
+  /** After every tick. The one that ends the room is the last, so it always counts. */
   ticked(w: World): void {
-    if (w.h[H.tick]! % EVERY === 0) this.look(w);
+    if (w.h[H.tick]! % EVERY === 0 || outcome(w) !== 'running') this.look(w);
   }
 
   look(w: World): void {

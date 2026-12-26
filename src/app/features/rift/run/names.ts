@@ -1,6 +1,6 @@
 /** What zones and rooms are called and how they look. English keys, for the `t` pipe. */
 import type { IconName } from '../../../core/ui/icon/icons.data';
-import type { RoomKind, RoomSpec } from '../../../game/rift/types';
+import type { BossId, RoomKind, RoomSpec } from '../../../game/rift/types';
 
 export const ZONE_NAMES: Readonly<Record<RoomSpec['zone'], string>> = {
   0: 'Blossom Meadow',
@@ -54,4 +54,22 @@ export const ROOM_FACES: Readonly<Record<RoomKind, RoomFace>> = {
     text: 'Answer a question about types. The right answer wins a card.',
     color: 'var(--accent-2)',
   },
+};
+
+/**
+ * What is said about a boss when it comes and when half its HP are gone: the one thing that helps
+ * against it, in one breath. The first is read during the countdown, the second stays for some seconds
+ * of the fight. It is called what its species is called.
+ */
+export const BOSS_HINTS: Readonly<Record<BossId, readonly [first: string, second: string]>> = {
+  snorlax: ['It jumps right at you. Run out of the circle!', 'Now it jumps twice in a row!'],
+  steelix: [
+    // Not "hide behind a pillar": that stops the lanes, but the cross starts where you stand.
+    'Most of its attacks are straight lanes. Step between them!',
+    'Now a cross follows right after the lanes!',
+  ],
+  giratina: [
+    'Its ghost rays go through pillars. Step between the rays!',
+    'Now a second attack always follows right away!',
+  ],
 };

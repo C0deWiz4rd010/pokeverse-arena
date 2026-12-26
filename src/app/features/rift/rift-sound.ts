@@ -7,6 +7,8 @@
  * page needs them.
  */
 import { TYPE_PITCH, type VoiceLayer } from '../../game/battle/impact-voice';
+import { bossOf } from '../../game/rift/bosses';
+import { FOE_STATE, isBoss } from '../../game/rift/codes';
 import { TILE, idiv } from '../../game/rift/fixed';
 import { EV, YOU } from '../../game/rift/events';
 import type { HeroSpec } from '../../game/rift/types';
@@ -49,6 +51,8 @@ const WARN_NOTE: Readonly<Record<number, number>> = {
   [KIND.caller]: 659,
 };
 const BOSS_NOTE = 392;
+/** What a boss announces is heard and felt: a low tone lies under the two notes. */
+const BOSS_BASS = tone('sine', 98, 98, 0.17, 0.22);
 
 /**
  * Two short soft notes, the second higher: nothing else here rises like that, and it stays under
@@ -59,6 +63,7 @@ function warning(kind: number, loud: number): Layers {
   return [
     tone('triangle', note, note, 0.07, 0.13 * loud),
     tone('triangle', note * 1.26, note * 1.26, 0.1, 0.15 * loud, 0.065),
+    ...(isBoss(kind) ? [BOSS_BASS] : []),
   ];
 }
 /** Up to here a warning is loud, further away it is about half as loud. */
@@ -91,6 +96,24 @@ const CLEARED: Layers = [
   tone('triangle', 659, 659, 0.14, 0.12, 0.11),
   tone('triangle', 784, 784, 0.3, 0.12, 0.22),
 ];
+/** It steps out of its rift: the ground shakes, and something large draws breath. */
+const BOSS_COMES: Layers = [
+  noise(260, 90, 0.7, 0.24),
+  tone('sine', 62, 41, 0.8, 0.3),
+  tone('sawtooth', 98, 147, 0.5, 0.07, 0.12),
+];
+/** Half its HP are gone: the same, but it rises. */
+const BOSS_RAGES: Layers = [
+  noise(200, 1100, 0.55, 0.2),
+  tone('sine', 55, 110, 0.6, 0.3),
+  tone('sawtooth', 110, 233, 0.55, 0.08, 0.05),
+];
+const BOSS_FALLS: Layers = [
+  noise(700, 80, 0.8, 0.22),
+  tone('sine', 147, 37, 0.9, 0.3),
+  tone('triangle', 294, 73, 0.7, 0.12),
+];
+const LANDS: Layers = [noise(420, 90, 0.22, 0.24), tone('sine', 110, 40, 0.26, 0.32)];
 const HEAL: Layers = [tone('sine', 523, 784, 0.16, 0.07)];
 const SHIELD: Layers = [tone('sine', 392, 587, 0.14, 0.07)];
 
@@ -111,11 +134,13 @@ function casts({ moves }: HeroSpec): readonly Layers[] {
  * take the place of a warning.
  */
 const ORDER = [
+  { key: 'boss', gap: 90, room: 4 },
   { key: 'warn', gap: 90, room: 4 },
   { key: 'hurt', gap: 90, room: 4 },
   { key: 'down', gap: 90, room: 4 },
   { key: 'saved', gap: 90, room: 4 },
   { key: 'perfect', gap: 90, room: 4 },
+  { key: 'land', gap: 90, room: 4 },
   { key: 'defeat', gap: 90, room: 2 },
   { key: 'cast', gap: 90, room: 2 },
   { key: 'wave', gap: 90, room: 3 },
@@ -152,6 +177,8 @@ export class RiftSound {
   private readonly ends = new Float64Array(VOICES_MOST);
   private hero: HeroSpec | null = null;
   private casts: readonly Layers[] = [];
+  /** The boss was in the air in the last tick. */
+  private flying = false;
 
   constructor(
     private readonly speaker: Speaker,
@@ -160,13 +187,15 @@ export class RiftSound {
 
   /** After every tick, because the next one starts the list of events anew. */
   ticked(w: World): void {
-    if ((w.evN === 0 && !this.waiting) || !mayPlay()) return;
+    const landed = this.hasLanded(w);
+    if ((w.evN === 0 && !this.waiting && !landed) || !mayPlay()) return;
     const now = this.now();
     if (this.hero !== w.hero) {
       this.hero = w.hero;
       this.casts = casts(w.hero);
     }
     for (let i = 0; i < ORDER.length; i++) if (this.until[i]! <= now) this.due[i] = null;
+    if (landed) this.due[AT.land] = LANDS;
     let nearest = Infinity;
     for (let n = 0; n < w.evN; n++) {
       const at = n * EVENT_SIZE;
@@ -177,17 +206,29 @@ export class RiftSound {
         const far = Math.hypot(w.ev[at + 3]! - w.h[H.x]!, w.ev[at + 4]! - w.h[H.y]!);
         if (far >= nearest) continue;
         nearest = far;
-        const near = far <= NEAR;
+        // Whatever a boss announces begins at your feet or passes them.
+        const near = far <= NEAR || isBoss(value);
         if (near || now - this.last[AT.warn]! >= FAR_GAP_MS)
           this.due[AT.warn] = (near ? WARN_NEAR : WARN_FAR)[value] ?? null;
       } else if (code === EV.defeat) {
-        this.due[AT.defeat] = DEFEAT;
+        if (isBoss(value)) this.due[AT.boss] = BOSS_FALLS;
+        else this.due[AT.defeat] = DEFEAT;
+      } else if (code === EV.phase) {
+        this.due[AT.boss] = value === 2 ? BOSS_RAGES : BOSS_COMES;
       } else if (who === YOU) {
         this.yours(w, code, value, now);
       }
     }
     this.play(now);
     this.waiting = this.until[AT.wave]! > now || this.until[AT.cleared]! > now;
+  }
+
+  /** No event tells it, because it changes nothing in the game. The picture shakes for it. */
+  private hasLanded(w: World): boolean {
+    const i = w.room.boss ? bossOf(w) : -1;
+    const flew = this.flying;
+    this.flying = i >= 0 && w.foe.state[i] === FOE_STATE.leaping;
+    return flew && !this.flying && i >= 0;
   }
 
   private yours({ h }: World, code: number, value: number, now: number): void {

@@ -1,6 +1,8 @@
 /* Scrolls by itself on a very low screen; the page behind it allows no touch gesture at all. */
 .layer {
   position: absolute;
+  /* The words about the boss come later in the page, and stand still with the game. */
+  z-index: 1;
   inset: 0;
   display: grid;
   padding: calc(var(--space-3) + var(--safe-top)) calc(var(--space-3) + var(--safe-right))

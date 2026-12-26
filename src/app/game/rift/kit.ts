@@ -15,7 +15,7 @@ const STAT_MAX = 120;
 const LEVEL = 50;
 
 /** One hit heals at most this percentage of the maximum HP, however much {@link RiftMove.drain} says. */
-export const DRAIN_CAP_PCT = 4;
+export const DRAIN_CAP_PCT = 3;
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));

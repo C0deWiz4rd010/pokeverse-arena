@@ -1,5 +1,6 @@
-import { ELITE } from '../../../game/rift/codes';
+import { ELITE, FOE_STATE } from '../../../game/rift/codes';
 import { FOE_CAP, H, KIND, addFoe, type World } from '../../../game/rift/world';
+import { bossWorld, halve, playUntil } from '../boss-room.testing';
 import { demoWorld } from '../demo';
 import { BAR_CUT } from './effect-sheet';
 import type { FigureAtlas } from './figure-atlas';
@@ -75,6 +76,37 @@ describe('Figures', () => {
     expect(again!.alpha).toBeLessThan(1);
     expect(rim!.texture).toBe('rim');
     expect(rim!.position).toEqual(layers.shadows.seen[0]!.position);
+  });
+
+  it('lifts a boss off the ground in its leap, but not its shadow', () => {
+    const { layers, draw } = setUp();
+    const w = bossWorld(0);
+    playUntil(w, (_, i) => i >= 0 && w.foe.state[i] === FOE_STATE.leaping && w.foe.t[i] === 12);
+    draw(w, { calm: true });
+    const body = layers.bodies.seen.find((s) => (s.texture as { name: string }).name === 'foe')!;
+    const shadow = layers.shadows.seen.find((s) => Math.abs(s.x - body.x) < 1)!;
+    const calm = shadow.y - body.y;
+    expect(calm).toBeGreaterThan(5);
+    draw(w);
+    expect(shadow.y - body.y).toBeGreaterThan(calm + 20);
+  });
+
+  it('lets a boss grow when it comes, and gives it another colour in its second phase', () => {
+    const { layers, draw } = setUp();
+    const w = bossWorld(1);
+    playUntil(w, (_, i) => i >= 0);
+    const i = w.foe.kind.findIndex(Boolean);
+    const size = () =>
+      layers.bodies.seen.find((s) => (s.texture as { name: string }).name === 'foe')!;
+    draw(w);
+    const first = size().scale.y;
+    for (let n = 0; n < 40; n++) draw(w);
+    expect(size().scale.y).toBeGreaterThan(first * 2);
+    expect(size().tint).toBe(0xffffff);
+    halve(w, i);
+    playUntil(w, () => w.foe.phase[i] === 2);
+    for (let n = 0; n < 40; n++) draw(w);
+    expect(size().tint).not.toBe(0xffffff);
   });
 
   it('marks you with an arrow over your head that nobody else has', () => {

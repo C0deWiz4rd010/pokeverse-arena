@@ -94,13 +94,15 @@ describe('DemoRun', () => {
     const run = new DemoRun(zone, demoHero());
     const known = run.species;
     expect(known).toContain(25);
-    const rooms = Array.from({ length: 5 }, () => run.next().room);
-    expect(rooms.map((room) => room.zone)).toEqual([zone, zone, zone, zone, zone]);
-    expect(rooms.map((room) => room.kind)).toEqual(['fight', 'elite', 'fight', 'elite', 'fight']);
+    const rooms = Array.from({ length: 6 }, () => run.next().room);
+    expect(rooms.map((room) => room.zone)).toEqual(Array(6).fill(zone));
+    const kinds = ['fight', 'elite', 'fight', 'elite', 'boss', 'fight'];
+    expect(rooms.map((room) => room.kind)).toEqual(kinds);
+    expect(known).toContain([143, 208, 487][zone]);
     expect(rooms[1]!.room).toBe(rooms[0]!.room + 1);
-    // The fifth is the first number again, but in another run.
-    expect(rooms[4]!.room).toBe(rooms[0]!.room);
-    expect(rooms[4]!.waves).not.toEqual(rooms[0]!.waves);
+    // The sixth is the first number again, but in another run.
+    expect(rooms[5]!.room).toBe(rooms[0]!.room);
+    expect(rooms[5]!.waves).not.toEqual(rooms[0]!.waves);
     for (const { waves } of rooms)
       for (const foe of waves.flatMap((wave) => wave.foes)) expect(known).toContain(foe.species);
   });

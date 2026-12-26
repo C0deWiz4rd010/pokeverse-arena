@@ -33,6 +33,8 @@ export const FOE_STATE = {
   warning: 2,
   /** A runner after its attack: it rushes along the lane it has announced. */
   charging: 3,
+  /** A boss in the air, on its way to the middle of the circle it has announced. */
+  leaping: 4,
 } as const;
 
 /** Column `elite` of foes; 0 = a usual one. */
