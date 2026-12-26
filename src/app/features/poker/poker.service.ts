@@ -1,16 +1,20 @@
 /**
  * The session of the Dex Poker page: its rules for the shared course of a run, and what a run
- * leaves behind (rounds won, best hand, combo book). Provided by the page. Pages that only link to
- * Dex Poker read `peekPoker` of game/modes/poker/meta instead. Free runs only, until step E3-4a.
+ * leaves behind (rounds won, best hand, combo book, the coins of the day). Provided by the page.
+ * Pages that only link to Dex Poker read `peekPoker` of game/modes/poker/meta instead.
  */
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ModesStore } from '../../core/modes/modes.store';
-import { createRunCourse, type StartResult } from '../../core/modes/run-course';
+import { createRunCourse, type Payout, type StartResult } from '../../core/modes/run-course';
+import { recordProgress } from '../../core/progress/record';
+import { dailyKey } from '../../game/daily/daily';
 import { openCharms } from '../../game/modes/poker/charms';
-import { openDecks } from '../../game/modes/poker/decks';
-import { EMPTY_META, applyRun, asPokerMeta, learn } from '../../game/modes/poker/meta';
+import { dailySeed, dailyStateOf, type PokerDailyState } from '../../game/modes/poker/daily';
+import { dailyDeck, openDecks } from '../../game/modes/poker/decks';
+import { EMPTY_META, applyRun, asPokerMeta, dailyCoins, learn } from '../../game/modes/poker/meta';
 import { reduce, startPoker } from '../../game/modes/poker/reduce';
-import { parsePokerState } from '../../game/modes/poker/state';
+import { DAILY_POOL, parsePokerState } from '../../game/modes/poker/state';
+import { ROUNDS } from '../../game/modes/poker/targets';
 import type {
   CharmId,
   DeckId,
@@ -19,6 +23,7 @@ import type {
   PokerMeta,
   PokerState,
 } from '../../game/modes/poker/types';
+import { dailyRunStreak, type DailyRunRecord } from '../../game/run/daily-run';
 import { startSession, type Session } from '../../game/run/session';
 import { PokerAssets } from './poker-assets';
 
@@ -29,6 +34,20 @@ export interface RunNews {
   /** Opened by the rounds won. */
   readonly decks: readonly DeckId[];
   readonly charms: readonly CharmId[];
+}
+
+/** The one scored run of today. */
+export interface PokerDaily {
+  readonly state: PokerDailyState;
+  readonly deckId: DeckId;
+  /** Tells its bosses, which are the same for everybody. */
+  readonly seed: string;
+  /** The run itself while the slot has it, open or over. */
+  readonly run: Session<PokerState> | null;
+  /** Rounds won, once it is done. */
+  readonly rounds: number;
+  /** Days in a row. */
+  readonly streak: number;
 }
 
 const NO_NEWS: RunNews = { record: false, decks: [], charms: [] };
@@ -53,23 +72,28 @@ export class PokerService {
     ready: () => this.traits().length > 0,
     reduce: (state, action, _, seed) => reduce(state, action, seed, this.traits()),
     isOver: (state) => state.phase === 'end',
-    settle: (run) => {
-      this.record(run);
-      return null;
-    },
-    seal: (run) => this.record(run),
+    settle: (run) => this.settle(run),
+    seal: (run) => this.seal(run),
     moved: (before, after) => this.moved(before, after),
-    reread: () => this._meta.set(this.readMeta()),
+    reread: () => {
+      this._meta.set(this.readMeta());
+      this.readDaily();
+    },
   });
 
+  readonly today = this.course.today;
   readonly run = this.course.run;
   readonly state = this.course.state;
   readonly notice = this.course.notice;
+  /** Coins of the daily run on screen; null for free runs and after a reload. */
+  readonly payout = this.course.payout;
 
   private readonly _meta = signal<PokerMeta>(this.readMeta());
   /** Hints done on this page. The browser may refuse to save them, and they stay done all the same. */
   private readonly done = signal<Partial<PokerHints>>({});
   readonly meta = computed<PokerMeta>(() => this.withDone(this._meta()));
+
+  private readonly _daily = signal<DailyRunRecord>(this.store.daily('poker'));
 
   /** The news belong to one run; another tab may put a different one on screen. */
   private readonly _news = signal<{ readonly seed: string; readonly news: RunNews } | null>(null);
@@ -100,6 +124,35 @@ export class PokerService {
     const run = this.run();
     return run?.state.phase === 'end' ? run : null;
   });
+  /** Where today's scored run stands. */
+  readonly daily = computed<PokerDaily>(() => {
+    const today = this.today();
+    const record = this._daily();
+    const isOwn = this.run()?.day === today;
+    const state = dailyStateOf(record, isOwn && this.open() ? today : null, today);
+    const run = state === 'done' ? this.over() : this.open();
+    return {
+      state,
+      deckId: dailyDeck(today),
+      seed: dailySeed(today),
+      run: isOwn ? run : null,
+      rounds: record.result,
+      streak: dailyRunStreak(record, today),
+    };
+  });
+  /** The open run is the daily one of an earlier day, and ending it still pays. */
+  readonly overdue = computed(() => {
+    const day = this.run()?.day;
+    const { key, finished } = this._daily();
+    return this.open() !== null && day === key && !finished && day !== this.today();
+  });
+  /** The most coins that today's run can still bring under the limit of all modes. */
+  readonly coinsLeft = computed(() => {
+    // The ledger is not cached: these say when to read it again.
+    this.store.coins();
+    this.today();
+    return Math.min(dailyCoins(ROUNDS, false), this.store.coinsLeft());
+  });
 
   constructor() {
     // The pictures of a deck come before the cards are dealt, those on offer with the shop.
@@ -112,10 +165,12 @@ export class PokerService {
 
   /** Load (or retry) the data, and settle a run left unsettled. */
   async load(): Promise<void> {
+    const run = this.course.stored();
+    if (run) this.mend(run);
     if (await this.assets.load()) await this.course.settleStored();
   }
 
-  /** Read the saves again (another tab, coming back to the tab). */
+  /** Read the saves again (another tab, a new day, coming back to the tab). */
   refresh(): void {
     this.course.refresh();
   }
@@ -125,19 +180,40 @@ export class PokerService {
    * that run has moved on since, or when it or a finished one cannot be recorded now.
    */
   async start(deckId: DeckId): Promise<StartResult> {
-    // The course compares from its own start on, but the player was asked before the loading.
-    const asked = this.run();
-    if (!(await this.assets.load())) return 'offline';
-    if (!(await this.isRecorded())) return 'blocked';
-    if (this.movedOn(asked)) {
-      this.refresh();
-      return 'blocked';
-    }
+    const refused = await this.prepare();
+    if (refused) return refused;
     const seed = freeSeed();
     const pool = this.roundsWon();
     return this.course.startFree(
       startSession('poker', seed, () => startPoker(seed, deckId, 1, pool)),
     );
+  }
+
+  /**
+   * Today's one scored run, or the same run again when it is there already. Always at stake 1 and
+   * with all charms, so it is the same for everybody. Ask first, as for {@link start}.
+   */
+  async startDaily(): Promise<StartResult> {
+    const refused = await this.prepare(dailyKey());
+    if (refused) return refused;
+    const result = await this.course.startDaily((today) => {
+      const seed = dailySeed(today);
+      const build = () => startPoker(seed, dailyDeck(today), 1, DAILY_POOL);
+      return Promise.resolve(startSession('poker', seed, build, { day: today }));
+    });
+    this.readDaily();
+    return result;
+  }
+
+  /** Why no new run can start now, or null. A stored run of `day` is no obstacle. */
+  private async prepare(day?: string): Promise<Exclude<StartResult, 'started'> | null> {
+    // The course compares from its own start on, but the player was asked before the loading.
+    const asked = this.run();
+    if (!(await this.assets.load())) return 'offline';
+    if (!(await this.isRecorded())) return 'blocked';
+    if (!this.movedOn(asked) || (day && this.course.stored()?.day === day)) return null;
+    this.refresh();
+    return 'blocked';
   }
 
   resume(): Promise<boolean> {
@@ -205,8 +281,50 @@ export class PokerService {
     this._paid.set({ seed, round: state.round, marks: state.money - before.money });
   }
 
+  /** Record a run that is over, once. The daily one is paid first; free runs pay nothing. */
+  private settle(run: Session<PokerState>): Payout | null {
+    this.mend(run);
+    if (this.readMeta().settled === run.seed) return null;
+    const { quit, cleared } = run.state;
+    const payout = run.day
+      ? this.store.payDaily('poker', run.day, cleared, dailyCoins(cleared, quit))
+      : null;
+    this.readDaily();
+    // What the browser refused to save is tried again, so the run must not count as recorded.
+    if (payout?.unsaved) return payout;
+    if (!quit) recordProgress({ kind: 'activity', what: 'poker' });
+    this.record(run);
+    return payout;
+  }
+
   /**
-   * Record a run that is over or was replaced, once; free runs pay nothing. False when the browser
+   * Without the record of its day a run would earn nothing, and the day could be started twice. So
+   * a day whose record is gone is booked again, and closed if its run is recorded (and paid) already.
+   */
+  private mend({ seed, day, state }: Session<PokerState>): void {
+    if (!day) return;
+    this.store.rebookDaily('poker', day);
+    const { key, finished } = this.store.daily('poker');
+    if (key === day && !finished && this.readMeta().settled === seed) {
+      this.store.finishDaily('poker', state.cleared, day);
+    }
+    this.readDaily();
+  }
+
+  /**
+   * Record an open run that is replaced. A daily one keeps its rounds as the result of the day, but
+   * earns nothing. False = the browser refused, so the run must stay in its slot.
+   */
+  private seal(run: Session<PokerState>): boolean {
+    this.mend(run);
+    const { cleared } = run.state;
+    const isSealed = this.store.sealDaily('poker', run.day, cleared, () => this.record(run));
+    this.readDaily();
+    return isSealed;
+  }
+
+  /**
+   * What a run leaves behind, and the mark that ends all further tries. False when the browser
    * refused to save it: then the page must not show it as won either.
    */
   private record({ seed, state }: Session<PokerState>): boolean {
@@ -226,6 +344,10 @@ export class PokerService {
     };
     this._news.set({ seed, news });
     return true;
+  }
+
+  private readDaily(): void {
+    this._daily.set(this.store.daily('poker'));
   }
 
   private readMeta(): PokerMeta {

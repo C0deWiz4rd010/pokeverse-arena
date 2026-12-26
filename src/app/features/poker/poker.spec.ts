@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { ConfirmService } from '../../core/ui/confirm/confirm.service';
 import { ShortcutsService } from '../../core/ui/keyboard';
+import { dailyKey } from '../../game/daily/daily';
 import { bossesFor } from '../../game/modes/poker/bosses';
 import { TRAITS } from '../../game/modes/poker/cards.testing';
 import { POKER_NAMES } from '../../game/modes/poker/names';
@@ -76,7 +77,8 @@ describe('PokerComponent', () => {
 
   it.each([
     [undefined, 'The open one ends here. Rounds won still count.'],
-    ['2026-12-24', 'Your daily run ends here and earns no coins.'],
+    [dailyKey(), 'Your Daily Dex Poker ends here and earns no coins.'],
+    ['2026-12-20', 'Your Daily Dex Poker from an earlier day ends here and earns no coins.'],
   ])('asks before an open run ends (day %s); going on is the main button', async (day, words) => {
     save(dealt({ round: 5 }), SEED, day);
     const { press, one, say, focus, poker, type, el } = await mountPage();

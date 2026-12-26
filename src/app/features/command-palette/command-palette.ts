@@ -105,14 +105,16 @@ export class CommandPaletteComponent {
       });
     }
 
-    const pages = PAGES.filter(
-      (p) =>
-        !q ||
-        p.title.toLowerCase().includes(q) ||
-        this.i18n.t(p.title).toLowerCase().includes(q) ||
-        p.keywords.includes(q) ||
-        this.i18n.t(p.keywords).includes(q),
-    ).map<PaletteItem>((p) => ({
+    // Whoever types the name of a page means that page, not one that has the word in its search words.
+    const isNamed = (p: (typeof PAGES)[number]) =>
+      [p.title, p.navLabel].some((name) =>
+        [name, this.i18n.t(name)].some((text) => text.toLowerCase().includes(q)),
+      );
+    const isAbout = (p: (typeof PAGES)[number]) =>
+      p.keywords.includes(q) || this.i18n.t(p.keywords).includes(q);
+    const named = PAGES.filter(isNamed);
+    const about = PAGES.filter((p) => !named.includes(p) && isAbout(p));
+    const pages = [...named, ...about].map<PaletteItem>((p) => ({
       key: 'page:' + p.path,
       label: p.title,
       hint: p.hint,

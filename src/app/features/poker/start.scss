@@ -41,6 +41,14 @@ p {
   margin: 0;
 }
 
+/* What can be gone on with, and the run of the day: beside each other where there is room. */
+.trips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space-3);
+  min-width: 0;
+}
+
 .note {
   display: grid;
   justify-items: start;
@@ -56,6 +64,7 @@ p {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: start;
   justify-content: space-between;
   gap: var(--space-2);
   padding: var(--space-3);
@@ -69,6 +78,10 @@ p {
     flex: 1 1 10rem;
     color: var(--text-dim);
     font-size: var(--fs-sm);
+  }
+  .overdue {
+    flex-basis: 100%;
+    color: var(--text);
   }
   .btn {
     min-height: 3rem;
@@ -93,7 +106,8 @@ p {
 
 ul {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Two beside each other, or one with big text. */
+  grid-template-columns: repeat(auto-fill, minmax(max(min(7.5rem, 100%), 34%), 1fr));
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -106,6 +120,7 @@ ul {
 
   button {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
     justify-items: center;
     gap: 0.2rem;
@@ -230,7 +245,7 @@ figure {
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(3, 5rem);
+  grid-template-columns: repeat(auto-fit, 5rem);
   grid-auto-rows: 6.75rem;
   justify-content: center;
   gap: 6px;
@@ -256,6 +271,7 @@ ol {
     display: flex;
     gap: var(--space-2);
     line-height: 1.35;
+    overflow-wrap: anywhere;
   }
   pv-icon {
     flex: none;
@@ -267,7 +283,7 @@ ol {
 
 dl {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(5rem, 100%), 1fr));
   gap: var(--space-2);
   margin: 0;
   text-align: center;
@@ -313,12 +329,31 @@ dl {
 }
 
 @include short {
+  /* The run of the day on the left, the decks right beside it; with big text below it. */
   .board {
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--space-3);
     width: 100%;
   }
+  .board > * {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .board > .trips {
+    flex: 1 1 15rem;
+    align-content: start;
+  }
+  /* Takes nearly all the room that is left, and never less than two tiles need. */
+  .board > .which {
+    flex: 99 1 min(16rem, 100%);
+  }
   ul {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(7.5rem, 100%), 1fr));
+
+    strong {
+      font-size: 0.875rem;
+    }
   }
 }
 

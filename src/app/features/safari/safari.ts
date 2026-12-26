@@ -19,6 +19,7 @@ import { Router, Scroll } from '@angular/router';
 import { MusicService } from '../../core/audio/music.service';
 import { SfxService } from '../../core/audio/sfx.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { missingCoins } from '../../core/modes/payout';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { GamepadPoller, type PadState } from '../../core/input/gamepad';
 import { INPUT_HUB } from '../../core/input/input-hub';
@@ -607,10 +608,11 @@ export class SafariComponent {
 
   /** The words of the payout line, for whoever hears the result. */
   private coins(): string {
-    const { granted, due } = this.safari.payout() ?? { granted: 0, due: 0 };
+    const payout = this.safari.payout();
+    const granted = payout?.granted ?? 0;
     return [
       granted ? `${this.i18n.plural(granted, '+{0} coin', '+{0} coins')}.` : '',
-      granted < due ? this.i18n.t('Daily coin limit reached.') : '',
+      ...(payout ? missingCoins(payout) : []).map((why) => this.i18n.t(why)),
     ]
       .filter(Boolean)
       .join(' ');

@@ -82,9 +82,9 @@
     @switch (open.t) {
       @case ('replace') {
         <pv-poker-replace
-          [daily]="!!poker.open()?.day"
+          [daily]="openDay()"
           (resume)="resume()"
-          (replace)="deal(open.deck)"
+          (replace)="deal(open.trip)"
           (closed)="dialog.set(null)"
         />
       }

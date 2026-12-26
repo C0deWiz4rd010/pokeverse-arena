@@ -4,6 +4,7 @@
  * ring by itself. The gamepad is simulated, because a test browser has none.
  * The luck of a run is new every time, so it is played until it is won or lost, and again until the
  * shop was seen. After every push the focus has to be somewhere in the game, in sight and with a ring.
+ * With `isShort` the run is given up in round 2, which e2e-flows has the time for.
  *
  *   PW_CHANNEL=chrome node tools/poker-pad.mjs http://localhost:4200
  */
@@ -169,11 +170,27 @@ async function expectReach(page) {
   await page.locator('pv-poker-shop h2').evaluate((el) => el.focus());
 }
 
+/** Through the details and the question to the end of the run. */
+async function giveUp(page) {
+  await pushTo(page, 'y', 'pv-poker-details header button');
+  await steer(page, 'pv-poker-details .foot .btn:not(.danger)', 'up');
+  await steer(page, 'pv-poker-details .foot .danger', 'left');
+  await pushTo(page, 'a', '[role="alertdialog"] .ghost');
+  await steer(page, '[role="alertdialog"] .confirm', 'right');
+  const { quit } = await act(page, 'a');
+  expect(quit, 'the run was not given up');
+}
+
 /** Plays rounds until the run is over. True when a shop was on the way. */
-async function playRun(page, check) {
+async function playRun(page, check, isShort) {
   let isShopSeen = false;
   let { state } = await savedRun(page);
   while (state.phase !== 'end') {
+    if (isShort && state.round > 1 && state.phase === 'play') {
+      await page.locator('pv-poker-table').waitFor(SLOW);
+      await giveUp(page);
+      break;
+    }
     if (state.phase === 'play') {
       await page.locator('pv-poker-table').waitFor(SLOW);
       await push(page, 'lb');
@@ -207,7 +224,7 @@ async function playRun(page, check) {
 }
 
 /** `check(label)` is awaited on some screens. Throws when something cannot be done with the pad. */
-export async function playPokerByPad(page, base, check = async () => {}) {
+export async function playPokerByPad(page, base, check = async () => {}, isShort = false) {
   await page.addInitScript(plugIn);
   await page.goto(`${base}/#/poker`, { waitUntil: 'domcontentloaded' });
   await page.locator('[data-deck="tide"]').waitFor(SLOW);
@@ -216,7 +233,7 @@ export async function playPokerByPad(page, base, check = async () => {}) {
   await page.locator('pv-poker-table').waitFor(SLOW);
   await check('table');
   for (let runs = 1; ; runs++) {
-    const isShopSeen = await playRun(page, check);
+    const isShopSeen = await playRun(page, check, isShort);
     await check('result');
     const { seed, state } = await savedRun(page);
     await steer(page, 'pv-poker-result .btn-primary', 'down');
@@ -229,7 +246,7 @@ export async function playPokerByPad(page, base, check = async () => {}) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const base = process.argv[2] ?? 'http://localhost:4200';
+  const base = process.argv[2] ?? process.env.SHOTS_BASE ?? 'http://localhost:4200';
   const browser = await openBrowser();
   try {
     for (const [width, height] of [

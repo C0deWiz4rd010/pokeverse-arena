@@ -6,39 +6,54 @@
     </div>
   }
 
-  @if (poker.open(); as run) {
-    <section class="glass open">
-      <h2>{{ 'Your open run' | t }}</h2>
-      <p>
-        {{ 'Deck {0}' | t: [words.deck(run.state.deckId)] }} ·
-        @if (run.state.phase === 'shop') {
-          {{ 'Shop after round {0}' | t: [run.state.round] }}
-        } @else {
-          {{ 'Round {0} of 15' | t: [run.state.round] }}
+  <div class="trips">
+    @if (open(); as run) {
+      <section class="glass open">
+        <h2>{{ 'Your open run' | t }}</h2>
+        <p>
+          {{ 'Deck {0}' | t: [words.deck(run.state.deckId)] }} ·
+          @if (run.state.phase === 'shop') {
+            {{ 'Shop after round {0}' | t: [run.state.round] }}
+          } @else {
+            {{ 'Round {0} of 15' | t: [run.state.round] }}
+          }
+        </p>
+        @if (poker.overdue()) {
+          <p class="overdue">
+            {{ 'Your Daily Dex Poker from an earlier day. Finish it for its coins.' | t }}
+          </p>
         }
-      </p>
-      <button
-        class="btn btn-primary"
-        type="button"
-        [disabled]="dealing() !== null"
-        (click)="resume.emit()"
-      >
-        {{ 'Resume' | t }} <pv-icon name="arrow-right" />
-      </button>
-    </section>
-  } @else if (poker.over(); as run) {
-    <section class="glass open over">
-      <h2>{{ 'Your last run' | t }}</h2>
-      <p>{{ 'Deck {0}' | t: [words.deck(run.state.deckId)] }}. {{ words.ending(run.state) }}</p>
-      <button class="btn" type="button" [disabled]="dealing() !== null" (click)="resume.emit()">
-        {{ 'Show the result' | t }}
-      </button>
-    </section>
-  }
+        <button
+          class="btn btn-primary"
+          type="button"
+          [disabled]="dealing() !== null"
+          (click)="resume.emit()"
+        >
+          {{ 'Resume' | t }} <pv-icon name="arrow-right" />
+        </button>
+      </section>
+    } @else if (over(); as run) {
+      <section class="glass open over">
+        <h2>{{ 'Your last run' | t }}</h2>
+        <p>{{ 'Deck {0}' | t: [words.deck(run.state.deckId)] }}. {{ words.ending(run.state) }}</p>
+        <button class="btn" type="button" [disabled]="dealing() !== null" (click)="resume.emit()">
+          {{ 'Show the result' | t }}
+        </button>
+      </section>
+    }
+
+    <pv-poker-daily
+      [dealing]="dealing() === 'daily'"
+      [waiting]="dealing() !== null"
+      [offline]="offline() === 'daily'"
+      (go)="go.emit('daily')"
+      (resume)="resume.emit()"
+    />
+  </div>
 
   <section class="which" aria-labelledby="poker-which">
     <h2 id="poker-which" tabindex="-1">{{ 'Pick a deck' | t }}</h2>
-    @if (offline()) {
+    @if (offline() && offline() !== 'daily') {
       <p class="lost" role="alert">
         <pv-icon name="triangle-alert" /> {{ 'The cards need the internet once.' | t }}
       </p>

@@ -27,7 +27,7 @@ import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
 import { SpinnerComponent } from '../../core/ui/spinner/spinner';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { MAX_SIZE } from '../../game/modes/poker/combo';
-import { DECKS } from '../../game/modes/poker/decks';
+import { DECKS, openDecks } from '../../game/modes/poker/decks';
 import { missedStar } from '../../game/modes/poker/meta';
 import { handCtx } from '../../game/modes/poker/reduce';
 import { bestHand, scoreHand } from '../../game/modes/poker/score';
@@ -56,7 +56,7 @@ import { PokerReplaceComponent } from './replace-dialog';
 import { PokerResultComponent } from './result';
 import type { Message } from './said';
 import { PokerShopComponent } from './shop';
-import { PokerStartComponent } from './start';
+import { PokerStartComponent, type Trip } from './start';
 import { PokerTableComponent, type Gone } from './table';
 
 type Screen = 'start' | 'loading' | 'offline' | 'table' | 'shop' | 'result';
@@ -64,7 +64,7 @@ type Dialog =
   | { readonly t: 'details' }
   | { readonly t: 'pick'; readonly kind: PickKind; readonly from?: 'details' }
   | { readonly t: 'charm'; readonly i: number }
-  | { readonly t: 'replace'; readonly deck: DeckId };
+  | { readonly t: 'replace'; readonly trip: Trip };
 
 /** Presses are ignored this long after an action, so that a double tap is only one. */
 export const PAUSE_MS = 300;
@@ -75,7 +75,8 @@ export const PAUSE_MS = 300;
 export const SOLD_PAUSE_MS = 600;
 /**
  * Longest when the shop or the result has just come: its buttons lie where `Play` was, and one tap
- * too many would leave the screen before it was seen.
+ * too many would leave the screen before it was seen. The same on the way back to the start page,
+ * where a deck lies under the finger.
  */
 export const NEW_PAUSE_MS = 700;
 /** The cheer for the target keeps this distance to the hit, or their noise would be heard doubled. */
@@ -198,9 +199,15 @@ export class PokerComponent {
   protected readonly live = signal('');
   protected readonly locked = signal(false);
   protected readonly dialog = signal<Dialog | null>(null);
-  protected readonly dealing = signal<DeckId | null>(null);
-  protected readonly offline = signal(false);
+  protected readonly dealing = signal<Trip | null>(null);
+  protected readonly offline = signal<Trip | null>(null);
   protected readonly blocked = signal(false);
+
+  /** Whether the open run is a scored one, and of which day, for the question before it is lost. */
+  protected readonly openDay = computed(() => {
+    const day = this.poker.open()?.day;
+    return day && day !== this.poker.today() ? 'older' : day !== undefined;
+  });
 
   protected readonly view = computed(() => this.frozen() ?? this.poker.run());
   protected readonly screen = computed<Screen>(() => {
@@ -419,18 +426,18 @@ export class PokerComponent {
 
   /* ------------------------------------------------------------- the start page */
 
-  protected start(deck: DeckId): void {
+  protected start(trip: Trip): void {
     if (this.dealing()) return;
-    if (this.poker.open()) this.dialog.set({ t: 'replace', deck });
-    else void this.deal(deck);
+    if (this.poker.open()) this.dialog.set({ t: 'replace', trip });
+    else void this.deal(trip);
   }
 
-  protected async deal(deck: DeckId): Promise<void> {
+  protected async deal(trip: Trip): Promise<void> {
     this.dialog.set(null);
-    this.offline.set(false);
+    this.offline.set(null);
     this.blocked.set(false);
-    this.dealing.set(deck);
-    const result = await this.poker.start(deck);
+    this.dealing.set(trip);
+    const result = await (trip === 'daily' ? this.poker.startDaily() : this.poker.start(trip));
     this.dealing.set(null);
     if (result === 'started') {
       this.sfx.play('select');
@@ -438,8 +445,8 @@ export class PokerComponent {
     }
     this.inRun.set(false);
     if (result === 'offline') {
-      this.offline.set(true);
-      this.wanted.set(`[data-deck="${deck}"]`);
+      this.offline.set(trip);
+      this.wanted.set(trip === 'daily' ? 'pv-poker-daily .btn' : `[data-deck="${trip}"]`);
     } else {
       this.blocked.set(true);
       this.wanted.set('.note p');
@@ -460,7 +467,7 @@ export class PokerComponent {
   protected async resume(): Promise<void> {
     if (this.dealing()) return;
     this.dialog.set(null);
-    this.offline.set(false);
+    this.offline.set(null);
     this.blocked.set(false);
     if (await this.poker.resume()) this.enter();
   }
@@ -481,9 +488,11 @@ export class PokerComponent {
     return HEADING[phase === 'play' ? 'table' : phase === 'shop' ? 'shop' : 'result'];
   }
 
+  /** A free run with the same deck. The one of the day may be a deck that is not open yet. */
   protected again(): void {
     const deck = this.poker.state()?.deckId;
-    if (deck && !this.dealing()) void this.deal(deck);
+    if (!deck || this.dealing() || !openDecks(this.poker.meta().rounds).includes(deck)) return;
+    void this.deal(deck);
   }
 
   protected home(): void {
@@ -491,6 +500,9 @@ export class PokerComponent {
     this.untold.set(false);
     this.inRun.set(false);
     this.wanted.set(HEADING.start);
+    this.locked.set(true);
+    this.isUnseen = true;
+    this.pause(NEW_PAUSE_MS);
   }
 
   /** Try again to get the cards of the open run. The pressed button is gone meanwhile. */
@@ -617,7 +629,7 @@ export class PokerComponent {
     const yes = await this.confirm.ask({
       title: 'Give up this run?',
       text: asked.day
-        ? 'Your daily run ends here and earns no coins.'
+        ? 'Your Daily Dex Poker ends here and earns no coins.'
         : 'It ends here. Rounds won still count.',
       confirm: 'Give up',
       danger: true,
@@ -733,7 +745,7 @@ export class PokerComponent {
     if (state.phase === 'end') {
       this.wanted.set(HEADING.result);
       const points = action.t === 'play' ? this.words.points(state.last?.points ?? 0) : '';
-      const words = [points, this.words.ending(state)].filter(Boolean).join(' ');
+      const words = [points, this.outcome(state)].filter(Boolean).join(' ');
       return this.say(this.withHint(words));
     }
     switch (action.t) {
@@ -779,9 +791,22 @@ export class PokerComponent {
     const run = this.poker.run();
     if (!run) return '';
     const { state, seed } = run;
-    if (state.phase === 'end') return this.words.ending(state);
+    if (state.phase === 'end') return this.outcome(state);
     if (state.phase === 'play') return this.words.standing(state, seed);
     return `${this.words.paid(this.poker.paid())} ${this.words.money(state.money)}`;
+  }
+
+  /** How a run ended, what it was worth and what it has opened. */
+  private outcome(state: PokerState): string {
+    const { decks, charms } = this.poker.news();
+    const isDaily = this.poker.run()?.day !== undefined;
+    return [
+      this.words.ending(state),
+      isDaily ? this.words.coins(state, this.poker.payout()) : '',
+      this.words.opened(decks, charms),
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   /** The hint of the new screen is heard with what is said about it. */

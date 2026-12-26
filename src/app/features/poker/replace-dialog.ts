@@ -4,7 +4,11 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { PokerDialogComponent } from './dialog';
 
-/** Input: `daily` = the open run is one with a day. Outputs: `resume`, `replace`, `closed`. */
+/**
+ * Input: `daily` = the open run is the scored one of a day, `'older'` when that is not today: the
+ * run of today is another one then, and may be the very one that was just asked for. Outputs: `resume`,
+ * `replace`, `closed`.
+ */
 @Component({
   selector: 'pv-poker-replace',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,14 +37,21 @@ import { PokerDialogComponent } from './dialog';
 export class PokerReplaceComponent {
   private readonly i18n = inject(I18nService);
 
-  readonly daily = input.required<boolean>();
+  readonly daily = input.required<boolean | 'older'>();
   readonly resume = output<void>();
   readonly replace = output<void>();
   readonly closed = output<void>();
 
-  protected readonly text = computed(() =>
-    this.daily()
-      ? this.i18n.t('Your daily run ends here and earns no coins.')
-      : this.i18n.t('The open one ends here. Rounds won still count.'),
-  );
+  protected readonly text = computed(() => {
+    switch (this.daily()) {
+      case 'older':
+        return this.i18n.t(
+          'Your Daily Dex Poker from an earlier day ends here and earns no coins.',
+        );
+      case true:
+        return this.i18n.t('Your Daily Dex Poker ends here and earns no coins.');
+      default:
+        return this.i18n.t('The open one ends here. Rounds won still count.');
+    }
+  });
 }

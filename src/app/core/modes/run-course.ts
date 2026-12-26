@@ -10,19 +10,15 @@ import type { ModeId } from '../../game/modes/mode-ids';
 import { step, type Session } from '../../game/run/session';
 import type { SeededRng } from '../utils/rng';
 import { ModesStore } from './modes.store';
+import type { Payout } from './payout';
+
+export type { Payout } from './payout';
 
 /**
  * 'offline' = data is missing: nothing was booked or replaced. 'blocked' = not booked or not saved,
  * or another tab has moved on, so ask the player again.
  */
 export type StartResult = 'started' | 'offline' | 'blocked';
-
-/** Coins of a run just settled: `granted` is less than `due` when the daily cap cut it. */
-export interface Payout {
-  readonly day: string;
-  readonly granted: number;
-  readonly due: number;
-}
 
 export interface CourseNotice {
   /** Grows with every notice, so the same one can be announced again. */
@@ -49,7 +45,8 @@ export interface CourseRules<S extends { readonly rev: number }, A> {
   isOver(state: S): boolean;
   /**
    * Record a finished run and pay a daily one. Runs under the lock and may run again at any time,
-   * so it checks first what is already recorded. Null = nothing paid now.
+   * so it checks first what is already recorded. Null = nothing paid now. An `unsaved` payout =
+   * neither paid nor recorded, so the run keeps the slot until settling it again works.
    */
   settle(run: Session<S>): Payout | null;
   /**
@@ -141,6 +138,7 @@ export class RunCourse<S extends { readonly rev: number }, A> {
       // A finished run that cannot be settled now would be lost.
       if (!this.rules.ready()) return 'offline';
       const done = await this.settleOld();
+      if (this.owes()) return 'blocked';
       const open = this.unrecorded(done);
       if (open && this.outdated(asked, open)) return 'blocked';
       return this.replace(open, session);
@@ -231,14 +229,16 @@ export class RunCourse<S extends { readonly rev: number }, A> {
     const session = await build(today);
     if (!session || !rules.ready()) return 'offline';
     const done = await this.settleOld();
+    if (this.owes()) return 'blocked';
     // Waiting can take a while: the day may be over, or another tab may have started its run.
     if (dailyKey() !== today) return this.book(build, asked);
     if (this.adopt(today)) return 'started';
 
     const old = this.stored();
     // Before booking, because only the booked day takes a result.
-    if (old?.day && !rules.isOver(old.state)) this.close(old, done);
-    else {
+    if (old?.day && !rules.isOver(old.state)) {
+      if (!this.close(old, done)) return 'blocked';
+    } else {
       const free = this.unrecorded(done);
       if (free && this.outdated(asked, free)) return 'blocked';
     }
@@ -280,6 +280,12 @@ export class RunCourse<S extends { readonly rev: number }, A> {
     return old.seed;
   }
 
+  /** The finished run of the slot could not be paid, because the browser refused to save it. */
+  private owes(): boolean {
+    const payout = this._payout();
+    return payout?.unsaved === true && payout.day === this.stored()?.day;
+  }
+
   /** The run of the slot that a start may not simply overwrite: all but the one just settled. */
   private unrecorded(done: string | null): Session<S> | null {
     const stored = this.stored();
@@ -295,7 +301,9 @@ export class RunCourse<S extends { readonly rev: number }, A> {
 
   /**
    * Save the new run over the old one, and only then give up an open one. The slot is the only place
-   * that has what the old one brought until it is sealed, so without that it comes back.
+   * that has what the old one brought until it is sealed, so without that it comes back. A tab that
+   * dies exactly between the two writes loses it; the other order would lose it to every refused
+   * save, which happens far more often.
    */
   private replace(open: Session<S> | null, session: Session<S>): StartResult {
     if (!this.store.saveRun(session)) return 'blocked';
@@ -308,11 +316,15 @@ export class RunCourse<S extends { readonly rev: number }, A> {
     return 'started';
   }
 
-  /** Close an unfinished older day; one that is `done` is recorded already. */
-  private close(run: Session<S>, done: string | null): void {
-    if (run.seed !== done) this.rules.seal(run);
+  /**
+   * Close an unfinished older day; one that is `done` is recorded already. False = what it brought
+   * cannot be recorded now. Then it keeps the slot, which is the only place that still has it.
+   */
+  private close(run: Session<S>, done: string | null): boolean {
+    if (run.seed !== done && this.rules.seal(run) === false) return false;
     this.store.clearRun(this.rules.mode);
     this._run.set(null);
+    return true;
   }
 
   /** Record a finished run and pay it, exactly once. Safe to call again at any time. */
@@ -324,8 +336,8 @@ export class RunCourse<S extends { readonly rev: number }, A> {
       const stored = this.stored();
       if (stored && stored.seed !== run.seed) return;
       const payout = rules.settle(run);
-      // Null must not take away what is already shown.
-      if (payout) this._payout.set(payout);
+      // Null must not take away what is already shown, unless that was still waiting to be paid.
+      if (payout || this._payout()?.unsaved) this._payout.set(payout);
     };
     const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
     if (!locks) return pay();

@@ -8,6 +8,7 @@ import type { IconName } from '../../core/ui/icon/icons.data';
 import {
   RPG_SAVE_KEYS,
   DAYBOOK_KEYS,
+  POKER_KEYS,
   SAFARI_KEYS,
   adventureResume,
   battleDaily,
@@ -15,6 +16,8 @@ import {
   daybookResume,
   odysseyDaily,
   odysseyResume,
+  pokerDaily,
+  pokerResume,
   safariDaily,
   safariResume,
   spireDaily,
@@ -112,6 +115,14 @@ const ENTRIES: readonly ModeEntry[] = [
     keys: SAFARI_KEYS,
     today: { title: 'Daily Safari', read: safariDaily },
     resume: safariResume,
+  },
+  {
+    path: '/poker',
+    text: 'Play cards that belong together and beat 15 rounds.',
+    accent: 'var(--type-psychic)',
+    keys: POKER_KEYS,
+    today: { title: 'Daily Dex Poker', read: pokerDaily },
+    resume: pokerResume,
   },
   {
     path: '/showdown',

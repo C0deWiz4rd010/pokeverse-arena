@@ -4,7 +4,12 @@
       <pv-icon class="cup" name="trophy" />
     }
     <h2 tabindex="-1">{{ words.ending(state()) }}</h2>
-    <p class="deck">{{ 'Deck {0}' | t: [words.deck(state().deckId)] }}</p>
+    <p class="deck">
+      @if (isDaily()) {
+        {{ 'Daily Dex Poker' | t }} ·
+      }
+      {{ 'Deck {0}' | t: [words.deck(state().deckId)] }}
+    </p>
     <ol class="rounds" [attr.aria-label]="'Rounds won' | t">
       @for (round of rounds(); track round.n) {
         <li [class.done]="round.won" [class.boss]="round.boss">
@@ -21,6 +26,10 @@
         </li>
       }
     </ol>
+    <pv-payout-line [payout]="poker.payout()" />
+    @if (unpaid(); as why) {
+      <p>{{ why }}</p>
+    }
     @if (lostTo(); as boss) {
       <p class="boss-line">
         <pv-icon name="crown" />
@@ -92,11 +101,13 @@
     </section>
   }
 
-  <button class="btn btn-primary again" type="button" (click)="again.emit()">
-    <pv-icon name="refresh-cw" /> {{ 'Again with {0}' | t: [words.deck(state().deckId)] }}
-  </button>
+  @if (canRepeat()) {
+    <button class="btn btn-primary again" type="button" (click)="again.emit()">
+      <pv-icon name="refresh-cw" /> {{ 'Again with {0}' | t: [words.deck(state().deckId)] }}
+    </button>
+  }
   <div class="actions">
-    <button class="btn" type="button" (click)="back.emit()">
+    <button class="btn" type="button" [class.btn-primary]="!canRepeat()" (click)="back.emit()">
       {{ 'Another deck' | t }}
     </button>
     <a class="btn" routerLink="/play">{{ 'All modes' | t }}</a>

@@ -1,0 +1,153 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: grid;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+section {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  grid-template-areas:
+    'fan title'
+    'fan facts'
+    'state state';
+  align-content: start;
+  column-gap: var(--space-3);
+  padding: var(--space-3);
+  border-left: 5px solid var(--accent-3);
+}
+
+p,
+h2 {
+  margin: 0;
+}
+
+/* The three cards of the deck, smaller than on its tile. */
+.fan {
+  display: flex;
+  grid-area: fan;
+  align-items: center;
+  justify-content: center;
+  height: 4.5rem;
+}
+.mini {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 3.4rem;
+  margin-inline: -0.45rem;
+  overflow: hidden;
+  border: 2px solid var(--accent-3);
+  border-radius: 7px;
+  background: linear-gradient(165deg, #3b2f63, #100e24);
+
+  &:first-child {
+    transform: rotate(-8deg) translateY(3px);
+  }
+  &:nth-child(2) {
+    z-index: 1;
+  }
+  &:last-child {
+    transform: rotate(8deg) translateY(3px);
+  }
+  img {
+    width: 3.25rem;
+    max-width: none;
+    height: 3.25rem;
+    image-rendering: pixelated;
+  }
+}
+
+h2 {
+  grid-area: title;
+  align-self: end;
+  /* "Abenddämmerung" fits beside the cards on a screen of 320 px. */
+  font-size: min(var(--fs-xl), 6.2cqi);
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+
+small {
+  display: block;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  grid-area: facts;
+  gap: 0 var(--space-3);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+  }
+}
+
+.state {
+  display: grid;
+  grid-area: state;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: var(--fs-sm);
+
+  .btn {
+    min-height: 3rem;
+    /* The page scrolls to the focus: not under the header or the navigation, as in start.scss. */
+    scroll-margin-block: calc(var(--header-h) + 1rem) calc(var(--nav-h) + 1.5rem);
+  }
+}
+
+.most {
+  font-weight: 700;
+}
+
+.done,
+.lost {
+  display: flex;
+  align-items: start;
+  gap: 0.4em;
+  font-weight: 700;
+
+  pv-icon {
+    flex: none;
+    margin-top: 0.15em;
+  }
+}
+.done pv-icon {
+  color: var(--success);
+}
+.lost {
+  color: var(--accent-3);
+}
+
+/* The words need the room: beside the decks, where a tile shows the cards too, or with big text. */
+@mixin words-only {
+  section {
+    grid-template-areas:
+      'title title'
+      'facts facts'
+      'state state';
+  }
+  h2 {
+    font-size: min(var(--fs-xl), 9cqi);
+  }
+  .fan {
+    display: none;
+  }
+}
+@include short {
+  @include words-only;
+}
+@container (max-width: 14rem) {
+  @include words-only;
+}

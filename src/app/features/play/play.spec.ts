@@ -8,6 +8,7 @@ import { appStore } from '../../core/storage/envelope-store';
 import { EMPTY_JOURNAL, JOURNAL_KEY, type DayStat } from '../../game/progress/journal';
 import { weekDays, weekKey, weekTasks } from '../../game/progress/week';
 import { STAMPS_KEY } from '../../game/progress/stamps';
+import { startPoker } from '../../game/modes/poker/reduce';
 import { sanitizeSave } from '../../game/rpg/save';
 import { parseOdysseyRun, parseSpireRun } from '../../game/run/run-snapshot';
 import { MODE_CARDS } from './mode-cards';
@@ -18,6 +19,8 @@ import {
   battleDaily,
   odysseyDaily,
   odysseyResume,
+  pokerDaily,
+  pokerResume,
   safariDaily,
   safariResume,
   spireDaily,
@@ -63,9 +66,9 @@ const dailyRecord = {
 describe('mode status', () => {
   it('shows everything open on an empty profile', () => {
     const ctx = context({});
-    for (const read of [battleDaily, spireDaily, odysseyDaily, safariDaily])
+    for (const read of [battleDaily, spireDaily, odysseyDaily, safariDaily, pokerDaily])
       expect(read(ctx)).toEqual({ state: 'open', result: null, streak: 0, best: null });
-    for (const read of [spireResume, odysseyResume, tournamentResume, adventureResume])
+    for (const read of [spireResume, odysseyResume, tournamentResume, adventureResume, pokerResume])
       expect(read(ctx)).toEqual([]);
   });
 
@@ -81,10 +84,12 @@ describe('mode status', () => {
       'rpg:save': { name: 'Red' },
       'modes:safari:daily': { key: 'today', result: -1 },
       'modes:safari:run': { mode: 'safari', day: DAY },
+      'modes:poker:daily': { key: 'today', result: -1 },
+      'modes:poker:run': { mode: 'poker', day: DAY },
     });
-    for (const read of [battleDaily, spireDaily, odysseyDaily, safariDaily])
+    for (const read of [battleDaily, spireDaily, odysseyDaily, safariDaily, pokerDaily])
       expect(read(ctx).state).toBe('open');
-    for (const read of [spireResume, odysseyResume, tournamentResume, adventureResume])
+    for (const read of [spireResume, odysseyResume, tournamentResume, adventureResume, pokerResume])
       expect(read(ctx)).toEqual([]);
   });
 
@@ -229,6 +234,56 @@ describe('mode status', () => {
     expect(safariResume(next)).toHaveLength(1);
   });
 
+  it('names an open Dex Poker and forgets it once it is over or recorded', () => {
+    const state = startPoker('poker:free:a', 'tide', 1, 0);
+    const run = { v: 1, mode: 'poker', seed: 'poker:free:a', rng: 1, state };
+    const rows = (data: object) => pokerResume(context({ ...data }));
+    const detail = { text: 'Deck {0} · Round {1} of 15', params: ['Tide', 1], translate: [0] };
+    expect(rows({ 'modes:poker:run': run })).toEqual([{ id: 'modes:poker:run', detail }]);
+    // From the shop it goes on with the next round.
+    const shop = { ...run, state: { ...state, phase: 'shop', cleared: 1 } };
+    expect(rows({ 'modes:poker:run': shop })[0]!.detail.params).toEqual(['Tide', 2]);
+    const over = { ...run, state: { ...state, phase: 'end' } };
+    expect(rows({ 'modes:poker:run': over })).toEqual([]);
+    const meta = { settled: run.seed };
+    expect(rows({ 'modes:poker:run': run, 'modes:poker:meta': meta })).toEqual([]);
+  });
+
+  it('tells where the Daily Dex Poker stands', () => {
+    const seed = `poker:${DAY}`;
+    const run = {
+      v: 1,
+      mode: 'poker',
+      seed,
+      rng: 1,
+      day: DAY,
+      state: startPoker(seed, 'sky', 1, 0),
+    };
+    const at = (data: object) => context({ 'modes:poker:daily': dailyRecord, ...data });
+    const running = at({ 'modes:poker:run': run });
+    expect(pokerDaily(running)).toMatchObject({
+      state: 'running',
+      result: { text: 'Round {0} of 15', params: [1] },
+      streak: 2,
+    });
+    expect(pokerResume(running)).toMatchObject([{ title: { text: 'Daily Dex Poker' } }]);
+    // Booked, but its run got lost: the page builds it again.
+    expect(pokerDaily(at({}))).toMatchObject({ state: 'open', result: null });
+    const done = { ...dailyRecord, finished: true, result: 11, best: 13 };
+    expect(pokerDaily(at({ 'modes:poker:daily': done }))).toMatchObject({
+      state: 'done',
+      result: { text: '{0} of 15 rounds won', params: [11] },
+      best: { text: 'Most rounds won {0}', params: [13] },
+    });
+    // The run of yesterday can be continued, but today has its own.
+    const next = at({
+      'modes:poker:daily': { ...dailyRecord, key: '2026-12-22' },
+      'modes:poker:run': { ...run, day: '2026-12-22' },
+    });
+    expect(pokerDaily(next)).toMatchObject({ state: 'open', streak: 2 });
+    expect(pokerResume(next)).toHaveLength(1);
+  });
+
   it("reports today's outbreak and board progress only", () => {
     const save = {
       name: 'Red',
@@ -344,7 +399,7 @@ describe('PlayComponent', () => {
       'All modes',
     ]);
     expect(el.textContent).toContain('New in 2 h 30 min');
-    expect(el.textContent).toContain('0 of 5 done');
+    expect(el.textContent).toContain('0 of 6 done');
     expect(el.textContent).toContain('0 of 7 done');
     expect(el.textContent).toContain('Nothing unfinished.');
     expect(localStorage.length).toBe(0);
@@ -364,6 +419,20 @@ describe('PlayComponent', () => {
     const today = el.querySelector('a.today[href="/safari"]')!;
     expect(today.classList).toContain('is-open');
     expect(today.querySelector('h3')!.textContent).toBe('Daily Safari');
+  });
+
+  it('shows Dex Poker as a mode, as a run of the day and as one to continue', async () => {
+    const state = startPoker('poker:free:a', 'tide', 1, 0);
+    const data = { v: 1, mode: 'poker', seed: 'poker:free:a', rng: 1, state };
+    localStorage.setItem('pv:modes:poker:run', JSON.stringify({ v: 1, data }));
+    const { el } = await create();
+    const row = el.querySelector<HTMLAnchorElement>('a.run')!;
+    expect(row.getAttribute('href')).toBe('/poker');
+    expect(row.textContent).toContain('Deck Tide · Round 1 of 15');
+    expect(el.querySelector('a.mode[href="/poker"]')).not.toBeNull();
+    const today = el.querySelector('a.today[href="/poker"]')!;
+    expect(today.classList).toContain('is-open');
+    expect(today.querySelector('h3')!.textContent).toBe('Daily Dex Poker');
   });
 
   it('starts the daily fight only from an open card', async () => {
@@ -476,11 +545,11 @@ describe('PlayComponent', () => {
     const record = { lastKey: DAY, lastWonKey: DAY, streak: 1, best: 1, wins: 1, plays: 1 };
     localStorage.setItem('pv:daily:record', JSON.stringify({ v: 1, data: record }));
     const { fixture, el } = await create();
-    expect(el.textContent).toContain('1 of 5 done');
+    expect(el.textContent).toContain('1 of 6 done');
     vi.setSystemTime(new Date('2026-12-24T00:05:00Z'));
     window.dispatchEvent(new Event('focus'));
     await fixture.whenStable();
-    expect(el.textContent).toContain('0 of 5 done');
+    expect(el.textContent).toContain('0 of 6 done');
     expect(el.textContent).toContain('New in 23 h 55 min');
   });
 });

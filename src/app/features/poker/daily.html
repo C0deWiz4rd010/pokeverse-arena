@@ -1,0 +1,84 @@
+<section class="glass" aria-labelledby="poker-daily">
+  <span class="fan" aria-hidden="true">
+    @for (sprite of sprites(); track sprite) {
+      <span class="mini"><img [src]="sprite" alt="" width="96" height="96" /></span>
+    }
+  </span>
+  <h2 id="poker-daily">
+    <small>{{ 'Daily Dex Poker' | t }}</small> {{ 'Deck {0}' | t: [words.deck(daily().deckId)] }}
+  </h2>
+  <p class="facts">
+    <span><pv-icon name="flame" /> {{ 'Streak {0}' | t: [daily().streak] }}</span>
+    <span>
+      <pv-icon name="moon" />
+      @if (left().hours) {
+        {{ 'New in {0} h {1} min' | t: [left().hours, left().minutes] }}
+      } @else {
+        {{ 'New in {0} min' | t: [left().minutes] }}
+      }
+    </span>
+  </p>
+
+  <div class="state">
+    @switch (daily().state) {
+      @case ('done') {
+        <p class="done">
+          <pv-icon name="check" />
+          <span>{{ '{0} of 15 rounds won' | t: [daily().rounds] }}</span>
+        </p>
+        @if (daily().run) {
+          <button class="btn" type="button" [disabled]="waiting()" (click)="resume.emit()">
+            {{ 'Show the result' | t }}
+          </button>
+        }
+      }
+      @case ('running') {
+        @if (daily().run; as run) {
+          <p>
+            @if (run.state.phase === 'shop') {
+              {{ 'Shop after round {0}' | t: [run.state.round] }}
+            } @else {
+              {{ 'Round {0} of 15' | t: [run.state.round] }}
+            }
+          </p>
+        }
+        <button
+          class="btn btn-primary"
+          type="button"
+          [disabled]="waiting()"
+          (click)="resume.emit()"
+        >
+          {{ 'Resume' | t }} <pv-icon name="arrow-right" />
+        </button>
+      }
+      @default {
+        <p><pv-icon name="crown" /> {{ 'Final boss: {0}' | t: [boss()] }}</p>
+        <p>{{ '30 coins from 5 rounds, 60 from 10, 100 for all 15. You have one try.' | t }}</p>
+        <p class="most">
+          @if (poker.coinsLeft(); as most) {
+            {{ most | tn: 'Up to {0} coin today' : 'Up to {0} coins today' }}
+          } @else {
+            {{ 'Daily coin limit reached.' | t }}
+          }
+        </p>
+        @if (isShared()) {
+          <p>{{ 'All modes together pay {0} coins a day.' | t: [cap] }}</p>
+        }
+        @if (offline()) {
+          <p class="lost" role="alert">
+            <pv-icon name="triangle-alert" />
+            <span>{{ 'The cards need the internet once.' | t }}</span>
+          </p>
+        }
+        <button
+          class="btn btn-primary"
+          type="button"
+          [attr.aria-busy]="dealing() || null"
+          (click)="go.emit()"
+        >
+          {{ (dealing() ? 'Dealing…' : 'Start the Daily Dex Poker') | t }}
+        </button>
+      }
+    }
+  </div>
+</section>

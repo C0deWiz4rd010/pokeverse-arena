@@ -1,13 +1,14 @@
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { MODE_IDS, type ModeId } from '../../game/modes/mode-ids';
 import {
+  DAILY_COIN_CAP,
   EMPTY_LEDGER,
   MODES_COINS_KEY,
   asLedger,
   award,
   milestone,
   type CoinLedger,
-  type Payout,
+  type Payout as Award,
 } from '../../game/modes/rewards';
 import { dailyKey } from '../../game/daily/daily';
 import {
@@ -21,6 +22,7 @@ import {
 import { parseSession, type Session } from '../../game/run/session';
 import { isRecord, type Guard } from '../storage/guards';
 import { SaveService } from '../storage/save.service';
+import type { Payout } from './payout';
 
 type Slot = 'run' | 'meta' | 'daily';
 const SLOTS: readonly Slot[] = ['run', 'meta', 'daily'];
@@ -139,21 +141,66 @@ export class ModesStore {
     return written && !record.finished;
   }
 
+  /** Nothing can be earned for `day` any more: it is finished, or a later one is booked. */
+  isDayOver(mode: ModeId, day: string): boolean {
+    const { key, finished } = this.daily(mode);
+    return key !== null && (key > day || (key === day && finished));
+  }
+
+  /**
+   * Finish `day` with its result and pay `due` coins for it. The day comes first, so a tab that dies
+   * in between can lose the coins but never pays twice. When the browser refuses one of the two, the
+   * day stays open and the payout is `unsaved`: the run may not count as recorded then, and is
+   * settled again later. Null = the day was over before.
+   */
+  payDaily(mode: ModeId, day: string, result: number, due: number): Payout | null {
+    const before = this.daily(mode);
+    const unsaved: Payout = { day, due, granted: 0, unsaved: true };
+    if (!this.finishDaily(mode, result, day)) return this.isDayOver(mode, day) ? null : unsaved;
+    const granted = this.pay((ledger) => award(ledger, due, dailyKey()));
+    if (granted !== null) return { day, due, granted };
+    this.save.write(keyOf(mode, 'daily'), before);
+    return unsaved;
+  }
+
+  /**
+   * Give up the open run of `day`, or a free one without a day: its result closes the day, unpaid,
+   * and `record` notes what else it leaves (false = the browser refused). Both or neither: a run that
+   * stays has to be paid at its end, and one that goes may not leave its day open for a second try.
+   * False = neither, so the run must stay.
+   */
+  sealDaily(mode: ModeId, day: string | undefined, result: number, record: () => boolean): boolean {
+    if (day === undefined) return record();
+    const before = this.daily(mode);
+    const isFirst = this.finishDaily(mode, result, day);
+    if (!this.isDayOver(mode, day)) return false;
+    if (record()) return true;
+    if (isFirst) this.save.write(keyOf(mode, 'daily'), before);
+    return false;
+  }
+
   /** Pay a daily reward; returns the coins actually granted under the daily cap. */
   award(mode: ModeId, amount: number): number {
     // `mode` names the payer for callers and specs; the cap is shared by all of them.
     void mode;
-    return this.pay((ledger) => award(ledger, amount, dailyKey()));
+    return this.pay((ledger) => award(ledger, amount, dailyKey())) ?? 0;
+  }
+
+  /** Coins that all modes together can still pay today. */
+  coinsLeft(): number {
+    return award(this.ledger(), DAILY_COIN_CAP, dailyKey()).granted;
   }
 
   /** Pay a one-time milestone (ids are global, so prefix them with the mode). */
   milestone(id: string, amount: number): number {
-    return this.pay((ledger) => milestone(ledger, id, amount, dailyKey()));
+    return this.pay((ledger) => milestone(ledger, id, amount, dailyKey())) ?? 0;
   }
 
-  private pay(payout: (ledger: CoinLedger) => Payout): number {
+  /** The coins granted, 0 when the cap is reached; null = the browser refused to save them. */
+  private pay(payout: (ledger: CoinLedger) => Award): number | null {
     const { ledger, granted } = payout(this.ledger());
-    if (!granted || !this.save.write(MODES_COINS_KEY, ledger)) return 0;
+    if (!granted) return 0;
+    if (!this.save.write(MODES_COINS_KEY, ledger)) return null;
     this._coins.set(ledger.total);
     return granted;
   }

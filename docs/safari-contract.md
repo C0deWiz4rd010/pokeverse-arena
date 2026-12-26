@@ -247,7 +247,7 @@ Header 64 + its margins 19 + page padding 10 + tab bar 74 leave **473 px**; the 
 - The scare sentence stays short; the camp screen and "How it works" name the 2 lost steps and what bait costs.
 
 **Settled in E2-4a:**
-- **Order of paying:** guard, `finishDaily`, `award`, diary, then the mark `settled`. If the browser refuses to save the finished day, the run stays unrecorded and is paid later; if only the living dex is refused, the coins are paid and the mark waits.
+- **Order of paying:** guard, `finishDaily`, `award`, diary, then the mark `settled`. If the browser refuses to save the finished day, the run stays unrecorded and is paid later; if only the living dex is refused, the coins are paid and the mark waits. **From E3-4a on** (`ModesStore.payDaily`): refused coins reopen the day and leave the run unrecorded too, so it is paid later; a day is given up completely or not at all (`sealDaily`).
 - **A run whose day record is lost or damaged books its day again** (`ModesStore.rebookDaily`), so it is paid and gives no second try. It never touches the same day or a later one. Poker and the Hatchery need the same call.
 - **A recorded run is over,** also when its slot still shows it from before the end.
 - A daily run given up keeps its safe points as the result of the day, without coins and without a diary entry. One left open over midnight can be finished and is paid until the next daily run starts.

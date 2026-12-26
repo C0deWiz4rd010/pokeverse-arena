@@ -1,13 +1,15 @@
 /**
  * Plays Dex Poker through its buttons: a deck, a swap, the best hand until the round is won, a shop
- * with a card, an evolution and a release, a reload, the first boss, and giving up. e2e-flows can
- * run it as a test once the mode is linked; e2e-axe and i18n-scan can look at every screen on the
- * way, because opening the route shows only the first one.
+ * with a card, an evolution and a release, a reload, the first boss, and giving up. Then the Daily
+ * Dex Poker with its coins. e2e-flows runs it as a test; e2e-axe and i18n-scan look at every screen
+ * on the way, because opening the route shows only the first one.
  * Needs a browser context without a Dex Poker save. The luck of a run is new every time, so the
  * walk reads the saved run instead of expecting a certain one. All data is part of the app.
  */
 const RUN_KEY = 'pv:modes:poker:run';
 const META_KEY = 'pv:modes:poker:meta';
+const DAILY_KEY = 'pv:modes:poker:daily';
+const COINS_KEY = 'pv:modes:coins';
 /** The round of the first boss. */
 const FIRST_BOSS = 3;
 /** Whoever always plays the best hand loses before the first boss in fewer than 1 of 100 runs. */
@@ -126,6 +128,58 @@ async function comeBack(page, check) {
   expect(JSON.stringify(again) === JSON.stringify(state), 'the reload changed the run');
 }
 
+/** Rounds that are put into the save of the daily run, and the coins they have to bring. */
+const DAILY = { rounds: 10, coins: 60 };
+
+/**
+ * The daily run: started and played by its buttons, left with a reload, and lost in round 11. The
+ * rounds between are written into the save, because playing them takes minutes and is luck.
+ */
+async function walkDaily(page, check) {
+  const card = page.locator('pv-poker-daily');
+  // The start page ignores presses for a moment: the button before it lay in the same place.
+  await page.locator('pv-poker:not([data-locked])').waitFor(SLOW);
+  await card.locator('.btn-primary').click(SLOW);
+  await page.locator('pv-poker-table').waitFor(SLOW);
+  const { stake, deckId } = await savedState(page);
+  expect(stake === 1, 'the daily run is not at stake 1');
+  // A single card never wins the round, whatever this day deals; the best hand might.
+  await page.locator('[data-card="1"]').click(SLOW);
+  await act(page, '[data-key="p"]');
+
+  const round = DAILY.rounds + 1;
+  await page.evaluate(
+    ([key, over]) => {
+      const save = JSON.parse(localStorage.getItem(key));
+      Object.assign(save.data.state, over);
+      localStorage.setItem(key, JSON.stringify(save));
+    },
+    [RUN_KEY, { round, cleared: DAILY.rounds, eggs: DAILY.rounds, hands: 1, score: 0 }],
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await card.getByText(String(round)).waitFor(SLOW);
+  expect(!(await page.locator('pv-poker-start .open').count()), 'the daily run has two cards');
+  await check('start with an open daily run');
+  await card.locator('.btn-primary').click(SLOW);
+  await page.locator('pv-poker-table').waitFor(SLOW);
+  await page.locator('[data-card="1"]').click(SLOW);
+  const state = await act(page, '[data-key="p"]');
+  expect(state.phase === 'end', 'one card won round 11');
+  await page.locator('pv-poker-result pv-payout-line .coins').waitFor(SLOW);
+  await check('result of the daily run');
+
+  const [run, meta] = [await stored(page, RUN_KEY), await stored(page, META_KEY)];
+  const [record, coins] = [await stored(page, DAILY_KEY), await stored(page, COINS_KEY)];
+  expect(record?.finished && record.key === run.day, 'the day is not finished');
+  expect(record.result === DAILY.rounds, `the day has ${record.result} rounds`);
+  expect(coins?.total === DAILY.coins, `the daily run paid ${coins?.total} coins`);
+  expect(meta.settled === run.seed, 'the daily run was not recorded');
+  await page.locator('pv-poker-result .actions button').click(SLOW);
+  await card.locator('.done').waitFor(SLOW);
+  await check('start with a finished daily run');
+  return { deck: deckId, rounds: record.result, coins: coins.total };
+}
+
 /** `check(label)` is awaited on every screen. Throws when the run does not go as it should. */
 export async function walkPoker(page, base, check = async () => {}) {
   await page.goto(`${base}/#/poker`, { waitUntil: 'domcontentloaded' });
@@ -187,5 +241,6 @@ export async function walkPoker(page, base, check = async () => {}) {
   await page.locator('pv-poker-result .actions .btn').first().click();
   await page.locator('pv-poker-start .over').waitFor(SLOW);
   await check('start with a result');
-  return { runs: meta.runs, rounds: meta.rounds, best: meta.bestHand };
+  const daily = await walkDaily(page, check);
+  return { runs: meta.runs, rounds: meta.rounds, best: meta.bestHand, daily };
 }

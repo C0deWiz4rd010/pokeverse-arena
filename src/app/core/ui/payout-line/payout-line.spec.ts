@@ -21,6 +21,12 @@ describe('PayoutLineComponent', () => {
     expect(render(paid(0, 70)).lines).toEqual(['Daily coin limit reached.']);
   });
 
+  it('says that the browser refused to save them, and not that the limit is reached', () => {
+    const lines = ["Your browser can't save right now.", 'You get your coins once it works again.'];
+    expect(render({ ...paid(0, 70), unsaved: true }).lines).toEqual(lines);
+    expect(render({ ...paid(0, 0), unsaved: true }).lines).toEqual(lines.slice(0, 1));
+  });
+
   it('takes no room when there is nothing to say', () => {
     // `:host:empty` hides it, so not even a space may be left.
     for (const payout of [null, paid(0, 0)])

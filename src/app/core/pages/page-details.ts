@@ -168,6 +168,14 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
       accent: 'var(--type-grass)',
     },
   },
+  '/poker': {
+    keywords: 'dex poker cards deck hand combo charm boss card game',
+    home: {
+      title: 'Dex Poker',
+      text: 'Play Pokémon cards that share a color, type, shape or egg group, and beat 15 rounds.',
+      accent: 'var(--type-psychic)',
+    },
+  },
   '/profile': {
     keywords: 'trainer stats records',
     home: {

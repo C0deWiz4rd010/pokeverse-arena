@@ -146,6 +146,37 @@ describe('the daily Safari of the page', () => {
     expect(safari.meta()).toMatchObject({ settled: `safari:${DAY}`, runs: 0, stars: 0 });
   });
 
+  describe.each([
+    ['its points', SAFARI_META_KEY],
+    ['the end of its day', SAFARI_DAILY_KEY],
+  ])('while the browser refuses to save %s', (_, key) => {
+    it('the one of yesterday stays and is paid at its end', async () => {
+      saveDaily(DAY, camped(900));
+      at(`${NEXT}T09:00:00Z`);
+      const safari = await open();
+      const back = refuse(key);
+      expect(await safari.startDaily()).toBe('blocked');
+      back();
+      expect(booked()).toMatchObject({ key: DAY, finished: false });
+      expect(safari.overdue()).toBe(true);
+      const later = await open();
+      await later.dispatch({ t: 'end' });
+      expect(later.payout()).toEqual({ day: DAY, due: 70, granted: 70 });
+    });
+
+    it('a free run does not take the place of the one of today', async () => {
+      saveDaily(DAY, camped(900));
+      const safari = await open();
+      const back = refuse(key);
+      expect(await safari.start('johto')).toBe('blocked');
+      back();
+      expect(safari.daily().state).toBe('running');
+      await safari.dispatch({ t: 'end' });
+      expect(coins()).toBe(70);
+      expect(runs()).toBe(1);
+    });
+  });
+
   it('stays used when a free run replaces it, with its safe points and without coins', async () => {
     saveDaily(DAY, camped(500));
     const safari = await open();
@@ -188,16 +219,20 @@ describe('the daily Safari of the page', () => {
     expect(diary()).toEqual([[DAY, 'safari']]);
   });
 
-  it('is paid later when the browser refused to save that the day is over', async () => {
+  it.each([
+    ['that the day is over', SAFARI_DAILY_KEY],
+    ['the coins', MODES_COINS_KEY],
+  ])('is paid later when the browser refused to save %s', async (_, key) => {
     saveDaily(DAY, camped(900));
     const safari = await open();
-    const back = refuse(SAFARI_DAILY_KEY);
+    const back = refuse(key);
     await safari.dispatch({ t: 'end' });
+    expect(safari.payout()).toEqual({ day: DAY, due: 70, granted: 0, unsaved: true });
     expect(coins()).toBe(0);
     expect(runs()).toBe(0);
     back();
     await safari.load();
-    expect(safari.payout()).toMatchObject({ granted: 70 });
+    expect(safari.payout()).toEqual({ day: DAY, due: 70, granted: 70 });
     expect(runs()).toBe(1);
   });
 

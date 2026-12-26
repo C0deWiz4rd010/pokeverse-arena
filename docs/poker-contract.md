@@ -245,7 +245,7 @@ Title "Dex Poker" → "Dex-Poker". Group `adventure`, after Safari. Card on "Pla
 - **What a swap costs** stands in the rules, in the details and in the message after it, not in round 15, which pays no Marks.
 - **Every answer to a press scrolls into sight** above the bar; `walkPoker` fails if one is covered.
 - **Presses are ignored** for 300 ms after an action, 600 ms after selling a charm, so a slow double tap does not sell two. Selling asks no question.
-- **`seal` may return false** (shared `run-course.ts`): if the browser refuses to save the meta, the old run goes back into its slot and the start is blocked, so no won round is lost. Safari and Hatchery should use it too. Open for E3-4a: `close()` of an older daily run clears the slot even then.
+- **`seal` may return false** (shared `run-course.ts`): if the browser refuses to save the meta, the old run goes back into its slot and the start is blocked, so no won round is lost. Safari and Hatchery should use it too. `close()` of an older daily run respects it since E3-4a.
 - Already built here, finished in E3-3b: evolve, release, deck view, details, replacing a charm.
 
 **Settled in E3-3b:**
@@ -256,7 +256,16 @@ Title "Dex Poker" → "Dex-Poker". Group `adventure`, after Safari. Card on "Pla
 - **The ring after a dialog:** `OverlayService.byPad` makes `ModalDirective` focus with `focusVisible`, because Chrome draws none for a player who clicked before.
 - **Sounds never clash:** `super` comes at least 200 ms after the hit. No music in this mode so far.
 - **The number of a big hand** grows with its share of the target and stays inside the width of the cards.
-- Tools: `poker-pad.mjs` plays by a simulated pad. **For E3-4a:** put it, `walkPoker` and `checkPokerFit` into the acceptance suite; check a quick double tap on "Another deck".
+- Tools: `poker-pad.mjs` plays by a simulated pad. It, `walkPoker` and `checkPokerFit` are part of the acceptance suite since E3-4a.
+
+**Settled in E3-4a:**
+- **A day is given up completely or not at all** (`ModesStore.sealDaily`): if the rounds or the finished day cannot be saved, both stay as they were and the old run can still be finished and paid. `close()` of the shared course respects that, also for a run of an earlier day.
+- **Refused coins are paid later** (`ModesStore.payDaily`, `Payout.unsaved`), in all modes: the day is reopened, the run stays unrecorded, page and live region say so. The Hatchery must use both calls instead of `finishDaily` and `award`.
+- **Accepted:** a crash exactly between the two writes of `replace()` loses the rounds of an open free run. The other order would lose rounds on every refused save, which is far more common.
+- One name everywhere: `Daily Dex Poker` → `Tages-Poker`, also in the shop list and in the question before a run is lost; a run of an earlier day has a sentence of its own.
+- `Again with …` is missing after a daily run whose deck the player has not opened. The start page ignores presses for a second after it has come.
+- The start page says why there are fewer coins when other modes were paid today.
+- Browser checks play one hand of the daily run and write the rounds up to the eleventh into the save. All fit checks use one fixed font.
 
 ## 8. Data
 - **No generator, no new file, nothing to download.** Everything comes from `public/data/traits.json` (77 kB, precached). Charm names are written by hand from the checked table in 2.5.

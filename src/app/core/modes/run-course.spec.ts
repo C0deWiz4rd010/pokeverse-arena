@@ -15,6 +15,7 @@ import {
 const RUN = `pv:modes:${MODE}:run`;
 const META = `pv:modes:${MODE}:meta`;
 const DAILY = `pv:modes:${MODE}:daily`;
+const LEDGER = 'pv:modes:coins';
 const TODAY = 'safari:2026-12-23';
 const FREE = 'safari:free:';
 
@@ -168,6 +169,44 @@ describe('RunCourse', () => {
       booked.mockRestore();
       expect(await tab.daily()).toBe('started');
       expect(tab.store.coins()).toBe(0);
+    });
+
+    it('keeps an unfinished older day whose record is refused, and books nothing', async () => {
+      const tab = open();
+      await tab.daily();
+      await tab.add();
+      at('2026-12-24T12:00:00Z');
+      const restore = refuse(META);
+      expect(await tab.daily()).toBe('blocked');
+      restore();
+      expect([tab.shown, tab.slot]).toEqual([`${TODAY} 1`, `${TODAY} 1`]);
+      expect(tab.store.daily(MODE)).toMatchObject({ key: '2026-12-23', finished: false });
+      // Tried again once the browser saves, and it counts once.
+      expect(await tab.daily()).toBe('started');
+      expect(tab.meta.given).toEqual([`${TODAY} 1`]);
+      expect(tab.slot).toBe('safari:2026-12-24 0');
+    });
+
+    it.each([
+      ['the next day', () => at('2026-12-24T12:00:00Z'), (tab: CounterTab) => tab.daily()],
+      ['a free run', () => {}, (tab: CounterTab) => tab.course.startFree(freeRun('a'))],
+    ])('still pays a run that %s could not replace', async (_, wait, start) => {
+      for (const slot of [META, DAILY]) {
+        localStorage.clear();
+        at('2026-12-23T12:00:00Z');
+        const tab = open();
+        await tab.daily();
+        await tab.add();
+        wait();
+        const restore = refuse(slot);
+        expect(await start(tab)).toBe('blocked');
+        restore();
+        expect([tab.shown, tab.slot]).toEqual([`${TODAY} 1`, `${TODAY} 1`]);
+        await tab.add(GOAL - 1);
+        expect(tab.course.payout()).toEqual({ day: '2026-12-23', due: COINS, granted: COINS });
+        expect(tab.meta).toEqual({ settled: TODAY, runs: 1, given: [] });
+        tab.close();
+      }
     });
 
     it('takes the new day when it began while the data was loading', async () => {
@@ -366,6 +405,39 @@ describe('RunCourse', () => {
       expect(await start).toBe('started');
       expect(tab.store.coins()).toBe(COINS);
       expect(tab.store.daily(MODE)).toMatchObject({ key: '2026-12-24', finished: false });
+    });
+  });
+
+  describe('a finished run whose coins cannot be saved', () => {
+    it('keeps the slot until it is paid, also from a start on', async () => {
+      const tab = open();
+      await tab.daily();
+      const restore = refuse(LEDGER);
+      await tab.add(GOAL);
+      const unsaved = { day: '2026-12-23', due: COINS, granted: 0, unsaved: true };
+      expect(tab.course.payout()).toEqual(unsaved);
+      expect(tab.meta.settled).toBeNull();
+      expect(await tab.course.startFree(freeRun('a'))).toBe('blocked');
+      at('2026-12-24T12:00:00Z');
+      expect(await tab.daily()).toBe('blocked');
+      expect(tab.slot).toBe(`${TODAY} ${GOAL}`);
+      restore();
+      expect(await tab.daily()).toBe('started');
+      expect(tab.store.coins()).toBe(COINS);
+      expect(tab.meta).toEqual({ settled: TODAY, runs: 1, given: [] });
+      expect(tab.slot).toBe('safari:2026-12-24 0');
+    });
+
+    it('waits no longer once another tab has paid it', async () => {
+      const tab = open();
+      await tab.daily();
+      const restore = refuse(LEDGER);
+      await tab.add(GOAL);
+      restore();
+      await open().course.settleStored();
+      await tab.course.settleStored();
+      expect(tab.course.payout()).toBeNull();
+      expect(await tab.course.startFree(freeRun('a'))).toBe('started');
     });
   });
 

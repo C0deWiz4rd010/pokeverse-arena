@@ -6,6 +6,20 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.9.0',
+    date: '2026-12-26',
+    en: [
+      'New mode: Dex Poker. Play Pokémon cards that belong together.',
+      'Beat 15 rounds and five bosses, and make your deck better in the shop.',
+      'Daily Dex Poker: one run a day, the same for everybody, up to 100 coins.',
+    ],
+    de: [
+      'Neuer Modus: Dex-Poker. Spiel Pokémon-Karten aus, die zusammengehören.',
+      'Schaff 15 Runden und fünf Bosse und verbessere dein Deck im Laden.',
+      'Tages-Poker: jeden Tag ein Lauf, für alle gleich, mit bis zu 100 Münzen.',
+    ],
+  },
+  {
     version: '3.8.2',
     date: '2026-12-26',
     en: [

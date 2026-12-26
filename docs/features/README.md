@@ -31,6 +31,7 @@ For the milestones see [../roadmap.md](../roadmap.md), for the folder structure 
 | Contest Hall (Poffins, multi-round appeals, ranks) | [contest.md](contest.md) | `/contest` |
 | Stat Showdown (higher-or-lower duel) | [showdown.md](showdown.md) | `/showdown` |
 | Safari Expedition (catch, risk the backpack, get back to camp) | [safari.md](safari.md) | `/safari` |
+| Dex Poker (cards that belong together, 15 rounds, daily run) | [poker.md](poker.md) | `/poker` |
 | Trainer Profile (progress, achievements) | [profile.md](profile.md) | `/profile` |
 | Coin Shop (colours, card frames and battle backgrounds for coins) | [shop.md](shop.md) | `/shop` |
 | Settings (language, colours, sound, music, cries, vibration, shortcut keys, battle speed, coach, backup and reset) | [settings.md](settings.md) | `/settings` |

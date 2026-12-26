@@ -1,12 +1,12 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { PluralPipe } from '../../i18n/i18n.pipes';
 import { TranslatePipe } from '../../i18n/translate.pipe';
-import type { Payout } from '../../modes/run-course';
+import { missingCoins, type Payout } from '../../modes/payout';
 
 /**
  * The coins of a daily run just settled, for the result page of every mode. When the daily limit
- * cut them it says so, and with nothing granted only that. Nothing at all without a payout (free
- * runs, after a reload) or when the run earned none.
+ * cut them, or the browser refused to save them, it says so, and with nothing granted only that.
+ * Nothing at all without a payout (free runs, after a reload) or when the run earned none.
  */
 @Component({
   selector: 'pv-payout-line',
@@ -17,8 +17,8 @@ import type { Payout } from '../../modes/run-course';
       @if (p.granted) {
         <p class="coins">{{ p.granted | tn: '+{0} coin' : '+{0} coins' }}</p>
       }
-      @if (p.granted < p.due) {
-        <p class="limit">{{ 'Daily coin limit reached.' | t }}</p>
+      @for (why of missing(); track why) {
+        <p class="limit">{{ why | t }}</p>
       }
     }
   `,
@@ -51,4 +51,9 @@ import type { Payout } from '../../modes/run-course';
 export class PayoutLineComponent {
   /** `RunCourse.payout`. */
   readonly payout = input.required<Payout | null>();
+
+  protected readonly missing = computed(() => {
+    const payout = this.payout();
+    return payout ? missingCoins(payout) : [];
+  });
 }

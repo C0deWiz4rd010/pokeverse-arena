@@ -4,6 +4,8 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { TRAIT_INDEX_LOADER } from '../../core/api/trait-index';
 import { appStore } from '../../core/storage/envelope-store';
+import { EMPTY_DAILY_RUN, parseDailyRun, startDailyRun } from '../../game/run/daily-run';
+import { POKER_DAILY_KEY, dailySeed } from '../../game/modes/poker/daily';
 import { bossAt } from '../../game/modes/poker/bosses';
 import { TRAITS } from '../../game/modes/poker/cards.testing';
 import { POKER_META_KEY, POKER_RUN_KEY } from '../../game/modes/poker/meta';
@@ -42,6 +44,13 @@ export function dealt(over: Partial<PokerState> = {}, seed = SEED): PokerState {
 export const nearly = (over: Partial<PokerState> = {}): PokerState =>
   dealt({ score: targetOf(over.round ?? 1, 1) - 1, ...over });
 
+/** A run that has just been lost in this round. */
+export const lost = (over: Partial<PokerState> = {}, seed = SEED): PokerState => {
+  const state = reduce(dealt({ hands: 1, ...over }, seed), { t: 'play', at: [0] }, seed, TRAITS);
+  if (state.phase !== 'end' || !parsePokerState(state)) throw new Error('not lost');
+  return state;
+};
+
 /** The shop after a round that was won with one card. */
 export const inShop = (over: Partial<PokerState> = {}, before: Partial<PokerState> = {}) => {
   const state = reduce(nearly(before), { t: 'play', at: [0] }, SEED, TRAITS);
@@ -73,6 +82,13 @@ export const save = (state: PokerState, seed = SEED, day?: string): void =>
     POKER_RUN_KEY,
     startSession('poker', seed, () => state, { day }),
   );
+
+/** The scored run of this day in the save, booked like a real one. */
+export function saveDaily(day: string, state: PokerState): void {
+  save(state, dailySeed(day), day);
+  const old = appStore.read(POKER_DAILY_KEY, EMPTY_DAILY_RUN, parseDailyRun);
+  appStore.write(POKER_DAILY_KEY, startDailyRun(old, day));
+}
 
 /** What the other tabs hear after {@link save}. */
 export const hear = (): void => appStore.handleStorageEvent({ key: `pv:${POKER_RUN_KEY}` });

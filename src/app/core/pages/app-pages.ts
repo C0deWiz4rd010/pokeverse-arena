@@ -215,6 +215,14 @@ export const APP_PAGES: readonly AppPage[] = [
     group: 'adventure',
   },
   {
+    path: '/poker',
+    navLabel: 'Poker',
+    title: 'Dex Poker',
+    icon: 'copy',
+    hint: 'Play cards that belong together',
+    group: 'adventure',
+  },
+  {
     path: '/profile',
     navLabel: 'Profile',
     title: 'Trainer Profile',

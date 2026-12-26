@@ -144,6 +144,19 @@ describe('CommandPaletteComponent', () => {
     expect(groupTitles()).toEqual(['Go to']);
   });
 
+  it('puts the page with that name before pages that only have the word in their search words', async () => {
+    await open();
+    // The Odyssey is also found by "pokerogue".
+    await type('poker');
+    expect(labels()).toEqual(['Dex Poker', 'Odyssey']);
+    expect(activeLabel()).toBe('Dex Poker');
+    await useGerman();
+    await type('poker');
+    expect(activeLabel()).toBe('Dex-Poker');
+    await key('Enter');
+    expect(navigateByUrl).toHaveBeenCalledWith('/poker');
+  });
+
   it('searches Pokémon only from two characters and ranks prefix matches first', async () => {
     await open();
     await type('p');

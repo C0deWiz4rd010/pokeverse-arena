@@ -9,12 +9,13 @@
  *
  * Env: SHOTS_BASE (default http://localhost:4200), AXE_LOCALES (default "en,de"),
  *      PW_CHANNEL (e.g. "chrome" for the installed browser).
- * The Adventure (#/adventure, the RPG) and the Safari are checked screen by screen, see
- * adventure-states.mjs and safari-states.mjs.
+ * The Adventure (#/adventure, the RPG), the Safari and Dex Poker are checked screen by screen, see
+ * adventure-states.mjs, safari-states.mjs and poker-states.mjs.
  */
 import { openBrowser } from './lib/browser.mjs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { walkAdventure } from './adventure-states.mjs';
+import { walkPoker } from './poker-states.mjs';
 import { walkSafari } from './safari-states.mjs';
 
 const BASE = (process.env.SHOTS_BASE ?? 'http://localhost:4200').replace(/\/+$/, '');
@@ -49,10 +50,15 @@ const ALL = [
   '#/play',
   '#/daybook',
   '#/safari',
+  '#/poker',
 ];
 const routes = process.argv[2] ? process.argv[2].split(',') : ALL;
 /** Routes with screens that a route load never shows. */
-const WALKS = { '#/adventure': walkAdventure, '#/safari': walkSafari };
+const WALKS = {
+  '#/adventure': walkAdventure,
+  '#/safari': walkSafari,
+  '#/poker': walkPoker,
+};
 
 /**
  * Elements axe must not scan. Only decorative third-party/canvas output belongs here — never

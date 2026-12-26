@@ -12,6 +12,7 @@ import type { DaybookState, PuzzleKind } from '../../game/modes/daybook/types';
 import { injectCountdown } from './countdown';
 import type { DaybookData } from './daybook-assets';
 import { DaybookAssets } from './daybook-assets';
+import { missingCoins } from '../../core/modes/payout';
 import type { Payout } from './daybook.service';
 import { starText } from './days';
 import { PUZZLE_TITLES } from './progress';
@@ -20,7 +21,7 @@ import { speciesLabel } from './species-search';
 
 /**
  * Inputs: `state` (all four puzzles closed); `data`; `payout` = coins just granted (null after a
- * reload and in practice; `granted < due` means the daily limit was reached); `streak`;
+ * reload and in practice); `streak`;
  * `practice`; `shareText` = the text to share (null in practice).
  * Outputs: `archive`, `practise` (random), `back`.
  */
@@ -48,6 +49,10 @@ export class DaybookResultComponent {
   readonly back = output<void>();
 
   protected readonly left = injectCountdown();
+  protected readonly missing = computed(() => {
+    const payout = this.payout();
+    return payout ? missingCoins(payout) : [];
+  });
   private readonly scores = computed(() => pageScores(this.state(), this.data().traits));
   protected readonly points = computed(() => total(this.scores()));
   protected readonly starCount = computed(() => stars(this.points()));

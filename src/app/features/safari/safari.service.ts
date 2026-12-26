@@ -407,11 +407,13 @@ export class SafariService {
   private settle(run: Session<SafariState>): Payout | null {
     this.mend(run);
     if (this.readMeta().settled === run.seed) return null;
-    const payout = run.day ? this.pay(run.day, run.state.banked) : null;
-    // A day the browser refused to save is tried again, so the run must not count as recorded.
-    const { key, finished } = this._daily();
-    const isPassed = !run.day || (key !== null && key > run.day);
-    if (isPassed || (key === run.day && finished)) this.record(run);
+    const { banked } = run.state;
+    const payout = run.day
+      ? this.store.payDaily('safari', run.day, banked, dailyCoins(banked))
+      : null;
+    this.readDaily();
+    // What the browser refused to save is tried again, so the run must not count as recorded.
+    if (!payout?.unsaved) this.record(run);
     return payout;
   }
 
@@ -429,26 +431,21 @@ export class SafariService {
     this.readDaily();
   }
 
-  /** Pay a day once: `finishDaily` is true only the first time, whatever happens to this tab then. */
-  private pay(day: string, points: number): Payout | null {
-    const due = dailyCoins(points);
-    const first = this.store.finishDaily('safari', points, day);
-    const payout = first ? { day, due, granted: this.store.award('safari', due) } : null;
-    this.readDaily();
-    return payout;
-  }
-
   /**
    * Record an open run that is given up. A daily one keeps its safe points, but earns nothing.
    * False = the browser refused, so the run must stay in its slot.
    */
   private seal(run: Session<SafariState>): boolean {
     this.mend(run);
-    if (this.readMeta().settled === run.seed) return true;
-    if (run.day) this.store.finishDaily('safari', run.state.banked, run.day);
+    const isRecorded = () => this.readMeta().settled === run.seed;
+    const isSealed = this.store.sealDaily('safari', run.day, run.state.banked, () => {
+      if (!isRecorded()) this.record(run);
+      return isRecorded();
+    });
+    // The run goes on, so the page must not show it as recorded.
+    if (!isSealed) this._meta.set(this.readMeta());
     this.readDaily();
-    this.record(run);
-    return this.readMeta().settled === run.seed;
+    return isSealed;
   }
 
   /** What a run leaves behind, and the mark that ends all further tries. */

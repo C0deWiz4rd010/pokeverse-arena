@@ -21,7 +21,7 @@
     } @else {
       <p class="rewards">
         @if (payout(); as p) {
-          @if (p.due) {
+          @if (p.due && !p.unsaved) {
             <span class="pill">{{ '+{0} coins' | t: [p.granted] }}</span>
           }
         }
@@ -29,10 +29,8 @@
           <span class="pill">{{ '🔥 {0}-day streak' | t: [streak()] }}</span>
         }
       </p>
-      @if (payout(); as p) {
-        @if (p.granted < p.due) {
-          <p class="hint">{{ 'Daily coin limit reached.' | t }}</p>
-        }
+      @for (why of missing(); track why) {
+        <p class="hint">{{ why | t }}</p>
       }
       @if (shareText()) {
         <button class="btn btn-primary share" type="button" (click)="share()">

@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.9.0 — 2026-12-26
+
+**New mode: Dex Poker, with a daily run (E3-4a)**
+
+- **Dex Poker is public:** play up to five Pokémon cards that share a color, a type, a shape or an egg group, beat 15 rounds with five bosses, and make the deck better in the shop. By touch, keyboard or gamepad. It stands on Play, in the menu and in the search.
+- **Daily Dex Poker:** one run a day, the same for everybody. It pays 30, 60 or 100 coins within the shared limit of 150 a day; the card says how many are still possible and why.
+- **Coins are never lost when the browser refuses to save:** in Daybook, Safari and Dex Poker they are paid as soon as saving works again.
+- **Search:** pages whose name matches come first, so "poker" opens Dex Poker and not the Odyssey.
+
 ## v3.8.3 — 2026-12-26
 
 **Dex Poker: gamepad, sound and first hints (E3-3b, not linked yet)**

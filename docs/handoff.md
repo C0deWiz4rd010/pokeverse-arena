@@ -81,10 +81,10 @@ heißt, steht dort in Abschnitt 9.
 | E3-2b | Balance per Simulation, Werkzeug `tools/poker-sim.mjs` | ✅ v3.8.0 |
 | E3-3a (v3.9.0) | Tisch: 8 Karten auf 320 px ohne Scrollen, Vorschau, Fortsetzen; noch nicht verlinkt | ✅ v3.8.1 |
 | E3-3b | Laden, Entwickeln, Freilassen, Deck-Ansicht, Gamepad, Ton, Hinweise | ✅ v3.8.3 |
-| E3-4a | Tageslauf, Freischaltungen, Münzen, Eintrag auf „Spielen“. **Ab hier öffentlich** | offen |
+| E3-4a | Tageslauf, Freischaltungen, Münzen, Eintrag auf „Spielen“. **Ab hier öffentlich** | ✅ v3.9.0 |
 | E3-4b | Sammelbuch, Einsatz-Stufen, Erfolge; danach Release auf `main` | offen |
-| E4-1a (v3.10.0) | `tools/gen-breeding.mjs`, `public/data/breeding.json` (Zucht- und Level-up-Attacken), Loader, Hinweis-Sätze | ✅ vor v3.8.4 |
-| E4-1b | Passen und Vererben mit Tabellen-Tests | ✅ vor v3.8.4 |
+| E4-1a (v3.10.0) | `tools/gen-breeding.mjs`, `public/data/breeding.json` (Zucht- und Level-up-Attacken), Loader, Hinweis-Sätze | ✅ vor v3.9.0 |
+| E4-1b | Passen und Vererben mit Tabellen-Tests | ✅ vor v3.9.0 |
 | E4-2a | Aufträge, unabhängiger Prüfer und Lösbarkeitssuche | offen |
 | E4-2b | Ablauf der 12 Wochen, Zettel, Simulation: 200 Seeds nachweislich lösbar | offen |
 | E4-3a | Seite: Stall, Nest, Aufträge, Wochenbericht; noch nicht verlinkt | offen |

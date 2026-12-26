@@ -98,6 +98,31 @@ describe('DaybookService', () => {
     expect(book.payout()).toEqual({ day: '2026-12-23', due: 60, granted: 60 });
   });
 
+  it.each(['daily', 'coins'])(
+    'is paid later when the browser refused to save it (%s)',
+    async (slot) => {
+      const key = slot === 'coins' ? 'pv:modes:coins' : 'pv:modes:daybook:daily';
+      const book = await open();
+      await book.start();
+      const write = localStorage.setItem.bind(localStorage);
+      const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((name, value) => {
+        if (name === key) throw new Error('quota');
+        write(name, value);
+      });
+      await fillPage(book);
+      expect(book.payout()).toEqual({ day: '2026-12-23', due: 60, granted: 0, unsaved: true });
+      expect(book.meta().pages).toBe(0);
+      // The page of the next day may not take its place meanwhile.
+      at('2026-12-24T12:00:00Z');
+      expect(await book.start()).toBe('blocked');
+      spy.mockRestore();
+      expect(await book.start()).toBe('started');
+      expect(store().coins()).toBe(60);
+      expect(book.meta().history[0]).toMatchObject({ day: '2026-12-23', complete: true });
+      expect(book.run()!.day).toBe('2026-12-24');
+    },
+  );
+
   it('finishes a page over midnight for the day it was started', async () => {
     at('2026-12-23T23:59:00Z');
     const book = await open();

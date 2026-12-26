@@ -91,6 +91,64 @@ describe('ModesStore', () => {
     expect(await store.beginDaily('safari')).toBe(true);
   });
 
+  describe('when the browser refuses to save', () => {
+    const DAY = '2026-12-23';
+    /** Refuses this key until the returned function is called. */
+    const refuse = (key: string) => {
+      const write = Storage.prototype.setItem.bind(localStorage);
+      const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((slot, value) => {
+        if (slot === `pv:${key}`) throw new DOMException('full', 'QuotaExceededError');
+        write(slot, value);
+      });
+      return () => spy.mockRestore();
+    };
+
+    it.each(['modes:poker:daily', 'modes:coins'])('pays the day later (%s)', async (key) => {
+      const store = create();
+      await store.beginDaily('poker');
+      const back = refuse(key);
+      const unsaved = { day: DAY, due: 60, granted: 0, unsaved: true };
+      expect(store.payDaily('poker', DAY, 10, 60)).toEqual(unsaved);
+      expect(store.daily('poker')).toMatchObject({ key: DAY, result: 0, finished: false });
+      expect(store.isDayOver('poker', DAY)).toBe(false);
+      back();
+      const paid = { day: DAY, due: 60, granted: 60 };
+      expect(store.payDaily('poker', DAY, 10, 60)).toEqual(paid);
+      expect(store.payDaily('poker', DAY, 10, 60)).toBeNull();
+      expect(store.coins()).toBe(60);
+    });
+
+    it('knows the limit, which needs no save, from a refusal', async () => {
+      const store = create();
+      store.award('safari', 150);
+      await store.beginDaily('poker');
+      const back = refuse('modes:coins');
+      expect(store.payDaily('poker', DAY, 10, 60)).toEqual({ day: DAY, due: 60, granted: 0 });
+      back();
+      expect(store.isDayOver('poker', DAY)).toBe(true);
+    });
+
+    it('gives a day up completely or not at all', async () => {
+      const store = create();
+      await store.beginDaily('poker');
+      const before = store.daily('poker');
+      const record = vi.fn(() => false);
+      expect(store.sealDaily('poker', DAY, 4, record)).toBe(false);
+      expect(store.daily('poker')).toEqual(before);
+      record.mockClear().mockReturnValue(true);
+      const back = refuse('modes:poker:daily');
+      expect(store.sealDaily('poker', DAY, 4, record)).toBe(false);
+      expect(record).not.toHaveBeenCalled();
+      back();
+      expect(store.sealDaily('poker', DAY, 4, record)).toBe(true);
+      expect(store.daily('poker')).toMatchObject({ result: 4, finished: true });
+      expect(store.coins()).toBe(0);
+      // What cannot be recorded does not open a day again that was over before.
+      expect(store.sealDaily('poker', DAY, 4, () => false)).toBe(false);
+      expect(store.isDayOver('poker', DAY)).toBe(true);
+    });
+  });
+
   it('shares the cap, pays milestones once and feeds the wallet', () => {
     const store = create();
     expect(store.award('daybook', 100)).toBe(100);

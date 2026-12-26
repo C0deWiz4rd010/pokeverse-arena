@@ -182,13 +182,12 @@ export class DaybookService {
     if (state.screen === 'result' && this.store.daily('daybook').key !== day) return null;
     const scores = pageScores(state, this.traits());
     const points = total(scores);
-    let payout: Payout | null = null;
-    if (this.store.finishDaily('daybook', points, day)) {
-      const due = pageCoins(points);
-      payout = { day, due, granted: this.store.award('daybook', due) };
-      // Counts for the day it was finished, also when the page is an older one.
-      recordProgress({ kind: 'activity', what: 'daybook' });
-    }
+    const isBooked = this.store.daily('daybook').key === day;
+    const payout = isBooked ? this.store.payDaily('daybook', day, points, pageCoins(points)) : null;
+    // What the browser refused to save is tried again, so the page must not be archived as filled.
+    if (payout?.unsaved) return payout;
+    // Counts for the day it was finished, also when the page is an older one.
+    if (payout) recordProgress({ kind: 'activity', what: 'daybook' });
     const { bridge } = state;
     this.archive({
       day,

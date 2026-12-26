@@ -14,9 +14,16 @@
  *      and back; rank 5 with binoculars that show who comes; Play offers no finished run and shows the
  *      day as done
  *  12. Safari on the two smallest screens: no word in the picture is cut, every button is in sight
+ *  13. Dex Poker: rounds with a swap, a shop, a reload and giving up; the daily run pays its coins;
+ *      Play offers the open run, and shows the day as done
+ *  14. Dex Poker on the two smallest screens: the table fits, with every boss and the longest words
+ *  15. Dex Poker with the gamepad only: two rounds, the shop, giving up and the next run
  * Fails on any console/page error. Needs network access to PokéAPI (like the adventure flow).
  */
 import { openBrowser } from './lib/browser.mjs';
+import { checkPokerFit, checkPokerStart } from './poker-fit.mjs';
+import { playPokerByPad } from './poker-pad.mjs';
+import { walkPoker } from './poker-states.mjs';
 import { FIT_SIZES, checkSafariFit } from './safari-fit.mjs';
 import { walkSafari } from './safari-states.mjs';
 
@@ -263,6 +270,55 @@ await flow('safari fit', async () => {
   }
   faults.slice(3).forEach((one) => fail(`safari fit: ${one}`));
   if (faults.length) throw new Error(faults.slice(0, 3).join('; '));
+});
+
+/* ---- 13 · Dex Poker ------------------------------------------------------------------------------ */
+await flow('poker', async () => {
+  // Its own context: the walk needs a profile without a Dex Poker save, and moving pictures.
+  const own = await browser.newContext({ locale: 'en-US', viewport: { width: 375, height: 780 } });
+  try {
+    const game = await openPage(own);
+    const signs = {
+      'start with an open run': 'a.run[href="#/poker"]',
+      'start with an open daily run': 'a.today.is-running[href="#/poker"]',
+      'start with a finished daily run': 'a.today.is-done[href="#/poker"]',
+    };
+    const seen = [];
+    const { rounds, daily } = await walkPoker(game, BASE, async (screen) => {
+      if (!signs[screen]) return;
+      const play = await openPage(own);
+      await play.goto(`${BASE}/#/play`, { waitUntil: 'domcontentloaded' });
+      await play.locator(signs[screen]).waitFor({ timeout: 20000 });
+      seen.push(await play.locator('a.run').count());
+      await play.close();
+    });
+    if (seen.join() !== '1,1,0') throw new Error(`Play showed ${seen.join()} unfinished runs`);
+    return `: ${rounds} rounds won; daily with ${daily.deck}, ${daily.rounds} rounds, ${daily.coins} coins`;
+  } finally {
+    await own.close();
+  }
+});
+
+/* ---- 14 · Dex Poker: the smallest screens ---------------------------------------------------------- */
+await flow('poker fit', async () => {
+  const faults = [];
+  // German has the longest words.
+  for (const size of FIT_SIZES.slice(0, 2)) {
+    faults.push(...(await checkPokerFit(browser, BASE, size, true)));
+    faults.push(...(await checkPokerStart(browser, BASE, size, true)));
+  }
+  faults.slice(3).forEach((one) => fail(`poker fit: ${one}`));
+  if (faults.length) throw new Error(faults.slice(0, 3).join('; '));
+});
+
+/* ---- 15 · Dex Poker with the gamepad ---------------------------------------------------------------- */
+await flow('poker by pad', async () => {
+  const own = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } });
+  try {
+    await playPokerByPad(await openPage(own), BASE, undefined, true);
+  } finally {
+    await own.close();
+  }
 });
 
 await browser.close();

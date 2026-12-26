@@ -5,7 +5,9 @@ import { RouterLink } from '@angular/router';
 import { LocaleNumberPipe, PluralPipe } from '../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { IconComponent } from '../../core/ui/icon/icon';
+import { PayoutLineComponent } from '../../core/ui/payout-line/payout-line';
 import { BOSS_EVERY, bossAt } from '../../game/modes/poker/bosses';
+import { openDecks } from '../../game/modes/poker/decks';
 import { ROUNDS, targetOf } from '../../game/modes/poker/targets';
 import type { PokerState } from '../../game/modes/poker/types';
 import { PokerCardComponent } from './hand-card';
@@ -28,6 +30,7 @@ import { PokerService } from './poker.service';
     LocaleNumberPipe,
     IconComponent,
     RouterLink,
+    PayoutLineComponent,
     PokerCardComponent,
   ],
   templateUrl: './result.html',
@@ -35,7 +38,8 @@ import { PokerService } from './poker.service';
 })
 export class PokerResultComponent {
   protected readonly words = inject(PokerWords);
-  protected readonly news = inject(PokerService).news;
+  protected readonly poker = inject(PokerService);
+  protected readonly news = this.poker.news;
   private readonly traits = inject(PokerAssets).traits;
 
   readonly state = input.required<PokerState>();
@@ -45,6 +49,14 @@ export class PokerResultComponent {
   readonly back = output<void>();
 
   protected readonly hints = HINTS;
+  protected readonly isDaily = computed(() => this.poker.run()?.day !== undefined);
+  protected readonly unpaid = computed(() =>
+    this.isDaily() ? this.words.unpaid(this.state()) : '',
+  );
+  /** The deck of the day may be one that the player has not opened yet. */
+  protected readonly canRepeat = computed(() =>
+    openDecks(this.poker.meta().rounds).includes(this.state().deckId),
+  );
   protected readonly rounds = computed(() =>
     Array.from({ length: ROUNDS }, (_, i) => ({
       n: i + 1,

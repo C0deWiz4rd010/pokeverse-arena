@@ -1,4 +1,4 @@
-/** The start page: the open run, the six decks, the rules by one example, and the record. */
+/** The start page: the open run, today's scored one, six decks, the rules by one example, the record. */
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { LocaleNumberPipe, PluralPipe } from '../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -7,6 +7,7 @@ import { spriteUrl } from '../../core/utils/dex';
 import { DECKS, DECK_IDS } from '../../game/modes/poker/decks';
 import { scoreHand } from '../../game/modes/poker/score';
 import type { DeckId, HandCtx } from '../../game/modes/poker/types';
+import { PokerDailyComponent } from './daily';
 import { DECK_LOOK, EXAMPLE } from './deck-look';
 import { focusTags } from './focus';
 import { PokerCardComponent } from './hand-card';
@@ -27,9 +28,12 @@ const FIRST_ROUND: HandCtx = {
   streak: 0,
 };
 
+/** What a start can be about: a free run with this deck, or the scored one of today. */
+export type Trip = DeckId | 'daily';
+
 /**
- * Inputs: `dealing` = the deck of a run that is being started; `offline` = the cards could not be
- * had for that; `blocked` = the run could not be saved. Outputs: `go`, `resume` (also to the result
+ * Inputs: `dealing` = the run that is being started; `offline` = the one whose cards could not be
+ * had; `blocked` = the run could not be saved. Outputs: `go`, `resume` (also to the result
  * of a run that is over), `reload`, and `shut` = a press on a deck that is not open yet.
  */
 @Component({
@@ -41,6 +45,7 @@ const FIRST_ROUND: HandCtx = {
     LocaleNumberPipe,
     IconComponent,
     PokerCardComponent,
+    PokerDailyComponent,
     PokerSignComponent,
   ],
   templateUrl: './start.html',
@@ -51,13 +56,17 @@ export class PokerStartComponent {
   protected readonly words = inject(PokerWords);
   private readonly traits = inject(PokerAssets).traits;
 
-  readonly dealing = input<DeckId | null>(null);
-  readonly offline = input(false);
+  readonly dealing = input<Trip | null>(null);
+  readonly offline = input<Trip | null>(null);
   readonly blocked = input(false);
-  readonly go = output<DeckId>();
+  readonly go = output<Trip>();
   readonly shut = output<DeckId>();
   readonly resume = output<void>();
   readonly reload = output<void>();
+
+  /** The open run, unless it is the one of today: that has its own card. */
+  protected readonly open = computed(() => (this.poker.daily().run ? null : this.poker.open()));
+  protected readonly over = computed(() => (this.poker.daily().run ? null : this.poker.over()));
 
   protected readonly decks = computed(() => {
     const { rounds } = this.poker.meta();

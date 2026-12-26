@@ -4,8 +4,10 @@ import { SpeciesNamesService } from '../../core/api/species-names';
 import type { Trait } from '../../core/api/trait-index';
 import { I18nFormat, type I18nPart } from '../../core/i18n/i18n-format';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { missingCoins, type Payout } from '../../core/modes/payout';
 import { awake, bossAt, bossOf, bossesFor, BOSS_EVERY } from '../../game/modes/poker/bosses';
 import { ALL_COUNT_FROM, wordsOf } from '../../game/modes/poker/combo';
+import { dailyCoins } from '../../game/modes/poker/meta';
 import { BOSS_RULES, POKER_NAMES } from '../../game/modes/poker/names';
 import { ROUNDS, targetOf } from '../../game/modes/poker/targets';
 import {
@@ -323,6 +325,35 @@ export class PokerWords {
       'Round lost. You made it through {0} round.',
       'Round lost. You made it through {0} rounds.',
     );
+  }
+
+  /** The coins of a daily run, or why there are none; the words of the payout line for the ears. */
+  coins(state: PokerState, payout: Payout | null): string {
+    const granted = payout?.granted ?? 0;
+    return [
+      this.unpaid(state),
+      granted ? `${this.i18n.plural(granted, '+{0} coin', '+{0} coins')}.` : '',
+      ...(payout ? missingCoins(payout) : []).map((why) => this.i18n.t(why)),
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+
+  /** Why a daily run that ended like this brings no coins; empty when it brings some. */
+  unpaid({ quit, cleared }: PokerState): string {
+    if (dailyCoins(cleared, quit)) return '';
+    return quit
+      ? this.i18n.t('A run you give up brings no coins.')
+      : this.i18n.t('No coins this time: you need 5 rounds for them.');
+  }
+
+  /** What the rounds of a run have opened, by name. */
+  opened(decks: readonly DeckId[], charms: readonly CharmId[]): string {
+    const names = [
+      ...decks.map((id) => this.i18n.t('Deck {0}', [this.deck(id)])),
+      ...charms.map((id) => this.charm(id)),
+    ];
+    return names.length ? `${this.i18n.t('Now open for you')}: ${names.join(', ')}.` : '';
   }
 
   /** The charm that a boss has put to sleep, if any. */

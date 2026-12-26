@@ -22,6 +22,14 @@ import {
   currentStreak as daybookStreak,
   peekDaybook,
 } from '../../game/modes/daybook/meta';
+import { POKER_DAILY_KEY } from '../../game/modes/poker/daily';
+import {
+  POKER_META_KEY,
+  POKER_RUN_KEY,
+  peekPoker,
+  type PokerPeek,
+} from '../../game/modes/poker/meta';
+import { POKER_NAMES } from '../../game/modes/poker/names';
 import { SAFARI_DAILY_KEY, dailyStateOf } from '../../game/modes/safari/daily';
 import {
   SAFARI_META_KEY,
@@ -292,6 +300,40 @@ export function safariResume(ctx: ReadContext): Resume[] {
   if (!run) return [];
   const title: Line | undefined = run.day ? { text: 'Daily Safari' } : undefined;
   return [{ id: SAFARI_RUN_KEY, ...(title && { title }), detail: safariLine(run) }];
+}
+
+export const POKER_KEYS = [POKER_META_KEY, POKER_RUN_KEY, POKER_DAILY_KEY] as const;
+
+const openPoker = ({ peek }: ReadContext): PokerPeek | null =>
+  peekPoker(peek(POKER_META_KEY), peek(POKER_RUN_KEY));
+
+export function pokerDaily(ctx: ReadContext): TodayStatus {
+  const record = parseDailyRun(ctx.peek(POKER_DAILY_KEY));
+  const run = openPoker(ctx);
+  const state = dailyStateOf(record, run?.day, ctx.day);
+  return {
+    state,
+    result:
+      state === 'done'
+        ? { text: '{0} of 15 rounds won', params: [record.result] }
+        : state === 'running' && run
+          ? { text: 'Round {0} of 15', params: [run.round] }
+          : null,
+    streak: dailyRunStreak(record, ctx.day),
+    best: record.best > 0 ? { text: 'Most rounds won {0}', params: [record.best] } : null,
+  };
+}
+
+export function pokerResume(ctx: ReadContext): Resume[] {
+  const run = openPoker(ctx);
+  if (!run) return [];
+  const title: Line | undefined = run.day ? { text: 'Daily Dex Poker' } : undefined;
+  const detail: Line = {
+    text: 'Deck {0} · Round {1} of 15',
+    params: [POKER_NAMES.deck[run.deckId], run.round],
+    translate: [0],
+  };
+  return [{ id: POKER_RUN_KEY, ...(title && { title }), detail }];
 }
 
 export const RPG_SAVE_KEYS = ['rpg:save', 'rpg:save:2', 'rpg:save:3'] as const;

@@ -2,8 +2,10 @@
  * Does the table of Dex Poker fit on one screen, with every boss text and with the longest words? And
  * is everything still there with text at 200 %? Does the number of a big hand stay over the cards, and
  * the bar keep up with it?
+ * On the start page: nothing cut off with text at 200 %, and no button that hides behind the bars when
+ * the focus comes to it.
  * Unit tests have no layout, so this puts the tightest states into the save and measures them.
- * e2e-flows can run it once the mode is linked. All data is part of the app.
+ * e2e-flows runs the part for small screens. All data is part of the app.
  *
  *   PW_CHANNEL=chrome node tools/poker-fit.mjs http://localhost:4200
  */
@@ -13,6 +15,11 @@ import { openBrowser } from './lib/browser.mjs';
 const RUN_KEY = 'pv:modes:poker:run';
 const META_KEY = 'pv:modes:poker:meta';
 const SLOW = { timeout: 20000 };
+/**
+ * The same letters on every computer: Arial, or Liberation Sans, which is exactly as wide. The font
+ * of the system decides otherwise, and the one of Linux is wider than any on a phone.
+ */
+const FONT = "body { font-family: Arial, 'Liberation Sans', sans-serif !important; }";
 /** The screens of the contract, and those between them. */
 export const FIT_SIZES = [
   [320, 640],
@@ -229,6 +236,48 @@ function measureBig() {
   return { faults };
 }
 
+/**
+ * What of the start page is cut off or lies outside of its card, or of the page, as sentences. Runs in
+ * the page.
+ */
+function measureStart() {
+  const faults = [];
+  const page = document.querySelector('pv-poker-start').getBoundingClientRect();
+  const range = document.createRange();
+  for (const el of document.querySelectorAll(
+    'pv-poker-start :is(h2, p, strong, small, li, dt, dd)',
+  )) {
+    if (!el.getClientRects().length || el.closest('[aria-hidden="true"]')) continue;
+    const frame = (el.closest('button, .glass, .which') ?? el).getBoundingClientRect();
+    range.selectNodeContents(el);
+    const cut = Math.max(
+      ...[...range.getClientRects()].map((r) =>
+        Math.max(
+          r.right - Math.min(frame.right, page.right),
+          Math.max(frame.left, page.left) - r.left,
+        ),
+      ),
+    );
+    if (cut > 1) faults.push(`"${el.textContent.trim()}" is cut by ${Math.round(cut)} px`);
+  }
+  for (const button of document.querySelectorAll('pv-poker-start button')) {
+    const { left, right, width } = button.getBoundingClientRect();
+    const name = button.textContent.trim();
+    if (left < page.left - 1 || right > page.right + 1) faults.push(`"${name}" lies outside`);
+    if (width < 43.9) faults.push(`"${name}" is only ${Math.round(width)} px wide`);
+  }
+  return faults;
+}
+
+/** Whether header or navigation lie on the button with the focus. Runs in the page. */
+function isFocusCovered() {
+  const el = document.activeElement;
+  const { left, top, width, height } = el.getBoundingClientRect();
+  return [top + 2, top + height - 2].some(
+    (y) => !el.contains(document.elementFromPoint(left + width / 2, y)),
+  );
+}
+
 /** Puts a state into the save made from `start`, a run and a meta as the page saved it, and opens it. */
 async function show(page, start, { seed, state, cards = HAND, isNew = false }) {
   const run = JSON.parse(start.run);
@@ -258,6 +307,7 @@ async function show(page, start, { seed, state, cards = HAND, isNew = false }) {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('pv-poker-start .open button').click(SLOW);
   await page.locator('pv-poker-table').waitFor(SLOW);
+  await page.addStyleTag({ content: FONT });
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -352,6 +402,59 @@ export async function checkPokerBigText(browser, base, size, german, look = () =
   return faults;
 }
 
+/**
+ * The start page, new and with an open daily run: walks through it with Tab, and then looks at it with
+ * text at 200 %. `look(name, page)` follows on each.
+ */
+export async function checkPokerStart(browser, base, [width, height], german, look = () => {}) {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    locale: german ? 'de-DE' : 'en-US',
+    reducedMotion: 'reduce',
+  });
+  const page = await context.newPage();
+  const faults = [];
+  try {
+    for (const name of ['new', 'daily run open']) {
+      await page.goto(`${base}/#/poker`, { waitUntil: 'domcontentloaded' });
+      if (name !== 'new') {
+        await page.locator('pv-poker-daily .btn-primary').click(SLOW);
+        await page.locator('pv-poker-table').waitFor(SLOW);
+      }
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.locator('pv-poker-start .about').first().waitFor(SLOW);
+      await page.addStyleTag({ content: FONT });
+      await page.evaluate(() => document.fonts.ready);
+      const where = `${width}x${height} ${german ? 'de' : 'en'}, start, ${name}`;
+      const buttons = await page.locator('pv-poker-start button').count();
+      const seen = new Set();
+      for (let i = 0; i < 60 && seen.size < buttons; i++) {
+        await page.keyboard.press('Tab');
+        const button = page.locator('pv-poker-start button:focus');
+        if (!(await button.count())) continue;
+        const text = (await button.textContent()).trim();
+        seen.add(text);
+        if (await page.evaluate(isFocusCovered)) {
+          faults.push(`${where}: "${text}" is covered when the focus comes to it`);
+          await look(`${name}, covered`, page);
+        }
+      }
+      if (seen.size < buttons)
+        faults.push(`${where}: Tab reaches ${seen.size} of ${buttons} buttons`);
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      await page.waitForTimeout(80);
+      const cut = await page.evaluate(measureStart);
+      faults.push(...cut.map((fault) => `${where}, text at 200 %: ${fault}`));
+      await look(`${name}, 200 %`, page);
+    }
+  } finally {
+    await context.close();
+  }
+  return faults;
+}
+
 /** Shows every state once, first without and then with a choice; `look(name, page, found)` follows. */
 export async function checkPokerFit(browser, base, [width, height], german, look = () => {}) {
   const { context, page, start } = await openTable(browser, base, [width, height], german);
@@ -409,7 +512,7 @@ export async function checkPokerFit(browser, base, [width, height], german, look
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const base = process.argv[2] ?? 'http://localhost:4200';
+  const base = process.argv[2] ?? process.env.SHOTS_BASE ?? 'http://localhost:4200';
   const browser = await openBrowser();
   let failed = 0;
   try {
@@ -442,6 +545,16 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
         failed += faults.length;
         console.log(
           `${size.join('x')} ${german ? 'de' : 'en'}: text at 200 %, ${faults.length} faults`,
+        );
+        for (const fault of faults) console.log(`  ${fault}`);
+      }
+    }
+    for (const size of FIT_SIZES) {
+      for (const german of [true, false]) {
+        const faults = await checkPokerStart(browser, base, size, german);
+        failed += faults.length;
+        console.log(
+          `${size.join('x')} ${german ? 'de' : 'en'}: start page, ${faults.length} faults`,
         );
         for (const fault of faults) console.log(`  ${fault}`);
       }

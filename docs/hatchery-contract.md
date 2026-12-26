@@ -243,6 +243,7 @@ Only the lead edits routes, page registry, dictionaries, `profile.ts`, changelog
 - `fits` returns a code (`incomplete`, `dittos`, `sexless`, `females`, `males`, `groups`); `MISFITS` in `compat.ts` holds the sentences, because the page fills in names and groups. Groups are slugs, `TRAIT_LABELS.egg` has their words. **With a Ditto `groups` is empty:** the page (E4-3a) needs its own sentence for that pair.
 - `Egg.from` holds dex numbers, so `bind` (E4-2b) must remember which two **animals** laid an egg, or two pairs of the same lines are mixed up.
 - `childMoves` and `learnMove` take plain move ids (search, checker) and moves with a chain length (game). Training a known move changes nothing; the prototype moved it to the end of the list.
+- **Paying (E4-4a):** use `ModesStore.payDaily` and `sealDaily`, not `finishDaily` and `award`, and do not record a run whose payout is `unsaved`; see "Settled in E3-4a" in `poker-contract.md`.
 - `BREEDING_LOADER` takes the traits as its argument. If `breeding.json` and `traits.json` do not belong together, the data is refused: state `offline`.
 - Compared with the prototype and with a second set of rules written from this contract: no difference in 1,000,000 random pairs and 360,000 eggs.
 ## 10. What the simulation must show
