@@ -1,0 +1,159 @@
+<div class="board">
+  @if (blocked()) {
+    <div class="glass note" role="alert">
+      <p tabindex="-1">{{ "Your run is open in another tab or your browser can't save." | t }}</p>
+      <button class="btn" type="button" (click)="reload.emit()">{{ 'Reload' | t }}</button>
+    </div>
+  }
+
+  @if (poker.open(); as run) {
+    <section class="glass open">
+      <h2>{{ 'Your open run' | t }}</h2>
+      <p>
+        {{ 'Deck {0}' | t: [words.deck(run.state.deckId)] }} ·
+        @if (run.state.phase === 'shop') {
+          {{ 'Shop after round {0}' | t: [run.state.round] }}
+        } @else {
+          {{ 'Round {0} of 15' | t: [run.state.round] }}
+        }
+      </p>
+      <button
+        class="btn btn-primary"
+        type="button"
+        [disabled]="dealing() !== null"
+        (click)="resume.emit()"
+      >
+        {{ 'Resume' | t }} <pv-icon name="arrow-right" />
+      </button>
+    </section>
+  } @else if (poker.over(); as run) {
+    <section class="glass open over">
+      <h2>{{ 'Your last run' | t }}</h2>
+      <p>{{ 'Deck {0}' | t: [words.deck(run.state.deckId)] }}. {{ words.ending(run.state) }}</p>
+      <button class="btn" type="button" [disabled]="dealing() !== null" (click)="resume.emit()">
+        {{ 'Show the result' | t }}
+      </button>
+    </section>
+  }
+
+  <section class="which" aria-labelledby="poker-which">
+    <h2 id="poker-which" tabindex="-1">{{ 'Pick a deck' | t }}</h2>
+    @if (offline()) {
+      <p class="lost" role="alert">
+        <pv-icon name="triangle-alert" /> {{ 'The cards need the internet once.' | t }}
+      </p>
+    }
+    <ul>
+      @for (deck of decks(); track deck.id) {
+        <li>
+          <button
+            type="button"
+            [attr.data-deck]="deck.id"
+            [class.shut]="deck.missing"
+            [style.--tint]="deck.tint"
+            [attr.aria-disabled]="deck.missing ? true : null"
+            [attr.aria-busy]="dealing() === deck.id || null"
+            (click)="press(deck.id, deck.missing)"
+          >
+            <span class="fan" aria-hidden="true">
+              @for (sprite of deck.sprites; track sprite) {
+                <span class="mini"><img [src]="sprite" alt="" width="96" height="96" /></span>
+              }
+            </span>
+            <strong>{{ words.deck(deck.id) }}</strong
+            >&ngsp;
+            @if (dealing() === deck.id) {
+              <small>{{ 'Dealing…' | t }}</small>
+            } @else if (deck.missing) {
+              <small class="missing">
+                <pv-icon name="shield" />
+                {{
+                  deck.missing
+                    | tn: 'Win {0} more round to open this.' : 'Win {0} more rounds to open this.'
+                }}
+              </small>
+            } @else {
+              <small class="about">
+                @for (tag of deck.tags; track tag.feature) {
+                  <span
+                    ><pv-poker-sign [feature]="tag.feature" [word]="tag.word" />
+                    {{ words.word(tag.feature, tag.word) }}</span
+                  >&ngsp;
+                }
+              </small>
+            }
+          </button>
+        </li>
+      }
+    </ul>
+  </section>
+
+  <section class="glass how" aria-labelledby="poker-how">
+    <h2 id="poker-how">{{ 'How it works' | t }}</h2>
+    @if (example(); as hand) {
+      <figure>
+        <div class="cards" aria-hidden="true">
+          @for (card of hand.cards; track card.mon.id) {
+            <pv-poker-card [mon]="card.mon" [tags]="card.tags" />
+          }
+        </div>
+        <figcaption>
+          {{ words.explained(hand.score) }}
+        </figcaption>
+      </figure>
+    }
+    <ol>
+      <li>
+        <pv-icon name="copy" />
+        <span>{{ 'Play 1 to 5 cards. Three or more that belong together are a combo.' | t }}</span>
+      </li>
+      <li>
+        <pv-icon name="sparkles" />
+        <span>{{
+          'Your two best groups count together. Five alike bring much more than three.' | t
+        }}</span>
+      </li>
+      <li>
+        <pv-icon name="refresh-cw" />
+        <span
+          >{{ 'Swap cards you do not need for new ones.' | t }}
+          {{ 'Every swap you save brings 1 Mark for the shop.' | t }}</span
+        >
+      </li>
+      <li>
+        <pv-icon name="target" />
+        <span>{{ 'Reach the target before you run out of hands.' | t }}</span>
+      </li>
+      <li>
+        <pv-icon name="gem" />
+        <span>{{ 'After every round you make your deck better in the shop.' | t }}</span>
+      </li>
+      <li>
+        <pv-icon name="crown" />
+        <span>{{ 'Every third round has a boss with a rule of its own.' | t }}</span>
+      </li>
+    </ol>
+  </section>
+
+  @if (poker.meta(); as meta) {
+    @if (meta.runs || meta.rounds) {
+      <section class="glass record" aria-labelledby="poker-record">
+        <h2 id="poker-record">{{ 'Your record' | t }}</h2>
+        <dl>
+          <div>
+            <dt>{{ 'Rounds won' | t }}</dt>
+            <dd>{{ meta.rounds | pvNumber }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'Runs won' | t }}</dt>
+            <dd>{{ meta.wins | pvNumber }}</dd>
+          </div>
+          <div>
+            <dt>{{ 'Best hand' | t }}</dt>
+            <dd>{{ meta.bestHand | pvNumber }}</dd>
+          </div>
+        </dl>
+      </section>
+    }
+  }
+</div>

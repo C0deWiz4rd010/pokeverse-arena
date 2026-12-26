@@ -1,0 +1,253 @@
+<section class="shop">
+  <header>
+    <div class="won">
+      <h2 tabindex="-1">{{ words.paid(paid()) }}</h2>
+      <p>
+        @if (state().last; as last) {
+          {{ 'Your last hand: {0} points.' | t: [words.number(last.points)] }}
+        }
+        {{ 'Unused hands and swaps bring 1 Mark each.' | t }}
+      </p>
+      @if (grows()) {
+        <p class="grows">{{ 'Shape and egg group count from round 4.' | t }}</p>
+      }
+    </div>
+    <button
+      class="btn details"
+      type="button"
+      data-key="i"
+      [attr.aria-label]="'Details' | t"
+      [attr.title]="'Details' | t"
+      (click)="details.emit()"
+    >
+      <pv-icon name="info" />
+    </button>
+  </header>
+  <pv-poker-said [message]="message()" at="top" />
+
+  <section class="glass block cards" aria-labelledby="poker-cards">
+    <h3 id="poker-cards">{{ 'New cards' | t }}</h3>
+    <ul class="offers">
+      @for (card of cards(); track card.i) {
+        <li [class.fits]="card.i === 0 && card.mon" [class.gone]="!card.mon">
+          <p class="badge">
+            {{ card.fits | t }}
+          </p>
+          <div class="face">
+            @if (card.mon; as mon) {
+              <pv-poker-card [mon]="mon" [tags]="card.tags" aria-hidden="true" />
+              <span class="sr-only">{{ card.label }}</span>
+            } @else {
+              <p class="yours"><pv-icon name="check" /> {{ 'In your deck' | t }}</p>
+            }
+          </div>
+          <button
+            class="btn"
+            type="button"
+            [attr.data-item]="card.at"
+            [class.off]="card.off"
+            [attr.aria-disabled]="card.off || null"
+            (click)="trade.emit(card.item)"
+          >
+            @if (card.mon) {
+              <pv-poker-price
+                [text]="'Buy' | t"
+                [price]="card.price"
+                [label]="'Buy {0} for {1} Marks' | t: [words.species(card.mon.id), card.price]"
+              />
+            } @else {
+              {{ 'Bought' | t }}
+            }
+          </button>
+        </li>
+      }
+    </ul>
+    <pv-poker-said [message]="message()" at="card" />
+    <p class="focus">
+      {{ 'Your deck is built around:' | t }}
+      @for (tag of focus(); track tag.feature) {
+        <span
+          ><pv-poker-sign [feature]="tag.feature" [word]="tag.word" />
+          {{ words.word(tag.feature, tag.word) }}</span
+        >
+      }
+    </p>
+  </section>
+
+  <section class="glass block charms" aria-labelledby="poker-charms">
+    <h3 id="poker-charms">{{ 'Charms' | t }}</h3>
+    <ul class="rows">
+      @for (charm of charms(); track charm.i) {
+        <li>
+          @if (charm.id; as id) {
+            <span class="gem" [attr.data-rarity]="charm.rarity" aria-hidden="true">{{
+              icon(id)
+            }}</span>
+            <p>
+              <strong>{{ words.charm(id) }}</strong
+              >&ngsp;<small>{{ charm.rarity | t }}</small
+              ><br />{{ words.charmText(id) }}
+            </p>
+          } @else {
+            <span class="gem" aria-hidden="true"><pv-icon name="check" /></span>
+            <p>{{ 'This charm is yours now.' | t }}</p>
+          }
+          <button
+            class="btn"
+            type="button"
+            [attr.data-item]="charm.at"
+            [class.off]="charm.off"
+            [attr.aria-disabled]="charm.off || null"
+            (click)="trade.emit(charm.item)"
+          >
+            @if (charm.id) {
+              <pv-poker-price
+                [text]="'Buy' | t"
+                [price]="charm.price"
+                [label]="'Buy {0} for {1} Marks' | t: [words.charm(charm.id), charm.price]"
+              />
+            } @else {
+              {{ 'Bought' | t }}
+            }
+          </button>
+          <pv-poker-said [message]="message()" [at]="charm.at" />
+        </li>
+      } @empty {
+        <li>
+          <p>{{ 'You own every charm that is open to you.' | t }}</p>
+        </li>
+      }
+    </ul>
+  </section>
+
+  <section class="glass block deck" aria-labelledby="poker-deck">
+    <h3 id="poker-deck">{{ 'Your deck' | t }}</h3>
+    <ul class="rows">
+      <li>
+        <span class="gem" aria-hidden="true"><pv-icon name="sparkles" /></span>
+        <p>
+          <strong>{{ 'Evolve a card' | t }}</strong
+          ><br />{{ 'It gets stronger, but its color or type may change.' | t }}
+        </p>
+        <button
+          class="btn"
+          type="button"
+          data-item="evolve"
+          [class.off]="evolve().off"
+          [attr.aria-disabled]="evolve().off || null"
+          (click)="trade.emit(evolve().item)"
+        >
+          <pv-poker-price
+            [text]="'Evolve' | t"
+            [price]="evolve().price"
+            [label]="
+              evolve().price | tn: 'Evolve a card for {0} Mark' : 'Evolve a card for {0} Marks'
+            "
+          />
+        </button>
+        <pv-poker-said [message]="message()" at="evolve" />
+      </li>
+      <li>
+        <span class="gem size" aria-hidden="true">{{ state().deck.length }}</span>
+        <p>
+          <strong>{{ 'Release cards' | t }}</strong
+          >&ngsp; <small>{{ 'Deck: {0} cards' | t: [state().deck.length] }}</small
+          ><br />{{ 'A smaller deck finds its combos more often.' | t }}
+        </p>
+        <button
+          class="btn"
+          type="button"
+          data-item="release"
+          [class.off]="release().off"
+          [attr.aria-disabled]="release().off || null"
+          (click)="trade.emit(release().item)"
+        >
+          <pv-poker-price
+            [text]="'Release' | t"
+            [price]="release().price"
+            [label]="'Release up to 2 cards for {0} Marks' | t: [release().price]"
+          />
+        </button>
+        <pv-poker-said [message]="message()" at="release" />
+      </li>
+    </ul>
+    <button class="btn look" type="button" (click)="deck.emit()">
+      {{ 'Look at your deck' | t }}
+    </button>
+  </section>
+
+  <section class="glass block own" aria-labelledby="poker-own">
+    <h3 id="poker-own" tabindex="-1">
+      {{ 'Your charms' | t }} <small>{{ own().length }} / {{ most }}</small>
+    </h3>
+    <ul class="rows">
+      @for (charm of own(); track charm.id) {
+        <li>
+          <span class="gem" aria-hidden="true">{{ icon(charm.id) }}</span>
+          <p>
+            <strong>{{ words.charm(charm.id) }}</strong
+            ><br />{{ words.charmText(charm.id) }}
+          </p>
+          <button class="btn" type="button" (click)="sell.emit(charm.i)">
+            <pv-poker-price
+              [text]="'Sell' | t"
+              [price]="charm.value"
+              [gain]="true"
+              [label]="
+                charm.value
+                  | tn
+                    : 'Sell {0} for {1} Mark'
+                    : 'Sell {0} for {1} Marks'
+                    : [words.charm(charm.id), charm.value]
+              "
+            />
+          </button>
+        </li>
+      } @empty {
+        <li>
+          <p>{{ 'No charm yet. A charm works in every round.' | t }}</p>
+        </li>
+      }
+    </ul>
+    <pv-poker-said [message]="message()" at="sell" />
+  </section>
+
+  <section class="glass block bosses" [attr.aria-label]="'Bosses' | t">
+    <ul class="rows">
+      @for (boss of bosses(); track boss.round) {
+        <li>
+          <span class="gem boss" aria-hidden="true"><pv-icon name="crown" /></span>
+          <p>
+            <strong>{{ boss.title | t: [words.boss(boss.id)] }}</strong
+            >&ngsp; <small>{{ 'Round {0}' | t: [boss.round] }}</small
+            ><br />{{ words.bossText(boss.id) }}
+          </p>
+        </li>
+      }
+    </ul>
+  </section>
+
+  <div class="bar">
+    <p class="money">
+      <b>{{ state().money }}</b> {{ state().money | tn: 'Mark' : 'Marks' }}
+    </p>
+    <button
+      class="btn"
+      type="button"
+      data-item="reroll"
+      [class.off]="reroll().off"
+      [attr.aria-disabled]="reroll().off || null"
+      (click)="trade.emit(reroll().item)"
+    >
+      <pv-poker-price
+        [text]="'New offers' | t"
+        [price]="reroll().price"
+        [label]="'New offers for {0} Marks' | t: [reroll().price]"
+      />
+    </button>
+    <button class="btn btn-primary go" type="button" (click)="next.emit()">
+      {{ 'Next round' | t }}
+    </button>
+    <pv-poker-said [message]="message()" at="reroll" />
+  </div>
+</section>

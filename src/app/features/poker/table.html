@@ -1,0 +1,164 @@
+<section class="table" [class.boss]="boss()" [attr.data-boss]="boss()">
+  <h2 class="sr-only" tabindex="-1">
+    {{ 'Round {0} of 15' | t: [state().round] }}, {{ 'Target {0}' | t: [words.number(target())] }}
+  </h2>
+
+  <div class="info">
+    <p class="points">
+      <span>{{ 'Round {0}' | t: [state().round] }}</span> · <b>{{ score() | pvNumber }}</b> /
+      {{ target() | pvNumber }}
+    </p>
+    <div class="track" aria-hidden="true"><i [style.width.%]="progress()"></i></div>
+    <p class="about">
+      @if (boss()) {
+        <pv-icon name="crown" />
+      }
+      <span>{{ about() }}</span>
+    </p>
+  </div>
+  <button
+    class="btn round help"
+    type="button"
+    data-key="i"
+    [attr.aria-label]="'Details' | t"
+    [attr.title]="'Details' | t"
+    [attr.aria-keyshortcuts]="keys() ? 'I' : null"
+    (click)="details.emit()"
+  >
+    <pv-icon name="info" />
+  </button>
+  <button
+    class="btn round star"
+    type="button"
+    data-key="b"
+    [attr.aria-label]="'Best hand' | t"
+    [attr.title]="'Best hand' | t"
+    [attr.aria-keyshortcuts]="keys() ? 'B' : null"
+    (click)="star.emit()"
+  >
+    <pv-icon name="star" />
+  </button>
+
+  <div class="groups" role="group" [attr.aria-label]="'Groups in your hand' | t">
+    @for (group of groups(); track group.letter) {
+      <button
+        type="button"
+        [attr.data-group]="group.letter"
+        [style.--tint]="tint(group.feature, group.word)"
+        [attr.aria-pressed]="isChosen(group.pick)"
+        (click)="choose.emit(isChosen(group.pick) ? [] : group.pick)"
+      >
+        <span class="sr-only">{{ words.group(group) }}</span>
+        <span class="letter" aria-hidden="true">{{ group.letter }}</span>
+        <pv-poker-sign [feature]="group.feature" [word]="group.word" />
+        <span class="kind" aria-hidden="true">{{ words.feature(group.feature) }}</span>
+        <b class="count" aria-hidden="true">{{ group.at.length }}</b>
+        <span class="word" aria-hidden="true">{{ words.word(group.feature, group.word) }}</span>
+      </button>
+    } @empty {
+      <p>{{ 'No two cards belong together. Swap some!' | t }}</p>
+    }
+  </div>
+
+  <div class="hand" role="group" [attr.aria-label]="'Your hand' | t">
+    @for (card of cards(); track card.slot; let i = $index) {
+      <button
+        type="button"
+        [attr.data-card]="i + 1"
+        [class.lifted]="picked().includes(i)"
+        [attr.aria-pressed]="picked().includes(i)"
+        [attr.aria-keyshortcuts]="keys() ? i + 1 : null"
+        (click)="pick.emit(i)"
+      >
+        <pv-poker-card
+          aria-hidden="true"
+          [mon]="card.mon"
+          [value]="card.chips"
+          [tags]="card.tags"
+          [cut]="card.cut"
+          [picked]="picked().includes(i)"
+        />
+        <span class="sr-only">{{ card.label }}</span>
+      </button>
+    }
+    @if (burst() !== null) {
+      <p class="burst" aria-hidden="true">
+        <span>+{{ burst() | pvNumber }}</span>
+      </p>
+    }
+  </div>
+
+  <div class="preview" [class.wins]="result()?.wins && !message()">
+    @if (message(); as said) {
+      <p class="said" [class.refused]="said.refused">
+        @if (said.refused) {
+          <pv-icon name="info" />
+        }
+        <span>{{ said.text }}</span>
+      </p>
+    } @else if (result(); as hand) {
+      <p class="formula wide">
+        @for (part of words.formulaParts(hand); track $index) {
+          @if (part.slot) {
+            <b [class.sum]="$last">{{ part.text }}</b>
+          } @else {
+            {{ part.text }}
+          }
+        }
+      </p>
+      <p class="formula narrow">
+        <b class="sum">{{ hand.points | tn: '{0} point' : '{0} points' }}</b>
+      </p>
+      @if (hand.wins) {
+        <p class="sources win">
+          <pv-icon name="trophy" />&ngsp;<span>{{ 'That wins the round!' | t }}</span
+          >&ngsp;<span class="why">{{ words.sources(hand).join(' · ') }}</span>
+        </p>
+      } @else {
+        <p class="sources wide">{{ words.sources(hand).join(' · ') || ('No combo yet' | t) }}</p>
+        <p class="sources narrow">{{ words.factors(hand) }}</p>
+      }
+    } @else {
+      <p class="formula">
+        <b>{{ target() - score() | tn: 'Still {0} point' : 'Still {0} points' }}</b>
+      </p>
+      <p class="sources">{{ 'Pick 1 to 5 cards, or tap the star.' | t }}</p>
+    }
+  </div>
+
+  <div class="buttons">
+    <button
+      class="btn play"
+      [class.btn-primary]="picked().length"
+      [class.off]="!picked().length"
+      type="button"
+      data-key="p"
+      [attr.aria-disabled]="locked() || !picked().length || null"
+      [attr.aria-keyshortcuts]="keys() ? 'P' : null"
+      (click)="play.emit()"
+    >
+      <span>{{ 'Play' | t }}</span
+      >&ngsp;
+      <small>{{ '{0} left' | t: [state().hands] }}</small>
+      @if (keys()) {
+        <kbd aria-hidden="true">P</kbd>
+      }
+    </button>
+    <button
+      class="btn"
+      [class.off]="!canSwap()"
+      type="button"
+      data-key="t"
+      [attr.aria-disabled]="locked() || !canSwap() || null"
+      [attr.aria-keyshortcuts]="keys() ? 'T' : null"
+      (click)="swap.emit()"
+    >
+      <span>{{ 'Swap' | t }}</span
+      >&ngsp;
+      <small>{{ '{0} left' | t: [state().swaps] }}</small>
+      @if (keys()) {
+        <kbd aria-hidden="true">T</kbd>
+      }
+    </button>
+  </div>
+</section>

@@ -1,0 +1,113 @@
+<div class="poker">
+  <pv-page-header
+    icon="copy"
+    [class.sr-only]="screen() === 'table' || screen() === 'shop'"
+    [title]="'Dex Poker' | t"
+    [subtitle]="'Play Pokémon that belong together and beat 15 rounds.' | t"
+  />
+  <p class="sr-only" aria-live="polite">{{ live() }}</p>
+
+  @switch (screen()) {
+    @case ('start') {
+      <pv-poker-start
+        [dealing]="dealing()"
+        [offline]="offline()"
+        [blocked]="blocked()"
+        (go)="start($event)"
+        (shut)="tellShut($event)"
+        (resume)="resume()"
+        (reload)="reload()"
+      />
+    }
+    @case ('loading') {
+      <pv-spinner label="Shuffling the cards…" />
+    }
+    @case ('table') {
+      <pv-poker-table
+        [state]="view()!.state"
+        [seed]="view()!.seed"
+        [picked]="picked()"
+        [result]="result()"
+        [message]="message()"
+        [score]="score()"
+        [burst]="burst()"
+        [locked]="locked()"
+        (pick)="pick($event)"
+        (choose)="choose($event)"
+        (star)="star()"
+        (play)="play()"
+        (swap)="swap()"
+        (details)="dialog.set({ t: 'details' })"
+      />
+    }
+    @case ('shop') {
+      <pv-poker-shop
+        [state]="view()!.state"
+        [seed]="view()!.seed"
+        [paid]="poker.paid()"
+        [message]="message()"
+        (trade)="trade($event)"
+        (sell)="settle({ t: 'sell', i: $event })"
+        (next)="next()"
+        (deck)="dialog.set({ t: 'pick', kind: 'deck' })"
+        (details)="dialog.set({ t: 'details' })"
+      />
+    }
+    @case ('result') {
+      <pv-poker-result
+        [state]="view()!.state"
+        [seed]="view()!.seed"
+        (again)="again()"
+        (back)="home()"
+      />
+    }
+    @default {
+      <div class="glass notice" role="alert">
+        <p tabindex="-1">{{ 'The cards need the internet once.' | t }}</p>
+        <button class="btn btn-primary" type="button" (click)="retry()">
+          {{ 'Try again' | t }}
+        </button>
+        <button class="btn" type="button" (click)="home()">{{ 'Another deck' | t }}</button>
+      </div>
+    }
+  }
+
+  @if (dialog(); as open) {
+    @switch (open.t) {
+      @case ('replace') {
+        <pv-poker-replace
+          [daily]="!!poker.open()?.day"
+          (resume)="resume()"
+          (replace)="deal(open.deck)"
+          (closed)="dialog.set(null)"
+        />
+      }
+      @case ('details') {
+        <pv-poker-details
+          [state]="view()!.state"
+          [seed]="view()!.seed"
+          [preview]="preview()"
+          (deck)="dialog.set({ t: 'pick', kind: 'deck' })"
+          (giveUp)="giveUp()"
+          (closed)="dialog.set(null)"
+        />
+      }
+      @case ('pick') {
+        <pv-poker-pick-cards
+          [kind]="open.kind"
+          [state]="view()!.state"
+          (act)="settle($event)"
+          (closed)="dialog.set(null)"
+        />
+      }
+      @case ('charm') {
+        <pv-poker-pick-charm
+          [state]="view()!.state"
+          [i]="open.i"
+          (over)="settle({ t: 'charm', i: open.i, over: $event })"
+          (closed)="dialog.set(null)"
+        />
+      }
+    }
+  }
+</div>

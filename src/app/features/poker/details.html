@@ -1,0 +1,114 @@
+<pv-poker-dialog [title]="title()" [reading]="true" (closed)="closed.emit()">
+  @if (boss(); as id) {
+    <section class="now">
+      <h3><pv-icon name="crown" /> {{ words.boss(id) }}</h3>
+      <p>{{ words.bossText(id) }}</p>
+    </section>
+  }
+  @if (preview(); as text) {
+    <section>
+      <h3>{{ 'Your choice' | t }}</h3>
+      <p>{{ text }}</p>
+    </section>
+  }
+
+  @if (pays()) {
+    <section>
+      <h3>{{ 'Marks' | t }}</h3>
+      <p>{{ 'Unused hands and swaps bring 1 Mark each.' | t }}</p>
+    </section>
+  }
+
+  <section>
+    <h3>{{ 'Combos' | t }}</h3>
+    <p>
+      {{ 'Cards that belong together bring a bonus. Your two best bonuses count.' | t }}
+      @if (early()) {
+        {{ 'Shape and egg group count from round 4.' | t }}
+      }
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{{ 'Group' | t }}</th>
+          @for (n of [3, 4, 5]; track n) {
+            <th scope="col">{{ '{0} cards' | t: [n] }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of bonuses(); track row.feature) {
+          <tr [class.mute]="!row.counts">
+            <th scope="row">
+              {{ row.name }}
+              @if (!row.counts) {
+                <small>({{ 'does not count now' | t }})</small>
+              }
+            </th>
+            @for (n of row.pay; track n) {
+              <td>{{ '+{0}%' | t: [n] }}</td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h3>{{ 'Your charms' | t }}</h3>
+    @if (state().charms.length) {
+      <ul>
+        @for (id of state().charms; track id) {
+          <li>
+            <strong>{{ words.charm(id) }}</strong>
+            @if (asleep() === id) {
+              <small>({{ 'asleep in this round' | t }})</small>
+            }
+            – {{ words.charmText(id) }}
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>{{ 'No charm yet. You can buy some in the shop after every round.' | t }}</p>
+    }
+  </section>
+
+  <section>
+    <h3>{{ 'Bosses' | t }}</h3>
+    <ul>
+      @for (one of bosses(); track one.id) {
+        <li [class.mute]="one.beaten">
+          <strong>{{ 'Round {0}' | t: [one.round] }}: {{ words.boss(one.id) }}</strong>
+          @if (one.beaten) {
+            <small><pv-icon name="check" /> {{ 'beaten' | t }}</small>
+          }
+          – {{ words.bossText(one.id) }}
+        </li>
+      }
+    </ul>
+  </section>
+
+  @if (last(); as hand) {
+    <section>
+      <h3>{{ 'Last hand' | t }}</h3>
+      <p>{{ hand.names }}: {{ hand.points }}</p>
+    </section>
+  }
+  @if (hand().length) {
+    <section>
+      <h3>{{ 'Your hand' | t }}</h3>
+      <ol>
+        @for (card of hand(); track card.slot) {
+          <li>{{ card.text }}</li>
+        }
+      </ol>
+    </section>
+  }
+
+  <button class="btn danger" type="button" foot (click)="giveUp.emit()">
+    {{ 'Give up' | t }}
+  </button>
+  <button class="btn" type="button" foot (click)="deck.emit()">
+    {{ 'Look at your deck' | t }}
+  </button>
+</pv-poker-dialog>

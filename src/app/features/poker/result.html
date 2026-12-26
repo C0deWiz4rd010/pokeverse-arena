@@ -1,0 +1,94 @@
+<div class="result">
+  <section class="glass sheet" [class.won]="state().won">
+    @if (state().won) {
+      <pv-icon class="cup" name="trophy" />
+    }
+    <h2 tabindex="-1">{{ words.ending(state()) }}</h2>
+    <p class="deck">{{ 'Deck {0}' | t: [words.deck(state().deckId)] }}</p>
+    <ol class="rounds" [attr.aria-label]="'Rounds won' | t">
+      @for (round of rounds(); track round.n) {
+        <li [class.done]="round.won" [class.boss]="round.boss">
+          @if (round.won) {
+            <pv-icon name="check" />
+          } @else if (round.boss) {
+            <pv-icon name="crown" />
+          } @else {
+            <span aria-hidden="true">{{ round.n }}</span>
+          }
+          <span class="sr-only">{{
+            (round.won ? 'Round {0}: won' : 'Round {0}: not won') | t: [round.n]
+          }}</span>
+        </li>
+      }
+    </ol>
+    @if (lostTo(); as boss) {
+      <p class="boss-line">
+        <pv-icon name="crown" />
+        <span
+          ><b>{{ words.boss(boss) }}:</b> {{ words.bossText(boss) }}</span
+        >
+      </p>
+    }
+    @if (missing(); as points) {
+      <p>
+        {{
+          points
+            | tn
+              : 'Only {0} point was missing.'
+              : '{0} points were missing.'
+              : [words.number(points)]
+        }}
+      </p>
+    }
+  </section>
+
+  @if (last(); as hand) {
+    <section class="glass hand" aria-labelledby="poker-last">
+      <h3 id="poker-last">
+        {{ 'Last hand' | t }}: <b>{{ words.points(hand.points) }}</b>
+      </h3>
+      <div class="cards">
+        @for (mon of hand.mons; track $index) {
+          <pv-poker-card [mon]="mon" />
+        }
+      </div>
+    </section>
+  }
+
+  <section class="glass facts" [attr.aria-label]="'Best hand' | t">
+    <p>
+      {{ 'Best hand' | t }}: <b>{{ state().bestHand | pvNumber }}</b>
+    </p>
+    @if (news().record) {
+      <p class="pill"><pv-icon name="trophy" /> {{ 'Your best hand so far!' | t }}</p>
+    }
+  </section>
+
+  @if (news().decks.length || news().charms.length) {
+    <section class="glass facts opened" aria-labelledby="poker-new">
+      <h3 id="poker-new"><pv-icon name="sparkles" /> {{ 'Now open for you' | t }}</h3>
+      <ul>
+        @for (id of news().decks; track id) {
+          <li>
+            <strong>{{ 'Deck {0}' | t: [words.deck(id)] }}</strong>
+          </li>
+        }
+        @for (id of news().charms; track id) {
+          <li>
+            <strong>{{ words.charm(id) }}</strong> – {{ words.charmText(id) }}
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <div class="actions">
+    <button class="btn btn-primary" type="button" (click)="again.emit()">
+      <pv-icon name="refresh-cw" /> {{ 'Again with {0}' | t: [words.deck(state().deckId)] }}
+    </button>
+    <button class="btn" type="button" (click)="back.emit()">
+      {{ 'Another deck' | t }}
+    </button>
+    <a class="btn" routerLink="/play">{{ 'All modes' | t }}</a>
+  </div>
+</div>

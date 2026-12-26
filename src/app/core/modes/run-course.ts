@@ -56,9 +56,10 @@ export interface CourseRules<S extends { readonly rev: number }, A> {
    * Record an unfinished run that is replaced: never pays, never touches the run slot. Like
    * {@link settle} it may run again for the same run, and the run may be settled already (a tab
    * that died in between, a refused save). So it checks first what is recorded, and leaves the
-   * same mark as settle, or a run resumed after its seal would count twice.
+   * same mark as settle, or a run resumed after its seal would count twice. False = it could not be
+   * recorded now, so it must not be replaced; a mode that cannot tell returns nothing.
    */
-  seal(run: Session<S>): void;
+  seal(run: Session<S>): boolean | void;
   /** Once per accepted action of the stored run, after saving (also when that was refused). */
   moved?(before: S, after: Session<S>): void;
   /** Read the meta progress again: another tab may have changed it. */
@@ -292,10 +293,16 @@ export class RunCourse<S extends { readonly rev: number }, A> {
     return true;
   }
 
-  /** Save the new run over the old one, and only then give up an open one. */
+  /**
+   * Save the new run over the old one, and only then give up an open one. The slot is the only place
+   * that has what the old one brought until it is sealed, so without that it comes back.
+   */
   private replace(open: Session<S> | null, session: Session<S>): StartResult {
     if (!this.store.saveRun(session)) return 'blocked';
-    if (open) this.rules.seal(open);
+    if (open && this.rules.seal(open) === false) {
+      this.store.saveRun(open);
+      return 'blocked';
+    }
     this._payout.set(null);
     this._run.set(session);
     return 'started';

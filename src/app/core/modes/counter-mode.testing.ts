@@ -111,13 +111,14 @@ export class CounterTab {
     return payout;
   }
 
-  private seal({ seed, day, state }: Session<Counter>): void {
+  private seal({ seed, day, state }: Session<Counter>): boolean {
     this.calls.push(`seal ${seed} ${state.count}`);
-    if (this.readMeta().settled === seed) return;
+    if (this.readMeta().settled === seed) return true;
     // The day first, as in settle: a tab that dies in between leaves a used day and no lost record.
     if (day) this.store.finishDaily(MODE, state.count, day);
     const given = `${seed} ${state.count}`;
     this.change((meta) => ({ ...meta, settled: seed, given: [...meta.given, given] }));
+    return this.readMeta().settled === seed;
   }
 
   private change(how: (meta: CounterMeta) => CounterMeta): void {

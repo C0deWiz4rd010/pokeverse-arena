@@ -434,6 +434,18 @@ describe('RunCourse', () => {
       expect(tab.meta.given).toEqual([`${FREE}a 1`]);
     });
 
+    it('brings an open run back when what it brought cannot be recorded', async () => {
+      const tab = open();
+      await tab.course.startFree(freeRun('a'));
+      await tab.add();
+      const restore = refuse(META);
+      expect(await tab.course.startFree(freeRun('b'))).toBe('blocked');
+      restore();
+      expect([tab.shown, tab.slot]).toEqual([`${FREE}a 1`, `${FREE}a 1`]);
+      expect(await tab.course.startFree(freeRun('b'))).toBe('started');
+      expect(tab.meta.given).toEqual([`${FREE}a 1`]);
+    });
+
     it('does not replace anything while data is missing', async () => {
       const tab = open();
       await tab.course.startFree(freeRun('a'));

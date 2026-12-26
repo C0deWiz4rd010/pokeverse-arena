@@ -15,8 +15,8 @@ export const BONUS: Readonly<Record<Feature, readonly [number, number, number]>>
 export const MIN_SIZE = 3;
 export const MAX_SIZE = 5;
 
-/** The first rounds count only the two features one sees at a glance. */
-const EASY_ROUNDS = 3;
+/** Before this round only the two features count that one sees at a glance. */
+export const ALL_COUNT_FROM = 4;
 const EASY_FEATURES: readonly Feature[] = ['color', 'type'];
 
 /** The words of a card that can make a combo: one or two types or egg groups, else at most one. */
@@ -26,7 +26,7 @@ export const wordsOf = (mon: Trait, feature: Feature): readonly string[] =>
 /** The features that count in a round. */
 export function countingFeatures(round: number, boss: BossId | null): readonly Feature[] {
   const muted = (boss && bossOf(boss).mutes) ?? [];
-  return (round <= EASY_ROUNDS ? EASY_FEATURES : FEATURES).filter((f) => !muted.includes(f));
+  return (round < ALL_COUNT_FROM ? EASY_FEATURES : FEATURES).filter((f) => !muted.includes(f));
 }
 
 /** Every group of the cards, single cards too, in the order of the features and of `WORDS`. */

@@ -237,6 +237,17 @@ Title "Dex Poker" → "Dex-Poker". Group `adventure`, after Safari. Card on "Pla
 | `Tap the star: it finds your best hand.` · `Not good enough? Swap up to 3 cards.` · `Buy the card that says "Fits your deck".` | `Tipp auf den Stern: Er sucht dir die beste Hand.` · `Noch nicht gut genug? Tausch bis zu 3 Karten.` · `Kauf die Karte, auf der „Passt zu deinem Deck“ steht.` |
 | `Only color and type count` · `Last: {0}` · `Same feature again: half` (Echo before the first hand); the rest: 2.7 | `Nur Farbe und Typ zählen` · `Zuletzt: {0}` · `Gleiches Merkmal: halb` |
 - The effects of the charms and bosses are the sentences of 2.5 and 2.7, for example `Cards below 10 kg get 8 more chips.` → `Karten unter 10 kg bekommen 8 Chips mehr.` Existing keys stay as they are (`Swap`, `Resume`, `Give up`, `Fog`, `Meadow`, `Ember`, `Dusk`, `Quick Claw`, …).
+**Settled in E3-3a** (this wins over the lines above):
+- **Preview, line 2:** `5× Water · 5× Egg group Water 1`. The count comes first and egg groups carry their kind, because "Water 1 5" can be read two ways. A winning hand still names its groups after `That wins the round!`.
+- **Round 4** says `New: shape and egg group count` in the info row, in the shop before it and in the details.
+- **A card cut by a boss** carries a crown, and its label says why ("evolved", "1 m or taller").
+- **Landscape:** cards are 82 px high (the free height is about 176, not 185), only the letters A and B stand on cards, because only their two tiles are there, and the tiles leave out the kind.
+- **What a swap costs** stands in the rules, in the details and in the message after it, not in round 15, which pays no Marks.
+- **Every answer to a press scrolls into sight** above the bar; `walkPoker` fails if one is covered.
+- **Presses are ignored** for 300 ms after an action, 600 ms after selling a charm, so a slow double tap does not sell two. Selling asks no question.
+- **`seal` may return false** (shared `run-course.ts`): if the browser refuses to save the meta, the old run goes back into its slot and the start is blocked, so no won round is lost. Safari and Hatchery should use it too. Open for E3-4a: `close()` of an older daily run clears the slot even then.
+- Already built here, finished in E3-3b: evolve, release, deck view, details, replacing a charm.
+
 ## 8. Data
 - **No generator, no new file, nothing to download.** Everything comes from `public/data/traits.json` (77 kB, precached). Charm names are written by hand from the checked table in 2.5.
 - German names from `species-names-de.json` (64 kB, kept after the first use). If they are missing offline, the page plays on with English names instead of refusing. Only missing traits give the state `offline`.

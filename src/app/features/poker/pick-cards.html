@@ -1,0 +1,111 @@
+<pv-poker-dialog [title]="title()" (closed)="closed.emit()">
+  <p class="focus">
+    {{ 'Your deck is built around:' | t }}
+    @for (tag of focus(); track tag.feature) {
+      <span
+        ><pv-poker-sign [feature]="tag.feature" [word]="tag.word" />
+        {{ words.word(tag.feature, tag.word) }}</span
+      >
+    }
+  </p>
+  <div class="orders" pvRadioGroup [attr.aria-label]="'Sort by' | t">
+    @for (one of orders; track one.id) {
+      <button
+        type="button"
+        role="radio"
+        [attr.aria-checked]="order() === one.id"
+        [attr.tabindex]="order() === one.id ? 0 : -1"
+        (click)="order.set(one.id)"
+      >
+        {{ one.name | t }}
+      </button>
+    }
+  </div>
+
+  <ul class="grid">
+    @for (card of cards(); track card.slot) {
+      <li>
+        @if (kind() === 'deck') {
+          <pv-poker-card [mon]="card.mon" [tags]="card.tags" aria-hidden="true" />
+          <span class="sr-only">{{ card.label }}</span>
+        } @else {
+          <button
+            type="button"
+            [attr.data-slot]="card.slot"
+            [attr.aria-pressed]="picked().includes(card.slot)"
+            (click)="pick(card.slot)"
+          >
+            <pv-poker-card
+              aria-hidden="true"
+              [mon]="card.mon"
+              [tags]="card.tags"
+              [picked]="picked().includes(card.slot)"
+            />
+            <span class="sr-only">{{ card.label }}</span>
+          </button>
+        }
+      </li>
+    }
+  </ul>
+
+  @if (kind() !== 'deck') {
+    <div class="choice" foot>
+      @if (branches().length) {
+        <ul class="branches" [attr.aria-label]="'It becomes' | t">
+          @for (next of branches(); track next.mon.id) {
+            <li>
+              <button
+                type="button"
+                [attr.data-branch]="next.mon.id"
+                [attr.aria-pressed]="target() === next"
+                (click)="become(next.mon.id)"
+              >
+                <strong>
+                  @if (target() === next) {
+                    <pv-icon name="check" />
+                  } @else {
+                    <pv-icon name="arrow-right" />
+                  }
+                  {{ words.species(next.mon.id) }}
+                </strong>
+                <span>{{ '{0} → {1} chips' | t: [next.from, next.to] }}</span>
+                @for (tag of next.lost; track tag.feature + tag.word) {
+                  <span class="lost"
+                    ><span class="sr-only">{{ 'no longer' | t }} </span
+                    ><s
+                      ><pv-poker-sign [feature]="tag.feature" [word]="tag.word" />
+                      {{ words.word(tag.feature, tag.word) }}</s
+                    ></span
+                  >
+                }
+                @for (tag of next.gained; track tag.feature + tag.word) {
+                  <span class="gained"
+                    ><span class="sr-only">{{ 'new' | t }} </span>+
+                    <pv-poker-sign [feature]="tag.feature" [word]="tag.word" />
+                    {{ words.word(tag.feature, tag.word) }}</span
+                  >
+                }
+              </button>
+            </li>
+          }
+        </ul>
+      }
+      <p class="refused" aria-live="polite">{{ refused() }}</p>
+      <button
+        class="btn done"
+        [class.btn-primary]="ready()"
+        type="button"
+        [attr.aria-disabled]="!ready() || null"
+        (click)="done()"
+      >
+        <pv-poker-price
+          [text]="action()"
+          [price]="price()"
+          [label]="
+            price() | tn: '{0}, costs {1} Mark' : '{0}, costs {1} Marks' : [action(), price()]
+          "
+        />
+      </button>
+    </div>
+  }
+</pv-poker-dialog>

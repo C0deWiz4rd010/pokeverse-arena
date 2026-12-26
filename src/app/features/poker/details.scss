@@ -1,0 +1,76 @@
+section + section {
+  margin-top: var(--space-4);
+}
+
+h3 {
+  margin: 0 0 var(--space-1);
+  color: var(--accent-3);
+  font-size: var(--fs-md);
+
+  pv-icon {
+    vertical-align: -0.12em;
+  }
+}
+
+p,
+ul,
+ol {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+ul,
+ol {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: 1.2rem;
+}
+
+small {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.now {
+  padding: var(--space-2) var(--space-3);
+  border-left: 4px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.mute {
+  color: var(--text-dim);
+}
+
+table {
+  width: 100%;
+  margin-top: var(--space-1);
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+th,
+td {
+  padding: 0.25rem 0.2rem;
+  border-bottom: 1px solid var(--glass-border);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+th:first-child {
+  text-align: left;
+}
+
+thead th {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+small {
+  font-weight: 400;
+}
+
+.btn {
+  min-height: var(--tap);
+}

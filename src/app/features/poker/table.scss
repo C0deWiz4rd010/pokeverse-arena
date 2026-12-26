@@ -1,0 +1,547 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+/* One screen without scrolling on a phone of 320 × 640: everything but the cards has a fixed height,
+   and the cards take what is left. The sums are in docs/poker-contract.md, section 7. */
+.table {
+  --gap: 6px;
+  --rest: 16.3rem;
+  --card-h: clamp(
+    6.5rem,
+    calc((var(--dvh) * 100 - var(--header-h) - 1.8rem - var(--nav-h) - var(--rest)) / 2),
+    12rem
+  );
+  display: grid;
+  grid-template:
+    'info star help'
+    'groups groups groups'
+    'hand hand hand'
+    'preview preview preview'
+    'buttons buttons buttons'
+    / minmax(0, 1fr) var(--tap) var(--tap);
+  gap: var(--gap);
+  width: min(38rem, 100%);
+  margin-inline: auto;
+}
+
+p {
+  margin: 0;
+}
+
+/* ---- the round ---- */
+
+.info {
+  grid-area: info;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: var(--tap);
+}
+
+.points {
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+
+  span {
+    color: var(--text-dim);
+  }
+  b {
+    color: var(--accent-3);
+    font-size: 1.1em;
+  }
+}
+
+.track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.14);
+
+  i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--accent-3), var(--success));
+  }
+}
+
+.about {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  /* "Nächster Boss: Müder Glücksbringer" has to fit into 190 px. */
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.boss .about {
+  color: #ffb3bd;
+  font-weight: 700;
+}
+
+.round {
+  width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  font-size: 1.2rem;
+}
+.help {
+  grid-area: help;
+}
+.star {
+  grid-area: star;
+  border-color: color-mix(in srgb, var(--accent-3) 65%, transparent);
+  background: color-mix(in srgb, var(--accent-3) 16%, transparent);
+  color: var(--accent-3);
+}
+
+/* ---- the groups ---- */
+
+.groups {
+  grid-area: groups;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(var(--tap), auto);
+  gap: 4px;
+  align-content: start;
+  /* Two rows, so that nothing jumps when a hand has fewer groups. */
+  min-height: calc(2 * var(--tap) + 4px);
+
+  p {
+    grid-column: 1 / -1;
+    align-self: center;
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+    text-align: center;
+  }
+
+  button {
+    display: grid;
+    grid-template: 'letter sign kind count' 'word word word count' / auto auto minmax(0, 1fr) auto;
+    align-content: center;
+    align-items: center;
+    gap: 1px 0.3rem;
+    min-width: 0;
+    min-height: var(--tap);
+    padding: 2px 0.45rem;
+    border: 1px solid color-mix(in srgb, var(--tint) 60%, transparent);
+    border-left-width: 5px;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--tint) 13%, var(--surface-solid));
+    color: var(--text);
+    line-height: 1.1;
+    text-align: left;
+  }
+  button[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--tint) 34%, var(--surface-solid));
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
+
+.letter {
+  grid-area: letter;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--tint);
+  border-radius: 5px;
+  background: rgba(8, 7, 24, 0.88);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+pv-poker-sign {
+  grid-area: sign;
+  font-size: 0.875rem;
+}
+
+.kind {
+  grid-area: kind;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.word {
+  grid-area: word;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  grid-area: count;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the cards ---- */
+
+.hand {
+  grid-area: hand;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: var(--card-h);
+  gap: var(--gap);
+
+  button {
+    position: relative;
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    color: inherit;
+    text-align: inherit;
+    touch-action: manipulation;
+  }
+  .lifted {
+    z-index: 1;
+    transform: translateY(-5px);
+  }
+}
+
+@include hover-capable {
+  .hand button:hover:not(.lifted) {
+    transform: translateY(-3px);
+  }
+}
+
+.burst {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+
+  span {
+    padding: 0.1em 0.5em;
+    border: 2px solid var(--accent-3);
+    border-radius: 999px;
+    background: rgba(8, 7, 24, 0.9);
+    box-shadow: 0 0 30px color-mix(in srgb, var(--accent-3) 55%, transparent);
+    color: var(--accent-3);
+    font-size: clamp(1.8rem, 9vw, 3rem);
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+}
+
+/* ---- what it brings ---- */
+
+.preview {
+  grid-area: preview;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 2.25rem;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  text-align: center;
+}
+
+.formula {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+
+  b {
+    color: var(--accent);
+  }
+  .sum,
+  &:only-child b {
+    color: var(--accent-3);
+    font-size: 1.1em;
+  }
+}
+
+.sources {
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.narrow {
+  display: none;
+}
+
+.win pv-icon {
+  vertical-align: -0.12em;
+}
+
+.win {
+  color: var(--success);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.why {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+.said {
+  font-weight: 600;
+
+  pv-icon {
+    margin-right: 0.3em;
+    vertical-align: -0.12em;
+  }
+  &.refused {
+    color: var(--accent-3);
+  }
+}
+
+/* ---- play or swap ---- */
+
+.buttons {
+  grid-area: buttons;
+  /* 3 to 2; one above the other only when large text leaves no room for both. */
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+
+  /* Ignoring presses for a moment is no reason to flicker. */
+  .btn:not(.off) {
+    opacity: 1;
+  }
+  .btn {
+    position: relative;
+    flex: 2 1 5rem;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 0 var(--space-2);
+    font-weight: 800;
+    line-height: 1.1;
+  }
+  small {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+  }
+}
+
+.buttons .play {
+  flex: 3 1 7.5rem;
+  font-size: var(--fs-lg);
+}
+
+kbd {
+  display: none;
+}
+
+@include hover-capable {
+  @media (min-width: 768px) {
+    kbd {
+      position: absolute;
+      top: 0.3rem;
+      right: 0.35rem;
+      display: block;
+      min-width: 1.4em;
+      border: 1px solid currentColor;
+      border-radius: 4px;
+      font: 700 0.75rem / 1.3 system-ui;
+      opacity: 0.75;
+    }
+  }
+}
+
+/* ---- motion: cards are dealt, a chosen one jumps up, points swell ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .hand button {
+    transition: transform 0.12s ease-out;
+    animation: deal 0.16s ease-out backwards;
+  }
+  .track i {
+    transition: width 0.12s linear;
+  }
+  .burst span {
+    animation: swell 0.3s cubic-bezier(0.3, 1.6, 0.6, 1) backwards;
+  }
+  .said {
+    animation: rise 0.16s ease-out;
+  }
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(26px) rotate(4deg);
+  }
+}
+@keyframes swell {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+@media (forced-colors: active) {
+  .track {
+    border: 1px solid;
+
+    i {
+      background: Highlight;
+    }
+  }
+}
+
+/* ---- wide: the cards left, everything else right ---- */
+
+@include up(lg) {
+  .table {
+    --gap: 12px;
+    --card-h: clamp(9rem, calc((var(--dvh) * 100 - 12rem) / 2), 13rem);
+    grid-template:
+      'hand info star help' auto
+      'hand groups groups groups' auto
+      'hand preview preview preview' 1fr
+      'hand buttons buttons buttons' auto
+      / minmax(0, 1.75fr) minmax(0, 1fr) var(--tap) var(--tap);
+    width: min(62rem, 100%);
+  }
+  .points {
+    font-size: var(--fs-md);
+  }
+  .about {
+    font-size: var(--fs-sm);
+  }
+  .preview {
+    font-size: var(--fs-md);
+    line-height: 1.6;
+  }
+  .formula .sum {
+    font-size: 1.5em;
+  }
+  .sources {
+    font-size: var(--fs-sm);
+  }
+  /* There is room for the whole sentence here. */
+  .sources {
+    white-space: normal;
+  }
+  .buttons .btn {
+    min-height: 4rem;
+  }
+}
+
+/* Very large text on a phone: the round gets the whole width, and the two round buttons their own row. */
+@container (max-width: 15rem) {
+  .table {
+    grid-template:
+      'info info info'
+      '. star help'
+      'groups groups groups'
+      'hand hand hand'
+      'preview preview preview'
+      'buttons buttons buttons'
+      / minmax(0, 1fr) var(--tap) var(--tap);
+  }
+  .kind {
+    display: none;
+  }
+  .sources {
+    white-space: normal;
+  }
+}
+
+/* A phone held sideways: the two best groups and the star share a row. */
+@include short {
+  .table {
+    --gap: 3px;
+    --card-h: clamp(5.1rem, calc((var(--dvh) * 100 - 9.7rem) / 2), 11rem);
+    grid-template:
+      'hand info help' auto
+      'hand groups star' auto
+      'hand preview preview' auto
+      'hand buttons buttons' auto
+      / minmax(0, 282fr) minmax(0, 207fr) var(--tap);
+    align-content: start;
+    column-gap: 10px;
+    width: min(56rem, 100%);
+  }
+  .groups {
+    min-height: var(--tap);
+
+    button {
+      grid-template: 'letter sign . count' 'word word word word' / auto auto minmax(0, 1fr) auto;
+      padding-inline: 0.2rem;
+    }
+    button:nth-of-type(n + 3) {
+      display: none;
+    }
+  }
+  .word {
+    font-size: var(--fs-xs);
+    letter-spacing: -0.02em;
+  }
+  .count {
+    font-size: var(--fs-md);
+    line-height: 1;
+  }
+  .kind {
+    display: none;
+  }
+  .wide {
+    display: none;
+  }
+  .narrow {
+    display: block;
+  }
+  .why {
+    display: none;
+  }
+  .preview {
+    min-height: 1.9rem;
+    font-size: 0.8125rem;
+    line-height: 0.95rem;
+  }
+  .sources {
+    white-space: nowrap;
+  }
+  .buttons .btn {
+    min-height: var(--tap);
+  }
+}
+
+/* The same with very large text: a tile needs the whole column. */
+@include short {
+  @container (max-width: 17rem) {
+    .groups {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .sources {
+      white-space: normal;
+    }
+  }
+}

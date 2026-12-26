@@ -1,0 +1,187 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  width: min(34rem, 100%);
+  margin-inline: auto;
+}
+
+p {
+  margin: 0;
+}
+
+section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.sheet {
+  justify-items: center;
+  text-align: center;
+}
+
+.won {
+  border-color: var(--accent-3);
+  background: radial-gradient(
+    circle at 50% 0,
+    color-mix(in srgb, var(--accent-3) 30%, var(--surface-solid)),
+    var(--surface-solid) 70%
+  );
+}
+
+.cup {
+  color: var(--accent-3);
+  font-size: 3rem;
+}
+
+h2 {
+  margin: 0;
+  font-size: var(--fs-xl);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+h3 {
+  margin: 0;
+  font-size: var(--fs-md);
+
+  b {
+    color: var(--accent-3);
+  }
+}
+
+.deck {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+/* ---- fifteen rounds in five steps to a boss ---- */
+
+.rounds {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  gap: 3px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1 / 1.35;
+    border: 1px solid var(--glass-border);
+    border-radius: 5px;
+    background: var(--surface);
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .boss {
+    border-color: var(--danger);
+  }
+  .done {
+    border-color: var(--success);
+    background: color-mix(in srgb, var(--success) 30%, var(--surface-solid));
+    color: #fff;
+  }
+}
+
+.boss-line {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  text-align: left;
+
+  pv-icon {
+    flex: none;
+    margin-top: 0.1em;
+  }
+}
+
+.cards {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+
+  pv-poker-card {
+    flex: 0 1 5.5rem;
+    min-width: 0;
+    height: 6.5rem;
+  }
+}
+
+.facts {
+  justify-items: center;
+  text-align: center;
+
+  b {
+    font-size: var(--fs-lg);
+  }
+}
+
+.pill {
+  @include pill;
+  border-color: var(--accent-3);
+  color: var(--accent-3);
+  font-weight: 700;
+}
+
+.opened {
+  justify-items: start;
+  text-align: left;
+
+  h3 {
+    color: var(--accent-3);
+  }
+  ul {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding-left: 1.2rem;
+    font-size: var(--fs-sm);
+    line-height: 1.35;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+
+  .btn {
+    flex: 1 1 auto;
+    min-height: 3rem;
+  }
+  .btn-primary {
+    flex-basis: 100%;
+  }
+}
+
+@include up(md) {
+  .result {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    width: min(54rem, 100%);
+  }
+  .sheet,
+  .actions {
+    grid-column: 1 / -1;
+  }
+  .rounds {
+    max-width: 34rem;
+  }
+}

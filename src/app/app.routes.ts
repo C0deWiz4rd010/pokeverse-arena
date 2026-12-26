@@ -162,6 +162,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/rift/rift').then((m) => m.RiftComponent),
   },
   {
+    // Not in any menu yet: it becomes public with step E3-4a of docs/poker-contract.md.
+    path: 'poker',
+    data: { unlisted: true },
+    title: 'Dex Poker · PokéVerse Arena',
+    loadComponent: () => import('./features/poker/poker').then((m) => m.PokerComponent),
+  },
+  {
     // Unknown URLs get a real "not found" page (the address stays as typed) instead of
     // silently landing on Home.
     path: '**',
