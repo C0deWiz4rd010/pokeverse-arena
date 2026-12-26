@@ -55,7 +55,7 @@ jobs:
       # Coverage hides what a tick really costs and makes whole fights slow, so these run without it.
       - name: Measurements without coverage (cost of a Rift Hunter tick, then whole games played by bots)
         run: npm run test:cost
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage
@@ -85,7 +85,7 @@ jobs:
         run: |
           cp dist/pokeverse-arena/browser/index.html dist/pokeverse-arena/browser/404.html
           touch dist/pokeverse-arena/browser/.nojekyll
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-dist
           path: dist/pokeverse-arena/browser
@@ -116,7 +116,7 @@ jobs:
       - name: Run the acceptance suite against the production build
         # The flows talk to the public PokéAPI; one retry absorbs a transient network blip.
         run: node tools/accept.mjs || node tools/accept.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: e2e-screenshots
@@ -172,7 +172,7 @@ jobs:
       - name: Scores
         if: always()
         run: node tools/lighthouse-summary.mjs >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: lighthouse-report
