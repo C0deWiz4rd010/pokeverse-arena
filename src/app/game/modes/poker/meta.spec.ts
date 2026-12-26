@@ -1,7 +1,15 @@
 import { EMPTY_BOOK } from './book';
 import { TRAITS, run } from './cards.testing';
 import { DECK_IDS } from './decks';
-import { EMPTY_META, applyRun, asPokerMeta, dailyCoins, peekPoker } from './meta';
+import {
+  EMPTY_META,
+  applyRun,
+  asPokerMeta,
+  dailyCoins,
+  learn,
+  missedStar,
+  peekPoker,
+} from './meta';
 import type { PokerState } from './types';
 
 const book = (start: string) => start + '0'.repeat(55 - start.length);
@@ -100,6 +108,42 @@ describe('reading the progress', () => {
       stake: EMPTY_META.stake,
     });
     for (const bad of [null, [], 'x', {}, { v: 2 }]) expect(asPokerMeta(bad)).toBeUndefined();
+  });
+});
+
+describe('the first hints', () => {
+  it('are over once they were followed, and a run keeps that', () => {
+    const star = learn(EMPTY_META, 'star', 'a');
+    expect(star.hints).toEqual({ star: 'a', swap: false, buy: false });
+    expect(learn(star, 'star', 'a')).toBe(star);
+    expect(learn(star, 'star', 'b').hints.star).toBe('b');
+    const all = learn(learn(star, 'swap', 'a'), 'buy', 'a');
+    expect(learn(all, 'swap', 'b')).toBe(all);
+    expect(apply(over(), all).hints).toEqual({ star: 'a', swap: true, buy: true });
+    expect(asPokerMeta(JSON.parse(JSON.stringify(all)))).toEqual(all);
+  });
+
+  it('start anew for a save that is older than they are, or damaged', () => {
+    const { hints, ...old } = apply(victory());
+    expect(asPokerMeta(old)).toEqual({ ...old, hints });
+    const read = asPokerMeta({ ...old, hints: { star: 7, swap: 'yes', buy: true } });
+    expect(read!.hints).toEqual({ star: null, swap: false, buy: true });
+  });
+
+  it('come back after an early loss without the star in that run', () => {
+    const lost = over({ round: 4, cleared: 3 });
+    const starred = learn(EMPTY_META, 'star', 'a');
+    expect(missedStar(EMPTY_META, 'a', lost)).toBe(true);
+    expect(missedStar(starred, 'a', lost)).toBe(false);
+    expect(missedStar(starred, 'b', lost)).toBe(true);
+    for (const run of [
+      over({ round: 5, cleared: 4 }),
+      { ...lost, quit: true },
+      { ...lost, phase: 'play' as const },
+      victory(),
+    ]) {
+      expect(missedStar(EMPTY_META, 'a', run)).toBe(false);
+    }
   });
 });
 

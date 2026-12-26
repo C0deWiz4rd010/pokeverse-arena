@@ -8,6 +8,7 @@ import { TRAITS } from '../../game/modes/poker/cards.testing';
 import { POKER_NAMES } from '../../game/modes/poker/names';
 import { targetOf } from '../../game/modes/poker/targets';
 import type { BossId, CharmId, PokerState } from '../../game/modes/poker/types';
+import { HINTS } from './hints';
 import {
   SEED,
   bestOf,
@@ -22,6 +23,8 @@ import {
   seedWith,
 } from './page.testing';
 
+/** Heard and read until it was done once, see hints.spec.ts. */
+const STAR = HINTS.star;
 const FIVE: CharmId[] = ['quick-claw', 'scope-lens', 'lucky-egg', 'amulet-coin', 'prism-scale'];
 
 describe('PokerComponent', () => {
@@ -59,7 +62,7 @@ describe('PokerComponent', () => {
     await press('[data-deck="tide"]');
     expect(poker.state()!.deckId).toBe('tide');
     expect(focus().tagName).toBe('H2');
-    expect(live()).toBe('Round 1 of 15. Target 700.');
+    expect(live()).toBe(`Round 1 of 15. Target 700. ${STAR}`);
   });
 
   it('explains the rules with an example that the rules have counted', async () => {
@@ -132,7 +135,7 @@ describe('PokerComponent', () => {
 
   it('chooses cards, puts them back, and shows what they would bring', async () => {
     const { press, picked, text, live } = await resumed(dealt());
-    expect(text('.preview')).toBe('Still 700 points Pick 1 to 5 cards, or tap the star.');
+    expect(text('.preview')).toBe(`Still 700 points ${STAR}`);
     await press('[data-card="3"]');
     await press('[data-card="1"]');
     expect(picked()).toEqual([1, 3]);
@@ -264,7 +267,9 @@ describe('PokerComponent', () => {
     await wait();
     expect(el.querySelector('pv-poker-shop')).not.toBeNull();
     expect(focus().tagName).toBe('H2');
-    expect(live()).toMatch(/^\d+ points\. Round won! You get \d+ Marks\.$/);
+    expect(live()).toMatch(
+      /^\d+ points\. Round won! You get \d+ Marks\. Buy the card that says "Fits your deck"\.$/,
+    );
   });
 
   it('goes on at once when the count is skipped, and the press does nothing else', async () => {
@@ -342,7 +347,7 @@ describe('PokerComponent', () => {
     const { text, say, live, type, one, el } = await resumed(inShop({}, { round: 3 }));
     expect(text('pv-poker-shop header')).toContain(words);
     await say('Next round');
-    expect(live()).toBe('Round 4 of 15. Target 1,700. New: shape and egg group count.');
+    expect(live()).toBe(`Round 4 of 15. Target 1,700. New: shape and egg group count. ${STAR}`);
     await type('i');
     expect(one('[role=dialog]').textContent).toContain(words);
     el.remove();
@@ -455,12 +460,23 @@ describe('PokerComponent', () => {
     await vi.waitFor(() => expect(focus().dataset['key']).toBe('i'));
   });
 
+  it('gives the focus back also when the deck was opened from the details', async () => {
+    const { type, say, settle, focus } = await resumed(dealt());
+    await type('i');
+    await say('Look at your deck');
+    expect(document.querySelector('pv-poker-pick-cards')).not.toBeNull();
+    await type('Escape');
+    await settle();
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    expect(focus().dataset['key']).toBe('i');
+  });
+
   /* ------------------------------------------------------------- the shop */
 
   it('leaves out the Marks of the round after a reload', async () => {
     const { text, live } = await resumed(inShop({ money: 9 }));
     expect(text('pv-poker-shop h2')).toBe('Round won!');
-    expect(live()).toBe('Round won! You have 9 Marks.');
+    expect(live()).toBe(`Round won! You have 9 Marks. ${HINTS.buy}`);
   });
 
   it('buys a card, says so at that place and keeps the focus on the button', async () => {
@@ -588,7 +604,7 @@ describe('PokerComponent', () => {
     await say('Next round');
     expect(poker.state()).toMatchObject({ round: 2, phase: 'play' });
     expect(focus().tagName).toBe('H2');
-    expect(live()).toBe('Round 2 of 15. Target 900.');
+    expect(live()).toBe(`Round 2 of 15. Target 900. ${STAR}`);
   });
 
   /* ------------------------------------------------------------- the end */
@@ -641,6 +657,51 @@ describe('PokerComponent', () => {
     await last.act('[data-key="p"]');
     expect(last.text('pv-poker-result h2')).toBe('You beat all 15 rounds!');
     expect(savedMeta()).toMatchObject({ wins: 1, runs: 2, rounds: 15 });
+  });
+
+  it.each([false, true])(
+    'keeps a result that has just come, whatever is tapped at once (reduced motion: %s)',
+    async (matches) => {
+      vi.stubGlobal('matchMedia', () => ({
+        matches,
+        addEventListener() {},
+        removeEventListener() {},
+      }));
+      const { press, one, el, poker, wait } = await resumed(dealt({ hands: 1 }));
+      await press('[data-card="1"]');
+      one('[data-key="p"]').click();
+      await vi.waitFor(() => expect(el.querySelector('pv-poker-result')).not.toBeNull(), 3000);
+      const { seed } = poker.run()!;
+      const link = one('.actions a');
+      const tap = new MouseEvent('click', { bubbles: true, cancelable: true });
+      for (const n of [0, 1]) {
+        await press('.again');
+        await press('.actions button');
+        if (!n) link.dispatchEvent(tap);
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      expect(tap.defaultPrevented).toBe(true);
+      expect(el.querySelector('pv-poker-result')).not.toBeNull();
+      expect(poker.run()!.seed).toBe(seed);
+      await wait();
+      await press('.again');
+      expect(poker.run()!.seed).not.toBe(seed);
+    },
+  );
+
+  it('does not skip or sell anything in a shop that has just come', async () => {
+    const { press, one, el, poker, wait } = await resumed(nearly({ charms: FIVE }));
+    await press('[data-card="1"]');
+    one('[data-key="p"]').click();
+    await vi.waitFor(() => expect(el.querySelector('pv-poker-shop')).not.toBeNull(), 3000);
+    const { rev } = poker.state()!;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    for (const at of ['.go', '[data-item="reroll"]', '.own li button', '.look']) await press(at);
+    expect(poker.state()!.rev).toBe(rev);
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    await wait();
+    await press('.go');
+    expect(poker.state()!.phase).toBe('play');
   });
 
   it('shows the result again after a reload', async () => {

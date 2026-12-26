@@ -8,13 +8,14 @@ import { ModesStore } from '../../core/modes/modes.store';
 import { createRunCourse, type StartResult } from '../../core/modes/run-course';
 import { openCharms } from '../../game/modes/poker/charms';
 import { openDecks } from '../../game/modes/poker/decks';
-import { EMPTY_META, applyRun, asPokerMeta } from '../../game/modes/poker/meta';
+import { EMPTY_META, applyRun, asPokerMeta, learn } from '../../game/modes/poker/meta';
 import { reduce, startPoker } from '../../game/modes/poker/reduce';
 import { parsePokerState } from '../../game/modes/poker/state';
 import type {
   CharmId,
   DeckId,
   PokerAction,
+  PokerHints,
   PokerMeta,
   PokerState,
 } from '../../game/modes/poker/types';
@@ -66,7 +67,9 @@ export class PokerService {
   readonly notice = this.course.notice;
 
   private readonly _meta = signal<PokerMeta>(this.readMeta());
-  readonly meta = this._meta.asReadonly();
+  /** Hints done on this page. The browser may refuse to save them, and they stay done all the same. */
+  private readonly done = signal<Partial<PokerHints>>({});
+  readonly meta = computed<PokerMeta>(() => this.withDone(this._meta()));
 
   /** The news belong to one run; another tab may put a different one on screen. */
   private readonly _news = signal<{ readonly seed: string; readonly news: RunNews } | null>(null);
@@ -146,6 +149,23 @@ export class PokerService {
     return this.course.dispatch(action);
   }
 
+  /** The player did what a hint is about. That ends it here even if the browser cannot save it. */
+  learn(hint: keyof PokerHints): void {
+    const seed = this.run()?.seed;
+    if (!seed || learn(this.meta(), hint, seed) === this.meta()) return;
+    this.done.update((done) => ({ ...done, [hint]: hint === 'star' ? seed : true }));
+    this._meta.set(
+      this.store.updateMeta('poker', EMPTY_META, asPokerMeta, (meta) => this.withDone(meta)),
+    );
+  }
+
+  private withDone(meta: PokerMeta): PokerMeta {
+    const { star } = meta.hints;
+    const hints = { ...meta.hints, ...this.done() };
+    // Another tab may have used the star in this run since.
+    return { ...meta, hints: star && star === this.run()?.seed ? { ...hints, star } : hints };
+  }
+
   /** All rounds won so far, with those of the open run that the new one replaces. */
   private roundsWon(): number {
     const open = this.course.stored();
@@ -193,7 +213,7 @@ export class PokerService {
     const old = this.readMeta();
     if (old.settled === seed) return true;
     this.store.updateMeta('poker', EMPTY_META, asPokerMeta, (meta) =>
-      applyRun(meta, seed, state, this.traits()),
+      applyRun(this.withDone(meta), seed, state, this.traits()),
     );
     // Read again, because only that tells whether it was saved.
     const next = this.readMeta();

@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ModalDirective } from './modal';
+import { OverlayService } from './overlay.service';
 
 @Component({
   imports: [ModalDirective],
@@ -97,6 +98,20 @@ describe('ModalDirective', () => {
     fixture.detectChanges();
     vi.runAllTimers();
     expect(document.activeElement?.id).toBe('opener');
+  });
+
+  it.each([true, false])('asks for a visible ring only for a gamepad (%s)', (byPad) => {
+    vi.useFakeTimers();
+    TestBed.inject(OverlayService).byPad.set(byPad);
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus');
+    const { fixture } = setup();
+    expect(spy.mock.lastCall?.[0]?.focusVisible).toBe(byPad || undefined);
+    spy.mockClear();
+    fixture.componentInstance.open.set(false);
+    fixture.detectChanges();
+    vi.runAllTimers();
+    expect(spy.mock.contexts).toEqual([document.querySelector('#opener')]);
+    expect(spy.mock.lastCall?.[0]?.focusVisible).toBe(byPad || undefined);
   });
 
   it('makes the page behind inert and locks scrolling while open, then restores both', () => {

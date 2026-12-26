@@ -1,6 +1,7 @@
 /**
  * Does the table of Dex Poker fit on one screen, with every boss text and with the longest words? And
- * is everything still there with text at 200 %?
+ * is everything still there with text at 200 %? Does the number of a big hand stay over the cards, and
+ * the bar keep up with it?
  * Unit tests have no layout, so this puts the tightest states into the save and measures them.
  * e2e-flows can run it once the mode is linked. All data is part of the app.
  *
@@ -10,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { openBrowser } from './lib/browser.mjs';
 
 const RUN_KEY = 'pv:modes:poker:run';
+const META_KEY = 'pv:modes:poker:meta';
 const SLOW = { timeout: 20000 };
 /** The screens of the contract, and those between them. */
 export const FIT_SIZES = [
@@ -71,10 +73,41 @@ export const FIT_STATES = {
     seed: SEEDS.fog,
     state: inRound(14, { charms: CHARMS.slice(0, 4), score: 0 }),
   },
+  // Whoever plays for the first time reads a hint in place of the second line.
+  'the first hints': { seed: SEEDS.fog, isNew: true, state: inRound(1, { charms: [] }) },
+  'the first hints and high numbers': {
+    seed: SEEDS.fog,
+    isNew: true,
+    state: inRound(14, { charms: CHARMS.slice(0, 4), score: 0 }),
+  },
 };
 
+/** Five blue Pokémon of water with many chips, and three others. */
+const STRONG = [382, 490, 245, 1009, 130, 1, 25, 41];
+/** Hands with four and with five digits; both reach the target, so a tick stands before the number. */
+const BURSTS = [
+  { digits: 4, seed: SEEDS.fog, cards: STRONG, state: inRound(1, { charms: [], score: 0 }) },
+  {
+    digits: 5,
+    seed: SEEDS.fog,
+    cards: STRONG,
+    state: inRound(14, {
+      hands: 1,
+      prev: 'color',
+      streak: 3,
+      score: 0,
+      charms: ['prism-scale', 'expert-belt', 'focus-sash', 'metronome', 'life-orb'],
+    }),
+  },
+];
+
 /** States with the longest lines, for text at 200 %. */
-const BIG_STATES = ['ceiling', 'metronome after a hand', 'the longest final boss'];
+const BIG_STATES = [
+  'ceiling',
+  'metronome after a hand',
+  'the longest final boss',
+  'the first hints and high numbers',
+];
 /** The narrow screens of the contract; the page may be scrolled down there, never sideways. */
 export const BIG_SIZES = [
   [320, 640],
@@ -83,7 +116,7 @@ export const BIG_SIZES = [
 ];
 
 /** What does not fit, as sentences. Runs in the page. */
-function measure({ boss }) {
+function measure({ boss, hint }) {
   const faults = [];
   const box = (el) => el.getBoundingClientRect();
   const all = (q) => [...document.querySelectorAll(q)].filter((el) => el.getClientRects().length);
@@ -91,7 +124,11 @@ function measure({ boss }) {
   if ((table.dataset.boss ?? null) !== boss) {
     faults.push(`the boss is ${table.dataset.boss}, so the seed of ${boss} is out of date`);
   }
-  for (const el of all('pv-poker-table :is(.points, .about span, .kind, .word, .formula, .said)')) {
+  if (all('pv-poker-table .hint').length !== (hint ? 1 : 0)) {
+    faults.push(hint ? 'the hint is missing' : 'there is a hint that was learned already');
+  }
+  const lines = '.points, .about span, .kind, .word, .formula, .said, .hint';
+  for (const el of all(`pv-poker-table :is(${lines})`)) {
     const wide = Math.max(
       el.scrollWidth - el.clientWidth,
       box(el).right - box(el.parentElement).right,
@@ -156,7 +193,9 @@ function measureBig() {
     const rects = [...range.getClientRects()];
     return Math.max(...rects.map((r) => Math.max(r.right - right, left - r.left)), 0);
   };
-  for (const el of document.querySelectorAll('pv-poker-table :is(.points, .formula, .said)')) {
+  for (const el of document.querySelectorAll(
+    'pv-poker-table :is(.points, .formula, .said, .hint)',
+  )) {
     if (!isShown(el)) continue;
     const frame = el.matches('.points') ? el.parentElement.getBoundingClientRect() : table;
     const cut = outside(el, frame);
@@ -190,24 +229,31 @@ function measureBig() {
   return { faults };
 }
 
-/** Puts a state into the save made from `start`, a run as the page saved it, and opens it. */
-async function show(page, start, { seed, state }) {
-  const run = JSON.parse(start);
+/** Puts a state into the save made from `start`, a run and a meta as the page saved it, and opens it. */
+async function show(page, start, { seed, state, cards = HAND, isNew = false }) {
+  const run = JSON.parse(start.run);
+  const meta = JSON.parse(start.meta);
+  // The seed of another run: there the star was used.
+  meta.data.hints = isNew
+    ? { star: null, swap: false, buy: false }
+    : { star: 'poker:free:old', swap: true, buy: true };
   run.data.seed = `poker:free:${seed}`;
   const { deck } = run.data.state;
   const slots = deck.map((_, slot) => slot);
   Object.assign(run.data.state, {
-    deck: [...HAND, ...deck.slice(HAND.length)],
-    hand: slots.slice(0, HAND.length),
-    draw: slots.slice(HAND.length),
-    score: 2899,
+    deck: [...cards, ...deck.slice(cards.length)],
+    hand: slots.slice(0, cards.length),
+    draw: slots.slice(cards.length),
+    score: state.round < 5 ? 699 : 2899,
     charms: CHARMS,
     ...state,
   });
-  if (state.round < 5) run.data.state.score = 699;
   await page.evaluate(
-    ([key, raw]) => localStorage.setItem(key, raw),
-    [RUN_KEY, JSON.stringify(run)],
+    (saves) => saves.forEach(([key, save]) => localStorage.setItem(key, JSON.stringify(save))),
+    [
+      [RUN_KEY, run],
+      [META_KEY, meta],
+    ],
   );
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('pv-poker-start .open button').click(SLOW);
@@ -216,17 +262,69 @@ async function show(page, start, { seed, state }) {
 }
 
 /** A page without other saves and a run as the page itself saves it. */
-async function openTable(browser, base, [width, height], german) {
+async function openTable(browser, base, [width, height], german, reducedMotion = 'reduce') {
   const context = await browser.newContext({
     viewport: { width, height },
     locale: german ? 'de-DE' : 'en-US',
-    reducedMotion: 'reduce',
+    reducedMotion,
   });
   const page = await context.newPage();
   await page.goto(`${base}/#/poker`, { waitUntil: 'domcontentloaded' });
   await page.locator('[data-deck="meadow"]').click(SLOW);
   await page.locator('pv-poker-table').waitFor(SLOW);
-  return { context, page, start: await page.evaluate((key) => localStorage.getItem(key), RUN_KEY) };
+  const run = await page.evaluate((key) => localStorage.getItem(key), RUN_KEY);
+  // The first use of the star is what puts the meta into the save.
+  await page.locator('[data-key="b"]').click(SLOW);
+  await page.waitForFunction((key) => localStorage.getItem(key), META_KEY, SLOW);
+  const meta = await page.evaluate((key) => localStorage.getItem(key), META_KEY);
+  return { context, page, start: { run, meta } };
+}
+
+/** Plays the chosen hand and looks at every frame of its count. Runs in the page. */
+function watchBurst() {
+  const box = (q) => document.querySelector(q)?.getBoundingClientRect();
+  const hand = box('.hand');
+  const seen = { text: '', out: -Infinity, lag: 0, frames: 0 };
+  document.querySelector('[data-key="p"]').click();
+  return new Promise((done) => {
+    const look = () => {
+      const pill = box('.burst span');
+      if (!pill && seen.frames) return done(seen);
+      if (pill) {
+        seen.frames += 1;
+        seen.text = document.querySelector('.burst').textContent.trim();
+        const out = Math.max(hand.left - pill.left, pill.right - hand.right);
+        seen.out = Math.max(seen.out, Math.round(out));
+        const bar = document.querySelector('.track i:not(.outlook)');
+        const drawn = (bar.getBoundingClientRect().width * 100) / box('.track').width;
+        seen.lag = Math.max(seen.lag, Math.round(Math.abs(drawn - parseFloat(bar.style.width))));
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+}
+
+/** The number of a big hand may not leave the cards, and the bar has to show what it says. */
+export async function checkPokerBursts(browser, base, size, look = () => {}) {
+  const { context, page, start } = await openTable(browser, base, size, true, 'no-preference');
+  const faults = [];
+  try {
+    for (const burst of BURSTS) {
+      await show(page, start, burst);
+      await page.locator('[data-key="b"]').click();
+      const found = await page.evaluate(watchBurst);
+      const where = `${size.join('x')}, a hand of ${found.text}`;
+      const digits = found.text.replace(/\D/g, '').length;
+      if (digits !== burst.digits) faults.push(`${where}: it should have ${burst.digits} digits`);
+      if (found.out > 0) faults.push(`${where}: it leaves the cards by ${found.out} px`);
+      if (found.lag > 2) faults.push(`${where}: the bar is ${found.lag} % behind`);
+      await look(found);
+    }
+  } finally {
+    await context.close();
+  }
+  return faults;
 }
 
 /** Text at 200 %: nothing may be cut off or lie outside; `look(name, page, found)` follows. */
@@ -260,18 +358,31 @@ export async function checkPokerFit(browser, base, [width, height], german, look
   const faults = [];
   try {
     for (const [name, fit] of Object.entries(FIT_STATES)) {
-      const { boss = null } = fit;
+      const { boss = null, isNew = false } = fit;
       await show(page, start, fit);
-      const check = async (step) => {
+      const check = async (step, hint = false) => {
         await page.waitForTimeout(80);
-        const found = await page.evaluate(measure, { boss });
+        const found = await page.evaluate(measure, { boss, hint });
         const where = `${width}x${height} ${german ? 'de' : 'en'}, ${name}${step}`;
         faults.push(...found.faults.map((fault) => `${where}: ${fault}`));
         await look(`${name}${step}`, page, found);
       };
-      await check('');
+      await check('', isNew);
       await page.locator('[data-key="b"]').click();
       await check(', best hand');
+      if (isNew) {
+        // The second hint comes once nothing is chosen, unless the best hand is enough.
+        const wins = await page.locator('.preview.wins').count();
+        await page.keyboard.press('Escape');
+        await check(', put back', !wins);
+        await page.locator('[data-key="b"]').click();
+        await page.locator('[data-key="p"]').click();
+        if (wins) continue;
+        await page.waitForFunction(
+          () => !document.querySelector('[data-card][aria-pressed="true"]'),
+        );
+        await check(', played', true);
+      }
       if (name === 'the longest final boss') {
         await page.locator('[data-key="p"]').click();
         await page.locator('pv-poker-table .said').waitFor(SLOW);
@@ -316,6 +427,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
         );
         for (const fault of faults) console.log(`  ${fault}`);
       }
+    }
+    for (const size of FIT_SIZES) {
+      const seen = [];
+      const faults = await checkPokerBursts(browser, base, size, (found) => seen.push(found));
+      failed += faults.length;
+      const told = seen.map(({ text, out, lag }) => `${text} (${-out} px free, bar ${lag} % off)`);
+      console.log(`${size.join('x')}: big hands ${told.join(', ')}, ${faults.length} faults`);
+      for (const fault of faults) console.log(`  ${fault}`);
     }
     for (const size of BIG_SIZES) {
       for (const german of [true, false]) {

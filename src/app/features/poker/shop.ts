@@ -13,6 +13,7 @@ import { MAX_CHARMS } from '../../game/modes/poker/state';
 import type { CharmId, PokerState } from '../../game/modes/poker/types';
 import { focusTags, sharedTags } from './focus';
 import { PokerCardComponent } from './hand-card';
+import { HINTS, type Hint } from './hints';
 import { PokerAssets } from './poker-assets';
 import { PokerWords } from './poker-words';
 import { PokerPriceComponent } from './price';
@@ -31,9 +32,9 @@ const FITS = ['Fits your deck', 'Fits a little', 'Surprise'] as const;
 
 /**
  * Inputs: `state` in the shop, `seed` of its run; `paid` = Marks for the round, null when this page
- * did not see it; `message` = what the last press brought, shown where it was pressed. Outputs:
- * `trade` = a press on an item, also one that is not possible now; `sell` a charm; `next` round;
- * `deck` = look at all cards; `details`.
+ * did not see it; `message` = what the last press brought, shown where it was pressed; `hint` = what
+ * helps now. Outputs: `trade` = a press on an item, also one that is not possible now; `sell` a
+ * charm; `next` round; `deck` = look at all cards; `details`.
  */
 @Component({
   selector: 'pv-poker-shop',
@@ -59,12 +60,14 @@ export class PokerShopComponent {
   readonly seed = input.required<string>();
   readonly paid = input<number | null>(null);
   readonly message = input<Message | null>(null);
+  readonly hint = input<Hint | null>(null);
   readonly trade = output<ShopItem>();
   readonly sell = output<number>();
   readonly next = output<void>();
   readonly deck = output<void>();
   readonly details = output<void>();
 
+  protected readonly hints = HINTS;
   protected readonly most = MAX_CHARMS;
   /** The rules grow in the next round, and this is the time to buy for it. */
   protected readonly grows = computed(() => this.state().round + 1 === ALL_COUNT_FROM);
@@ -76,6 +79,8 @@ export class PokerShopComponent {
       return {
         ...this.offer({ t: 'card', i }),
         i,
+        // New offers are new cards that slide in; a bought one stays in its place.
+        key: `${this.state().shop!.roll}:${i}`,
         mon,
         fits: FITS[i]!,
         tags: mon ? sharedTags(mon, this.focus()) : [],

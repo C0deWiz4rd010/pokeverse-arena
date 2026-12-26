@@ -112,6 +112,16 @@ h3 {
   }
 }
 
+.hint {
+  color: var(--accent-3);
+  font-weight: 700;
+  line-height: 1.35;
+
+  pv-icon {
+    vertical-align: -0.12em;
+  }
+}
+
 .cards {
   display: flex;
   justify-content: center;
@@ -124,9 +134,12 @@ h3 {
   }
 }
 
-.facts {
-  justify-items: center;
-  text-align: center;
+.best {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem var(--space-3);
 
   b {
     font-size: var(--fs-lg);
@@ -157,6 +170,18 @@ h3 {
   }
 }
 
+/* Always in sight, however much there is to read: on a phone it stays above the navigation. */
+.btn.again {
+  position: sticky;
+  z-index: var(--z-sticky);
+  bottom: calc(var(--nav-h) + var(--space-1));
+  min-height: 3rem;
+  /* What scrolls under it fades out, and does not peep out below. */
+  box-shadow:
+    0 0 14px 12px var(--bg),
+    0 calc(var(--nav-h) * 0.6) 0 0.6rem var(--bg);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -165,9 +190,6 @@ h3 {
   .btn {
     flex: 1 1 auto;
     min-height: 3rem;
-  }
-  .btn-primary {
-    flex-basis: 100%;
   }
 }
 
@@ -178,8 +200,15 @@ h3 {
     width: min(54rem, 100%);
   }
   .sheet,
+  /* One that is alone in its row. */
+  .sheet + section:last-of-type,
+  .again,
   .actions {
     grid-column: 1 / -1;
+  }
+  .btn.again {
+    position: static;
+    box-shadow: none;
   }
   .rounds {
     max-width: 34rem;

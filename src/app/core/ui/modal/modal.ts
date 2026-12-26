@@ -41,10 +41,10 @@ export class ModalDirective implements AfterViewInit, OnDestroy {
     // Don't steal focus from a control that already grabbed it (e.g. a search input).
     if (el.contains(document.activeElement) && document.activeElement !== el) return;
     const target = el.querySelector<HTMLElement>('[data-autofocus]') ?? this.focusable()[0];
-    if (target) target.focus();
+    if (target) target.focus(this.ring());
     else {
       el.setAttribute('tabindex', '-1');
-      el.focus();
+      el.focus(this.ring());
     }
   }
 
@@ -59,7 +59,7 @@ export class ModalDirective implements AfterViewInit, OnDestroy {
       setTimeout(() => {
         const active = document.activeElement;
         const lost = !active || active === document.body || !active.isConnected;
-        if (lost || panel.contains(active)) opener.focus({ preventScroll: true });
+        if (lost || panel.contains(active)) opener.focus({ preventScroll: true, ...this.ring() });
       });
     }
   }
@@ -87,6 +87,10 @@ export class ModalDirective implements AfterViewInit, OnDestroy {
       event.preventDefault();
       first.focus();
     }
+  }
+
+  private ring(): FocusOptions {
+    return this.overlays.byPad() ? { focusVisible: true } : {};
   }
 
   private focusable(): HTMLElement[] {

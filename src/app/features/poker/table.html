@@ -1,4 +1,4 @@
-<section class="table" [class.boss]="boss()" [attr.data-boss]="boss()">
+<section class="table" [class.boss]="boss()" [class.by-pad]="pad()" [attr.data-boss]="boss()">
   <h2 class="sr-only" tabindex="-1">
     {{ 'Round {0} of 15' | t: [state().round] }}, {{ 'Target {0}' | t: [words.number(target())] }}
   </h2>
@@ -8,7 +8,10 @@
       <span>{{ 'Round {0}' | t: [state().round] }}</span> · <b>{{ score() | pvNumber }}</b> /
       {{ target() | pvNumber }}
     </p>
-    <div class="track" aria-hidden="true"><i [style.width.%]="progress()"></i></div>
+    <div class="track" aria-hidden="true">
+      <i class="outlook" [style.width.%]="outlook()"></i>
+      <i [style.width.%]="progress()"></i>
+    </div>
     <p class="about">
       @if (boss()) {
         <pv-icon name="crown" />
@@ -26,9 +29,13 @@
     (click)="details.emit()"
   >
     <pv-icon name="info" />
+    @if (pad()) {
+      <kbd aria-hidden="true">Y</kbd>
+    }
   </button>
   <button
     class="btn round star"
+    [class.hinted]="hint() === 'star'"
     type="button"
     data-key="b"
     [attr.aria-label]="'Best hand' | t"
@@ -37,6 +44,9 @@
     (click)="star.emit()"
   >
     <pv-icon name="star" />
+    @if (pad()) {
+      <kbd aria-hidden="true">LB</kbd>
+    }
   </button>
 
   <div class="groups" role="group" [attr.aria-label]="'Groups in your hand' | t">
@@ -60,12 +70,20 @@
     }
   </div>
 
-  <div class="hand" role="group" [attr.aria-label]="'Your hand' | t">
+  <div
+    class="hand"
+    role="group"
+    [attr.aria-label]="'Your hand' | t"
+    [class.five]="five()"
+    [class.answers]="burst() !== null"
+    [class.follows]="leaving().length"
+  >
     @for (card of cards(); track card.slot; let i = $index) {
       <button
         type="button"
         [attr.data-card]="i + 1"
         [class.lifted]="picked().includes(i)"
+        [style.--nth]="picked().includes(i) ? picked().indexOf(i) : i"
         [attr.aria-pressed]="picked().includes(i)"
         [attr.aria-keyshortcuts]="keys() ? i + 1 : null"
         (click)="pick.emit(i)"
@@ -81,14 +99,42 @@
         <span class="sr-only">{{ card.label }}</span>
       </button>
     }
+    @if (gone(); as cards) {
+      <div class="leaving" [class.played]="cards.t === 'play'" aria-hidden="true">
+        @for (card of leaving(); track card.slot) {
+          <pv-poker-card
+            [style.--nth]="$index"
+            [style.grid-area]="card.row + ' / ' + card.column"
+            [mon]="card.mon"
+            [value]="card.chips"
+            [tags]="card.tags"
+            [cut]="card.cut"
+          />
+        }
+      </div>
+    }
     @if (burst() !== null) {
-      <p class="burst" aria-hidden="true">
-        <span>+{{ burst() | pvNumber }}</span>
+      <p
+        class="burst"
+        [class.reached]="score() >= target()"
+        [style.--weight]="weight()"
+        aria-hidden="true"
+      >
+        <span>
+          @if (score() >= target()) {
+            <pv-icon name="check" [strokeWidth]="3.5" />
+          }
+          +{{ burst() | pvNumber }}</span
+        >
       </p>
     }
   </div>
 
-  <div class="preview" [class.wins]="result()?.wins && !message()">
+  <div
+    class="preview"
+    [class.wins]="result()?.wins && !message()"
+    [class.hinting]="hint() && !message()"
+  >
     @if (message(); as said) {
       <p class="said" [class.refused]="said.refused">
         @if (said.refused) {
@@ -118,11 +164,39 @@
         <p class="sources wide">{{ words.sources(hand).join(' · ') || ('No combo yet' | t) }}</p>
         <p class="sources narrow">{{ words.factors(hand) }}</p>
       }
+      @if (hand.combo || hand.luck) {
+        <ul class="bonuses">
+          @for (combo of hand.counted; track combo.feature) {
+            <li>
+              <pv-poker-sign [feature]="combo.feature" [word]="combo.word" />
+              <span>{{ words.source(combo) }}</span>
+              <b>{{ '+{0}%' | t: [combo.bonus] }}</b>
+            </li>
+          }
+          @if (isHalved(hand)) {
+            <li>
+              <pv-icon name="crown" />
+              <span>{{ 'Same feature again: half' | t }}</span>
+            </li>
+          }
+          @for (lucky of hand.luckBy; track lucky.charm) {
+            <li>
+              <pv-icon name="gem" />
+              <span>{{ words.charm(lucky.charm) }}</span>
+              <b>{{ '+{0}%' | t: [lucky.pct] }}</b>
+            </li>
+          }
+        </ul>
+      }
     } @else {
       <p class="formula">
         <b>{{ target() - score() | tn: 'Still {0} point' : 'Still {0} points' }}</b>
       </p>
-      <p class="sources">{{ 'Pick 1 to 5 cards, or tap the star.' | t }}</p>
+      @if (hintText(); as text) {
+        <p class="hint"><pv-icon name="sparkles" />&ngsp;{{ text | t }}</p>
+      } @else {
+        <p class="sources">{{ 'Pick 1 to 5 cards, or tap the star.' | t }}</p>
+      }
     }
   </div>
 
@@ -140,8 +214,8 @@
       <span>{{ 'Play' | t }}</span
       >&ngsp;
       <small>{{ '{0} left' | t: [state().hands] }}</small>
-      @if (keys()) {
-        <kbd aria-hidden="true">P</kbd>
+      @if (keys() || pad()) {
+        <kbd aria-hidden="true">{{ pad() ? 'Start' : 'P' }}</kbd>
       }
     </button>
     <button
@@ -156,8 +230,8 @@
       <span>{{ 'Swap' | t }}</span
       >&ngsp;
       <small>{{ '{0} left' | t: [state().swaps] }}</small>
-      @if (keys()) {
-        <kbd aria-hidden="true">T</kbd>
+      @if (keys() || pad()) {
+        <kbd aria-hidden="true">{{ pad() ? 'X' : 'T' }}</kbd>
       }
     </button>
   </div>

@@ -87,6 +87,10 @@ export const DE_DATA_POKER: Readonly<Record<string, string>> = {
   'Harmless without a charm': 'Ohne Glücksbringer harmlos',
   'Next boss: {0}': 'Nächster Boss: {0}',
   'Final boss: {0}': 'Letzter Boss: {0}',
+  // The three hints of the first run.
+  'Tap the star: it finds your best hand.': 'Tipp auf den Stern: Er sucht dir die beste Hand.',
+  'Not good enough? Swap up to 3 cards.': 'Noch nicht gut genug? Tausch bis zu 3 Karten.',
+  'Buy the card that says "Fits your deck".': 'Kauf die Karte, auf der „Passt zu deinem Deck“ steht.',
   // Why a press does nothing.
   'A hand has {0} cards at most.': 'Eine Hand hat höchstens {0} Karten.',
   'First pick 1 to 5 cards, or tap the star.': 'Wähl erst 1 bis 5 Karten oder tipp auf den Stern.',

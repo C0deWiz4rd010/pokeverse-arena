@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.8.3 — 2026-12-26
+
+**Dex Poker: gamepad, sound and first hints (E3-3b, not linked yet)**
+
+- **Dialogs with a gamepad:** after a click with the mouse, the focus ring was missing when a dialog opened or closed. Poker shows it now; other pages can switch it on.
+- **Dex Poker** (reachable by address only): gamepad, sounds, moving cards, a clear board for the points and three short hints for the first run.
+
 ## v3.8.2 — 2026-12-26
 
 **Safari: ranks, equipment and the Safari book (E2-4b)**

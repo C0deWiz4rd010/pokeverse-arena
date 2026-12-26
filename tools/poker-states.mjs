@@ -181,7 +181,10 @@ export async function walkPoker(page, base, check = async () => {}) {
   expect(run.state.quit && run.state.cleared === FIRST_BOSS - 1, 'giving up cost rounds');
   expect(meta?.settled === run.seed && meta.runs === runs + 1, 'the run was not recorded once');
   expect(meta.rounds >= run.state.cleared, 'the rounds were not counted');
-  await page.locator('pv-poker-result .actions .btn').nth(1).click();
+  expect(meta.hints.star && meta.hints.swap, 'a hint would come back that was done');
+  // A result that has just come ignores presses for a moment.
+  await page.locator('pv-poker:not([data-locked])').waitFor(SLOW);
+  await page.locator('pv-poker-result .actions .btn').first().click();
   await page.locator('pv-poker-start .over').waitFor(SLOW);
   await check('start with a result');
   return { runs: meta.runs, rounds: meta.rounds, best: meta.bestHand };

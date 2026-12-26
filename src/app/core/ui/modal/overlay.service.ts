@@ -67,6 +67,11 @@ export class OverlayService {
   readonly depth = this.size.asReadonly();
   /** True while any overlay is open. */
   readonly anyOpen = computed(() => this.size() > 0);
+  /**
+   * Set by a page while the player holds a gamepad. A dialog then shows where it puts the focus: the
+   * browser draws no ring by itself, because no key was pressed.
+   */
+  readonly byPad = signal(false);
 
   /** Push `panel` as the new top layer. */
   open(panel: HTMLElement): OverlayRef {

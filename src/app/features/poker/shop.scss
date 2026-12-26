@@ -119,6 +119,21 @@ ul {
   }
 }
 
+.hint {
+  color: var(--accent-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.3;
+
+  pv-icon {
+    vertical-align: -0.12em;
+  }
+}
+/* The words above name it; the ring only helps to find it. */
+.hinted {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-3) 50%, transparent);
+}
+
 .badge {
   display: flex;
   align-items: center;
@@ -265,7 +280,11 @@ ul {
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   background: var(--surface-solid);
-  box-shadow: 0 -4px 22px rgba(0, 0, 0, 0.5);
+  /* The list fades out above the bar and does not peep out between it and the navigation, where half
+     a heading would look like a fault. */
+  box-shadow:
+    0 0 14px 12px var(--bg),
+    0 calc(var(--nav-h) * 0.6) 0 0.6rem var(--bg);
   font-size: var(--fs-sm);
 
   .go {
@@ -288,6 +307,40 @@ ul {
     color: var(--accent-3);
     font-size: 1.35rem;
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* ---- motion: new offers slide in, the Marks swell when they change ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .offers li {
+    animation: deal 0.16s ease-out calc(var(--nth) * 40ms) backwards;
+  }
+  .offers .hinted {
+    animation:
+      deal 0.16s ease-out backwards,
+      beckon 1.1s ease-in-out 0.2s 3;
+  }
+  .yours,
+  .money b {
+    animation: swell 0.3s cubic-bezier(0.3, 1.6, 0.6, 1) backwards;
+  }
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(26px) rotate(3deg);
+  }
+}
+@keyframes swell {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+@keyframes beckon {
+  50% {
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent-3) 22%, transparent);
   }
 }
 
@@ -324,6 +377,9 @@ ul {
 @include short {
   @include columns;
 
+  .more {
+    display: none;
+  }
   .face {
     height: 7rem;
   }

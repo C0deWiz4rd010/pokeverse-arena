@@ -159,6 +159,15 @@ export type PokerAction =
   | { readonly t: 'release'; readonly slots: readonly number[] }
   | { readonly t: 'reroll' | 'next' | 'quit' };
 
+/** What the three first hints are about, and whether it was done once: then its hint is over. */
+export interface PokerHints {
+  /** Seed of the last run in which the best hand was looked for; null = never. */
+  readonly star: string | null;
+  readonly swap: boolean;
+  /** The card that fits the deck was bought. */
+  readonly buy: boolean;
+}
+
 /** What stays between runs. */
 export interface PokerMeta {
   readonly v: 1;
@@ -173,4 +182,5 @@ export interface PokerMeta {
   /** Highest open stake per deck. */
   readonly stake: Readonly<Record<DeckId, number>>;
   readonly book: string;
+  readonly hints: PokerHints;
 }

@@ -59,16 +59,21 @@ p {
 }
 
 .track {
+  position: relative;
   height: 4px;
   overflow: hidden;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.14);
 
   i {
-    display: block;
-    height: 100%;
+    position: absolute;
+    inset: 0 auto 0 0;
     border-radius: inherit;
     background: linear-gradient(90deg, var(--accent-3), var(--success));
+  }
+  /* As far as the chosen cards would bring it. */
+  .outlook {
+    background: color-mix(in srgb, var(--accent) 60%, transparent);
   }
 }
 
@@ -102,6 +107,10 @@ p {
   border-color: color-mix(in srgb, var(--accent-3) 65%, transparent);
   background: color-mix(in srgb, var(--accent-3) 16%, transparent);
   color: var(--accent-3);
+}
+/* The words of the hint name it; the ring only helps to find it. */
+.hinted {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-3) 50%, transparent);
 }
 
 /* ---- the groups ---- */
@@ -225,26 +234,57 @@ pv-poker-sign {
   }
 }
 
+/* Played or swapped cards on their way out, over those that are there already and can be pressed. */
+.leaving {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  grid-template-columns: inherit;
+  grid-auto-rows: inherit;
+  gap: inherit;
+  pointer-events: none;
+}
+
 .burst {
   position: absolute;
   z-index: 3;
   inset: 0;
+  container-type: inline-size;
   display: grid;
   place-items: center;
   pointer-events: none;
+  /* A big hand looks big. */
+  transform: scale(calc(1 + 0.45 * var(--weight, 0)));
 
   span {
+    display: flex;
+    align-items: center;
+    gap: 0.15em;
     padding: 0.1em 0.5em;
     border: 2px solid var(--accent-3);
     border-radius: 999px;
     background: rgba(8, 7, 24, 0.9);
     box-shadow: 0 0 30px color-mix(in srgb, var(--accent-3) 55%, transparent);
     color: var(--accent-3);
-    font-size: clamp(1.8rem, 9vw, 3rem);
+    /* Not wider than the cards, even with a tick and five digits (6.3em) at the peak of its motion. */
+    font-size: min(clamp(1.8rem, 9vw, 3rem), 100cqw / (6.3 * 1.45 * 1.18));
     font-weight: 900;
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
   }
+  /* The target: another color, and a tick. */
+  &.reached span {
+    border-color: var(--success);
+    box-shadow: 0 0 34px color-mix(in srgb, var(--success) 65%, transparent);
+    color: var(--success);
+  }
+}
+
+.five .burst:not(.reached) span {
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--accent-3) 35%, transparent),
+    0 0 46px var(--accent-3);
 }
 
 /* ---- what it brings ---- */
@@ -283,10 +323,20 @@ pv-poker-sign {
   white-space: nowrap;
 }
 
-.narrow {
+.narrow,
+.bonuses {
   display: none;
 }
 
+.hint {
+  color: var(--accent-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+
+  pv-icon {
+    vertical-align: -0.12em;
+  }
+}
 .win pv-icon {
   vertical-align: -0.12em;
 }
@@ -370,18 +420,76 @@ kbd {
   }
 }
 
-/* ---- motion: cards are dealt, a chosen one jumps up, points swell ---- */
+.by-pad kbd {
+  @media (min-width: 768px) {
+    position: absolute;
+    top: 0.3rem;
+    right: 0.35rem;
+    display: block;
+    padding-inline: 0.3em;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    font: 700 0.75rem / 1.3 system-ui;
+    opacity: 0.75;
+  }
+}
+.by-pad .round {
+  position: relative;
+
+  kbd {
+    top: auto;
+    right: -0.3rem;
+    bottom: -0.45rem;
+    border-color: var(--glass-border);
+    background: var(--surface-solid);
+    color: var(--text);
+    opacity: 1;
+  }
+}
+
+/* ---- motion: cards are dealt, a chosen one jumps up, played ones answer one after the other ---- */
 
 @media (prefers-reduced-motion: no-preference) {
   .hand button {
     transition: transform 0.12s ease-out;
-    animation: deal 0.16s ease-out backwards;
+    animation: deal 0.16s ease-out calc(var(--nth) * 20ms) backwards;
   }
-  .track i {
+  /* The new ones come once those before them make room. They can be pressed at once. */
+  .follows button {
+    animation-delay: 0.1s;
+  }
+  .answers.follows button {
+    animation-delay: 0.34s;
+  }
+  .leaving pv-poker-card {
+    animation: sink 0.16s ease-in forwards;
+  }
+  .leaving.played pv-poker-card {
+    --answer: calc(var(--nth) * 45ms);
+    animation:
+      answer 0.26s ease-out var(--answer) backwards,
+      rise-away 0.16s ease-in calc(var(--answer) + 0.26s) forwards;
+  }
+  .answers .lifted pv-poker-card {
+    animation: answer 0.26s ease-out calc(var(--nth) * 45ms) backwards;
+  }
+  .five {
+    --hop: 1.17;
+    --hop-up: -14px;
+  }
+  /* Not the points: while they count, every frame has a new width and the bar would never get there. */
+  .outlook {
     transition: width 0.12s linear;
   }
   .burst span {
     animation: swell 0.3s cubic-bezier(0.3, 1.6, 0.6, 1) backwards;
+  }
+  .burst.reached span {
+    animation: cheer 0.3s ease-out;
+  }
+  /* A few times and then still, or it would be in the way. */
+  .hinted {
+    animation: beckon 1.1s ease-in-out 3;
   }
   .said {
     animation: rise 0.16s ease-out;
@@ -391,6 +499,34 @@ kbd {
   from {
     opacity: 0;
     transform: translateY(26px) rotate(4deg);
+  }
+}
+@keyframes answer {
+  40% {
+    filter: brightness(1.5);
+    transform: translateY(var(--hop-up, -8px)) scale(var(--hop, 1.09));
+  }
+}
+@keyframes rise-away {
+  to {
+    opacity: 0;
+    transform: translateY(-46px) scale(0.92);
+  }
+}
+@keyframes sink {
+  to {
+    opacity: 0;
+    transform: translateY(40px) rotate(-5deg);
+  }
+}
+@keyframes cheer {
+  40% {
+    transform: scale(1.18);
+  }
+}
+@keyframes beckon {
+  50% {
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent-3) 22%, transparent);
   }
 }
 @keyframes swell {
@@ -416,22 +552,34 @@ kbd {
   }
 }
 
+@include up(md) {
+  .table {
+    --card-h: clamp(
+      6.5rem,
+      calc((var(--dvh) * 100 - var(--header-h) - 1.8rem - var(--nav-h) - var(--rest)) / 2),
+      15rem
+    );
+    width: min(44rem, 100%);
+  }
+}
+
 /* ---- wide: the cards left, everything else right ---- */
 
 @include up(lg) {
   .table {
     --gap: 12px;
-    --card-h: clamp(9rem, calc((var(--dvh) * 100 - 12rem) / 2), 13rem);
+    /* As high as the window allows, but always the shape of a card. */
+    --card-h: clamp(9rem, calc((var(--dvh) * 100 - 9rem) / 2), min(17rem, 23cqw));
     grid-template:
       'hand info star help' auto
       'hand groups groups groups' auto
       'hand preview preview preview' 1fr
       'hand buttons buttons buttons' auto
-      / minmax(0, 1.75fr) minmax(0, 1fr) var(--tap) var(--tap);
-    width: min(62rem, 100%);
+      / minmax(0, 1.9fr) minmax(0, 1fr) var(--tap) var(--tap);
+    width: 100%;
   }
   .points {
-    font-size: var(--fs-md);
+    font-size: var(--fs-lg);
   }
   .about {
     font-size: var(--fs-sm);
@@ -452,6 +600,80 @@ kbd {
   }
   .buttons .btn {
     min-height: 4rem;
+  }
+}
+
+/* The middle of it is a board that says big what the choice brings, and below that why. */
+@media (min-width: 1024px) and (min-height: 481px) {
+  .groups {
+    grid-auto-rows: minmax(3.4rem, auto);
+    gap: 6px;
+    min-height: calc(6.8rem + 6px);
+  }
+  .preview {
+    gap: 0.35rem;
+    padding: var(--space-3);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--surface-solid) 70%, transparent);
+  }
+  .wins {
+    border-color: var(--success);
+    background: color-mix(in srgb, var(--success) 9%, var(--surface-solid));
+  }
+  .formula:not(.wide) {
+    order: -1;
+    line-height: 1.15;
+
+    b {
+      font-size: clamp(1.9rem, 3.2vw, 2.6rem);
+    }
+  }
+  .formula.wide .sum {
+    font-size: 1em;
+  }
+  .narrow.formula {
+    display: block;
+  }
+  .why,
+  .sources.wide:has(+ .narrow + .bonuses) {
+    display: none;
+  }
+  .win {
+    font-size: var(--fs-md);
+  }
+  .hint {
+    margin-top: 0.3rem;
+    font-size: var(--fs-sm);
+  }
+  .bonuses {
+    display: grid;
+    justify-self: center;
+    gap: 0.15rem;
+    width: min(19rem, 100%);
+    margin: 0.3rem auto 0;
+    padding: 0;
+    font-size: var(--fs-sm);
+    line-height: 1.45;
+    list-style: none;
+    text-align: left;
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: 0.5em;
+    }
+    span {
+      flex: 1;
+      min-width: 0;
+    }
+    b {
+      color: var(--accent-3);
+      font-variant-numeric: tabular-nums;
+    }
+    pv-icon {
+      color: var(--accent-3);
+    }
   }
 }
 
@@ -528,6 +750,25 @@ kbd {
   }
   .sources {
     white-space: nowrap;
+  }
+  /* The points and the hint are one text of two lines. */
+  .hinting {
+    display: block;
+    font-size: var(--fs-xs);
+    line-height: 0.95rem;
+
+    p {
+      display: inline;
+      font-size: inherit;
+      line-height: inherit;
+    }
+    pv-icon {
+      vertical-align: top;
+      margin-top: 0.1em;
+    }
+    .formula::after {
+      content: '. ' / '';
+    }
   }
   .buttons .btn {
     min-height: var(--tap);

@@ -12,6 +12,7 @@ import { targetOf } from '../../game/modes/poker/targets';
 import type { HandScore, PokerState } from '../../game/modes/poker/types';
 import { letterGroups } from './groups';
 import { PokerCardComponent } from './hand-card';
+import { HINTS, type Hint } from './hints';
 import { PokerAssets } from './poker-assets';
 import { PokerWords } from './poker-words';
 import type { Message } from './said';
@@ -22,11 +23,20 @@ export interface Result extends HandScore {
   readonly wins: boolean;
 }
 
+/** Cards that have just left the hand, at the places they had in the `state` before. */
+export interface Gone {
+  readonly t: 'play' | 'swap';
+  readonly state: PokerState;
+  readonly at: readonly number[];
+}
+
 /**
  * Inputs: `state` in a round, and the `seed` of its run; `picked` = chosen positions of the hand;
- * `result` of them; `message`; `score` = the points on screen, which count up behind the save; `burst` = the points
- * of a hand while they are counted; `locked` = presses are ignored for a moment. Outputs: `pick` a
- * card, `choose` these cards, `star`, `play`, `swap`, `details`.
+ * `result` of them; `message`; `hint` = what helps now; `score` = the points on screen, which count
+ * up behind the save; `burst` = the points of a hand while they are counted, `five` = with five of a
+ * kind; `gone` = cards on their way out; `pad` = the player holds a gamepad; `locked` = presses are
+ * ignored for a moment. Outputs: `pick` a card, `choose` these cards, `star`, `play`, `swap`,
+ * `details`.
  */
 @Component({
   selector: 'pv-poker-table',
@@ -55,6 +65,10 @@ export class PokerTableComponent {
   readonly message = input<Message | null>(null);
   readonly score = input.required<number>();
   readonly burst = input<number | null>(null);
+  readonly five = input(false);
+  readonly gone = input<Gone | null>(null);
+  readonly hint = input<Hint | null>(null);
+  readonly pad = input(false);
   readonly locked = input(false);
   readonly pick = output<number>();
   readonly choose = output<readonly number[]>();
@@ -63,25 +77,20 @@ export class PokerTableComponent {
   readonly swap = output<void>();
   readonly details = output<void>();
 
-  private readonly ctx = computed(() => handCtx(this.state(), this.seed()));
-  private readonly mons = computed(() => {
-    const { hand, deck } = this.state();
-    return hand.map((slot) => this.traits()[deck[slot]! - 1]!);
+  private readonly look = computed(() => this.lookOf(this.state()));
+  protected readonly groups = computed(() => this.look().groups);
+  protected readonly cards = computed(() => this.look().cards);
+  /** The cards that leave, each with its place; the order of them is the order of their answer. */
+  protected readonly leaving = computed(() => {
+    const gone = this.gone();
+    if (!gone) return [];
+    const { cards } = this.lookOf(gone.state);
+    return gone.at.map((i) => ({ ...cards[i]!, column: (i % 4) + 1, row: i < 4 ? 1 : 2 }));
   });
-  protected readonly groups = computed(() => letterGroups(this.mons(), this.ctx(), this.traits()));
-  protected readonly cards = computed(() =>
-    this.mons().map((mon, i) => {
-      const chips = cardChips(mon, this.ctx(), this.traits());
-      return {
-        slot: this.state().hand[i]!,
-        mon,
-        chips,
-        cut: this.words.isCut(mon, this.boss()),
-        label: this.words.card(mon, chips, this.boss()),
-        tags: this.groups().filter(({ at }) => at.includes(i)),
-      };
-    }),
-  );
+  protected readonly hintText = computed(() => {
+    const hint = this.hint();
+    return hint && HINTS[hint];
+  });
 
   protected readonly boss = computed(() =>
     bossAt(this.seed(), this.state().deckId, this.state().round),
@@ -89,15 +98,49 @@ export class PokerTableComponent {
   protected readonly about = computed(() => this.words.about(this.state(), this.seed()));
   protected readonly target = computed(() => targetOf(this.state().round, this.state().stake));
   /** Percent of the target. */
-  protected readonly progress = computed(() =>
-    Math.min(100, Math.round((this.score() * 100) / this.target())),
-  );
+  protected readonly progress = computed(() => this.shareOf(this.score()));
+  /** The same with what the chosen cards would bring. */
+  protected readonly outlook = computed(() => {
+    const result = this.burst() === null ? this.result() : null;
+    return result ? this.shareOf(this.score() + result.points) : 0;
+  });
+  /** How big the counted hand is, 0 to 1: one that brings the whole target alone is the biggest. */
+  protected readonly weight = computed(() => this.shareOf(this.burst() ?? 0) / 100);
 
   protected readonly canSwap = computed(() => {
     const { swaps, charms } = this.state();
     const n = this.picked().length;
     return swaps > 0 && n > 0 && n <= swapSizeOf(charms, this.boss());
   });
+
+  /** Echo halves the sum of the bonuses, not one of them. */
+  protected isHalved({ counted, combo }: HandScore): boolean {
+    return counted.reduce((sum, { bonus }) => sum + bonus, 0) > combo;
+  }
+
+  private shareOf(points: number): number {
+    return Math.min(100, Math.round((points * 100) / this.target()));
+  }
+
+  /** The cards of a hand as they are shown, and the groups in it. */
+  private lookOf(state: PokerState) {
+    const traits = this.traits();
+    const ctx = handCtx(state, this.seed());
+    const mons = state.hand.map((slot) => traits[state.deck[slot]! - 1]!);
+    const groups = letterGroups(mons, ctx, traits);
+    const cards = mons.map((mon, i) => {
+      const chips = cardChips(mon, ctx, traits);
+      return {
+        slot: state.hand[i]!,
+        mon,
+        chips,
+        cut: this.words.isCut(mon, ctx.boss),
+        label: this.words.card(mon, chips, ctx.boss),
+        tags: groups.filter(({ at }) => at.includes(i)),
+      };
+    });
+    return { groups, cards };
+  }
 
   protected isChosen(pick: readonly number[]): boolean {
     return pick.join() === this.picked().join();

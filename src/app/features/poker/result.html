@@ -40,6 +40,9 @@
         }}
       </p>
     }
+    @if (hint(); as id) {
+      <p class="hint"><pv-icon name="star" />&ngsp;{{ hints[id] | t }}</p>
+    }
   </section>
 
   @if (last(); as hand) {
@@ -52,20 +55,27 @@
           <pv-poker-card [mon]="mon" />
         }
       </div>
+      <ng-container [ngTemplateOutlet]="best" />
+    </section>
+  } @else {
+    <section class="glass" [attr.aria-label]="'Best hand' | t">
+      <ng-container [ngTemplateOutlet]="best" />
     </section>
   }
-
-  <section class="glass facts" [attr.aria-label]="'Best hand' | t">
-    <p>
-      {{ 'Best hand' | t }}: <b>{{ state().bestHand | pvNumber }}</b>
-    </p>
-    @if (news().record) {
-      <p class="pill"><pv-icon name="trophy" /> {{ 'Your best hand so far!' | t }}</p>
-    }
-  </section>
+  <!-- With the last hand and not below it, so that the next run can start without scrolling. -->
+  <ng-template #best>
+    <div class="best">
+      <p>
+        {{ 'Best hand' | t }}: <b>{{ state().bestHand | pvNumber }}</b>
+      </p>
+      @if (news().record) {
+        <p class="pill"><pv-icon name="trophy" /> {{ 'Your best hand so far!' | t }}</p>
+      }
+    </div>
+  </ng-template>
 
   @if (news().decks.length || news().charms.length) {
-    <section class="glass facts opened" aria-labelledby="poker-new">
+    <section class="glass opened" aria-labelledby="poker-new">
       <h3 id="poker-new"><pv-icon name="sparkles" /> {{ 'Now open for you' | t }}</h3>
       <ul>
         @for (id of news().decks; track id) {
@@ -82,10 +92,10 @@
     </section>
   }
 
+  <button class="btn btn-primary again" type="button" (click)="again.emit()">
+    <pv-icon name="refresh-cw" /> {{ 'Again with {0}' | t: [words.deck(state().deckId)] }}
+  </button>
   <div class="actions">
-    <button class="btn btn-primary" type="button" (click)="again.emit()">
-      <pv-icon name="refresh-cw" /> {{ 'Again with {0}' | t: [words.deck(state().deckId)] }}
-    </button>
     <button class="btn" type="button" (click)="back.emit()">
       {{ 'Another deck' | t }}
     </button>

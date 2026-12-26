@@ -126,10 +126,11 @@ export class PokerWords {
 
   /** "4× Blue", "3× Egg group Water 1", "Quick Claw +50%": what makes the points of a hand. */
   sources({ counted, luckBy }: HandScore): readonly string[] {
-    return [
-      ...counted.map(({ feature, word, size }) => `${size}× ${this.groupName(feature, word)}`),
-      ...this.lucky(luckBy),
-    ];
+    return [...counted.map((combo) => this.source(combo)), ...this.lucky(luckBy)];
+  }
+
+  source({ feature, word, size }: HandScore['counted'][number]): string {
+    return `${size}× ${this.groupName(feature, word)}`;
   }
 
   /** The same as words: "4 cards Blue". */

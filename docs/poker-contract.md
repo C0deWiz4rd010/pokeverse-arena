@@ -248,6 +248,16 @@ Title "Dex Poker" → "Dex-Poker". Group `adventure`, after Safari. Card on "Pla
 - **`seal` may return false** (shared `run-course.ts`): if the browser refuses to save the meta, the old run goes back into its slot and the start is blocked, so no won round is lost. Safari and Hatchery should use it too. Open for E3-4a: `close()` of an older daily run clears the slot even then.
 - Already built here, finished in E3-3b: evolve, release, deck view, details, replacing a charm.
 
+**Settled in E3-3b:**
+- **A new screen waits 700 ms** (shop, result): presses inside the page do nothing until then, because its main button stands where `Play` was.
+- **Hint 1** comes back per run: `PokerMeta.hints` keeps the seed of the last run in which the star was used. Old metas load with no hint done; hints done on the page are kept even if the browser refuses to save.
+- **Hint 2 (swap)** shows only while nothing is chosen, the star was used before, a swap is left and the best hand would not win the round. **Hint 3 (buy)** only while that card can be paid.
+- **Gamepad:** up and down in shop and dialogs go by place inside a section and from section to section in reading order; left, right, A and B are `driveControls`. Y opens the details in the shop, Start does nothing there. The table names the pad buttons while a pad is in use.
+- **The ring after a dialog:** `OverlayService.byPad` makes `ModalDirective` focus with `focusVisible`, because Chrome draws none for a player who clicked before.
+- **Sounds never clash:** `super` comes at least 200 ms after the hit. No music in this mode so far.
+- **The number of a big hand** grows with its share of the target and stays inside the width of the cards.
+- Tools: `poker-pad.mjs` plays by a simulated pad. **For E3-4a:** put it, `walkPoker` and `checkPokerFit` into the acceptance suite; check a quick double tap on "Another deck".
+
 ## 8. Data
 - **No generator, no new file, nothing to download.** Everything comes from `public/data/traits.json` (77 kB, precached). Charm names are written by hand from the checked table in 2.5.
 - German names from `species-names-de.json` (64 kB, kept after the first use). If they are missing offline, the page plays on with English names instead of refusing. Only missing traits give the state `offline`.

@@ -31,6 +31,10 @@
         [message]="message()"
         [score]="score()"
         [burst]="burst()"
+        [five]="five()"
+        [gone]="gone()"
+        [hint]="hint()"
+        [pad]="byPad()"
         [locked]="locked()"
         (pick)="pick($event)"
         (choose)="choose($event)"
@@ -46,6 +50,7 @@
         [seed]="view()!.seed"
         [paid]="poker.paid()"
         [message]="message()"
+        [hint]="hint()"
         (trade)="trade($event)"
         (sell)="settle({ t: 'sell', i: $event })"
         (next)="next()"
@@ -57,6 +62,7 @@
       <pv-poker-result
         [state]="view()!.state"
         [seed]="view()!.seed"
+        [hint]="hint()"
         (again)="again()"
         (back)="home()"
       />
@@ -87,7 +93,7 @@
           [state]="view()!.state"
           [seed]="view()!.seed"
           [preview]="preview()"
-          (deck)="dialog.set({ t: 'pick', kind: 'deck' })"
+          (deck)="dialog.set({ t: 'pick', kind: 'deck', from: 'details' })"
           (giveUp)="giveUp()"
           (closed)="dialog.set(null)"
         />
@@ -97,7 +103,7 @@
           [kind]="open.kind"
           [state]="view()!.state"
           (act)="settle($event)"
-          (closed)="dialog.set(null)"
+          (closed)="closeDialog()"
         />
       }
       @case ('charm') {

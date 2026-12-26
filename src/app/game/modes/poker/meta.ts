@@ -5,7 +5,7 @@
 import type { Trait } from '../../../core/api/trait-index';
 import { asCount, isRecord, type Guard } from '../../../core/storage/guards';
 import { EMPTY_BOOK, isBook, mergeBooks } from './book';
-import type { DeckId, PokerMeta, PokerState } from './types';
+import type { DeckId, PokerHints, PokerMeta, PokerState } from './types';
 
 export const POKER_META_KEY = 'modes:poker:meta';
 export const POKER_RUN_KEY = 'modes:poker:run';
@@ -14,6 +14,8 @@ export const POKER_RUN_KEY = 'modes:poker:run';
 const MAX_ROUNDS = 999_999;
 const MAX_STAKE = 8;
 const LAST_ROUND = 15;
+/** Who loses before this round may not have found the star yet. */
+const STAR_ROUND = 5;
 
 export const EMPTY_META: PokerMeta = {
   v: 1,
@@ -25,6 +27,7 @@ export const EMPTY_META: PokerMeta = {
   pure: 0,
   stake: { meadow: 1, tide: 1, ember: 1, grove: 1, sky: 1, dusk: 1 },
   book: EMPTY_BOOK,
+  hints: { star: null, swap: false, buy: false },
 };
 
 const DECK_KEYS = Object.keys(EMPTY_META.stake) as readonly DeckId[];
@@ -37,13 +40,21 @@ function asStakes(v: unknown): PokerMeta['stake'] {
   return Object.fromEntries(DECK_KEYS.map((id) => [id, stakeOf(id)])) as Record<DeckId, number>;
 }
 
+const asSeed = (v: unknown): string | null => (typeof v === 'string' && v.length <= 100 ? v : null);
+
+/** A save from before the hints has none of them done. */
+function asHints(v: unknown): PokerHints {
+  const raw = isRecord(v) ? v : {};
+  return { star: asSeed(raw['star']), swap: raw['swap'] === true, buy: raw['buy'] === true };
+}
+
 /** Damaged fields fall back to empty, so one bad entry never costs the whole progress. */
 export const asPokerMeta: Guard<PokerMeta> = (v) => {
   if (!isRecord(v) || v['v'] !== 1) return undefined;
-  const { settled, book } = v;
+  const { book } = v;
   return {
     v: 1,
-    settled: typeof settled === 'string' && settled.length <= 100 ? settled : null,
+    settled: asSeed(v['settled']),
     runs: count(v['runs']),
     wins: count(v['wins']),
     rounds: Math.min(MAX_ROUNDS, count(v['rounds'])),
@@ -51,6 +62,7 @@ export const asPokerMeta: Guard<PokerMeta> = (v) => {
     pure: count(v['pure']),
     stake: asStakes(v['stake']),
     book: isBook(book) ? book : EMPTY_BOOK,
+    hints: asHints(v['hints']),
   };
 };
 
@@ -87,6 +99,19 @@ export function applyRun(
     pure: meta.pure + (isPure(run.deck, traits) ? 1 : 0),
     stake: { ...meta.stake, [run.deckId]: open },
   };
+}
+
+/** Something a hint asks for was done in the run `seed`. The same object = known already. */
+export function learn(meta: PokerMeta, hint: keyof PokerHints, seed: string): PokerMeta {
+  const value = hint === 'star' ? seed : true;
+  if (meta.hints[hint] === value) return meta;
+  return { ...meta, hints: { ...meta.hints, [hint]: value } };
+}
+
+/** Whether a run was lost so early that the star could have saved it, and it was never pressed. */
+export function missedStar({ hints }: PokerMeta, seed: string, run: PokerState): boolean {
+  const lost = run.phase === 'end' && !run.won && !run.quit;
+  return lost && run.round < STAR_ROUND && hints.star !== seed;
 }
 
 /** Coins of a daily run that is over; giving up pays nothing. */

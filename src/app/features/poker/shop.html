@@ -2,11 +2,14 @@
   <header>
     <div class="won">
       <h2 tabindex="-1">{{ words.paid(paid()) }}</h2>
-      <p>
+      <p class="more">
         @if (state().last; as last) {
           {{ 'Your last hand: {0} points.' | t: [words.number(last.points)] }}
         }
-        {{ 'Unused hands and swaps bring 1 Mark each.' | t }}
+        <!-- On a phone the hint would push the cards behind the bar. -->
+        @if (!hint()) {
+          {{ 'Unused hands and swaps bring 1 Mark each.' | t }}
+        }
       </p>
       @if (grows()) {
         <p class="grows">{{ 'Shape and egg group count from round 4.' | t }}</p>
@@ -27,9 +30,17 @@
 
   <section class="glass block cards" aria-labelledby="poker-cards">
     <h3 id="poker-cards">{{ 'New cards' | t }}</h3>
+    @if (hint(); as id) {
+      <p class="hint"><pv-icon name="sparkles" />&ngsp;{{ hints[id] | t }}</p>
+    }
     <ul class="offers">
-      @for (card of cards(); track card.i) {
-        <li [class.fits]="card.i === 0 && card.mon" [class.gone]="!card.mon">
+      @for (card of cards(); track card.key) {
+        <li
+          [class.fits]="card.i === 0 && card.mon"
+          [class.gone]="!card.mon"
+          [class.hinted]="card.i === 0 && hint() === 'buy'"
+          [style.--nth]="card.i"
+        >
           <p class="badge">
             {{ card.fits | t }}
           </p>
@@ -229,7 +240,11 @@
 
   <div class="bar">
     <p class="money">
-      <b>{{ state().money }}</b> {{ state().money | tn: 'Mark' : 'Marks' }}
+      <!-- A new number is a new element, so it swells. -->
+      @for (own of [{ marks: state().money }]; track own.marks) {
+        <b>{{ own.marks }}</b>
+      }
+      {{ state().money | tn: 'Mark' : 'Marks' }}
     </p>
     <button
       class="btn"

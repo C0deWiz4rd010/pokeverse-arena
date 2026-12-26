@@ -58,7 +58,15 @@ td {
   text-align: right;
 }
 
+/* "+150 %" stays on one line; the words of the first column wrap instead. */
+td,
+thead th {
+  padding-left: 0.4rem;
+  white-space: nowrap;
+}
+
 th:first-child {
+  padding-left: 0.2rem;
   text-align: left;
 }
 
