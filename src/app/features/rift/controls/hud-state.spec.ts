@@ -1,5 +1,8 @@
-import { H, stepWorld } from '../../../game/rift/world';
+import { bossOf } from '../../../game/rift/bosses';
+import { loseFoeHp, loseHeroHp } from '../../../game/rift/health';
 import { encodeInput } from '../../../game/rift/input';
+import { H, outcome, stepWorld, type World } from '../../../game/rift/world';
+import { bossWorld, halve, playUntil } from '../boss-room.testing';
 import { demoWorld } from '../demo';
 import { HudFeed, isLow, readHud } from './hud-state';
 
@@ -54,6 +57,33 @@ describe('readHud', () => {
   });
 });
 
+describe('the boss in the HUD', () => {
+  it('is there from the moment it steps out of its rift until it has fallen', () => {
+    const w = bossWorld(0);
+    expect(readHud(w).boss).toBeNull();
+    playUntil(w, (_, i) => i >= 0);
+    const { boss } = readHud(w);
+    expect(boss).toMatchObject({ id: 'snorlax', phase: 1 });
+    expect(boss!.hp).toBe(boss!.maxHp);
+    const i = w.foe.kind.findIndex(Boolean);
+    halve(w, i);
+    playUntil(w, () => w.foe.phase[i] === 2);
+    expect(readHud(w).boss).toMatchObject({ phase: 2, hp: boss!.maxHp / 2 });
+    w.foe.kind[i] = 0;
+    expect(readHud(w).boss).toBeNull();
+  });
+
+  it('has its second phase from the start at the highest risk', () => {
+    const w = bossWorld(1, 5);
+    playUntil(w, (_, i) => i >= 0 && w.foe.phase[i]! > 0);
+    expect(readHud(w).boss).toMatchObject({ id: 'steelix', phase: 2 });
+  });
+
+  it('is not one that only stands around on the stage', () => {
+    expect(readHud(demoWorld(0, 80)).boss).toBeNull();
+  });
+});
+
 describe('HudFeed', () => {
   it('looks ten times per second and says nothing when nothing has changed', () => {
     const w = demoWorld(0, 0);
@@ -75,5 +105,37 @@ describe('HudFeed', () => {
     }
     expect(seen.size).toBeLessThanOrEqual(11);
     expect(seen.size).toBeGreaterThanOrEqual(10);
+  });
+
+  /** Plays until the clock stands between two looks. */
+  function betweenLooks(w: World, feed: HudFeed): void {
+    playUntil(
+      w,
+      () => w.h[H.tick]! > 100 && w.h[H.tick]! % 6 === 2,
+      () => feed.ticked(w),
+    );
+  }
+
+  it('takes the bar away with the boss, in whatever tick it falls', () => {
+    const w = bossWorld(1);
+    const feed = new HudFeed();
+    betweenLooks(w, feed);
+    expect(feed.state()!.boss).toMatchObject({ id: 'steelix' });
+    loseFoeHp(w, bossOf(w), 99_999);
+    stepWorld(w, 0);
+    feed.ticked(w);
+    expect([outcome(w), w.h[H.tick]! % 6 === 0]).toEqual(['cleared', false]);
+    expect(feed.state()!.boss).toBeNull();
+  });
+
+  it('shows no HP once you are down, in whatever tick that happens', () => {
+    const w = bossWorld(1);
+    const feed = new HudFeed();
+    betweenLooks(w, feed);
+    loseHeroHp(w, 99_999);
+    stepWorld(w, 0);
+    feed.ticked(w);
+    expect([outcome(w), w.h[H.tick]! % 6 === 0]).toEqual(['down', false]);
+    expect(feed.state()!.hp).toBe(0);
   });
 });

@@ -101,7 +101,7 @@ describe('the cards of an offer', () => {
         /^ Fire Dodge Your dodge .* Works at most every 4 seconds\. Set 2\/2 .*Set complete: Burns/,
       ),
       expect.stringMatching(/^ Ice Attack 1 ★ Rank 2 Attack 1 also .* Set 1\/2 With 2 from/),
-      expect.stringMatching(/^ Leftovers Item 1 of 4 Every 5 seconds .*\. $/),
+      expect.stringMatching(/^ Leftovers Item 1 of 4 Every 10 seconds .*\. $/),
     ]);
   });
 

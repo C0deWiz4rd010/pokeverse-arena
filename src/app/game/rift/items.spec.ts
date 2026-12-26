@@ -38,35 +38,33 @@ describe('Life Orb', () => {
     expect(hitWith(holding('life-orb'))).toBe(shareOf(hitWith(stage(NO_MODS)), pct * 10));
   });
 
-  it('takes 1 HP for each of the attacks 2–4, but never the last one', () => {
+  it('takes 1 HP for attack 4 and for no other, but never the last one', () => {
     const w = holding('life-orb', [
       { cooldown: 0 },
       { cooldown: 0 },
       { cooldown: 0 },
       { cooldown: 0 },
     ]);
-    stepWorld(w, buttons(1));
+    for (const attack of [1, 2, 4]) stepWorld(w, buttons(attack));
     expect(w.h[H.hp]).toBe(160);
-    for (const attack of [2, 4, 8]) {
-      stepWorld(w, buttons(attack));
-      expect(eventsOf(w, EV.loss)).toEqual([[EV.loss, YOU, 1]]);
-    }
-    expect(w.h[H.hp]).toBe(157);
+    stepWorld(w, buttons(8));
+    expect(eventsOf(w, EV.loss)).toEqual([[EV.loss, YOU, 1]]);
+    expect(w.h[H.hp]).toBe(159);
     w.h[H.hp] = 1;
-    wait(w, 5, buttons(2));
+    wait(w, 5, buttons(8));
     expect([w.h[H.hp], outcome(w)]).toEqual([1, 'running']);
   });
 });
 
-it('Leftovers heal a part of the maximum HP every 5 seconds', () => {
+it('Leftovers heal a part of the maximum HP every 10 seconds', () => {
   const w = holding('leftovers');
   w.h[H.hp] = 50;
-  wait(w, 299);
+  wait(w, 599);
   expect([w.h[H.hp], w.h[H.healFrac]]).toEqual([50, 0]);
   stepWorld(w, 0);
   // 1.6 HP; what is left counts the next time.
   expect([w.h[H.hp], w.h[H.healFrac]]).toEqual([51, 60]);
-  wait(w, 300);
+  wait(w, 600);
   expect([w.h[H.hp], w.h[H.healFrac]]).toEqual([53, 20]);
 });
 
@@ -141,16 +139,19 @@ it('the Wide Lens makes all attacks larger, and adds up with the Water boon', ()
 
 describe('Shell Bell', () => {
   const healed = (w: World) => (w.h[H.hp]! - 50) * 100 + w.h[H.healFrac]!;
+  /** Hundredths of a HP for so much damage. */
+  const rung = (damage: number) => idiv(damage * 100, ITEM_VALUES['shell-bell']);
 
   it('heals a part of the damage, boons included', () => {
     const w = holding('shell-bell');
     const i = foeAt(w, 2, 0);
     w.h[H.hp] = 50;
     const lost = hit(w, i, 0);
-    expect(healed(w)).toBe(lost * ITEM_VALUES['shell-bell']);
+    expect(lost).toBeGreaterThan(20);
+    expect(healed(w)).toBe(rung(lost));
     // Attacks of boons count, because that is the simpler rule.
     const more = hit(w, i, 4);
-    expect(healed(w)).toBe((lost + more) * ITEM_VALUES['shell-bell']);
+    expect(healed(w)).toBe(rung(lost) + rung(more));
   });
 
   it('rings for everybody a hit jumps to', () => {
@@ -163,7 +164,7 @@ describe('Shell Bell', () => {
     const all = w.h[H.dealt]!;
     expect(eventsOf(w, EV.jump)).toHaveLength(3);
     expect(all).toBeGreaterThan(3 * lost);
-    expect(healed(w)).toBe(all * ITEM_VALUES['shell-bell']);
+    expect(healed(w)).toBe(rung(all));
   });
 
   it('but what an attack drains by itself comes from the foe that was hit', () => {
@@ -177,19 +178,19 @@ describe('Shell Bell', () => {
     expect(healedBy(true)).toBe(healedBy(false));
   });
 
-  it('shares the limit of 4 % per hit with every other healing', () => {
+  it('shares the limit of 3 % per hit with every other healing', () => {
     const w = holding('shell-bell', [{ drain: 75, power: 250 }]);
     w.h[H.hp] = 50;
     hit(w, foeAt(w, 2, 0), 0);
-    expect(healed(w)).toBe(160 * 4);
+    expect(healed(w)).toBe(160 * 3);
     const crowd = stage(modsOf(['electric-first', 'electric-others'], ['shell-bell']), [
-      { type: 'electric', power: 600 },
+      { type: 'electric', power: 9000 },
     ]);
     for (let n = 0; n < 4; n++) foeAt(crowd, 2, n * 0.5);
     crowd.h[H.hp] = 50;
     hit(crowd, 0, 0);
-    expect(crowd.h[H.dealt]).toBeGreaterThan(160 * 4);
-    expect(healed(crowd)).toBe(160 * 4);
+    expect(rung(crowd.h[H.dealt]!)).toBeGreaterThan(160 * 3);
+    expect(healed(crowd)).toBe(160 * 3);
   });
 });
 

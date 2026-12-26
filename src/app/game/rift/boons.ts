@@ -36,7 +36,7 @@ export const BOON_VALUES: Readonly<Record<BoonId, readonly [number, number]>> = 
   'ice-dodge': [45, 68],
   /** More damage to slowed, chilled and stopped foes, percent. */
   'ice-passive': [25, 38],
-  /** Attack 1 pushes for so many ticks more, 0.19 tiles each. */
+  /** Attack 1 breaks off attacks of foes close to you and pushes those so many ticks more, 0.19 tiles each. */
   'water-first': [6, 9],
   /** Larger attacks 2–4, percent. */
   'water-others': [25, 38],
@@ -45,13 +45,13 @@ export const BOON_VALUES: Readonly<Record<BoonId, readonly [number, number]>> = 
   /** Damage to a foe that is pushed into a wall, once per push. */
   'water-passive': [20, 30],
   /** Attack 1 heals so many hundredths of a HP per foe it hits; the card tells it for 100 foes. */
-  'grass-first': [7, 11],
+  'grass-first': [4, 6],
   /** Attacks 2–4 slow by 30 % for so many ticks. */
   'grass-others': [240, 360],
   /** The dodge plants a seed patch where it started; power per pulse. */
   'grass-dodge': [3, 5],
   /** More maximum HP, percent. */
-  'grass-passive': [8, 12],
+  'grass-passive': [5, 8],
   /** More damage of attack 1, percent. */
   'rock-first': [18, 27],
   /** Attacks 2–4 stun for so many ticks. */
@@ -80,7 +80,7 @@ export const SET_VALUES = {
   /** A burning foe bursts when it falls; power. */
   fire4: 4,
   /** Jumps deal so many percent of the hit instead of 50. */
-  electric2: 90,
+  electric2: 70,
   /** A bolt on the nearest foe; power. */
   electric4: 30,
   /** Ticks between two bolts. */
@@ -98,7 +98,7 @@ export const SET_VALUES = {
   /** More of every healing, percent. */
   grass2: 10,
   /** Once per run you get up again with so many percent of your HP. */
-  grass4: 25,
+  grass4: 10,
   /** Every wave adds a shield, and shields may add up to more; percent of your maximum HP. */
   rock2: 5,
   /** A shield that breaks stuns everybody near you for so many ticks. */

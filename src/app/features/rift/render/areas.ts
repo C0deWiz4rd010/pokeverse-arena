@@ -2,9 +2,10 @@
  * Everything on the floor: attack areas, whose picture is exactly what will be hit, and the rifts
  * out of which foes come. Never left out. What can hurt you lies on top of all the rest.
  */
-import { OWNER, RIFT_SHAPE } from '../../../game/rift/codes';
+import { AREA_SHAPE, OWNER, RIFT_SHAPE } from '../../../game/rift/codes';
 import { isYours } from '../../../game/rift/boon-moves';
 import { ART_PX, TURN } from '../../../game/rift/fixed';
+import { GHOST } from '../../../game/rift/geometry';
 import { AREA_CAP, FOE_CAP, type World } from '../../../game/rift/world';
 import type { Pixi, PContainer, PSprite } from '../../rpg/overworld/pixi-types';
 import { LOOK, drawArea, type AreaArt } from './area-art';
@@ -92,12 +93,14 @@ export class Areas {
     const type = area.type[i]!;
     // Without a type it is no attack but a show, whose source means something else.
     const boon = owner === OWNER.hero && type !== 0 && !isYours(source);
-    const look = owner === OWNER.foe ? LOOK.foe : boon ? LOOK.boon : LOOK.yours;
-    const art = this.artOf(i, area.shape[i]!, look, area.a[i]!, area.b[i]!);
+    const shape = area.shape[i]!;
+    const foe = shape === AREA_SHAPE.lane && type === GHOST ? LOOK.ghost : LOOK.foe;
+    const look = owner === OWNER.foe ? foe : boon ? LOOK.boon : LOOK.yours;
+    const art = this.artOf(i, shape, look, area.a[i]!, area.b[i]!);
     if (place.art !== art) this.dress(place, art);
     const { base, grow, rim } = place;
     base.alpha = grow.alpha = boon ? BOON_ALPHA : 1;
-    rim.alpha = boon ? BOON_RIM_ALPHA : area.shape[i] === RIFT_SHAPE ? 1 : RIM_ALPHA;
+    rim.alpha = boon ? BOON_RIM_ALPHA : shape === RIFT_SHAPE ? 1 : RIM_ALPHA;
     grow.tint = boon ? this.tints[type]! : 0xffffff;
     const heading = area.heading[i]!;
     const x = snap(area.x[i]! / ART_PX, frame);

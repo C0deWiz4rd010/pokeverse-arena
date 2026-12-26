@@ -7,10 +7,11 @@
  * announced for at least 30 ticks.
  *
  * In a room without waves nobody attacks: it is a stage for tests, demos and measurements that put
- * their foes there by hand.
+ * their foes there by hand. A boss in its own room has a mind of its own, see `bosses.ts`.
  */
 import { startFoeArea } from './areas';
-import { AREA_SHAPE, ELITE, FOE_STATE } from './codes';
+import { runBoss } from './bosses';
+import { AREA_SHAPE, ELITE, FOE_STATE, isBoss } from './codes';
 import { FOE_RADIUS, moveCircle } from './collide';
 import { PUSH_SPEED, hitWall } from './effects';
 import { EV, emit } from './events';
@@ -49,10 +50,6 @@ const SWING_HALF = 32;
 const SWING_REACH = 2.25 * TILE;
 export const FOE_SHOT_SPEED = 85;
 
-/** Bosses only walk up to you until D-6b gives them patterns. */
-const BOSS_SPEED = 40;
-const BOSS_FAR = 1.25 * TILE;
-
 /* ----------------------------------------------------------------- the tick */
 
 /** Who announces an attack right now; {@link countAttackers} fills them. */
@@ -73,9 +70,11 @@ export function runAttackTimers(w: World): void {
  * With a boon that slows, pushes, chills or stuns, foes do not only walk less: their pause between
  * two attacks stands still while they are pushed or stopped, and is longer by as much as they are
  * slower. Most foes strike from where they stand, so without this those boons would be worth nothing.
+ * A boss only walks less.
  */
 function isHeldUp(w: World, i: number): boolean {
   const { h, foe } = w;
+  if (isBoss(foe.kind[i]!)) return false;
   if (foe.pushT[i]! > 0 || isStopped(w, i)) return true;
   return ((h[H.tick]! + i) % 10) * 10 < foe.slowPct[i]!;
 }
@@ -89,6 +88,10 @@ export function runFoes(w: World): void {
   fillGrid(w.room, foe);
   for (let i = 0; i < FOE_CAP; i++) {
     if (foe.kind[i] === 0) continue;
+    if (h[H.aliveMax]! > 0 && isBoss(foe.kind[i]!)) {
+      runBoss(w, i);
+      continue;
+    }
     if (foe.state[i]! >= FOE_STATE.warning && isBusy(w, i)) continue;
     if (((tick + i) & THINK_MASK) === 0 && !isStopped(w, i)) think(w, i);
   }
@@ -113,8 +116,7 @@ function think(w: World, i: number): void {
   const dx = h[H.x]! - foe.x[i]!;
   const dy = h[H.y]! - foe.y[i]!;
   const mind = ARCHETYPE_OF[foe.kind[i]!];
-  if (mind === undefined) return steer(w, i, dx, dy, 0, BOSS_FAR);
-  if (foe.cd[i] === 0 && mayAttack(w, i, dx, dy) && attack(w, i, mind, dx, dy)) return;
+  if (mind && foe.cd[i] === 0 && mayAttack(w, i, dx, dy) && attack(w, i, mind, dx, dy)) return;
   steer(w, i, dx, dy, NEAR[foe.kind[i]!]!, FAR[foe.kind[i]!]!);
 }
 
@@ -286,6 +288,5 @@ export function moveFoes(w: World): void {
 function wishedSpeed(foe: World['foe'], i: number): number {
   const state = foe.state[i]!;
   if (state === FOE_STATE.charging) return CHARGE_SPEED;
-  if (state !== FOE_STATE.walking) return 0;
-  return foe.kind[i]! >= KIND.snorlax ? BOSS_SPEED : SPEED[foe.kind[i]!]!;
+  return state === FOE_STATE.walking ? SPEED[foe.kind[i]!]! : 0;
 }

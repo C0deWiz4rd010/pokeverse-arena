@@ -5,8 +5,10 @@
  *
  * `wave` = number of the wave that runs, from 1; `waveT` = its age; `spawnI` = how many of it have
  * got their rift; `pointsLeft` = points of all foes of the waves so far that are not defeated yet.
- * A room without waves is a stage: nobody comes, and it is never cleared.
+ * A room without waves is a stage: nobody comes, and it is never cleared. That of a boss has rules
+ * of its own (`bosses.ts`).
  */
+import { runBossRoom } from './bosses';
 import { ELITE } from './codes';
 import { EV, YOU, emit } from './events';
 import { TILE } from './fixed';
@@ -45,9 +47,10 @@ export function isSwarmRoom({ zone, kind, waves }: RoomSpec): boolean {
   );
 }
 
-/** How many foes a room lets in at once; 0 for a stage. */
+/** How many foes a room lets in at once; 0 for a stage. A boss is alone. */
 export function aliveLimit(room: RoomSpec): number {
-  if (room.waves.length === 0 && room.kind !== 'boss') return 0;
+  if (room.kind === 'boss') return 1;
+  if (room.waves.length === 0) return 0;
   return isSwarmRoom(room) ? SWARM_MAX : ALIVE_MAX[room.zone];
 }
 
@@ -61,6 +64,7 @@ function pointsOf(wave: Wave): number {
 export function runWaves(w: World): boolean {
   const { h, room } = w;
   if (h[H.aliveMax] === 0) return false;
+  if (room.kind === 'boss') return runBossRoom(w);
   if (room.kind === 'elite') splitFallen(w);
   runRifts(w);
   const count = room.waves.length;
@@ -74,8 +78,7 @@ export function runWaves(w: World): boolean {
     if (isTimeForNext(h)) startWave(w);
     return false;
   }
-  // Bosses are no waves: their rooms end with them (D-6b).
-  return count > 0 && h[H.alive] === 0 && countRifts(w) === 0;
+  return h[H.alive] === 0 && countRifts(w) === 0;
 }
 
 function isTimeForNext(h: Int32Array): boolean {

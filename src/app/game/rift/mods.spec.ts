@@ -27,11 +27,11 @@ describe('foldMods', () => {
   });
 
   it.each<[string, Situation, Partial<Mods>]>([
-    ['Grass, passive', { boons: [['grass-passive', 1]] }, { hpPct: 108 }],
-    ['Grass, passive ★2', { boons: [['grass-passive', 2]] }, { hpPct: 112 }],
+    ['Grass, passive', { boons: [['grass-passive', 1]] }, { hpPct: 105 }],
+    ['Grass, passive ★2', { boons: [['grass-passive', 2]] }, { hpPct: 108 }],
     ['three comforts', { comfort: 3 }, { hpPct: 115 }],
-    // Two sources: 108 % of 115 %.
-    ['both', { boons: [['grass-passive', 1]], comfort: 3 }, { hpPct: 124 }],
+    // Two sources: 105 % of 115 %.
+    ['both', { boons: [['grass-passive', 1]], comfort: 3 }, { hpPct: 120 }],
     ['Life Orb', { items: ['life-orb'] }, { damagePct: 100 + ITEM_VALUES['life-orb'] }],
     ['Wide Lens', { items: ['wide-lens'] }, { areaPct: 100 + ITEM_VALUES['wide-lens'] }],
     ['Scope Lens', { items: ['scope-lens'] }, { critPct: ITEM_VALUES['scope-lens'] }],

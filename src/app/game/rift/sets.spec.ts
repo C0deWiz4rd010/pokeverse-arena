@@ -18,7 +18,7 @@ import { typeCode } from './codes';
 import { hitHero } from './effects';
 import { EV, STATUS, YOU } from './events';
 import { idiv } from './fixed';
-import { drain, loseFoeHp, loseHeroHp } from './health';
+import { drain, loseFoeHp, loseHeroHp, shieldMost } from './health';
 import { NO_MODS } from './mods';
 import type { BoonId, FamilyId, Mods, RiftMove } from './types';
 import { H, createWorld, outcome, stepWorld, type World } from './world';
@@ -247,9 +247,11 @@ describe('Rock', () => {
     expect(w.h[H.shield]).toBe(8);
     stepWorld(w, 0);
     expect(w.h[H.shield]).toBe(16);
+    expect(shieldMost(w)).toBe(15 + SET_VALUES.rock2);
+    // Steel attacks fill it up to their own limit, set or not.
     const steel = world('rock', 2, [{ type: 'steel', cooldown: 0 }]);
     wait(steel, 60, buttons(1));
-    expect(steel.h[H.shield]).toBe(idiv(160 * (15 + SET_VALUES.rock2), 100));
+    expect(steel.h[H.shield]).toBe(4);
   });
 
   it('4: a shield that breaks stuns everybody near you', () => {

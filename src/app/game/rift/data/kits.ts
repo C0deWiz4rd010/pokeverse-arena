@@ -40,10 +40,37 @@ export interface FoeDef {
   readonly attack?: PokemonType;
 }
 
+/** The attacks of the bosses. What each of them is, stands in `boss-patterns.ts`. */
+export type BossPatternId =
+  | 'slam'
+  | 'slam2'
+  | 'quake'
+  | 'lanes'
+  | 'cross'
+  | 'tail'
+  | 'star'
+  | 'ring'
+  | 'disc';
+
+/** One place in the order of a boss: a pattern, or two of which the second starts during the first. */
+export interface BossStep {
+  readonly first: BossPatternId;
+  readonly then?: BossPatternId;
+  /** Ticks from the start of the first to the start of the second; left out = when the first hits. */
+  readonly after?: number;
+}
+
 export interface BossDef {
   readonly species: number;
   readonly slug: BossId;
   readonly zone: 0 | 1 | 2;
+  readonly hp: number;
+  /** Units per tick. */
+  readonly speed: number;
+  /** Ticks it walks before the next pattern, in phase 1 and 2. */
+  readonly walk: readonly [number, number];
+  /** What it does over and over, in phase 1 and 2. Always in this order, so that you can learn it. */
+  readonly order: readonly [readonly BossStep[], readonly BossStep[]];
 }
 
 const kit = (species: number, slug: string, ...moves: KitDef['moves']): KitDef => ({
@@ -61,9 +88,9 @@ export const KITS: readonly KitDef[] = [
     25,
     'pikachu',
     ['electroweb', 'fan'],
-    ['brick-break', 'dash'],
-    ['thunderbolt', 'shot'],
-    ['play-rough', 'cone'],
+    ['brick-break', 'cone'],
+    ['thunderbolt', 'lane'],
+    ['play-rough', 'blast'],
   ),
   // No Giga Drain and no Grass as attack 1, although both suit it: every Grass hit heals, HP are
   // carried from room to room, and with either of them it won back more than zone 1 can take.
@@ -78,8 +105,8 @@ export const KITS: readonly KitDef[] = [
   freeKit(
     4,
     'charmander',
-    ['ember', 'cone'],
-    ['flame-charge', 'dash'],
+    ['ember', 'fan'],
+    ['flame-charge', 'ring'],
     ['dragon-pulse', 'lane'],
     ['fire-blast', 'blast'],
   ),
@@ -95,8 +122,8 @@ export const KITS: readonly KitDef[] = [
     133,
     'eevee',
     ['swift', 'fan'],
-    ['quick-attack', 'dash'],
     ['bite', 'cone'],
+    ['shadow-ball', 'lane'],
     ['hyper-voice', 'ring'],
   ),
   // Force Palm flies, as a wave: as a cone it kept Lucario within reach of everybody, and it fell
@@ -106,7 +133,7 @@ export const KITS: readonly KitDef[] = [
     'lucario',
     ['force-palm', 'shot'],
     ['extreme-speed', 'dash'],
-    ['aura-sphere', 'shot'],
+    ['aura-sphere', 'blast'],
     ['dragon-pulse', 'lane'],
   ),
   // Unlocked later.
@@ -121,10 +148,10 @@ export const KITS: readonly KitDef[] = [
   kit(
     169,
     'crobat',
-    ['poison-fang', 'cone'],
+    ['wing-attack', 'fan'],
+    ['steel-wing', 'ring'],
     ['sludge-bomb', 'patch'],
-    ['heat-wave', 'fan'],
-    ['brave-bird', 'dash'],
+    ['heat-wave', 'cone'],
   ),
   kit(
     105,
@@ -170,10 +197,10 @@ export const KITS: readonly KitDef[] = [
   kit(
     94,
     'gengar',
-    ['acid-spray', 'cone'],
-    ['hypnosis', 'patch'],
+    ['acid-spray', 'fan'],
+    ['giga-drain', 'shot'],
     ['shadow-ball', 'lane'],
-    ['dazzling-gleam', 'ring'],
+    ['sludge-bomb', 'patch'],
   ),
   kit(
     149,
@@ -248,7 +275,48 @@ export const FOES: readonly FoeDef[] = [
 ];
 
 export const BOSSES: readonly BossDef[] = [
-  { species: 143, slug: 'snorlax', zone: 0 },
-  { species: 208, slug: 'steelix', zone: 1 },
-  { species: 487, slug: 'giratina', zone: 2 },
+  {
+    species: 143,
+    slug: 'snorlax',
+    zone: 0,
+    hp: 6700,
+    speed: 36,
+    walk: [48, 30],
+    order: [
+      [{ first: 'slam' }, { first: 'slam' }, { first: 'quake' }],
+      [{ first: 'slam', then: 'slam2' }, { first: 'quake' }],
+    ],
+  },
+  {
+    species: 208,
+    slug: 'steelix',
+    zone: 1,
+    hp: 6800,
+    speed: 44,
+    walk: [36, 18],
+    // 32 and not 30: with shorter warnings some had no way out of a corner of the room.
+    order: [
+      [{ first: 'lanes' }, { first: 'cross' }, { first: 'tail' }],
+      [{ first: 'lanes', then: 'cross', after: 32 }, { first: 'tail' }],
+    ],
+  },
+  // 42 and 48 ticks, not 30: with less the second part catches some who took the shortest way out.
+  // Next to the blocks in the corners they need up to 47 ticks from the ring out of the disc, and
+  // longer warnings do not help there: both parts grow alike, so the time between them stays.
+  {
+    species: 487,
+    slug: 'giratina',
+    zone: 2,
+    hp: 13400,
+    speed: 48,
+    walk: [18, 6],
+    order: [
+      [{ first: 'star' }, { first: 'ring' }, { first: 'star' }, { first: 'disc' }],
+      [
+        { first: 'star', then: 'ring', after: 42 },
+        { first: 'star' },
+        { first: 'ring', then: 'disc', after: 48 },
+      ],
+    ],
+  },
 ];

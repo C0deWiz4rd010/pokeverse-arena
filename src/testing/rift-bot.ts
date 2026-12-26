@@ -4,10 +4,13 @@
  * timers of foes, at HP or at the luck to come.
  *
  * - The **simple** bot walks away from the nearest foe, never dodges and holds all attack buttons.
- *   It leaves a warning at the last moment ({@link LATE}). Without that no kit without healing
+ *   It leaves a warning at the last moment ({@link lateOf}). Without that no kit without healing
  *   survives five rooms, for every attack hits whoever ignores it.
  * - The **good** bot also reads warnings and shots, twelve ticks after they appear, walks out of
  *   them and dodges what it cannot walk out of.
+ *
+ * In a boss room both look for their way out as `rift-escape.ts` says. Whole runs are played by the
+ * players of `rift-player.ts`: these two with two rules for their buttons, and the walker.
  *
  * How often the simple bot wins says how hard two rooms or two kits are compared with each other.
  * It says little about people: a few ticks more or less in LATE move it by tens of points.
@@ -15,18 +18,24 @@
  * `tools/rift-sim.mjs` bundles this file, so nothing in here needs the test runner or Node.
  */
 import { BLOW_TICKS, touches } from '../app/game/rift/areas';
-import { OWNER, RIFT_SHAPE } from '../app/game/rift/codes';
+import { AREA_SHAPE, OWNER } from '../app/game/rift/codes';
 import { HERO_RADIUS } from '../app/game/rift/collide';
 import { KITS } from '../app/game/rift/data/kits';
 import { EV, YOU } from '../app/game/rift/events';
-import { TILE, along, cos256, idiv, sin256 } from '../app/game/rift/fixed';
-import { DODGE_COOLDOWN, DODGE_SPEED, DODGE_TICKS, walkSpeed } from '../app/game/rift/hero';
+import { TILE, idiv } from '../app/game/rift/fixed';
+import { DODGE_COOLDOWN, DODGE_SPEED, DODGE_TICKS } from '../app/game/rift/hero';
 import { encodeInput } from '../app/game/rift/input';
 import { heroFromKit, kitOf } from '../app/game/rift/kit';
 import { NO_MODS } from '../app/game/rift/mods';
 import { roomSpec } from '../app/game/rift/rooms';
-import { isClear } from '../app/game/rift/steer';
-import type { ArchetypeId, HeroSpec, Outcome, RoomKind, RoomSpec } from '../app/game/rift/types';
+import type {
+  ArchetypeId,
+  BossId,
+  HeroSpec,
+  Outcome,
+  RoomKind,
+  RoomSpec,
+} from '../app/game/rift/types';
 import {
   AREA_CAP,
   EVENT_SIZE,
@@ -39,6 +48,8 @@ import {
   stepWorld,
   type World,
 } from '../app/game/rift/world';
+import { escapeFrom, isHitOn, knownWarnings } from './rift-escape';
+import { STAND, WAYS, angleOf, isOpen, isWarning, pace, placeAfter } from './rift-ways';
 
 export { NO_MODS };
 
@@ -46,9 +57,6 @@ export type BotId = 'simple' | 'good';
 /** Gives the input for the next tick. */
 export type Bot = (w: World) => number;
 
-/** Directions a bot can choose from. */
-const WAYS = 16;
-const STAND = -1;
 /** A new decision every so many ticks, as nobody changes their mind sixty times a second. */
 const DECIDE_EVERY = 6;
 /** Foes closer than this make a bot step back, foes further than this make it come closer. */
@@ -58,10 +66,27 @@ const TOO_FAR = 5 * TILE;
 /**
  * The simple bot notices a warning when only so many ticks are left: the last moment at which the
  * slowest Pokémon still gets out of the middle of a bite. It looks up only now and then, so often
- * that is too late. The number follows from the sizes (`bots.spec.ts`). Never tune it: how hard the
- * game is belongs into the tables of foes and waves.
+ * that is too late. Larger warnings have a longer way out, see {@link lateOf}. The number follows
+ * from the sizes (`bots.spec.ts`). Never tune it: how hard the game is belongs into the tables of
+ * foes and waves.
  */
 export const LATE = 15;
+/** Units per tick of the slowest Pokémon there can be. */
+const SLOWEST = 75;
+
+/** {@link LATE} for warning `i`: ticks the slowest Pokémon needs from its middle to its rim. */
+export function lateOf({ area }: World, i: number): number {
+  const a = area.a[i]!;
+  const b = area.b[i]!;
+  return Math.max(LATE, Math.ceil((wayFromMiddle(area.shape[i]!, a, b) + HERO_RADIUS) / SLOWEST));
+}
+
+function wayFromMiddle(shape: number, a: number, b: number): number {
+  if (shape === AREA_SHAPE.lane) return b;
+  if (shape === AREA_SHAPE.ring) return idiv(a - b, 2);
+  return shape === AREA_SHAPE.cone ? idiv(a, 2) : a;
+}
+
 /** The good bot needs so many ticks to react to something new. */
 const REACTION = 12;
 /** It dodges when something hits in so many ticks and walking does not help. */
@@ -81,22 +106,6 @@ function nearestFoe({ foe }: World, x: number, y: number): number {
     if (square < least) [best, least] = [i, square];
   }
   return best;
-}
-
-function pace({ h, hero }: World): number {
-  return idiv(walkSpeed(hero.stats.speed) * (100 - h[H.slowPct]!), 100);
-}
-
-/** Whether the way is free for a step or two. */
-function isOpen({ h, room }: World, way: number, length: number): boolean {
-  return isClear(room, h[H.x]!, h[H.y]!, way * (256 / WAYS), length, HERO_RADIUS);
-}
-
-/** Where you are after walking `way` for some units. */
-function placeAfter({ h }: World, way: number, length: number): readonly [number, number] {
-  if (way === STAND) return [h[H.x]!, h[H.y]!];
-  const angle = way * (256 / WAYS);
-  return [h[H.x]! + along(length, cos256(angle)), h[H.y]! + along(length, sin256(angle))];
 }
 
 /** The way that leads furthest from the nearest foe; along the walls if there is one. */
@@ -137,15 +146,6 @@ function usualWay(w: World): number {
 
 /* ------------------------------------------------------------------- danger */
 
-function isWarning({ area }: World, i: number): boolean {
-  return (
-    area.shape[i] !== 0 &&
-    area.shape[i] !== RIFT_SHAPE &&
-    area.owner[i] === OWNER.foe &&
-    area.windup[i]! > 0
-  );
-}
-
 /** How many of the warnings `isKnown` names would hit whoever walks `way` from now on. */
 function hitsOn(w: World, way: number, isKnown: (i: number) => boolean): number {
   const speed = pace(w);
@@ -175,20 +175,28 @@ function wayOut(w: World, wish: number, hits: (way: number) => number): number |
 }
 
 function press(way: number, dodge: boolean): number {
-  const angle = Math.max(0, way) * (256 / WAYS);
+  const angle = angleOf(Math.max(0, way));
   return encodeInput({ angle, moving: way !== STAND, dodge, attacks: HOLD_ALL });
 }
 
 /* ------------------------------------------------------------------ the bots */
 
-function simpleBot(late: number): Bot {
+const isBossRoom = ({ room }: World): boolean => room.kind === 'boss';
+
+function simpleBot(late?: number): Bot {
   let way = STAND;
   let wait = 0;
-  const isLate = (w: World) => (i: number) => w.area.windup[i]! <= late;
+  const isLate = (w: World) => (i: number) => w.area.windup[i]! <= (late ?? lateOf(w, i));
   return (w) => {
     if (wait-- <= 0) {
       wait = DECIDE_EVERY - 1;
       const wish = usualWay(w);
+      if (isBossRoom(w)) {
+        const escape = escapeFrom(w, knownWarnings(w, isLate(w)), wish);
+        way = escape?.way ?? wish;
+        if (escape) wait = Math.max(wait, Math.min(LATE, idiv(escape.length, pace(w))));
+        return press(way, false);
+      }
       const out = wayOut(w, wish, (one) => hitsOn(w, one, isLate(w)));
       way = out ?? wish;
       // Out of a warning it goes on for a moment, or it would step back into what is coming.
@@ -231,8 +239,10 @@ function goodBot(): Bot {
     }
   };
 
+  const isSeen = (w: World) => (i: number) => w.area.windupMax[i]! - w.area.windup[i]! >= REACTION;
+
   const hits = (w: World, one: number): number => {
-    let count = hitsOn(w, one, (i) => w.area.windupMax[i]! - w.area.windup[i]! >= REACTION);
+    let count = hitsOn(w, one, isSeen(w));
     for (let i = 0; i < SHOT_CAP; i++) if (isKnownShot(w, i) && shotHits(w, i, one, 30)) count++;
     return count;
   };
@@ -250,7 +260,23 @@ function goodBot(): Bot {
     return false;
   };
 
+  /** The same in a boss room, where nobody shoots. */
+  const playBoss: Bot = (w) => {
+    const known = knownWarnings(w, isSeen(w));
+    if (wait-- <= 0 || (!threatened && isHitOn(w, known, way))) {
+      wait = DECIDE_EVERY - 1;
+      const wish = usualWay(w);
+      const escape = escapeFrom(w, known, wish);
+      threatened = escape !== null;
+      way = escape?.way ?? wish;
+    }
+    const soon = knownWarnings(w, (i) => w.area.windup[i]! <= DODGE_AHEAD);
+    const canDodge = w.h[H.dodgeCd] === 0 && w.h[H.invulnT] === 0;
+    return press(way, canDodge && isHitOn(w, soon, way));
+  };
+
   return (w) => {
+    if (isBossRoom(w)) return playBoss(w);
     lookAtShots(w);
     if (wait-- <= 0 || (!threatened && hits(w, way) > 0)) {
       wait = DECIDE_EVERY - 1;
@@ -265,8 +291,11 @@ function goodBot(): Bot {
   };
 }
 
-/** `late` is only there to find out how much depends on {@link LATE}; 0 = it ignores warnings. */
-export function createBot(id: BotId, late = LATE): Bot {
+/**
+ * `late` is only there to find out how much depends on {@link lateOf}: a fixed number of ticks
+ * whatever the size; 0 = it ignores warnings.
+ */
+export function createBot(id: BotId, late?: number): Bot {
   return id === 'good' ? goodBot() : simpleBot(late);
 }
 
@@ -284,7 +313,9 @@ export const FREE_KITS: readonly number[] = KITS.filter((kit) => kit.free).map(
   (kit) => kit.species,
 );
 
-export type DamageSource = ArchetypeId | 'loss' | 'other';
+/** Whoever can hit you. */
+export type FoeKind = ArchetypeId | BossId;
+export type DamageSource = FoeKind | 'loss' | 'other';
 
 export interface RoomResult {
   readonly room: number;
@@ -292,18 +323,22 @@ export interface RoomResult {
   readonly ticks: number;
   /** HP at the end. */
   readonly hp: number;
+  /** The four Grass boons have done what they do once per run, now or before. */
+  readonly revived: boolean;
   readonly kills: number;
   /** HP you lost, by who took them; `loss` = burn, poison and recoil. */
   readonly taken: Readonly<Partial<Record<DamageSource, number>>>;
   /** Attacks announced, by kind of foe. */
-  readonly warnings: Readonly<Partial<Record<ArchetypeId, number>>>;
+  readonly warnings: Readonly<Partial<Record<FoeKind, number>>>;
 }
 
-const KIND_NAMES = new Map(Object.entries(KIND).map(([name, kind]) => [kind, name as ArchetypeId]));
+const KIND_NAMES = new Map(Object.entries(KIND).map(([name, kind]) => [kind, name as FoeKind]));
 
 /** Who has just hit you: the foe behind a blow that lands in this tick, otherwise a shot. */
 function sourceOfHit(w: World): DamageSource {
-  const { area, foe, h } = w;
+  const { area, foe, h, room } = w;
+  // A boss is alone, and when its second phase begins its areas are gone at once.
+  if (room.boss) return room.boss;
   for (let i = 0; i < AREA_CAP; i++) {
     if (area.shape[i] === 0 || area.owner[i] !== OWNER.foe || area.power[i] === 0) continue;
     if (area.windup[i] !== 0 || area.active[i] !== BLOW_TICKS) continue;
@@ -324,7 +359,7 @@ export function playRoom(
 ): RoomResult {
   const w = createWorld(room, hero, seed);
   const taken: Partial<Record<DamageSource, number>> = {};
-  const warnings: Partial<Record<ArchetypeId, number>> = {};
+  const warnings: Partial<Record<FoeKind, number>> = {};
   const { h, ev } = w;
   while (h[H.tick]! < ticks && outcome(w) === 'running') {
     const before = h[H.taken]!;
@@ -349,6 +384,7 @@ export function playRoom(
     outcome: outcome(w),
     ticks: h[H.tick]!,
     hp: h[H.hp]!,
+    revived: h[H.revived] === 1,
     kills: h[H.kills]!,
     taken,
     warnings,
@@ -361,7 +397,7 @@ export interface FightPlan {
   readonly bot: BotId;
   readonly rooms: readonly number[];
   readonly kind?: Extract<RoomKind, 'fight' | 'elite'>;
-  /** Another {@link LATE} for the simple bot. */
+  /** Ticks instead of {@link lateOf} for the simple bot. */
   readonly late?: number;
 }
 

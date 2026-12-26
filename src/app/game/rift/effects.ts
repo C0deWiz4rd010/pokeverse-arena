@@ -10,7 +10,7 @@ import { TILE, headingOf, idiv } from './fixed';
 import { GIFT } from './gifts';
 import { FRONT_PCT, isFrontal, pierceShield } from './guard';
 import { FOE_CAP, H, type World } from './layout';
-import { addShield, drain, heal, loseFoeHp, loseHeroHp, recoil, shieldMost } from './health';
+import { addShield, drain, heal, loseFoeHp, loseHeroHp, recoil } from './health';
 import { DODGE_SAFE_TICKS, DODGE_TICKS } from './hero';
 import {
   SLOW_PCT,
@@ -47,12 +47,24 @@ const STREAK_TICKS = 120;
 const DARK_BONUS = 50;
 const SLEEP_BONUS = 50;
 const SHIELD_PCT = 3;
+/**
+ * One cast fills your shield up to this and no further. Steel attacks come several times a second,
+ * so a shield that piles up made standing still a good plan.
+ */
+const STEEL_MOST = 3;
 /** A shield that breaks stuns everybody whose middle is so close, with four Rock boons. */
 const BREAK_RANGE = 3 * TILE;
 
 /** Units per tick and ticks of a push: 1.5 tiles in all. */
 export const PUSH_SPEED = 192;
 const PUSH_TICKS = 8;
+/**
+ * The Water boon of attack 1 works on foes whose middle is so close and only while they announce an
+ * attack, which it breaks off. A push alone does not save you from anything, because what a foe has
+ * announced hits where it was announced. It only carries foes out of reach of your own attacks: whoever
+ * pushed everybody with every hit won fewer runs than somebody without the boon.
+ */
+export const WATER_FIRST_RANGE = 2.5 * TILE;
 
 /** Nothing hurts you for so long after a hit. */
 export const HURT_TICKS = 40;
@@ -65,7 +77,7 @@ const PERFECT_COOLDOWN = 120;
 /** What a damaging attack does when it goes off, whether it hits or not. */
 export function castEffect(w: World, move: RiftMove): void {
   if (move.power === 0) return;
-  if (move.type === 'steel') addShield(w, SHIELD_PCT, shieldMost(w));
+  if (move.type === 'steel') addShield(w, SHIELD_PCT, STEEL_MOST);
   if (move.type === 'flying') shorten(w.h, H.dodgeCd, FLYING_DODGE);
 }
 
@@ -88,11 +100,10 @@ export function hitFoe(w: World, i: number, slot: number, share: number, first: 
     // From where it stood, even if it fell.
     const jumps = first ? jumpsOf(w, slot, move) : 0;
     const jumped = jumps > 0 ? jump(w, i, slot, move, share, jumps) : 0;
-    // The bell rings for jumps and for the attacks of boons too: it asks for damage, not for an
-    // attack. What a move or its type drains comes only from the foe that was hit.
-    const bell = gift[GIFT['shell-bell']]!;
-    const pct = move.drain + (move.type === 'grass' ? GRASS_DRAIN : 0) + bell;
-    if (pct > 0) drain(w, lost, pct, jumped * bell);
+    // What a move or its type drains comes only from the foe that was hit.
+    const pct = move.drain + (move.type === 'grass' ? GRASS_DRAIN : 0);
+    const rung = ringBell(w, lost + jumped);
+    if (pct + rung > 0) drain(w, lost, pct, rung);
   }
   if (slot === 0 && gift[GIFT['grass-first']]! > 0) heal(w, gift[GIFT['grass-first']]!);
   if (foe.kind[i] === 0) return lost;
@@ -101,6 +112,15 @@ export function hitFoe(w: World, i: number, slot: number, share: number, first: 
   const { ailment } = move;
   if (ailment && w.rng.int(1, 100) <= ailment.chance) afflictFoe(w, i, ailment.id);
   return lost;
+}
+
+/**
+ * Hundredths of a HP that the Shell Bell gives for so much damage. It rings for jumps and for the
+ * attacks of boons too: it asks for damage, not for an attack.
+ */
+function ringBell({ gift }: World, damage: number): number {
+  const perHp = gift[GIFT['shell-bell']]!;
+  return perHp > 0 ? idiv(damage * 100, perHp) : 0;
 }
 
 /** To how many others the first hit of a cast jumps. */
@@ -197,7 +217,10 @@ function leaveMarks(w: World, i: number, slot: number, move: RiftMove): void {
   let push = type === 'water' ? PUSH_TICKS : 0;
   let chills = type === 'ice' ? 1 : 0;
   if (first) {
-    push += gift[GIFT['water-first']]!;
+    if (gift[GIFT['water-first']]! > 0 && isWindingUp(w, i) && isNear(w, i, WATER_FIRST_RANGE)) {
+      push += gift[GIFT['water-first']]!;
+      interrupt(w, i);
+    }
     chills += gift[GIFT['ice-first']]!;
     if (gift[GIFT['fire-first']]! > 0) burnFoe(w, i);
   } else if (others) {
@@ -210,6 +233,13 @@ function leaveMarks(w: World, i: number, slot: number, move: RiftMove): void {
   if (chills > 0) chillFoe(w, i, chills);
   // Somebody who cannot be paralysed does not use it up.
   if (h[H.nextHit]! > 0 && isYours(slot) && paralyseFoe(w, i)) h[H.nextHit] = h[H.nextHit]! - 1;
+}
+
+/** Whether the middle of foe `i` is at most `range` units from yours. */
+function isNear({ h, foe }: World, i: number, range: number): boolean {
+  const dx = foe.x[i]! - h[H.x]!;
+  const dy = foe.y[i]! - h[H.y]!;
+  return dx * dx + dy * dy <= range * range;
 }
 
 /** Away from you, whatever hit it. Bosses stand firm. */
@@ -316,12 +346,8 @@ export function hitHero(
 
 /** Your shield breaks, and everybody near you is stunned. */
 function stunAround(w: World, ticks: number): void {
-  const { h, foe } = w;
   for (let i = 0; i < FOE_CAP; i++) {
-    if (foe.kind[i] === 0) continue;
-    const dx = foe.x[i]! - h[H.x]!;
-    const dy = foe.y[i]! - h[H.y]!;
-    if (dx * dx + dy * dy <= BREAK_RANGE * BREAK_RANGE) stunFoe(w, i, ticks);
+    if (w.foe.kind[i] !== 0 && isNear(w, i, BREAK_RANGE)) stunFoe(w, i, ticks);
   }
 }
 

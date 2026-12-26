@@ -1,10 +1,11 @@
 /**
- * The six kinds of foe as data (`docs/rift-contract.md`, section 5) and how one of them enters the
- * room. Everything that makes a fight easier or harder is a number in here or in `waves.ts`.
+ * The six kinds of foe as data (`docs/rift-contract.md`, section 5) and how one of them, or a boss,
+ * enters the room. Everything that makes a fight easier or harder is a number in here or in
+ * `waves.ts`, for the bosses in `data/kits.ts` and `boss-patterns.ts`.
  */
 import { ELITE, typeCode } from './codes';
 import { foeSheet } from './damage';
-import { FOES } from './data/kits';
+import { BOSSES, FOES, type BossDef } from './data/kits';
 import { TILE, idiv } from './fixed';
 import { KIND, addFoe, type World } from './layout';
 import type { ArchetypeId, RoomSpec } from './types';
@@ -97,21 +98,28 @@ export const ARCHETYPES: Readonly<Record<ArchetypeId, Archetype>> = {
   },
 };
 
-/** The same by the foe column `kind`; bosses have no entry until D-6b. */
+/** The same by the foe column `kind`; the bosses are in {@link BOSS_OF}. */
 export const ARCHETYPE_OF: readonly (Archetype | undefined)[] = Array.from(
   { length: Object.keys(KIND).length + 1 },
   (_, kind) => Object.entries(ARCHETYPES).find(([id]) => KIND[id as ArchetypeId] === kind)?.[1],
 );
 
-const byKind = (key: 'speed' | 'near' | 'far'): Int32Array =>
-  Int32Array.from(ARCHETYPE_OF, (type) => type?.[key] ?? 0);
+const BOSS_OF: readonly (BossDef | undefined)[] = ARCHETYPE_OF.map((_, kind) =>
+  BOSSES.find((boss) => KIND[boss.slug] === kind),
+);
+/** A boss comes so close to you. */
+const BOSS_FAR = 1.25 * TILE;
+
 /**
  * What is needed for every foe in every tick, by kind. Numbers that were worked out with fractions
  * keep taking memory when they are read from an object, from here they do not.
  */
-export const SPEED = byKind('speed');
-export const NEAR = byKind('near');
-export const FAR = byKind('far');
+export const SPEED = Int32Array.from(
+  ARCHETYPE_OF,
+  (type, kind) => (type ?? BOSS_OF[kind])?.speed ?? 0,
+);
+export const NEAR = Int32Array.from(ARCHETYPE_OF, (type) => type?.near ?? 0);
+export const FAR = Int32Array.from(ARCHETYPE_OF, (type) => type?.far ?? BOSS_FAR);
 
 /** Percent of the HP in the table, by zone. */
 const ZONE_HP = [100, 140, 180] as const;
@@ -144,6 +152,9 @@ export function enterFoe(
   elite: number,
   points: number,
 ): number {
+  const boss = BOSS_OF[kind];
+  // Its HP are those of the one zone it lives in, and `bosses.ts` says when it begins.
+  if (boss) return addFoe(w, kind, species, x, y, boss.hp);
   const hp = idiv(ARCHETYPE_OF[kind]!.hp * ZONE_HP[w.room.zone], 100) * (elite ? ELITE_HP : 1);
   const i = addFoe(w, kind, species, x, y, hp);
   if (i < 0) return -1;

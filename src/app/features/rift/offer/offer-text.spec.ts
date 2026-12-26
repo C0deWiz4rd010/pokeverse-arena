@@ -134,7 +134,13 @@ describe('the sentences on the cards', () => {
       );
     }
     expect(en(boonText('water-first', 1))).toMatch(/ \d(\.\d)? tiles/);
-    expect(en(itemText('leftovers'))).toContain('Every 5 seconds');
+    expect(en(itemText('leftovers'))).toContain('Every 10 seconds');
+  });
+
+  /** A boss room has no waves, so nobody may count on that shield against a boss. */
+  it('say that the shield of the Rock set is not there against bosses', () => {
+    expect(en(setText('rock', 2))).toContain('but no boss fight');
+    expect(de(setText('rock', 2))).toContain('aber kein Bosskampf');
   });
 
   /** Next to a card with one strong hit, the power of a patch alone would look like nothing. */

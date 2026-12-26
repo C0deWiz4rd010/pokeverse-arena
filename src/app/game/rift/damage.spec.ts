@@ -32,7 +32,7 @@ describe('the type effect', () => {
     ['foe', 'electric', ['ground'], 0.25],
     ['foe', 'fire', ['water'], 0.5],
     ['boss', 'water', ['steel', 'ground'], 1.5],
-    ['boss', 'electric', ['steel', 'ground'], 0.67],
+    ['boss', 'electric', ['steel', 'ground'], 0.8],
     ['boss', 'normal', ['normal'], 1],
     ['hero', 'ground', ['electric'], 1.5],
     ['hero', 'normal', ['ghost'], 0.5],
@@ -64,7 +64,7 @@ describe('damage to a foe', () => {
     expect(Math.abs(sum / 1000 - about)).toBeLessThan(1);
   });
 
-  it('uses the right stats, types and the limits for bosses', () => {
+  it('uses the right stats and types, for a boss its limits and the mean of its defences', () => {
     const hero = {
       types: ['electric'] as const,
       stats: { ...fixtureHero().stats, attack: 70, 'special-attack': 140 },
@@ -74,22 +74,26 @@ describe('damage to a foe', () => {
     // Steelix: weak against special attacks, immune to Electric, resists Rock.
     const boss = addFoe(w, KIND.steelix, 208, 5000, 5000, 5400);
     const { stats } = foeSheet(208);
-    const expected = (attack: number, defense: number, stab: number) =>
+    const defense = Math.floor((stats.defense + stats['special-defense']) / 2);
+    expect(stats.defense).toBeGreaterThan(stats['special-defense']);
+    const expected = (attack: number, stab: number) =>
       damageRange({
         level: 50,
         power: 40,
         attack,
         defense,
         stab,
-        typeEffectiveness: 0.67,
+        typeEffectiveness: 0.8,
         crit: false,
       });
     expect(outcomes(() => damageToFoe(w, boss, 0, false))).toEqual([
-      ...new Set(expected(140, stats['special-defense'], 1.5)),
+      ...new Set(expected(140, 1.5)),
     ]);
-    expect(outcomes(() => damageToFoe(w, boss, 1, false))).toEqual([
-      ...new Set(expected(70, stats.defense, 1)),
-    ]);
+    expect(outcomes(() => damageToFoe(w, boss, 1, false))).toEqual([...new Set(expected(70, 1))]);
+    // Any other foe keeps its two defences.
+    const foe = addFoe(w, KIND.guard, 208, 9000, 5000, 5400);
+    const ratio = damageToFoe(w, foe, 0, false) / damageToFoe(w, foe, 1, false);
+    expect(ratio).toBeGreaterThan(3);
   });
 
   it('keeps apart who is asked for', () => {
@@ -113,7 +117,7 @@ describe('damage to you', () => {
   it.each([
     [0, 0.6],
     [1, 0.72],
-    [2, 0.84],
+    [2, 1.4],
   ] as const)('has no bonus for the own type and the modifier of zone %i', (zone, modifier) => {
     const w = world({}, zone);
     const all = Array.from({ length: 16 }, (_, n) =>
@@ -146,6 +150,33 @@ describe('damage to you', () => {
     const ratio = most(74, 'electric') / most(74, 'normal');
     expect(ratio).toBeGreaterThan(1.4);
     expect(ratio).toBeLessThan(1.6);
+  });
+});
+
+describe('damage of a boss to you', () => {
+  const most = (types: HeroSpec['types'], species: number, type: RiftMove['type']) =>
+    outcomes(() => damageToHero(world({ types }), species, typeCode(type), 90, false)).at(-1)!;
+
+  it('is at least 0.8 and at most 1.5 times the usual, whatever you are', () => {
+    // Steelix, Ground: not on Flying in the games, four times on Fire and Rock.
+    const usual = most(['normal'], 208, 'ground');
+    expect(most(['flying'], 208, 'ground') / usual).toBeCloseTo(0.8, 1);
+    expect(most(['fire', 'rock'], 208, 'ground') / usual).toBeCloseTo(1.5, 1);
+    // Geodude is no boss.
+    const less = most(['flying'], 74, 'ground') / most(['normal'], 74, 'ground');
+    expect(less).toBeCloseTo(0.5, 1);
+  });
+
+  it('counts the defence it goes against, not the mean of both', () => {
+    const stats = { ...fixtureHero().stats, defense: 70, 'special-defense': 140 };
+    const of = (species: number) =>
+      outcomes(() => damageToHero(world({ stats }), species, typeCode('normal'), 90, false)).at(-1);
+    const mirrored = { ...stats, defense: 140, 'special-defense': 70 };
+    const other = outcomes(() =>
+      damageToHero(world({ stats: mirrored }), 143, typeCode('normal'), 90, false),
+    ).at(-1)!;
+    expect(foeSheet(143).special).toBe(false);
+    expect(of(143)! / other).toBeGreaterThan(1.8);
   });
 });
 

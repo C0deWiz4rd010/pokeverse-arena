@@ -49,7 +49,7 @@ export function loseHeroHp(w: World, amount: number): void {
 
 /**
  * Heals `pct` percent of the damage one hit has done and `more` hundredths of a HP, but in all at
- * most 4 % of your maximum, before the healing bonus.
+ * most {@link DRAIN_CAP_PCT} percent of your maximum, before the healing bonus.
  */
 export function drain(w: World, damage: number, pct: number, more = 0): void {
   const most = w.h[H.maxHp]! * DRAIN_CAP_PCT;
@@ -97,8 +97,11 @@ export function addShield(w: World, pct: number, mostPct: number): void {
   emit(w, EV.shield, YOU, after - before);
 }
 
-/** What your recoil takes from the damage done, and at most from your maximum HP per cast. */
-const RECOIL_CAP_PCT = 10;
+/**
+ * The most that the recoil of one cast takes, percent of your maximum HP. With 10 one Double-Edge
+ * could cost more than a hit you did not see coming.
+ */
+const RECOIL_CAP_PCT = 3;
 
 /**
  * Recoil for one cast, by its hardest hit. Counted per foe and without a limit, one Double-Edge

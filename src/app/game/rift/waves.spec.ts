@@ -275,10 +275,14 @@ describe('a room is cleared', () => {
     expect([outcome(w), w.h[H.wave], w.h[H.kills]]).toEqual(['running', 0, 1]);
   });
 
-  it('never by itself in the room of a boss, who comes with D-6b', () => {
+  it('in the room of a boss when the boss has fallen, and not before it has come', () => {
     const w = start([], { kind: 'boss', boss: 'snorlax' });
+    expect(aliveLimit(w.room)).toBe(1);
     steps(w, 200);
-    expect(outcome(w)).toBe('running');
+    expect([outcome(w), w.h[H.alive], w.h[H.wave]]).toEqual(['running', 1, 1]);
+    defeat(w, 1);
+    steps(w, 1);
+    expect([outcome(w), told(w, EV.cleared).length]).toEqual(['cleared', 1]);
   });
 });
 

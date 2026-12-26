@@ -124,8 +124,8 @@ export function demoWorld(zone: Zone, foes: number, hero = demoHero()): World {
   return populate(createWorld(stage(zone), hero, 'demo'), count, boss);
 }
 
-/** The rooms of a zone in turn. Bosses only walk until D-6b, so nobody could clear their room. */
-const KINDS = ['fight', 'elite', 'fight', 'elite'] as const;
+/** The rooms of a zone in turn. */
+const KINDS = ['fight', 'elite', 'fight', 'elite', 'boss'] as const;
 const ROOMS_PER_ZONE = 5;
 /** So long the sign over a cleared room can be seen before the next one opens. */
 const LOOK_BACK = 1.25 * TICK_RATE;
@@ -148,7 +148,7 @@ export class DemoRun implements Course {
 
   /** Everybody who can appear in it, for the picture to load. */
   get species(): number[] {
-    return [...new Set([this.hero.species, ...speciesIn(this.zone)])];
+    return [...new Set([this.hero.species, ...speciesIn(this.zone), BOSSES[this.zone]![1]])];
   }
 
   next(): World {

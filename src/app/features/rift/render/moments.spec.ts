@@ -40,6 +40,24 @@ describe('Moments', () => {
     expect([moments.guarded[0], moments.blocked[0], moments.warned[0]]).toEqual([0, 0, 16]);
   });
 
+  it('sends a ring over the floor for a boss, which keeps one size in calm motion', () => {
+    const sizesOf = (calm: boolean) => {
+      const { moments, effects } = setUp();
+      moments.wave(10, 20, 8);
+      const sizes = new Set<number>();
+      for (let n = 0; n < 10; n++) {
+        moments.draw(frame(40, calm), 0, 0);
+        expect(effects.names).toEqual(['halo']);
+        sizes.add(effects.seen[0]!.scale.x);
+      }
+      for (let n = 0; n < 5; n++) moments.draw(frame(40, calm), 0, 0);
+      expect(effects.seen).toEqual([]);
+      return sizes.size;
+    };
+    expect(sizesOf(false)).toBe(10);
+    expect(sizesOf(true)).toBe(1);
+  });
+
   it('shows a spark on the side that looks at you, at most three times a second', () => {
     const { moments, effects, w } = setUp();
     let sparks = 0;

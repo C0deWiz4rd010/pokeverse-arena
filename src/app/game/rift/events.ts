@@ -7,8 +7,8 @@
  *
  * If a tick has more events than places, one that matters more takes the place of the latest of
  * those that matter least; the others stay in the order in which they happened. First comes what
- * happens to you or you do, `down` among it, then defeats, your heals and new warnings, then the
- * hits, status, jumps and losses of foes. In a room of 28 foes only the last ones can be missing.
+ * happens to you or you do, `down` among it, and a new phase of the boss, then defeats, your heals
+ * and new warnings, then the hits, status, jumps and losses of foes. In a room of 28 foes only the last ones can be missing.
  */
 import { EVENT_CAP, EVENT_SIZE, H, type World } from './layout';
 
@@ -56,6 +56,8 @@ export const EV = {
   sash: 19,
   /** You get up again, once per run; value = HP you have now. Comes instead of `down`. */
   revive: 20,
+  /** `who` is the boss: value 1 = it steps out of its rift, 2 = it is down to half its HP. */
+  phase: 21,
 } as const;
 
 /** Values of {@link EV.status}. */
@@ -76,7 +78,7 @@ export const STATUS = {
 /** How much an event matters when places are short. Heals can come once per foe that was hit. */
 function rankOf(code: number, who: number): number {
   if (code === EV.defeat || code === EV.heal || code === EV.warn) return 1;
-  return who === YOU ? 2 : 0;
+  return who === YOU || code === EV.phase ? 2 : 0;
 }
 
 /** Takes out the latest of the events that matter least, if this one matters more. */
