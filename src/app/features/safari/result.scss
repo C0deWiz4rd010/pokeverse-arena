@@ -82,6 +82,35 @@ h2 {
   font-weight: 700;
 }
 
+/* Earned with this run: it stands out once, and then it waits on the travel board. */
+.won {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(24rem, 100%);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--accent-3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent-3) 12%, transparent);
+  line-height: 1.25;
+  text-align: left;
+
+  pv-safari-glyph,
+  pv-icon {
+    flex: none;
+    color: var(--accent-3);
+    font-size: 1.5rem;
+  }
+  strong,
+  small {
+    display: block;
+  }
+  small {
+    color: var(--text-dim);
+    font-size: var(--fs-xs);
+  }
+}
+
 .note {
   font-size: var(--fs-sm);
   color: var(--text-dim);
@@ -159,16 +188,22 @@ dl {
   h3 {
     display: flex;
     flex-wrap: wrap;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 0 var(--space-2);
     margin: 0;
     font-size: var(--fs-md);
   }
-  small {
-    color: var(--text-dim);
-    font-size: var(--fs-xs);
-    font-weight: 400;
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    min-height: var(--tap);
+    color: var(--accent);
+    font-size: var(--fs-sm);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
   }
   ul {
     display: grid;

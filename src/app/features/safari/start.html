@@ -52,6 +52,12 @@
 
   <section class="where" aria-labelledby="safari-where">
     <h2 id="safari-where" tabindex="-1">{{ 'Where to?' | t }}</h2>
+    @if (safari.meta().rank > 1) {
+      <pv-safari-rank-picker />
+    }
+    @if (safari.kit()) {
+      <pv-safari-kit />
+    }
     <ul class="regions">
       @for (tile of tiles; track tile.id) {
         <li>
@@ -65,7 +71,18 @@
             <span class="view" aria-hidden="true">
               <img [src]="tile.sprite" alt="" width="96" height="96" />
             </span>
-            <span class="name">{{ words.region(tile.id) }}</span
+            <span class="name">
+              {{ words.region(tile.id) }}
+              @if (book().regions[tile.id].species; as have) {
+                <small>
+                  <span class="sr-only">{{
+                    'Safari book: {0} of {1}' | t: [have, tile.species]
+                  }}</span>
+                  <span aria-hidden="true"
+                    ><pv-icon name="book" /> {{ have }}/{{ tile.species }}</span
+                  >
+                </small>
+              }</span
             >&ngsp;
             @if (packing() === tile.id) {
               <span class="mark">{{ 'Packing…' | t }}</span>
@@ -82,6 +99,19 @@
       }
     </ul>
   </section>
+
+  @if (safari.hasBook()) {
+    <a class="glass album" routerLink="/safari" [queryParams]="{ book: 'all' }" [state]="fromHere">
+      <span class="cover" aria-hidden="true"><pv-icon name="book" /></span>
+      <span class="facts">
+        <strong>{{ 'Safari book' | t }}</strong
+        >&ngsp;
+        <span>{{ '{0} of {1} species' | t: [book().species, species] }}</span>
+        <pv-safari-meter [have]="book().species" [all]="species" />
+      </span>
+      <pv-icon name="arrow-right" />
+    </a>
+  }
 
   <section class="glass how" [class.first]="beginner()" aria-labelledby="safari-how">
     <h2 id="safari-how">{{ 'How it works' | t }}</h2>
@@ -126,6 +156,10 @@
           <dd>{{ runs }}</dd>
         </div>
       </dl>
+      <pv-safari-kit-goal />
+      @if (safari.meta().rank === 1) {
+        <p class="hint">{{ '2 stars in one expedition open rank 2.' | t }}</p>
+      }
     </section>
   }
 

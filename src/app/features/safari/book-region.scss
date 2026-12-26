@@ -1,0 +1,107 @@
+@use '../../../styles/responsive' as *;
+@use './book-page' as *;
+
+@include page;
+
+h3 {
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-md);
+}
+
+a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.started {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: var(--space-2);
+
+  li {
+    display: grid;
+  }
+  a {
+    display: grid;
+    align-content: start;
+    gap: 0.3rem;
+    min-width: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-solid);
+  }
+  strong {
+    hyphens: auto;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+}
+
+.count {
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+/* A star and the word as well, not the colour alone. */
+.complete {
+  .count {
+    color: var(--accent-3);
+    font-weight: 700;
+  }
+  &.complete {
+    border-color: var(--accent-3);
+  }
+}
+
+.finds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 56px;
+
+  img {
+    width: 56px;
+    height: 56px;
+    margin-right: -4px;
+  }
+  b {
+    margin-left: var(--space-2);
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+  }
+}
+
+.blank {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: 0 var(--space-3);
+
+  a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-height: var(--tap);
+    padding: 0.3rem var(--space-2);
+    border-bottom: 1px dashed var(--glass-border);
+    font-size: var(--fs-sm);
+    line-height: 1.2;
+  }
+  span {
+    min-width: 0;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+  small {
+    flex: none;
+    color: var(--text-dim);
+    font-size: var(--fs-xs);
+  }
+}
+
+@include hover-capable {
+  a:hover {
+    border-color: var(--accent-3);
+  }
+}

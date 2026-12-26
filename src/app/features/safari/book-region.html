@@ -1,0 +1,66 @@
+<header>
+  <h2 tabindex="-1">{{ name() }}</h2>
+  <p class="sum">
+    <strong>{{ '{0} of {1} species' | t: [count().species, all().species] }}</strong>
+    <span>{{ '{0} of {1} areas complete' | t: [count().complete, all().areas] }}</span>
+  </p>
+  <pv-safari-meter [have]="count().species" [all]="all().species" />
+</header>
+
+@if (started().length) {
+  <section aria-labelledby="safari-book-yours">
+    <h3 id="safari-book-yours">{{ 'Your finds' | t }}</h3>
+    <ul class="started">
+      @for (area of started(); track area.id) {
+        <li>
+          <a
+            routerLink="/safari"
+            [queryParams]="area.params"
+            [state]="fromHere()"
+            [attr.data-area]="area.id"
+            [class.complete]="area.complete"
+          >
+            <strong>{{ area.name }}</strong
+            >&ngsp;
+            <span class="count">
+              @if (area.complete) {
+                <pv-icon name="star" /> {{ 'Complete' | t }} ·
+              }
+              {{ '{0} of {1}' | t: [area.have, area.all] }}
+            </span>
+            <pv-safari-meter [have]="area.have" [all]="area.all" />
+            <span class="finds" aria-hidden="true">
+              @for (id of area.shown; track id) {
+                <img [src]="sprite(id)" alt="" width="96" height="96" loading="lazy" />
+              }
+              @if (area.more) {
+                <b>+{{ area.more }}</b>
+              }
+            </span>
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+@if (blank().length) {
+  <section aria-labelledby="safari-book-blank">
+    <h3 id="safari-book-blank">{{ 'Nothing caught here yet' | t }}</h3>
+    <ul class="blank">
+      @for (area of blank(); track area.id) {
+        <li>
+          <a
+            routerLink="/safari"
+            [queryParams]="area.params"
+            [state]="fromHere()"
+            [attr.data-area]="area.id"
+          >
+            <span>{{ area.name }}</span
+            >&ngsp; <small>{{ '{0} species' | t: [area.all] }}</small>
+          </a>
+        </li>
+      }
+    </ul>
+  </section>
+}

@@ -2,13 +2,19 @@
 import { Injectable, inject } from '@angular/core';
 import { SpeciesNamesService } from '../../core/api/species-names';
 import { I18nService } from '../../core/i18n/i18n.service';
-import { campCost, isFinalStretch } from '../../game/modes/safari/risk';
+import { campCost, hasItem, isFinalStretch } from '../../game/modes/safari/risk';
 import { odds } from '../../game/modes/safari/reduce';
 import { bagValue } from '../../game/modes/safari/score';
 import { SAFARI_NAMES } from '../../game/modes/safari/names';
-import type { RegionId, SafariArea, SafariState } from '../../game/modes/safari/types';
+import type {
+  RegionId,
+  SafariArea,
+  SafariRegion,
+  SafariState,
+} from '../../game/modes/safari/types';
 import { englishName } from '../../game/modes/species';
 import { SafariService } from './safari.service';
+import type { Sight } from './sights';
 
 @Injectable()
 export class SafariWords {
@@ -33,9 +39,9 @@ export class SafariWords {
     return this.i18n.isGerman() ? area.de : area.en;
   }
 
-  /** The game an area is taken from. */
-  game(area: SafariArea): string {
-    const names = this.safari.region()?.games[area.game];
+  /** The game an area is taken from; its region is that of the run unless it is said. */
+  game(area: SafariArea, region: SafariRegion | null = this.safari.region()): string {
+    const names = region?.games[area.game];
     return names?.[this.i18n.isGerman() ? 1 : 0] ?? '';
   }
 
@@ -48,6 +54,13 @@ export class SafariWords {
   thrown(state: SafariState): string | null {
     const kind = state.last?.t;
     return kind === 'camp' || kind === 'scare' ? null : this.last(state);
+  }
+
+  /** What the new button on the way is for, until the binoculars have been used for the first time. */
+  glassHint({ kit, looks, lookAt, balls, meet }: SafariState): string | null {
+    const isNew = hasItem(kit, 'look') && !this.safari.meta().looked;
+    if (!isNew || !looks || lookAt || !balls || meet) return null;
+    return this.i18n.t('New: the binoculars beside the ways show you who waits at the next step.');
   }
 
   /** What the last action brought; null when there is nothing to tell. */
@@ -104,6 +117,18 @@ export class SafariWords {
         bagValue(state.bag),
       ],
     );
+  }
+
+  /** What the binoculars show, in one sentence. A scare is not among it. */
+  ahead(sights: readonly Sight[]): string {
+    const all = sights.map(({ way, id, points }) =>
+      this.i18n.t('{0}: {1}, {2} points', [
+        this.i18n.t(SAFARI_NAMES.way[way!]),
+        this.species(id),
+        points,
+      ]),
+    );
+    return this.i18n.t('At the next step: {0}. You may still get a scare.', [all.join('; ')]);
   }
 
   /** The banner of the last steps or balls; the steps win, for they decide about the backpack. */

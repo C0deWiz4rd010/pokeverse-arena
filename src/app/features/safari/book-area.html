@@ -1,0 +1,40 @@
+<header>
+  <h2 tabindex="-1">{{ words.area(area()) }}</h2>
+  <p class="sum">
+    <strong>{{ '{0} of {1} species' | t: [have(), species().length] }}</strong>
+    <span>{{ words.region(region().id) }} · {{ game() }}</span>
+  </p>
+  <pv-safari-meter [have]="have()" [all]="species().length" />
+  @if (isComplete()) {
+    <p class="stamp"><pv-icon name="star" /> {{ 'Complete: you found them all!' | t }}</p>
+  }
+  <p class="ways">
+    @for (way of ways(); track way) {
+      <span><pv-safari-way-sign [way]="way" /> {{ names[way] | t }}</span>
+    }
+  </p>
+</header>
+
+<ul>
+  @for (mon of species(); track mon.id) {
+    <li [class.caught]="mon.caught">
+      @if (mon.caught) {
+        <a [routerLink]="['/pokemon', mon.id]">
+          <img [src]="sprite(mon.id)" alt="" width="96" height="96" loading="lazy" />
+          <strong>{{ words.species(mon.id) }}</strong>
+        </a>
+      } @else {
+        <span class="shadow">
+          <img [src]="sprite(mon.id)" alt="" width="96" height="96" loading="lazy" />
+          <strong aria-hidden="true">?</strong>
+          <span class="sr-only">{{ 'Not caught here yet' | t }}</span>
+        </span>
+      }
+      <span class="where">
+        @for (way of mon.ways; track way) {
+          <pv-safari-way-sign [way]="way" /><span class="sr-only">{{ names[way] | t }}</span>
+        }
+      </span>
+    </li>
+  }
+</ul>

@@ -148,6 +148,19 @@
   margin-top: 0;
 }
 
+/* Seen through the binoculars: the way stands above each name, so the pictures make room. */
+.ahead {
+  border-color: var(--accent);
+
+  .here {
+    --sprite: 60px;
+    --overlap: -0.35rem;
+  }
+  .often {
+    color: var(--accent);
+  }
+}
+
 /* Little height: what has just happened comes first, and the rest makes room for it. */
 .told {
   .here {
@@ -169,7 +182,8 @@
     height: 192px;
   }
   .here,
-  .told .here {
+  .told .here,
+  .ahead .here {
     --sprite: 96px;
     --overlap: 0;
   }
@@ -228,6 +242,39 @@
 
 .safe {
   color: var(--success);
+}
+
+/* The binoculars stand beside the ways, for they show who waits on each of them. */
+.ways {
+  display: flex;
+  gap: var(--space-1);
+  min-width: 0;
+
+  pv-safari-way-picker {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.look {
+  flex: none;
+  gap: 0.15rem;
+  width: 3rem;
+  min-height: var(--tap);
+  padding: 0;
+  font-size: var(--fs-md);
+
+  /* Not by colour alone: filled and underlined, like the chosen way beside it. */
+  &[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    box-shadow: inset 0 -3px 0 var(--accent);
+  }
+}
+
+.uses {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Two beside each other, but with large text one below the other, or the words would break apart. */
@@ -302,6 +349,12 @@ kbd {
       border-radius: 4px;
       font: 700 0.75rem / 1.3 system-ui;
       opacity: 0.75;
+    }
+    /* Room for the key beside the number of uses. */
+    .look {
+      justify-content: flex-start;
+      width: 4.25rem;
+      padding-left: var(--space-2);
     }
   }
 }
@@ -504,6 +557,11 @@ kbd {
       --sprite: 56px;
       --overlap: -1.3rem;
     }
+    .ahead .here {
+      --sprite: 52px;
+      --overlap: -1.1rem;
+      --points: none;
+    }
     .often {
       position: absolute;
       top: 0;
@@ -520,7 +578,9 @@ kbd {
       .sign,
       .known,
       .advice,
-      &.last-stretch .here {
+      &.last-stretch:not(.ahead) .here,
+      /* What the binoculars show was paid for; the yellow number of balls still warns. */
+      &.last-stretch.ahead .banner {
         display: none;
       }
       .here {
@@ -532,6 +592,11 @@ kbd {
         padding-bottom: 0;
         --sprite: 56px;
         --names: none;
+      }
+      /* The names of the ways matter more here than the banner. */
+      &.ahead .here {
+        --names: grid;
+        --sprite: 44px;
       }
       .said {
         margin-top: auto;

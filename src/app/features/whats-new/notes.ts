@@ -6,10 +6,26 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.8.2',
+    date: '2026-12-26',
+    en: [
+      'Safari: your stars open five ranks and six pieces of equipment.',
+      'The binoculars show who waits on each way at the next step.',
+      'The Safari book collects who you caught, and where: 612 species in 387 areas.',
+      'Stars you already have count at once, and there are three new achievements.',
+    ],
+    de: [
+      'Safari: Deine Sterne öffnen fünf Stufen und sechs Teile Ausrüstung.',
+      'Das Fernglas zeigt dir, wer auf jedem Weg beim nächsten Schritt wartet.',
+      'Das Fangbuch sammelt, wen du wo gefangen hast: 612 Arten in 387 Gebieten.',
+      'Deine bisherigen Sterne zählen sofort. Dazu gibt es drei neue Erfolge.',
+    ],
+  },
+  {
     version: '3.8.1',
     date: '2026-12-26',
     en: [
-      'Safari of the day: one expedition a day, the same region for everybody.',
+      'Daily Safari: one expedition a day, the same region for everybody.',
       'It pays 40 coins, and 10 more for each of its three stars.',
     ],
     de: [

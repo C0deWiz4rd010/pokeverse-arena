@@ -60,6 +60,10 @@ export interface ProfileState {
   readonly daybookBest: number;
   readonly daybookPerfect: number;
   readonly daybookShortBridges: number;
+  /** Safari: most points in one run, areas with every species caught, runs with a star and no scare. */
+  readonly safariBest: number;
+  readonly safariComplete: number;
+  readonly safariCalm: number;
   /** Best Stat Showdown streak. */
   readonly showdownBest: number;
   /** Best Who's That Pokémon? streak. */
@@ -246,6 +250,29 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     icon: 'map',
     test: (s) => s.daybookShortBridges >= 1,
   },
+  counter({
+    id: 'safari-1000',
+    name: 'Full Backpack',
+    desc: 'Score 1000 points in one Safari expedition.',
+    icon: 'trophy',
+    get: (s) => s.safariBest,
+    target: 1000,
+  }),
+  {
+    id: 'safari-area',
+    name: 'Every Last One',
+    desc: 'Catch every species of a Safari area.',
+    icon: 'book',
+    test: (s) => s.safariComplete >= 1,
+  },
+  counter({
+    id: 'safari-calm',
+    name: 'Quiet Feet',
+    desc: 'Finish 10 Safari expeditions with at least one star and no scare.',
+    icon: 'feather',
+    get: (s) => s.safariCalm,
+    target: 10,
+  }),
   {
     id: 'odyssey-10',
     name: 'Wayfarer',

@@ -254,6 +254,16 @@ Header 64 + its margins 19 + page padding 10 + tab bar 74 leave **473 px**; the 
 - 0 points say `No points, no coins this time.` → `Ohne Punkte gibt es diesmal keine Münzen.`
 - **Week pass:** its tasks come from `WEEK_ACTIVITIES` now, not from all activities, so new modes do not change the tasks of a week.
 
+**Settled in E2-4b:**
+- **What is new comes when it is earned:** the book and the way to the next piece of equipment after the first expedition, the rank choice with rank 2, each piece with its stars. The binoculars button exists only in runs that have binoculars.
+- **`modes:safari:meta` has two more fields:** `pick` (chosen rank, never above the open one) and `looked` (binoculars used once). Version stays 1; old saves read them as 1 and false.
+- **Binoculars also work during a meeting:** the button changes between the Pokémon and the view. In landscape the banner of the final stretch gives way to it.
+- **The book has an address** (`?book=all`, `?book=kanto`, `?book=kanto&area=285`) and lies over an open run without touching it. Each link into it notes in its history entry which page lies before, so the back button never adds to the history.
+- **`atlas.ts` is a table by hand** (areas and species per region) for the start page; its spec compares it with the shipped files.
+- **`facts.ts`** reads the three facts for the achievements with the same guards as the page and keeps the Safari out of the start bundle.
+- **One name for the daily run:** `Daily Safari` → `Tagessafari`. The diary keeps "Safari-Expedition", because it counts free runs too.
+- **`seal` returns false** if the browser refuses to record a run that is given up: the run stays, the new one is blocked (as in Poker).
+
 ## 8. Data: `tools/gen-safari.mjs`
 - **Sources**, in this order as optional local paths (like `gen-trait-index.mjs`): `encounters`, `encounter_slots`, `encounter_methods`, `encounter_conditions`, `encounter_condition_values`, `encounter_condition_value_map`, `location_areas`, `location_area_prose`, `locations`, `location_names`, `regions`, `versions`, `version_groups`, `version_names`, `pokemon` (.csv). All 15 already lie in the scratchpad folder `csv`; **nothing further has to be downloaded.**
 - `writeData('safari/kanto.json', …)`: today `tools/lib/data.mjs` only creates `public/data/`; now it creates the folder of the target file. The other generators keep their output byte for byte.

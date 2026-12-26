@@ -4,6 +4,17 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.8.2 — 2026-12-26
+
+**Safari: ranks, equipment and the Safari book (E2-4b)**
+
+- **Five ranks** for free expeditions: fewer balls, more risk, and from rank 4 on Pokémon that run away. 2 stars on the highest open rank open the next one.
+- **Six pieces of equipment** for 3 to 50 stars in all, among them binoculars that show who waits on each way at the next step.
+- **Safari book:** every region, area and species, with a shadow for everybody still missing. It has its own address, and the back button works as expected.
+- **Three achievements:** 1000 points in one expedition, a complete area, and ten expeditions with a star and without a scare.
+- **Stars earned since v3.8.0 count at once.** The daily run stays the same for everybody: rank 1, no equipment.
+- **Fixed:** an expedition given up while the browser refuses to save no longer loses its catches; the new one waits instead.
+
 ## v3.8.1 — 2026-12-26
 
 **Safari: the daily run with coins (E2-4a)**

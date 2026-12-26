@@ -1,12 +1,11 @@
 /** The ways of an area (on foot, rod, surf) as segments. Switching is free. */
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
-import { IconComponent } from '../../core/ui/icon/icon';
 import { RadioGroupDirective } from '../../core/ui/radio-group/radio-group';
 import { waysOf } from '../../game/modes/safari/areas';
 import { SAFARI_NAMES } from '../../game/modes/safari/names';
 import type { SafariArea, Way } from '../../game/modes/safari/types';
-import { SafariGlyphComponent } from './glyph';
+import { SafariWaySignComponent } from './way-sign';
 
 /**
  * Inputs: `area`; `way` = the chosen one; `label` = translated name of the group; `locked` = the
@@ -15,7 +14,7 @@ import { SafariGlyphComponent } from './glyph';
 @Component({
   selector: 'pv-safari-way-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, IconComponent, SafariGlyphComponent, RadioGroupDirective],
+  imports: [TranslatePipe, SafariWaySignComponent, RadioGroupDirective],
   template: `
     <div class="ways" pvRadioGroup [class.single]="ways().length === 1" [attr.aria-label]="label()">
       @for (one of ways(); track one) {
@@ -27,17 +26,7 @@ import { SafariGlyphComponent } from './glyph';
           [attr.aria-disabled]="locked() || null"
           (click)="pick.emit(one)"
         >
-          @switch (one) {
-            @case ('foot') {
-              <pv-safari-glyph name="steps" />
-            }
-            @case ('rod') {
-              <pv-icon name="fish" />
-            }
-            @case ('surf') {
-              <pv-icon name="waves" />
-            }
-          }
+          <pv-safari-way-sign [way]="one" />
           {{ names[one] | t }}
         </button>
       }
@@ -87,8 +76,7 @@ import { SafariGlyphComponent } from './glyph';
       button {
         font-size: var(--fs-xs);
       }
-      pv-icon,
-      pv-safari-glyph {
+      pv-safari-way-sign {
         display: none;
       }
     }

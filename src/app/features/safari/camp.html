@@ -45,8 +45,13 @@
           [label]="'Ways: {0}' | t: [card.name]"
           (pick)="choose.emit({ i: card.i, way: $event })"
         />
-        <pv-safari-sight-list [sights]="card.common" />
-        <p class="more">{{ 'More: {0} · new to you: {1}' | t: [card.more, card.unseen] }}</p>
+        @if (card.ahead.length) {
+          <pv-safari-sight-list [sights]="card.ahead" />
+          <p class="more"><pv-safari-glyph name="glass" /> {{ 'At the next step' | t }}</p>
+        } @else {
+          <pv-safari-sight-list [sights]="card.common" />
+          <p class="more">{{ 'More: {0} · new to you: {1}' | t: [card.more, card.unseen] }}</p>
+        }
       </article>
     }
   </div>

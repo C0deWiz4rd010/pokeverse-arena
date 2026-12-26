@@ -1,0 +1,149 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+}
+
+.book {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.back {
+  justify-self: start;
+  min-height: var(--tap);
+}
+
+.flip {
+  transform: scaleX(-1);
+}
+
+h2,
+p {
+  margin: 0;
+}
+
+.lost {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-3);
+
+  .btn {
+    min-height: var(--tap);
+  }
+}
+
+/* The back of a well-used book: leather with a seam. */
+.cover {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-left: 14px solid #5e2f1b;
+  border-radius: 4px var(--radius) var(--radius) 4px;
+  outline: 1px dashed rgba(255, 226, 180, 0.45);
+  outline-offset: -8px;
+  background: linear-gradient(135deg, #8b4a2b, #6b3420);
+  color: #fff3da;
+
+  h2 {
+    font-size: var(--fs-xl);
+    line-height: 1.15;
+  }
+  p {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
+    font-size: var(--fs-sm);
+  }
+}
+
+.regions {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: grid;
+  }
+  a {
+    display: grid;
+    /* With large text the names need the room more than the picture. */
+    grid-template-columns: minmax(0, min(6rem, 32%)) minmax(0, 1fr);
+    min-height: 5.5rem;
+    overflow: hidden;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-solid);
+    color: var(--text);
+    text-decoration: none;
+  }
+}
+
+@include hover-capable {
+  .regions a:hover {
+    border-color: var(--accent-3);
+  }
+}
+
+.view {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, transparent 0 78%, #8ccb62 78% 81%, #4d9142 81%),
+    var(--range) 20px 66% / 112px 62px repeat-x,
+    linear-gradient(180deg, var(--sky), color-mix(in srgb, var(--sky) 25%, #fdf3da) 80%);
+  image-rendering: pixelated;
+
+  img {
+    position: absolute;
+    bottom: -8px;
+    left: 50%;
+    max-width: none;
+    transform: translateX(-50%);
+  }
+}
+
+/* Nothing caught there yet: who waves is still a shadow. */
+.blank .view img {
+  filter: brightness(0) opacity(0.55);
+}
+
+.facts {
+  display: grid;
+  align-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--sky);
+  font-size: var(--fs-sm);
+
+  strong {
+    font-size: var(--fs-md);
+    line-height: 1.2;
+  }
+  > * {
+    min-width: 0;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+}
+
+.complete {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  color: var(--accent-3);
+  font-size: var(--fs-xs);
+}
+
+@include short {
+  .cover {
+    padding-block: var(--space-2);
+  }
+}

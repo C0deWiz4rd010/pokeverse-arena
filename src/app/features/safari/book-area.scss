@@ -1,0 +1,113 @@
+@use '../../../styles/responsive' as *;
+@use './book-page' as *;
+
+@include page;
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    font-size: var(--fs-xs);
+  }
+}
+
+.stamp {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  width: fit-content;
+  padding: 0.2rem 0.7rem;
+  border: 2px solid var(--accent-3);
+  border-radius: 6px;
+  color: var(--accent-3);
+  font-weight: 800;
+  transform: rotate(-1.5deg);
+}
+
+ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: var(--space-2);
+}
+
+li {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  border: 1px dashed var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  text-align: center;
+}
+
+.caught {
+  border: 1px solid color-mix(in srgb, var(--sky) 60%, transparent);
+  background: color-mix(in srgb, var(--sky) 26%, var(--surface-solid));
+}
+
+a,
+.shadow {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  min-width: 0;
+  padding: 0 2px 1.3rem;
+  border-radius: inherit;
+  color: var(--text);
+  text-decoration: none;
+}
+
+strong {
+  max-width: 100%;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+img {
+  width: 68px;
+  height: 68px;
+}
+
+/* A pale shadow: enough to guess, and it stays readable on the dark page. */
+.shadow {
+  color: var(--text-dim);
+
+  img {
+    filter: brightness(0) invert(0.75) opacity(0.35);
+  }
+}
+
+.where {
+  position: absolute;
+  right: 0;
+  bottom: 0.2rem;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: 0.35em;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+@include hover-capable {
+  .caught:hover {
+    border-color: var(--accent-3);
+  }
+}
+
+@include up(md) {
+  ul {
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  }
+  img {
+    width: 96px;
+    height: 96px;
+  }
+}

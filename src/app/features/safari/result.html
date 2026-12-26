@@ -14,6 +14,9 @@
             {{ 'Daily Safari' | t }} ·
           }
           {{ regionName() }}
+          @if (state().rank > 1) {
+            · {{ 'Rank {0}' | t: [state().rank] }}
+          }
         </p>
         <p class="points">
           <strong>{{ state().banked }}</strong> {{ state().banked | tn: 'point' : 'points' }}
@@ -24,6 +27,26 @@
         }
         @if (safari.news().record) {
           <p class="pill"><pv-icon name="trophy" /> {{ 'Your best expedition so far!' | t }}</p>
+        }
+        @for (item of safari.news().kit; track item) {
+          <p class="won">
+            <pv-safari-glyph [name]="look[item].glyph" />
+            <span>
+              <strong>{{ 'New equipment: {0}' | t: [names[item]] : true }}</strong
+              >&ngsp;<small>{{ look[item].text | t }}</small>
+            </span>
+          </p>
+        }
+        @if (safari.news().rank; as rank) {
+          <p class="won">
+            <pv-icon name="mountain" />
+            <span>
+              <strong>{{ 'Rank {0} is open!' | t: [rank] }}</strong
+              >&ngsp;<small>{{
+                'You can choose it under “Another region” when you want it harder.' | t
+              }}</small>
+            </span>
+          </p>
         }
         @if (state().last?.t === 'scare') {
           <p class="note">{{ words.last(state()) }}</p>
@@ -79,12 +102,16 @@
         <h3>
           <span>{{ place.name }}</span>
           @if (place.all) {
-            <small>
-              @if (place.complete) {
-                <pv-icon name="check" />
-              }
+            <a
+              routerLink="/safari"
+              [queryParams]="{ book: state().region, area: place.id }"
+              [state]="fromHere"
+              [attr.data-area]="place.id"
+            >
+              <pv-icon [name]="place.complete ? 'check' : 'book'" />
               {{ 'Safari book: {0} of {1}' | t: [place.have, place.all] }}
-            </small>
+              <pv-icon name="arrow-right" />
+            </a>
           }
         </h3>
         <ul>

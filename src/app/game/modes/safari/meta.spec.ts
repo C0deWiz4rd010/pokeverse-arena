@@ -1,5 +1,12 @@
 import { speciesOf } from './areas';
-import { EMPTY_SAFARI_META, addToBook, applyRun, asSafariMeta, peekSafari } from './meta';
+import {
+  EMPTY_SAFARI_META,
+  addToBook,
+  applyRun,
+  asSafariMeta,
+  markComplete,
+  peekSafari,
+} from './meta';
 import { SHIPPED, TINY, stateOf } from './safari.testing';
 import { parseSafariState } from './state';
 import type { Catch, SafariMeta, SafariState } from './types';
@@ -29,6 +36,16 @@ describe('the book', () => {
     const meta = addToBook(blind, all, TINY);
     expect(meta.complete).toEqual([3]);
     expect(addToBook(meta, all, TINY)).toBe(meta);
+  });
+
+  it('completes an area that was filled without its file, once the file is there', () => {
+    const blind = addToBook(EMPTY_SAFARI_META, [...caught(3, 25, 150), ...caught(1, 25)], null);
+    const meta = markComplete(blind, TINY);
+    expect(meta).toEqual({ ...blind, complete: [3] });
+    expect(markComplete(meta, TINY)).toBe(meta);
+    // What is complete stays so, whatever the file says now.
+    const old = { ...EMPTY_SAFARI_META, complete: [1] };
+    expect(markComplete(old, TINY)).toBe(old);
   });
 
   it('takes catches of an area that a newer file no longer has', () => {
@@ -105,7 +122,8 @@ describe('the stored progress', () => {
       runs: 3,
       stars: -1,
       best: 'x',
-      rank: 9,
+      rank: 3,
+      pick: 9,
       calm: 2,
       book: { 1: [16, 16, 'x', 1026, 25], 2: 'x', x: [1], 3: [] },
       complete: [1, 'x', 1],
@@ -116,12 +134,17 @@ describe('the stored progress', () => {
       runs: 3,
       stars: 0,
       best: 0,
-      rank: 5,
+      rank: 3,
+      pick: 3,
       calm: 2,
+      looked: false,
       book: { 1: [16, 25] },
       complete: [1],
     });
     expect(asSafariMeta({ v: 1 })).toEqual(EMPTY_SAFARI_META);
+    expect(asSafariMeta({ v: 1, looked: true })!.looked).toBe(true);
+    expect(asSafariMeta({ v: 1, looked: 'yes' })!.looked).toBe(false);
+    expect(asSafariMeta({ v: 1, rank: 9 })).toMatchObject({ rank: 5, pick: 1 });
   });
 
   it('is limited in size', () => {

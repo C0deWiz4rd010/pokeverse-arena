@@ -7,8 +7,12 @@ import { IconComponent } from '../../core/ui/icon/icon';
 import { PayoutLineComponent } from '../../core/ui/payout-line/payout-line';
 import { spriteUrl } from '../../core/utils/dex';
 import { speciesOf } from '../../game/modes/safari/areas';
+import { SAFARI_NAMES } from '../../game/modes/safari/names';
 import { stars, varietyOf } from '../../game/modes/safari/score';
 import type { Catch, SafariState } from '../../game/modes/safari/types';
+import { openedFrom } from './book-place';
+import { SafariGlyphComponent } from './glyph';
+import { KIT_LOOK } from './kit-look';
 import { SafariService } from './safari.service';
 import { SafariWords } from './safari-words';
 import { SafariSceneComponent } from './scene';
@@ -31,6 +35,7 @@ const HEADINGS = [
     IconComponent,
     PayoutLineComponent,
     RouterLink,
+    SafariGlyphComponent,
     SafariSceneComponent,
     SafariStarsComponent,
   ],
@@ -45,6 +50,9 @@ export class SafariResultComponent {
   readonly again = output<void>();
   readonly back = output<void>();
 
+  protected readonly fromHere = openedFrom(null);
+  protected readonly names = SAFARI_NAMES.kit;
+  protected readonly look = KIT_LOOK;
   protected readonly sprite = (id: number): string => spriteUrl(id);
   protected readonly isDaily = computed(() => this.safari.run()?.day !== undefined);
   /** A daily run without a point pays nothing, which the card did not say. */

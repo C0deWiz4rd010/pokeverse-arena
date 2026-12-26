@@ -1,4 +1,8 @@
-/** The travel board: the open run, today's scored one, eight regions, the rules in three lines, and the record. */
+/**
+ * The travel board: the open run, today's scored one, eight regions, the rules in short, and the
+ * record. A beginner sees only that. The Safari book comes with the first expedition, the choice of
+ * the rank with the second rank, and the equipment piece by piece: both stand where a run starts.
+ */
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PluralPipe } from '../../core/i18n/i18n.pipes';
@@ -6,10 +10,16 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { spriteUrl } from '../../core/utils/dex';
 import { SAFARI_REGIONS } from '../../game/modes/safari/areas';
+import { ATLAS, ATLAS_SPECIES, countBook } from '../../game/modes/safari/atlas';
 import { stars } from '../../game/modes/safari/score';
 import type { RegionId } from '../../game/modes/safari/types';
+import { openedFrom } from './book-place';
 import { SafariDailyComponent } from './daily';
 import { SafariGlyphComponent } from './glyph';
+import { SafariKitComponent } from './kit';
+import { SafariKitGoalComponent } from './kit-goal';
+import { SafariMeterComponent } from './meter';
+import { SafariRankPickerComponent } from './rank-picker';
 import { REGION_LOOK } from './region-look';
 import { SafariWords } from './safari-words';
 import { SafariService } from './safari.service';
@@ -33,6 +43,10 @@ export type Trip = RegionId | 'daily';
     RouterLink,
     SafariDailyComponent,
     SafariGlyphComponent,
+    SafariKitComponent,
+    SafariKitGoalComponent,
+    SafariMeterComponent,
+    SafariRankPickerComponent,
     SafariStandingComponent,
   ],
   // Set here and not in the stylesheet, so the path follows the base of the app.
@@ -69,7 +83,11 @@ export class SafariStartComponent {
     id,
     sprite: spriteUrl(REGION_LOOK[id][0]),
     sky: REGION_LOOK[id][1],
+    species: ATLAS[id].species,
   }));
+  protected readonly fromHere = openedFrom(null);
+  protected readonly species = ATLAS_SPECIES;
+  protected readonly book = computed(() => countBook(this.safari.meta()));
   protected readonly beginner = computed(() => !this.safari.meta().runs);
 
   constructor() {

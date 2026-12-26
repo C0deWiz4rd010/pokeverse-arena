@@ -1,0 +1,74 @@
+<div class="book">
+  <button class="btn back" type="button" data-pad-back (click)="back()">
+    <pv-icon name="arrow-right" class="flip" />
+    @if (area() && place().region; as id) {
+      {{ words.region(id) }}
+    } @else if (place().region) {
+      {{ 'All regions' | t }}
+    } @else {
+      {{ 'Safari' | t }}
+    }
+  </button>
+
+  @if (place().region; as id) {
+    @if (region(); as file) {
+      @if (area(); as one) {
+        <pv-safari-book-area [area]="one" [region]="file" />
+      } @else {
+        <pv-safari-book-region [region]="file" />
+      }
+    } @else {
+      <h2 tabindex="-1">{{ words.region(id) }}</h2>
+      @if (isLost()) {
+        <div class="glass lost" role="alert">
+          <p>{{ 'This region needs the internet once.' | t }}</p>
+          <button class="btn btn-primary" type="button" (click)="retry()">
+            {{ 'Try again' | t }}
+          </button>
+        </div>
+      } @else {
+        <pv-spinner label="Opening the Safari book…" />
+      }
+    }
+  } @else {
+    <header class="cover">
+      <h2 tabindex="-1">{{ 'Safari book' | t }}</h2>
+      <p>
+        <strong>{{ '{0} of {1} species' | t: [counts().species, total.species] }}</strong>
+        <span>{{ '{0} of {1} areas complete' | t: [counts().complete, total.areas] }}</span>
+      </p>
+      <pv-safari-meter [have]="counts().species" [all]="total.species" />
+    </header>
+
+    <ul class="regions">
+      @for (tile of regions(); track tile.id) {
+        <li>
+          <a
+            routerLink="/safari"
+            [queryParams]="tile.params"
+            [state]="fromCover"
+            [attr.data-book]="tile.id"
+            [style.--sky]="tile.sky"
+            [class.blank]="!tile.species"
+          >
+            <span class="view" aria-hidden="true">
+              <img [src]="tile.sprite" alt="" width="96" height="96" />
+            </span>
+            <span class="facts">
+              <strong>{{ tile.name }}</strong
+              >&ngsp; <span>{{ '{0} of {1} species' | t: [tile.species, tile.all.species] }}</span
+              >&ngsp;
+              <pv-safari-meter [have]="tile.species" [all]="tile.all.species" />
+              @if (tile.complete) {
+                <span class="complete">
+                  <pv-icon name="star" />
+                  {{ '{0} of {1} areas complete' | t: [tile.complete, tile.all.areas] }}
+                </span>
+              }
+            </span>
+          </a>
+        </li>
+      }
+    </ul>
+  }
+</div>

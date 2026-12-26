@@ -38,11 +38,11 @@ describe('the daily card of the Safari', () => {
   it('names region, streak and the time that is left, and starts the run', async () => {
     const { words, press, safari, el, focus } = await mounted();
     const name = safari.daily().region.replace(/^./, (first) => first.toUpperCase());
-    expect(words()).toContain(`Today's expedition ${name}`);
+    expect(words()).toContain(`Daily Safari ${name}`);
     expect(words()).toContain('Streak 0');
     expect(words()).toContain('New in 2 h 30 min');
     expect(words()).toContain('40 coins, 10 more for each star.');
-    await press("Start today's expedition");
+    await press('Start the Daily Safari');
     expect(el.querySelector('pv-safari-camp')).not.toBeNull();
     expect(focus().tagName).toBe('H2');
     expect(safari.run()!.day).toBe(DAY);
@@ -68,7 +68,7 @@ describe('the daily card of the Safari', () => {
     expect(words(el.querySelector('pv-payout-line'))).toBe('+20 coinsDaily coin limit reached.');
     expect(words(el.querySelector('.region'))).toBe('Daily Safari · Johto');
     expect(live()).toBe(
-      'Expedition over: 700 points, 2 of 3 stars. +20 coins. Daily coin limit reached.',
+      'Expedition over: 700 points, 2 of 3 stars. +20 coins. Daily coin limit reached. Rank 2 is open!',
     );
     await press('Another region');
     expect(words()).toMatch(/700 points · 2 of 3 stars★★☆ Show the result$/);
@@ -126,7 +126,7 @@ describe('the daily card of the Safari', () => {
     expect(el.querySelector('pv-safari-camp')).not.toBeNull();
   });
 
-  it('says after a reload how the last throw of the day ended', async () => {
+  it('shows only the result once the day is done, not how the last throw ended', async () => {
     const start = meeting(EASY, { steps: 0, banked: 640, camps: 1 });
     saveDaily(DAY, start);
     // Any seed will do for the save, and the luck hangs on it.
@@ -136,8 +136,11 @@ describe('the daily card of the Safari', () => {
     first.key('1').click();
     await first.settle();
     first.fixture.destroy();
-    const { words } = await mounted();
-    expect(words()).toContain('You caught Pidgey! 30 points.');
+    const { words, press, live } = await mounted();
+    expect(words()).toMatch(/656 points · 2 of 3 stars★★☆ Show the result$/);
+    // Whoever wants to know finds it there.
+    await press('Show the result');
+    expect(live()).toMatch(/^You caught Pidgey! 30 points\. Expedition over: 656 points/);
   });
 
   it('asks before a free run takes the place of the scored one', async () => {
@@ -145,7 +148,7 @@ describe('the daily card of the Safari', () => {
     const { press, asked, answer, safari } = await mounted();
     await press('Kanto');
     expect(asked()).toMatchObject({
-      title: "Give up today's run?",
+      title: 'Give up the Daily Safari?',
       text: "It earns no coins and you can't start it again.",
     });
     await answer(false);
@@ -160,15 +163,15 @@ describe('the daily card of the Safari', () => {
     saveDaily('2027-01-14', camped(500));
     const { el, press, asked, answer } = await mounted();
     expect(el.querySelector('.open')!.textContent).toContain('From an earlier day.');
-    await press("Start today's expedition");
-    expect(asked()!.title).toBe('Give up your older daily run?');
+    await press('Start the Daily Safari');
+    expect(asked()!.title).toBe('Give up your older Daily Safari?');
     await answer(false);
   });
 
   it('says on the card when the region needs the internet', async () => {
     stubs.region.mockRejectedValueOnce(new Error('offline'));
     const { press, words, safari, live, el } = await mounted();
-    await press("Start today's expedition");
+    await press('Start the Daily Safari');
     expect(words()).toContain('This region needs the internet once.');
     expect(live()).toContain('This region needs the internet once.');
     expect(el.querySelector('.regions .lost')).toBeNull();
@@ -197,8 +200,8 @@ describe('the daily card of the Safari', () => {
     await i18n.set('de');
     try {
       const { words } = await mounted();
-      expect(words()).toContain('Expedition des Tages');
-      expect(words()).toContain('Heutige Expedition starten');
+      expect(words()).toContain('Tagessafari Sinnoh');
+      expect(words()).toContain('Tagessafari starten');
       expect(words()).toContain('Neu in 2 Std. 30 Min.');
     } finally {
       await i18n.set('en');

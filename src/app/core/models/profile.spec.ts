@@ -37,6 +37,9 @@ const base: ProfileState = {
   daybookBest: 0,
   daybookPerfect: 0,
   daybookShortBridges: 0,
+  safariBest: 0,
+  safariComplete: 0,
+  safariCalm: 0,
   showdownBest: 0,
   whosThatBest: 0,
   teamSize: 0,
@@ -71,6 +74,20 @@ describe('profile achievements', () => {
       evaluateAchievements({ ...base, teamSize: 4 }).find((a) => a.achievement.id === 'full-squad')!
         .progress,
     ).toEqual({ cur: 4, target: 6 });
+  });
+
+  it('unlocks the Safari ones at 1000 points, one full area and 10 calm runs', () => {
+    const view = (s: Partial<typeof base>, id: string) =>
+      evaluateAchievements({ ...base, ...s }).find((a) => a.achievement.id === id)!;
+    expect(view({ safariBest: 999 }, 'safari-1000')).toMatchObject({
+      unlocked: false,
+      progress: { cur: 999, target: 1000 },
+    });
+    expect(view({ safariBest: 1000 }, 'safari-1000').unlocked).toBe(true);
+    expect(view({}, 'safari-area').unlocked).toBe(false);
+    expect(view({ safariComplete: 1 }, 'safari-area').unlocked).toBe(true);
+    expect(view({ safariCalm: 9 }, 'safari-calm').unlocked).toBe(false);
+    expect(view({ safariCalm: 10 }, 'safari-calm').unlocked).toBe(true);
   });
 
   it('unlocks odyssey milestones from wave depth and roster size', () => {

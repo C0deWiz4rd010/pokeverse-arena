@@ -26,7 +26,8 @@ export function loaders() {
     traits,
     region,
     providers: [
-      provideRouter([]),
+      // The book is a query of the page itself; the links to other pages lead nowhere.
+      provideRouter([{ path: '**', children: [] }]),
       { provide: TRAIT_INDEX_LOADER, useValue: traits },
       { provide: SAFARI_LOADER, useValue: region },
     ],

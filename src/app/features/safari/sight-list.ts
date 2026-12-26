@@ -1,7 +1,11 @@
-/** The three most common species of a way: picture, name and points. */
+/**
+ * Pokémon side by side with picture, name and points: the most common ones of a way, or through the
+ * binoculars the next one of each way.
+ */
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { spriteUrl } from '../../core/utils/dex';
+import { SAFARI_NAMES } from '../../game/modes/safari/names';
 import { SafariWords } from './safari-words';
 import type { Sight } from './sights';
 
@@ -10,12 +14,17 @@ import type { Sight } from './sights';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslatePipe],
   template: `
-    <ul>
-      @for (mon of sights(); track mon.id) {
+    <ul [style.--columns]="sights().length">
+      @for (mon of sights(); track mon.way ?? mon.id) {
         <li [class.known]="mon.known">
           <img [src]="sprite(mon.id)" alt="" width="96" height="96" />
           <span class="label">
-            <span class="name">{{ words.species(mon.id) }}</span>
+            @if (mon.way) {
+              <span class="way">{{ ways[mon.way] | t }}</span
+              >&ngsp;
+            }
+            <span class="name">{{ words.species(mon.id) }}</span
+            >&ngsp;
             <span class="points">
               {{ '{0} pts' | t: [mon.points] }}
               @if (mon.known) {
@@ -35,7 +44,7 @@ import type { Sight } from './sights';
     }
     ul {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
       gap: var(--space-1);
       margin: 0;
       padding: 0;
@@ -63,6 +72,9 @@ import type { Sight } from './sights';
       border-radius: 6px;
       background: var(--label, none);
     }
+    .way {
+      color: var(--accent);
+    }
     .name {
       font-weight: 700;
       overflow-wrap: anywhere;
@@ -89,6 +101,7 @@ import type { Sight } from './sights';
       }
     }
     .points {
+      display: var(--points, block);
       font-variant-numeric: tabular-nums;
     }
     .half {
@@ -101,6 +114,7 @@ import type { Sight } from './sights';
 })
 export class SafariSightListComponent {
   readonly sights = input.required<readonly Sight[]>();
+  protected readonly ways = SAFARI_NAMES.way;
   protected readonly words = inject(SafariWords);
   protected readonly sprite = (id: number): string => spriteUrl(id);
 }

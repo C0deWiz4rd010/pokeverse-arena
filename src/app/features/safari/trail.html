@@ -3,7 +3,8 @@
 
   <pv-safari-scene
     class="picture"
-    [class.met]="state().meet"
+    [class.met]="state().meet && !ahead()"
+    [class.ahead]="ahead()"
     [class.told]="said()"
     [class.last-stretch]="words.stretch(state())"
     [place]="place()"
@@ -17,7 +18,7 @@
       <p class="sign">{{ words.area(area()) }}</p>
     }
 
-    @if (state().meet; as meet) {
+    @if (!ahead() && state().meet; as meet) {
       <div class="plate">
         <strong class="name">{{ words.species(meet.id) }}</strong>
         <span>{{ 'Lv {0} · {1} points' | t: [meet.level, now()?.points ?? 0] }}</span>
@@ -39,8 +40,8 @@
       </div>
     } @else {
       <div class="here">
-        <p class="often">{{ 'Common here' | t }}</p>
-        <pv-safari-sight-list [sights]="sights().common" />
+        <p class="often">{{ (ahead() ? 'At the next step' : 'Common here') | t }}</p>
+        <pv-safari-sight-list [sights]="sights()" />
       </div>
     }
     @if (said(); as text) {
@@ -67,13 +68,36 @@
         <span class="stars" aria-hidden="true">{{ safeStars() }}</span>
       </span>
     </p>
-    <pv-safari-way-picker
-      [area]="area()"
-      [way]="state().way"
-      [label]="'Your way' | t"
-      [locked]="locked()"
-      (pick)="way.emit($event)"
-    />
+    <div class="ways">
+      <pv-safari-way-picker
+        [area]="area()"
+        [way]="state().way"
+        [label]="'Your way' | t"
+        [locked]="locked()"
+        (pick)="way.emit($event)"
+      />
+      @if (hasGlass()) {
+        @let glass = 'Binoculars, uses left: {0}' | t: [state().looks];
+        <button
+          class="btn look"
+          [class.off]="!canLook()"
+          type="button"
+          data-key="f"
+          [attr.aria-pressed]="ahead()"
+          [attr.aria-disabled]="locked() || !canLook() || null"
+          [attr.aria-keyshortcuts]="keys() ? 'F' : null"
+          [attr.title]="glass"
+          (click)="press.emit('look')"
+        >
+          <pv-safari-glyph name="glass" />
+          <span class="sr-only">{{ glass }}</span>
+          <span class="uses" aria-hidden="true">{{ state().looks }}</span>
+          @if (keys()) {
+            <kbd aria-hidden="true">F</kbd>
+          }
+        </button>
+      }
+    </div>
   </div>
 
   <div class="buttons">

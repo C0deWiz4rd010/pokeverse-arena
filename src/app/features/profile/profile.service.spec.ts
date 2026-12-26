@@ -133,7 +133,29 @@ describe('ProfileService', () => {
     });
   });
 
+  it('counts what was played in the Safari before it had achievements', () => {
+    // As v3.8.0 wrote it.
+    save.write('modes:safari:meta', {
+      v: 1,
+      settled: 'safari:free:a',
+      runs: 14,
+      stars: 21,
+      best: 1012,
+      rank: 3,
+      calm: 7,
+      book: { 285: [16, 19] },
+      complete: [],
+    });
+    const svc = create();
+    const one = (id: string) => svc.achievements().find((a) => a.achievement.id === id)!;
+    expect(svc.state()).toMatchObject({ safariBest: 1012, safariComplete: 0, safariCalm: 7 });
+    expect(one('safari-1000').unlocked).toBe(true);
+    expect(one('safari-area').unlocked).toBe(false);
+    expect(one('safari-calm').progress).toEqual({ cur: 7, target: 10 });
+  });
+
   it('tolerates malformed stored values', () => {
+    save.write('modes:safari:meta', { v: 1, best: 'x', complete: 3 });
     save.write('arena:badges', 'nope');
     save.write('arena:coins', null);
     save.write('tournaments:history', { not: 'a list' });
@@ -141,6 +163,7 @@ describe('ProfileService', () => {
     expect(svc.state().badges).toBe(0);
     expect(svc.state().coins).toBe(0);
     expect(svc.state().tournamentRuns).toBe(0);
+    expect(svc.state()).toMatchObject({ safariBest: 0, safariComplete: 0 });
   });
 
   it('saves a trimmed identity and falls back to defaults for blanks', () => {

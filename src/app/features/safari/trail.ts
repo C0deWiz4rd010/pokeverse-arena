@@ -6,7 +6,7 @@ import { ShortcutsService } from '../../core/ui/keyboard';
 import { spriteUrl } from '../../core/utils/dex';
 import { MAX_CHANCE } from '../../game/modes/safari/encounter';
 import { atCamp, odds } from '../../game/modes/safari/reduce';
-import { campCost } from '../../game/modes/safari/risk';
+import { campCost, hasItem } from '../../game/modes/safari/risk';
 import { bagValue, isKnown, stars, varietyOf } from '../../game/modes/safari/score';
 import type { SafariArea, SafariState, Way } from '../../game/modes/safari/types';
 import { SafariGlyphComponent } from './glyph';
@@ -14,12 +14,12 @@ import { SafariService } from './safari.service';
 import { SafariWords } from './safari-words';
 import { SafariSceneComponent, type Place } from './scene';
 import { SafariSightListComponent } from './sight-list';
-import { sightsOf } from './sights';
+import { sightsAhead, sightsOf } from './sights';
 import { SafariValuesComponent } from './values';
 import { SafariWayPickerComponent } from './way-picker';
 
 /** What a button of the trail asks for; the page checks it and may ask back. */
-export type TrailPress = 'ball' | 'bait' | 'walk' | 'camp';
+export type TrailPress = 'ball' | 'bait' | 'walk' | 'camp' | 'look';
 
 interface CampButton {
   readonly text: string;
@@ -31,7 +31,8 @@ interface CampButton {
 /**
  * Inputs: `state` = what is on screen, which lags behind the save while a ball wobbles; `area` =
  * where you are; `locked` = presses are ignored for a moment; `wobble` = a ball is in the air;
- * `refused` = why the last press did nothing. Outputs: `press`, `way`.
+ * `refused` = why the last press did nothing; `ahead` = the picture shows what the binoculars see;
+ * `told` = the last throw is old news. Outputs: `press`, `way`.
  */
 @Component({
   selector: 'pv-safari-trail',
@@ -58,6 +59,8 @@ export class SafariTrailComponent {
   readonly locked = input(false);
   readonly wobble = input(false);
   readonly refused = input<string | null>(null);
+  readonly ahead = input(false);
+  readonly told = input(false);
   readonly press = output<TrailPress>();
   readonly way = output<Way>();
 
@@ -70,19 +73,25 @@ export class SafariTrailComponent {
     const { meet } = this.state();
     return !!meet && isKnown(this.state(), meet.id);
   });
-  protected readonly sights = computed(() =>
-    sightsOf(
-      this.area(),
-      this.state().way,
-      this.state(),
-      this.safari.traits(),
-      this.safari.meta().book,
-    ),
-  );
+  /** In the picture while nobody is in front of you, or in front of them. */
+  protected readonly sights = computed(() => {
+    const [state, traits] = [this.state(), this.safari.traits()];
+    return this.ahead()
+      ? sightsAhead(this.safari.seenIn(this.area()), state, traits)
+      : sightsOf(this.area(), state.way, state, traits, this.safari.meta().book).common;
+  });
+  /** Only who has earned them sees the button: one thing less for a beginner. */
+  protected readonly hasGlass = computed(() => hasItem(this.state().kit, 'look'));
+  protected readonly canLook = computed(() => {
+    const { looks, lookAt, steps, balls } = this.state();
+    return lookAt > 0 || (looks > 0 && steps > 0 && balls > 0);
+  });
   /** The sentence at the bottom of the picture; the layout makes room for it. */
-  protected readonly said = computed(() =>
-    this.wobble() ? null : (this.refused() ?? this.words.thrown(this.state())),
-  );
+  protected readonly said = computed(() => {
+    if (this.wobble()) return null;
+    const thrown = this.told() ? null : this.words.thrown(this.state());
+    return this.refused() ?? thrown ?? this.words.glassHint(this.state());
+  });
   protected readonly bag = computed(() => bagValue(this.state().bag));
   protected readonly variety = computed(() => varietyOf(this.state().bag));
   /** How much the variety is worth: 1 to 1.5. */

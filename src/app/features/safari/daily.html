@@ -3,7 +3,7 @@
     <img [src]="look().sprite" alt="" width="96" height="96" />
   </span>
   <h2 id="safari-daily">
-    <small>{{ "Today's expedition" | t }}</small> {{ region() }}
+    <small>{{ 'Daily Safari' | t }}</small> {{ region() }}
   </h2>
   <p class="facts">
     <span><pv-icon name="flame" /> {{ 'Streak {0}' | t: [daily().streak] }}</span>
@@ -25,9 +25,6 @@
           <span>{{ '{0} points · {1} of 3 stars' | t: [daily().points, stars()] }}</span>
           <span class="stars" aria-hidden="true">{{ starRow() }}</span>
         </p>
-        @if (last(); as words) {
-          <p class="last">{{ words }}</p>
-        }
         @if (daily().run) {
           <button class="btn" type="button" [disabled]="waiting()" (click)="resume.emit()">
             {{ 'Show the result' | t }}
@@ -61,7 +58,7 @@
           [attr.aria-busy]="packing() || null"
           (click)="go.emit()"
         >
-          {{ (packing() ? 'Packing…' : "Start today's expedition") | t }}
+          {{ (packing() ? 'Packing…' : 'Start the Daily Safari') | t }}
         </button>
       }
     }

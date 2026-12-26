@@ -14,6 +14,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router, Scroll } from '@angular/router';
 import { MusicService } from '../../core/audio/music.service';
 import { SfxService } from '../../core/audio/sfx.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -34,15 +36,18 @@ import { stars } from '../../game/modes/safari/score';
 import type { SafariAction, SafariState, Way } from '../../game/modes/safari/types';
 // Only pure focus driving; the Adventure's panels stay out of this chunk.
 import { driveControls } from '../rpg/ui/pad-navigation';
+import { SafariBookComponent } from './book';
+import { injectBookPlace } from './book-place';
 import { SafariCampComponent, type PlaceChoice } from './camp';
 import { SafariResultComponent } from './result';
 import { SafariWords } from './safari-words';
 import { SafariService } from './safari.service';
 import { keepPlaces } from './scene';
+import { sightsAhead } from './sights';
 import { SafariStartComponent, type Trip } from './start';
 import { SafariTrailComponent, type TrailPress } from './trail';
 
-type Screen = 'start' | 'loading' | 'offline' | 'gone' | 'camp' | 'trail' | 'result';
+type Screen = 'start' | 'book' | 'loading' | 'offline' | 'gone' | 'camp' | 'trail' | 'result';
 
 /** Presses are ignored this long after an action, so that a double tap is only one. */
 export const PAUSE_MS = 300;
@@ -76,12 +81,12 @@ const REPLACE: ConfirmOptions = {
   confirm: 'New expedition',
 };
 const GIVE_UP: ConfirmOptions = {
-  title: "Give up today's run?",
+  title: 'Give up the Daily Safari?',
   text: "It earns no coins and you can't start it again.",
   confirm: 'Give up',
 };
 const GIVE_UP_OLD: ConfirmOptions = {
-  title: 'Give up your older daily run?',
+  title: 'Give up your older Daily Safari?',
   text: 'If you finish it first, you still get its coins.',
   confirm: 'Give up',
 };
@@ -112,6 +117,7 @@ const ignoreHeldEnter = (event: KeyboardEvent): void => {
     PageHeaderComponent,
     SpinnerComponent,
     SafariStartComponent,
+    SafariBookComponent,
     SafariCampComponent,
     SafariTrailComponent,
     SafariResultComponent,
@@ -132,6 +138,8 @@ export class SafariComponent {
   private readonly hub = inject(INPUT_HUB);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
+  /** The page of the Safari book that the address asks for. It lies over whatever else is open. */
+  protected readonly book = injectBookPlace();
   private readonly inRun = signal(false);
   /** At camp the player looks at the areas; else the trail, also before the first step. */
   private readonly camping = signal(true);
@@ -139,10 +147,14 @@ export class SafariComponent {
   private readonly frozen = signal<SafariState | null>(null);
   /** Set by a press of the player; the focus moves once the new screen is there. */
   private readonly wanted = signal<string | null>(null);
+  /** The player's own wish to look through the binoculars or past them; null = as it suits. */
+  private readonly glass = signal<boolean | null>(null);
   /** A continued run still has to be told, once its data are there. */
   private readonly untold = signal(false);
   /** Why the last press did nothing, and the state it was about: any change makes it old. */
   private readonly refused = signal<{ at: SafariState; text: string } | null>(null);
+  /** The area whose page was opened first since the book was closed; the result has a link to it. */
+  private leafed: number | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private asking = false;
   private banner: string | null = null;
@@ -160,7 +172,18 @@ export class SafariComponent {
     const state = this.state();
     return (state && this.safari.areas()?.[state.at]) ?? null;
   });
+  /**
+   * Whether the picture shows what the binoculars see. By itself it does so while nobody is there;
+   * a Pokémon is hidden only when the player asks for it.
+   */
+  protected readonly ahead = computed(() => {
+    const state = this.state();
+    return !!state?.lookAt && !this.wobble() && (this.glass() ?? !state.meet);
+  });
+  /** Looking through them is newer than the last throw. */
+  protected readonly told = computed(() => this.ahead() && this.glass() === true);
   protected readonly screen = computed<Screen>(() => {
+    if (this.book()) return 'book';
     const state = this.state();
     if (!this.inRun() || !state) return 'start';
     const status = this.safari.status();
@@ -208,6 +231,13 @@ export class SafariComponent {
         this.say(this.standing(this.safari.state()!));
       });
     });
+    let wasOpen = false;
+    effect(() => {
+      const book = this.book();
+      if (!wasOpen && book) this.leafed = book.area;
+      if (wasOpen && !book) untracked(() => this.closeBook());
+      wasOpen = book !== null;
+    });
     // Signals are read so this runs again once the screen it waits for exists.
     afterRenderEffect(() => {
       const wanted = this.wanted();
@@ -221,12 +251,21 @@ export class SafariComponent {
       target.focus({ preventScroll: true });
       // Every screen starts at its top, and the trail fits on one screen as a whole.
       document.documentElement.scrollTop = 0;
-      // Only the travel board can be long enough to hide it below.
-      if (screen === 'start' && target.getBoundingClientRect().bottom > innerHeight * 0.75) {
+      // Only on the travel board and among the areas of the result it can be hidden below.
+      const isDeep = screen === 'start' || target.matches('pv-safari-result a');
+      if (isDeep && target.getBoundingClientRect().bottom > innerHeight * 0.75) {
         target.scrollIntoView({ block: 'center' });
       }
       untracked(() => this.wanted.set(null));
     });
+
+    // The router scrolls after the focus has moved: back to the old place, but to the top when it
+    // knows none, as after a reload. Then the link that has the focus could be far below.
+    inject(Router)
+      .events.pipe(takeUntilDestroyed())
+      .subscribe((event) => {
+        if (event instanceof Scroll && !event.position) queueMicrotask(() => this.showLink());
+      });
 
     const offInput = this.hub.push({
       level: 'menu',
@@ -293,6 +332,7 @@ export class SafariComponent {
     const state = this.safari.state();
     if (!state) return;
     this.unlock();
+    this.glass.set(null);
     this.banner = null;
     keepPlaces();
     this.camping.set(true);
@@ -333,6 +373,35 @@ export class SafariComponent {
     this.wanted.set('#safari-where');
   }
 
+  /** The book was laid over this screen; the focus goes back to where it came from. */
+  private closeBook(): void {
+    const state = this.safari.state();
+    if (this.inRun() && state) {
+      this.camping.set(true);
+      this.arrive(state);
+      if (state.phase === 'end') this.backToLink(state);
+      return;
+    }
+    this.wanted.set(this.safari.hasBook() ? '.album' : '#safari-where');
+  }
+
+  /** The result links each area with a catch, as long as the file of the region still has it. */
+  private backToLink({ done }: SafariState): void {
+    const id = this.leafed;
+    const isLinked =
+      done.some(({ a }) => a === id) && this.safari.region()?.areas.some((area) => area.id === id);
+    if (isLinked) this.wanted.set(`pv-safari-result [data-area="${id}"]`);
+  }
+
+  /** Bring a link of this page that has the focus back into sight. */
+  private showLink(): void {
+    const link = document.activeElement;
+    if (!link?.matches('a') || !this.host.contains(link)) return;
+    if (link.getBoundingClientRect().bottom > innerHeight * 0.75) {
+      link.scrollIntoView({ block: 'center' });
+    }
+  }
+
   private leave(): void {
     this.sfx.play('back');
     this.untold.set(false);
@@ -363,6 +432,8 @@ export class SafariComponent {
     this.sfx.play('step');
     this.camping.set(false);
     this.wanted.set(GO_ON);
+    const hint = this.words.glassHint(this.safari.state()!);
+    if (hint) this.say(hint);
   }
 
   /** End the run at camp, or where the area is gone. */
@@ -379,6 +450,7 @@ export class SafariComponent {
     const state = this.state();
     if (!state || this.locked()) return;
     if (kind === 'camp') return this.toCamp(state);
+    if (kind === 'look' && state.lookAt) return this.turnGlass(state);
     const reason = this.reasonAgainst(kind, state);
     if (!reason) return this.act({ t: kind });
     const text = this.i18n.t(reason);
@@ -387,10 +459,11 @@ export class SafariComponent {
   }
 
   /** Why a button does nothing now; it keeps the focus and says so. */
-  private reasonAgainst(kind: 'ball' | 'bait' | 'walk', state: SafariState): string | null {
-    if (kind === 'walk') {
+  private reasonAgainst(kind: Exclude<TrailPress, 'camp'>, state: SafariState): string | null {
+    if (kind === 'walk' || kind === 'look') {
       if (!state.steps) return 'You have no steps left.';
-      return state.balls ? null : 'You have no balls left.';
+      if (!state.balls) return 'You have no balls left.';
+      return kind === 'walk' || state.looks ? null : 'You have used your binoculars already.';
     }
     if (!state.meet) return state.balls ? NOBODY : 'You have no balls left.';
     if (kind === 'ball') return null;
@@ -398,6 +471,28 @@ export class SafariComponent {
     if (!state.bait) return 'You have no bait left.';
     const now = odds(state, this.safari.traits());
     return now && now.chance >= MAX_CHANCE ? 'It cannot get any easier to catch.' : null;
+  }
+
+  /** They were used for this step already: look through them again, or past them. */
+  private turnGlass(state: SafariState): void {
+    // With the last throw still in the picture, the first press only clears the view.
+    const isClear = this.ahead() && (this.told() || !this.words.thrown(state));
+    this.refused.set(null);
+    this.glass.set(!isClear);
+    this.sfx.play('tap');
+    this.say(
+      isClear
+        ? (this.words.meeting(state) ?? this.i18n.t('Common here'))
+        : this.lookingAhead(state),
+    );
+  }
+
+  /** What the binoculars show, in words. */
+  private lookingAhead(state: SafariState): string {
+    const area = this.area();
+    if (!area) return '';
+    const seen = this.safari.seenIn(area);
+    return this.words.ahead(sightsAhead(seen, state, this.safari.traits()));
   }
 
   private async toCamp(state: SafariState): Promise<void> {
@@ -424,6 +519,7 @@ export class SafariComponent {
     const before = this.safari.state();
     if (!before || this.locked()) return;
     this.untold.set(false);
+    this.glass.set(action.t === 'look' || null);
     const notice = this.safari.notice()?.n;
     const wobbles = action.t === 'ball' && !isCalm();
     this.locked.set(true);
@@ -461,6 +557,8 @@ export class SafariComponent {
     if (over) {
       this.sfx.play(last === 'scare' ? 'down' : stars(state.banked) === 3 ? 'levelup' : 'heal');
       this.wanted.set('pv-safari-result h2');
+    } else if (action.t === 'look') {
+      this.sfx.play('select');
     } else if (last === 'scare' || action.t === 'camp') {
       this.sfx.play(last === 'scare' ? 'down' : 'heal');
       this.camping.set(true);
@@ -482,7 +580,8 @@ export class SafariComponent {
   /** Where a continued run stands. */
   private standing(state: SafariState): string {
     if (state.phase === 'end') return this.ending(state);
-    return this.withBanner(state, [this.words.thrown(state), this.words.meeting(state)]);
+    const thrown = this.words.thrown(state) ?? this.words.glassHint(state);
+    return this.withBanner(state, [thrown, this.words.meeting(state)]);
   }
 
   /** The end of a run; one that ended by itself first tells what the last press brought. */
@@ -494,7 +593,16 @@ export class SafariComponent {
     ]);
     const unpaid = this.safari.run()?.day && !state.banked;
     const coins = unpaid ? this.i18n.t('No points, no coins this time.') : this.coins();
-    return [last, total, coins].filter(Boolean).join(' ');
+    return [last, total, coins, ...this.earned()].filter(Boolean).join(' ');
+  }
+
+  /** Equipment and rank that the run has just brought. */
+  private earned(): string[] {
+    const { kit, rank } = this.safari.news();
+    return [
+      ...kit.map((item) => `${this.i18n.t('New equipment: {0}', [SAFARI_NAMES.kit[item]], true)}.`),
+      rank ? this.i18n.t('Rank {0} is open!', [rank]) : '',
+    ];
   }
 
   /** The words of the payout line, for whoever hears the result. */
@@ -510,6 +618,7 @@ export class SafariComponent {
 
   private sentence(action: SafariAction, state: SafariState): string {
     if (state.phase === 'end') return this.ending(state);
+    if (action.t === 'look') return this.lookingAhead(state);
     const main =
       action.t === 'bait'
         ? this.i18n.t('The bait is out. Catch chance {0} percent, risk {1} percent.', [
@@ -554,9 +663,10 @@ export class SafariComponent {
       void this.pickWay(ways[(ways.indexOf(state.way) + 1) % ways.length]!);
       return true;
     }
-    if (!/^[123l]$/.test(key)) return false;
-    this.host.querySelector<HTMLButtonElement>(`[data-key="${key}"]`)?.click();
-    return true;
+    if (!/^[123lf]$/.test(key)) return false;
+    const button = this.host.querySelector<HTMLButtonElement>(`[data-key="${key}"]`);
+    button?.click();
+    return button !== null;
   }
 
   /** D-pad moves the focus, A presses, B walks on, X puts out bait, Y goes to camp and off again. */

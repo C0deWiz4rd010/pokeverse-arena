@@ -13,14 +13,23 @@ import { recordProgress } from '../../core/progress/record';
 import { dailyKey } from '../../game/daily/daily';
 import { SAFARI_REGIONS, dailyRegion } from '../../game/modes/safari/areas';
 import { dailySeed, dailyStateOf, type SafariDailyState } from '../../game/modes/safari/daily';
-import { EMPTY_SAFARI_META, addToBook, applyRun, asSafariMeta } from '../../game/modes/safari/meta';
-import { areasOf, reduce, startSafari } from '../../game/modes/safari/reduce';
-import { bagValue, dailyCoins } from '../../game/modes/safari/score';
+import {
+  EMPTY_SAFARI_META,
+  addToBook,
+  applyRun,
+  asSafariMeta,
+  markComplete,
+} from '../../game/modes/safari/meta';
+import { areasOf, reduce, seenAhead, startSafari } from '../../game/modes/safari/reduce';
+import { KIT, type KitItem } from '../../game/modes/safari/risk';
+import { bagValue, dailyCoins, kitFor } from '../../game/modes/safari/score';
 import { parseSafariState } from '../../game/modes/safari/state';
 import type {
   Catch,
+  Rank,
   RegionId,
   SafariAction,
+  SafariArea,
   SafariMeta,
   SafariRegion,
   SafariState,
@@ -39,6 +48,10 @@ export interface RunNews {
   readonly halved: number | null;
   /** More points than ever before. */
   readonly record: boolean;
+  /** The rank that its stars opened. */
+  readonly rank: Rank | null;
+  /** The equipment that its stars brought. */
+  readonly kit: readonly KitItem[];
 }
 
 /** The news belong to one run; another tab may put a different one on screen. */
@@ -58,7 +71,7 @@ export interface SafariDaily {
   readonly streak: number;
 }
 
-const NO_NEWS: RunNews = { found: new Set(), halved: null, record: false };
+const NO_NEWS: RunNews = { found: new Set(), halved: null, record: false, rank: null, kit: [] };
 const TRAITS = 'traits';
 
 const freeSeed = (): string =>
@@ -107,6 +120,13 @@ export class SafariService {
 
   private readonly _meta = signal<SafariMeta>(this.readMeta());
   readonly meta = this._meta.asReadonly();
+  /** Level of the equipment that all stars so far have brought; free runs start with it. */
+  readonly kit = computed(() => kitFor(this.meta().stars));
+  /** Something is in the Safari book, or a run was finished: one given up leaves only its catches. */
+  readonly hasBook = computed(() => {
+    const { runs, book } = this.meta();
+    return runs > 0 || Object.keys(book).length > 0;
+  });
   private readonly _daily = signal<DailyRunRecord>(this.store.daily('safari'));
   private readonly _news = signal<OwnNews | null>(null);
   /** Of the run on screen. */
@@ -188,6 +208,32 @@ export class SafariService {
     await this.course.settleStored();
   }
 
+  /** The file of a region for the Safari book; null while {@link openRegion} has not brought it. */
+  regionData(id: RegionId): SafariRegion | null {
+    return this.regions().get(id) ?? null;
+  }
+
+  /** Whether the last try to get this region, or the names of the species, failed. */
+  isMissing(id: RegionId): boolean {
+    return this.missing().has(id) || this.missing().has(TRAITS);
+  }
+
+  /** Load a region to leaf through it, whatever run is on screen. */
+  async openRegion(id: RegionId): Promise<void> {
+    await Promise.all([this.needTraits(), this.needRegion(id)]);
+  }
+
+  /** Who waits at the next step on each way of an area, once the binoculars were used for it. */
+  seenIn(area: SafariArea): ReturnType<typeof seenAhead> {
+    const run = this.run();
+    return run ? seenAhead(run.state, run.seed, area) : [];
+  }
+
+  /** Choose the rank of the free runs; it stays chosen. One that is not open yet is ignored. */
+  pickRank(pick: Rank): void {
+    this.change((meta) => (pick <= meta.rank ? { ...meta, pick } : meta));
+  }
+
   /** Look again which regions open without internet; one is kept a moment after its first use. */
   async lookForKept(): Promise<void> {
     const kept = await Promise.all(SAFARI_REGIONS.map((id) => isKept(id)));
@@ -200,14 +246,20 @@ export class SafariService {
   }
 
   /**
-   * A new free run. Ask the player first while {@link open} has one: it is given up. 'blocked' also
-   * when that run has moved on since, or when a finished one cannot be recorded now.
+   * A new free run on the chosen rank, with the equipment earned so far. Ask the player first while
+   * {@link open} has one: it is given up. 'blocked' also when that run has moved on since, or when a
+   * finished one cannot be recorded now.
    */
   async start(id: RegionId): Promise<StartResult> {
+    const { pick } = this.meta();
     const region = await this.prepare(id);
     if (typeof region === 'string') return region;
+    // Read now: a run that was over may have been recorded only just now, with new stars.
+    const kit = kitFor(this.readMeta().stars);
     const seed = freeSeed();
-    return this.course.startFree(startSession('safari', seed, () => startSafari(seed, region)));
+    return this.course.startFree(
+      startSession('safari', seed, () => startSafari(seed, region, pick, kit)),
+    );
   }
 
   /**
@@ -282,7 +334,7 @@ export class SafariService {
   }
 
   private regionOf(state: SafariState): SafariRegion | null {
-    return this.regions().get(state.region) ?? null;
+    return this.regionData(state.region);
   }
 
   private async needTraits(): Promise<boolean> {
@@ -294,10 +346,17 @@ export class SafariService {
 
   private async needRegion(id: RegionId): Promise<SafariRegion | null> {
     const known = this.regions().get(id);
-    if (known) return known;
-    const region = await this.fetched(id, () => this.loadRegion(id));
-    if (region) this.regions.update((all) => new Map(all).set(id, region));
+    const region = known ?? (await this.fetched(id, () => this.loadRegion(id)));
+    if (!region) return null;
+    if (!known) this.regions.update((all) => new Map(all).set(id, region));
+    this.stamp(region);
     return region;
+  }
+
+  /** The last species of an area may have come home while the file of its region was missing. */
+  private stamp(region: SafariRegion): void {
+    const meta = this.readMeta();
+    if (markComplete(meta, region) !== meta) this.change((now) => markComplete(now, region));
   }
 
   private async fetched<T>(name: string, load: () => Promise<T>): Promise<T | null> {
@@ -319,6 +378,9 @@ export class SafariService {
 
   /** After every action: what has just become safe is written down at once. */
   private moved(before: SafariState, { seed, state }: Session<SafariState>): void {
+    if (state.looks < before.looks && !this.meta().looked) {
+      this.change((meta) => ({ ...meta, looked: true }));
+    }
     if (state.done === before.done) return;
     const added = state.done.slice(before.done.length);
     this.keep(seed, state, added);
@@ -376,26 +438,34 @@ export class SafariService {
     return payout;
   }
 
-  /** Record an open run that is given up. A daily one keeps its safe points, but earns nothing. */
-  private seal(run: Session<SafariState>): void {
+  /**
+   * Record an open run that is given up. A daily one keeps its safe points, but earns nothing.
+   * False = the browser refused, so the run must stay in its slot.
+   */
+  private seal(run: Session<SafariState>): boolean {
     this.mend(run);
-    if (this.readMeta().settled === run.seed) return;
+    if (this.readMeta().settled === run.seed) return true;
     if (run.day) this.store.finishDaily('safari', run.state.banked, run.day);
     this.readDaily();
     this.record(run);
+    return this.readMeta().settled === run.seed;
   }
 
   /** What a run leaves behind, and the mark that ends all further tries. */
   private record({ seed, state }: Session<SafariState>): void {
-    const { best } = this.readMeta();
+    const { best, rank, stars } = this.readMeta();
     this.keep(seed, state, state.done);
     // So the mark has to wait until the living dex is saved too.
     if (state.done.some(({ id }) => !this.collection.isSaved(id))) return;
     if (state.phase === 'end') recordProgress({ kind: 'activity', what: 'safari' });
     this.change((meta) => applyRun(meta, seed, state, this.regionOf(state)));
-    if (state.phase === 'end' && state.banked > best) {
-      this.tell(seed, () => ({ record: true }));
-    }
+    if (state.phase !== 'end') return;
+    const now = this.meta();
+    this.tell(seed, () => ({
+      record: state.banked > best,
+      rank: now.rank > rank ? now.rank : null,
+      kit: KIT.slice(kitFor(stars), kitFor(now.stars)),
+    }));
   }
 
   /** Add to the news of the run with this `seed`; those of another run end with it. */

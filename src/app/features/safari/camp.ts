@@ -7,11 +7,12 @@ import { waysOf } from '../../game/modes/safari/areas';
 import type { AreaTrio } from '../../game/modes/safari/areas';
 import { SAFARI_NAMES } from '../../game/modes/safari/names';
 import type { SafariState, Way } from '../../game/modes/safari/types';
+import { SafariGlyphComponent } from './glyph';
 import { SafariService } from './safari.service';
 import { SafariWords } from './safari-words';
 import { SafariSceneComponent } from './scene';
 import { SafariSightListComponent } from './sight-list';
-import { sightsOf } from './sights';
+import { sightsAhead, sightsOf } from './sights';
 import { SafariStarsComponent } from './stars';
 import { SafariValuesComponent } from './values';
 import { SafariWayPickerComponent } from './way-picker';
@@ -34,6 +35,7 @@ export interface PlaceChoice {
   imports: [
     TranslatePipe,
     IconComponent,
+    SafariGlyphComponent,
     SafariSceneComponent,
     SafariSightListComponent,
     SafariStarsComponent,
@@ -71,11 +73,15 @@ export class SafariCampComponent {
         game: this.words.game(area),
         chosen: state.at === i,
         ...sightsOf(area, way, state, this.safari.traits(), this.safari.meta().book),
+        // Used before the first step from here, the binoculars show all three areas.
+        ahead: sightsAhead(this.safari.seenIn(area), state, this.safari.traits()),
       };
     });
   });
   protected readonly half = computed(() =>
-    this.cards().some((card) => card.common.some((mon) => mon.known)),
+    this.cards().some(({ ahead, common }) =>
+      (ahead.length ? ahead : common).some((mon) => mon.known),
+    ),
   );
   /** Where the big button leads. */
   protected readonly goal = computed(() => {

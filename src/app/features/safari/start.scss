@@ -153,6 +153,15 @@ h2 {
   line-height: 1.1;
 }
 
+.name small {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
 .mark {
   position: absolute;
   top: 0;
@@ -181,6 +190,47 @@ h2 {
     flex: none;
     margin-top: 0.1em;
     color: var(--accent-3);
+  }
+}
+
+/* ---- the Safari book, as it lies on the counter ---- */
+
+.album {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 4.5rem;
+  padding: var(--space-3);
+  color: var(--text);
+  text-decoration: none;
+
+  .cover {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.75rem;
+    height: 3.5rem;
+    border-left: 6px solid #8b4a2b;
+    border-radius: 3px 8px 8px 3px;
+    background: linear-gradient(135deg, #d9803a, #b5582a);
+    color: #fff3da;
+    font-size: 1.4rem;
+  }
+  .facts {
+    display: grid;
+    flex: 1;
+    gap: 0.2rem;
+    min-width: 0;
+    font-size: var(--fs-sm);
+  }
+  strong {
+    font-size: var(--fs-md);
+  }
+}
+
+@include hover-capable {
+  .album:hover {
+    border-color: var(--accent-3);
   }
 }
 
@@ -239,6 +289,20 @@ h2 {
   }
 }
 
+.record pv-safari-kit-goal {
+  margin-top: var(--space-3);
+}
+
+.where pv-safari-kit {
+  margin-bottom: var(--space-3);
+}
+
+.hint {
+  margin: var(--space-2) 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
 .world {
   display: flex;
   flex-wrap: wrap;
@@ -261,6 +325,7 @@ h2 {
   }
   .trips,
   .where,
+  .album,
   .world,
   .board > .note {
     grid-column: 1 / -1;

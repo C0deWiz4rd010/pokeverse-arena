@@ -51,12 +51,6 @@ export class SafariDailyComponent {
   });
   protected readonly stars = computed(() => stars(this.daily().points));
   protected readonly starRow = computed(() => '★'.repeat(this.stars()).padEnd(3, '☆'));
-  /** How the last throw ended: a reload during it must not hide that. */
-  protected readonly last = computed(() => {
-    const { run } = this.daily();
-    // The names of the Pokémon come with the traits.
-    return run && this.safari.traits().length ? this.words.thrown(run) : null;
-  });
 
   constructor() {
     // The page may stay open over midnight, and then the card is another one.

@@ -1,6 +1,6 @@
 /**
- * The long-term progress of the Safari and a glance at its saves. The Play page and the profile
- * read this file, so it must stay small: no imports of traits, region data or the rules of a run.
+ * The long-term progress of the Safari and a glance at its saves. The Play page reads this file, so
+ * it must stay small: no imports of traits, region data or the rules of a run. For the profile: facts.ts.
  */
 import { asCount, asIdList, isRecord, type Guard } from '../../../core/storage/guards';
 import { isNationalDexId } from '../../../core/utils/dex';
@@ -9,15 +9,15 @@ import { MAX_BALLS, MAX_POINTS, MAX_STEPS } from './limits';
 import { stars } from './score';
 import type { Catch, Rank, RegionId, SafariMeta, SafariRegion, SafariState } from './types';
 
-export const SAFARI_META_KEY = 'modes:safari:meta';
+export { SAFARI_META_KEY } from './facts';
 export const SAFARI_RUN_KEY = 'modes:safari:run';
 
 /** Room for a full book (387 areas, at most 33 species each) and later data. */
 const MAX_AREAS = 600;
 const MAX_SPECIES = 60;
-const TOP_RANK = 5;
+export const TOP_RANK = 5;
 /** Stars that open the next rank. */
-const RANK_STARS = 2;
+export const RANK_STARS = 2;
 
 export const EMPTY_SAFARI_META: SafariMeta = {
   v: 1,
@@ -26,7 +26,9 @@ export const EMPTY_SAFARI_META: SafariMeta = {
   stars: 0,
   best: 0,
   rank: 1,
+  pick: 1,
   calm: 0,
+  looked: false,
   book: {},
   complete: [],
 };
@@ -36,6 +38,7 @@ const upTo = (v: unknown, max: number): number | null => {
   const n = asCount(v);
   return n !== undefined && n <= max ? n : null;
 };
+const asRank = (v: unknown): Rank => Math.min(TOP_RANK, Math.max(1, count(v))) as Rank;
 const isAreaKey = (key: string): boolean => /^[1-9]\d{0,5}$/.test(key);
 
 function asBook(v: unknown): SafariMeta['book'] {
@@ -53,23 +56,42 @@ function asBook(v: unknown): SafariMeta['book'] {
 /** Damaged fields fall back to empty, so one bad entry never costs the whole book. */
 export const asSafariMeta: Guard<SafariMeta> = (v) => {
   if (!isRecord(v) || v['v'] !== 1) return undefined;
-  const { settled, rank } = v;
+  const { settled } = v;
+  const rank = asRank(v['rank']);
   return {
     v: 1,
     settled: typeof settled === 'string' && settled.length <= 100 ? settled : null,
     runs: count(v['runs']),
     stars: count(v['stars']),
     best: count(v['best']),
-    rank: Math.min(TOP_RANK, Math.max(1, count(rank))) as Rank,
+    rank,
+    // Saves from before the choice of the rank have none.
+    pick: Math.min(rank, asRank(v['pick'])) as Rank,
     calm: count(v['calm']),
+    looked: v['looked'] === true,
     book: asBook(v['book']),
     complete: (asIdList(v['complete']) ?? []).slice(0, MAX_AREAS),
   };
 };
 
 /**
- * Write catches that are safe into the book. The same object back = nothing new. `region` says
- * when an area is complete; one that is stays so, also when a newer data file adds species.
+ * Mark the areas of a region whose species are all in the book. The same object back = nothing new.
+ * One that is complete stays so, also when a newer data file adds species.
+ */
+export function markComplete(meta: SafariMeta, region: SafariRegion): SafariMeta {
+  const { book, complete } = meta;
+  const full = region.areas.filter(
+    (area) =>
+      book[area.id] &&
+      !complete.includes(area.id) &&
+      speciesOf(area).every((id) => book[area.id]!.includes(id)),
+  );
+  return full.length ? { ...meta, complete: [...complete, ...full.map(({ id }) => id)] } : meta;
+}
+
+/**
+ * Write catches that are safe into the book. The same object back = nothing new. Without the file
+ * of the region nothing gets complete here; {@link markComplete} makes up for it later.
  */
 export function addToBook(
   meta: SafariMeta,
@@ -85,14 +107,8 @@ export function addToBook(
     book[a] = [...ids, id].sort((x, y) => x - y);
     isNew = true;
   }
-  const full = (region?.areas ?? []).filter(
-    (area) =>
-      catches.some(({ a }) => a === area.id) &&
-      !meta.complete.includes(area.id) &&
-      speciesOf(area).every((id) => book[area.id]?.includes(id)),
-  );
-  if (!isNew && !full.length) return meta;
-  return { ...meta, book, complete: [...meta.complete, ...full.map((area) => area.id)] };
+  const next = isNew ? { ...meta, book } : meta;
+  return region ? markComplete(next, region) : next;
 }
 
 /**

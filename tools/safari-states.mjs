@@ -1,6 +1,7 @@
 /**
  * Plays a short Safari Expedition: start, five steps with a ball at the first Pokémon, a camp, a
- * reload in between and the end. Then the daily one until something is safe, with its coins.
+ * reload in between and the end. Then the daily one until something is safe, with its coins, the
+ * Safari book, and an expedition on the top rank with all the equipment.
  * e2e-flows runs it as a test; e2e-axe and i18n-scan look at every
  * screen on the way, because opening the route shows only the first one.
  * Needs a browser context without a Safari save. The luck of a run is new every time, so the walk
@@ -21,7 +22,10 @@ function expect(ok, what) {
   if (!ok) throw new Error(`safari: ${what}`);
 }
 
-/** Press a button of the trail and wait until the run is saved and presses count again. */
+/**
+ * Press a button of the trail and wait until the run is saved and presses count again. Only the
+ * binoculars leave the player on the way when nothing has been walked yet.
+ */
 async function press(page, key) {
   const { rev } = await savedState(page);
   await page.locator(`pv-safari-trail [data-key="${key}"]:not([aria-disabled])`).click(SLOW);
@@ -35,7 +39,7 @@ async function press(page, key) {
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
   const state = await savedState(page);
-  const isAtCamp = state.phase === 'trail' && !state.bag.length && !state.unrest;
+  const isAtCamp = key !== 'f' && state.phase === 'trail' && !state.bag.length && !state.unrest;
   await page
     .locator(isAtCamp ? 'pv-safari-camp' : 'pv-safari-trail [data-key="l"]:not([aria-disabled])')
     .waitFor(SLOW);
@@ -95,7 +99,9 @@ export async function walkSafari(page, base, check = async () => {}) {
   expect(run.state.phase === 'end' && run.state.banked === state.banked, 'the end cost points');
   expect(meta?.runs === 1 && meta.settled === run.seed, 'the run was not recorded once');
   const daily = await walkDaily(page, check);
-  return { steps: state.walks, points: run.state.banked, daily };
+  const book = await walkBook(page, base, check);
+  const top = await walkTopRank(page, check);
+  return { steps: state.walks, points: run.state.banked, daily, book, top };
 }
 
 /** The scored run of today, from the result of another one. Its luck changes with the day. */
@@ -136,4 +142,56 @@ async function walkDaily(page, check) {
   await card.locator('.done').waitFor(SLOW);
   await check('start with a finished daily run');
   return { points: banked, coins: due };
+}
+
+/** Leaf through the Safari book from the start page to one area, and back with the browser. */
+async function walkBook(page, base, check) {
+  await page.locator('pv-safari-start .album').click(SLOW);
+  await page.locator('[data-book="kanto"]').waitFor(SLOW);
+  await check('Safari book');
+  const caught = Object.keys((await stored(page, META_KEY)).book).length;
+  expect(caught > 0, 'nothing is in the Safari book');
+  await page.locator('[data-book="kanto"]').click();
+  await page.locator('pv-safari-book-region [data-area]').first().waitFor(SLOW);
+  await check('Safari book, a region');
+  await page.locator('pv-safari-book-region [data-area]').first().click();
+  await page.locator('pv-safari-book-area li').first().waitFor(SLOW);
+  await check('Safari book, an area');
+  for (const there of ['pv-safari-book-region', '[data-book="kanto"]', 'pv-safari-start .album']) {
+    await page.goBack();
+    await page.locator(there).first().waitFor(SLOW);
+  }
+  expect(page.url() === `${base}/#/safari`, `the back button led to ${page.url()}`);
+  return { areas: caught };
+}
+
+/** All ranks and all equipment, as after 50 stars: the binoculars must show who really comes. */
+async function walkTopRank(page, check) {
+  await page.evaluate((key) => {
+    const meta = JSON.parse(localStorage.getItem(key));
+    Object.assign(meta.data, { stars: 50, rank: 5 });
+    localStorage.setItem(key, JSON.stringify(meta));
+  }, META_KEY);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const ranks = page.locator('pv-safari-rank-picker [role="radio"]');
+  await ranks.first().waitFor(SLOW);
+  await ranks.nth(4).click();
+  await check('start with all ranks and equipment');
+  await page.locator('[data-region="kanto"]').click();
+  await page.locator('pv-safari-camp .go').click(SLOW);
+  let state = await savedState(page);
+  expect(state.rank === 5 && state.kit === 6, `rank ${state.rank} with equipment ${state.kit}`);
+  expect(state.balls === 17 && state.bait === 5, `${state.balls} balls and ${state.bait} bait`);
+  state = await press(page, 'f');
+  expect(state.lookAt === 1 && state.looks === 1, 'the binoculars showed nothing');
+  await check('through the binoculars');
+  const chosen = page.locator('pv-safari-way-picker [aria-checked="true"]');
+  const way = (await chosen.innerText()).trim();
+  const sight = page.locator('pv-safari-trail pv-safari-sight-list li', { hasText: way });
+  const name = (await sight.locator('.name').innerText()).trim();
+  // The first step after a camp is safe.
+  await press(page, '3');
+  const met = (await page.locator('pv-safari-trail .plate .name').innerText()).trim();
+  expect(met === name, `the binoculars showed ${name}, but ${met} came`);
+  return { met };
 }

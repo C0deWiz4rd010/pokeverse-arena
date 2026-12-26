@@ -122,8 +122,12 @@ export interface SafariMeta {
   readonly best: number;
   /** Highest open rank. */
   readonly rank: Rank;
+  /** The rank chosen for free runs. */
+  readonly pick: Rank;
   /** Runs with a star and without a scare. */
   readonly calm: number;
+  /** The binoculars were used once; until then the way explains them. */
+  readonly looked: boolean;
   /** Safari book: area id → species caught there. */
   readonly book: Readonly<Record<string, readonly number[]>>;
   /** Areas whose species were all caught. */

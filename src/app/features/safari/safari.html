@@ -18,6 +18,9 @@
         (reload)="reload()"
       />
     }
+    @case ('book') {
+      <pv-safari-book [place]="book()!" />
+    }
     @case ('loading') {
       <pv-spinner label="Packing your backpack…" />
     }
@@ -37,6 +40,8 @@
         [locked]="locked()"
         [wobble]="wobble()"
         [refused]="refusal()"
+        [ahead]="ahead()"
+        [told]="told()"
         (press)="press($event)"
         (way)="pickWay($event)"
       />

@@ -154,6 +154,19 @@ describe('SafariService', () => {
     expect(meta()).toMatchObject({ runs: 1, best: 900, stars: 3 });
   });
 
+  it('keeps an open run whose catches cannot be recorded', async () => {
+    save(inKanto({ walks: 9, steps: 9, banked: 78, done: bag, camps: 1 }));
+    const safari = await open();
+    const free = refuse(SAFARI_META_KEY);
+    expect(await safari.start('johto')).toBe('blocked');
+    expect(safari.state()).toMatchObject({ region: 'kanto', banked: 78 });
+    free();
+    expect(await safari.start('johto')).toBe('started');
+    expect(safari.state()).toMatchObject({ region: 'johto', banked: 0 });
+    expect(meta()).toMatchObject({ runs: 0, settled: 'safari:free:test' });
+    expect(Object.keys(meta()!.book)).toHaveLength(2);
+  });
+
   it('calls a run recorded only when its catches are in the living dex', async () => {
     save(meeting(EASY, { phase: 'trail', meet: null, bag, unrest: 60 }));
     const safari = await open();
