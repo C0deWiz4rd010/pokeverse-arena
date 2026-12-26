@@ -117,6 +117,16 @@ export class ModesStore {
   }
 
   /**
+   * Book the `day` of a saved run again when its record got lost or damaged: the run proves that
+   * the attempt was made. Nothing happens when that day or a later one is booked.
+   */
+  rebookDaily(mode: ModeId, day: string): void {
+    const record = this.daily(mode);
+    if (record.key !== null && record.key >= day) return;
+    this.save.write(keyOf(mode, 'daily'), startDailyRun(record, day));
+  }
+
+  /**
    * Store the result of the booked attempt; pass the run's `day` so that a run left over from
    * yesterday cannot finish today's attempt. True only for the first finish of an attempt —
    * the one moment its coins may be awarded.

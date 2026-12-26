@@ -18,6 +18,7 @@ import {
   battleDaily,
   odysseyDaily,
   odysseyResume,
+  safariDaily,
   safariResume,
   spireDaily,
   spireResume,
@@ -62,7 +63,7 @@ const dailyRecord = {
 describe('mode status', () => {
   it('shows everything open on an empty profile', () => {
     const ctx = context({});
-    for (const read of [battleDaily, spireDaily, odysseyDaily])
+    for (const read of [battleDaily, spireDaily, odysseyDaily, safariDaily])
       expect(read(ctx)).toEqual({ state: 'open', result: null, streak: 0, best: null });
     for (const read of [spireResume, odysseyResume, tournamentResume, adventureResume])
       expect(read(ctx)).toEqual([]);
@@ -78,8 +79,10 @@ describe('mode status', () => {
       'odyssey:run': { ...odysseyRun, wave: 'x' },
       'tournaments:run': { modeId: 'classic' },
       'rpg:save': { name: 'Red' },
+      'modes:safari:daily': { key: 'today', result: -1 },
+      'modes:safari:run': { mode: 'safari', day: DAY },
     });
-    for (const read of [battleDaily, spireDaily, odysseyDaily])
+    for (const read of [battleDaily, spireDaily, odysseyDaily, safariDaily])
       expect(read(ctx).state).toBe('open');
     for (const read of [spireResume, odysseyResume, tournamentResume, adventureResume])
       expect(read(ctx)).toEqual([]);
@@ -194,6 +197,38 @@ describe('mode status', () => {
     expect(rows({ 'modes:safari:run': 'nonsense' })).toEqual([]);
   });
 
+  it('tells where the daily safari stands', () => {
+    const state = { region: 'kalos', phase: 'trail', steps: 12, balls: 9, banked: 240 };
+    const run = { v: 1, mode: 'safari', seed: `safari:${DAY}`, rng: 1, day: DAY, state };
+    const at = (data: object) => context({ 'modes:safari:daily': dailyRecord, ...data });
+    const running = at({ 'modes:safari:run': run });
+    const line = {
+      text: '{0} · Steps {1} · Safe points {2}',
+      params: ['Kalos', 12, 240],
+      translate: [0],
+    };
+    expect(safariDaily(running)).toMatchObject({ state: 'running', result: line, streak: 2 });
+    expect(safariResume(running)).toMatchObject([
+      { title: { text: 'Daily Safari' }, detail: line },
+    ]);
+    // Booked, but its run got lost: the page builds it again.
+    expect(safariDaily(at({}))).toMatchObject({ state: 'open', result: null });
+    const done = { ...dailyRecord, finished: true, result: 712, best: 712 };
+    expect(safariDaily(at({ 'modes:safari:daily': done }))).toMatchObject({
+      state: 'done',
+      result: { text: '{0} points · {1} of 3 stars', params: [712, 2] },
+      best: { text: 'Most points {0}', params: [712] },
+    });
+    // The run of yesterday can be continued, but today has its own.
+    const old = { ...run, day: '2026-12-22' };
+    const next = at({
+      'modes:safari:daily': { ...dailyRecord, key: '2026-12-22' },
+      'modes:safari:run': old,
+    });
+    expect(safariDaily(next)).toMatchObject({ state: 'open', streak: 2 });
+    expect(safariResume(next)).toHaveLength(1);
+  });
+
   it("reports today's outbreak and board progress only", () => {
     const save = {
       name: 'Red',
@@ -214,6 +249,7 @@ describe('mode status', () => {
 
   it('lists only registered pages, with a German line each', () => {
     for (const card of MODE_CARDS) {
+      if (card.today) expect(DE[card.today.title], card.today.title).toBeTruthy();
       expect(pageByPath(card.path), card.path).toBeDefined();
       expect(DE[card.text], card.text).toBeTruthy();
     }
@@ -308,13 +344,13 @@ describe('PlayComponent', () => {
       'All modes',
     ]);
     expect(el.textContent).toContain('New in 2 h 30 min');
-    expect(el.textContent).toContain('0 of 4 done');
+    expect(el.textContent).toContain('0 of 5 done');
     expect(el.textContent).toContain('0 of 7 done');
     expect(el.textContent).toContain('Nothing unfinished.');
     expect(localStorage.length).toBe(0);
   });
 
-  it('leads back into an open safari and has no daily card for it', async () => {
+  it('leads back into an open safari, whose daily card stays open', async () => {
     const meet = { id: 506, level: 5, throws: 0, baited: false };
     const state = { region: 'unova', phase: 'meet', meet, steps: 12, balls: 9, banked: 240 };
     const data = { v: 1, mode: 'safari', seed: 'safari:free:a', rng: 1, state };
@@ -325,7 +361,9 @@ describe('PlayComponent', () => {
     expect(row.querySelector('strong')!.textContent.trim()).toBe('Safari Expedition');
     expect(row.textContent).toContain('Unova · Steps 12 · Safe points 240');
     expect(el.querySelector('a.mode[href="/safari"]')).not.toBeNull();
-    expect(el.querySelector('a.today[href="/safari"]')).toBeNull();
+    const today = el.querySelector('a.today[href="/safari"]')!;
+    expect(today.classList).toContain('is-open');
+    expect(today.querySelector('h3')!.textContent).toBe('Daily Safari');
   });
 
   it('starts the daily fight only from an open card', async () => {
@@ -438,11 +476,11 @@ describe('PlayComponent', () => {
     const record = { lastKey: DAY, lastWonKey: DAY, streak: 1, best: 1, wins: 1, plays: 1 };
     localStorage.setItem('pv:daily:record', JSON.stringify({ v: 1, data: record }));
     const { fixture, el } = await create();
-    expect(el.textContent).toContain('1 of 4 done');
+    expect(el.textContent).toContain('1 of 5 done');
     vi.setSystemTime(new Date('2026-12-24T00:05:00Z'));
     window.dispatchEvent(new Event('focus'));
     await fixture.whenStable();
-    expect(el.textContent).toContain('0 of 4 done');
+    expect(el.textContent).toContain('0 of 5 done');
     expect(el.textContent).toContain('New in 23 h 55 min');
   });
 });

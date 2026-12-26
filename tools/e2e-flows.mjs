@@ -10,7 +10,8 @@
  *   8. Forms Lab: Charizard's second form can be compared
  *   9. Type training: a whole round, whatever the answers
  *  10. Duel: two random teams, both choose behind the curtain, until somebody wins
- *  11. Safari: five steps, a camp, a reload and the end; Play offers no finished run
+ *  11. Safari: five steps, a camp, a reload and the end; the daily run pays its coins; Play offers no
+ *      finished run and shows the day as done
  *  12. Safari on the two smallest screens: no word in the picture is cut, every button is in sight
  * Fails on any console/page error. Needs network access to PokéAPI (like the adventure flow).
  */
@@ -232,7 +233,7 @@ await flow('safari', async () => {
   try {
     const trip = await openPage(own);
     let resumable = 0;
-    const { steps, points } = await walkSafari(trip, BASE, async (screen) => {
+    const { steps, points, daily } = await walkSafari(trip, BASE, async (screen) => {
       if (screen !== 'start with an open run') return;
       const play = await openPage(own);
       await play.goto(`${BASE}/#/play`, { waitUntil: 'domcontentloaded' });
@@ -244,7 +245,8 @@ await flow('safari', async () => {
     await trip.goto(`${BASE}/#/play`, { waitUntil: 'domcontentloaded' });
     await trip.locator('a.mode[href="#/safari"]').waitFor({ timeout: 20000 });
     if (await trip.locator('a.run').count()) throw new Error('Play still offers the finished run');
-    return `: ${steps} steps, ${points} points`;
+    await trip.locator('a.today.is-done[href="#/safari"]').waitFor({ timeout: 20000 });
+    return `: ${steps} steps, ${points} points; daily ${daily.points} points, ${daily.coins} coins`;
   } finally {
     await own.close();
   }

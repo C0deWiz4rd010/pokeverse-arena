@@ -49,6 +49,7 @@ export const DIARY_ACTIVITIES: Readonly<Record<Activity, { label: string; icon: 
   daybook: { label: 'Daybook', icon: 'notebook-pen' },
   contest: { label: 'Contest', icon: 'sparkles' },
   'type-train': { label: 'Type training', icon: 'target' },
+  safari: { label: 'Safari Expedition', icon: 'tree-palm' },
 };
 
 /** Whole percent as a fraction, rounded down: 100 % means that every battle was won. */

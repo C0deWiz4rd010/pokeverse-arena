@@ -64,6 +64,19 @@ describe('ModesStore', () => {
     expect(store.daily('daybook').streak).toBe(2);
   });
 
+  it('books the day of a saved run again only when its record is gone or older', () => {
+    const store = create();
+    store.rebookDaily('safari', '2026-12-20');
+    expect(store.daily('safari')).toMatchObject({ key: '2026-12-20', finished: false, days: 1 });
+    expect(store.finishDaily('safari', 5, '2026-12-20')).toBe(true);
+    // Neither the finished day nor a day before it opens again.
+    store.rebookDaily('safari', '2026-12-20');
+    store.rebookDaily('safari', '2026-12-19');
+    expect(store.daily('safari')).toMatchObject({ key: '2026-12-20', finished: true });
+    store.rebookDaily('safari', '2026-12-21');
+    expect(store.daily('safari')).toMatchObject({ key: '2026-12-21', finished: false, streak: 2 });
+  });
+
   it('refuses the attempt while another tab holds the lock', async () => {
     const request = vi.fn((_n: string, _o: unknown, cb: (lock: object | null) => unknown) =>
       Promise.resolve(cb(null)),

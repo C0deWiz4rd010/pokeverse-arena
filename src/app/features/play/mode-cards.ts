@@ -15,6 +15,7 @@ import {
   daybookResume,
   odysseyDaily,
   odysseyResume,
+  safariDaily,
   safariResume,
   spireDaily,
   spireResume,
@@ -109,6 +110,7 @@ const ENTRIES: readonly ModeEntry[] = [
     text: 'Catch Pokémon and bring your backpack to camp in time.',
     accent: 'var(--type-grass)',
     keys: SAFARI_KEYS,
+    today: { title: 'Daily Safari', read: safariDaily },
     resume: safariResume,
   },
   {

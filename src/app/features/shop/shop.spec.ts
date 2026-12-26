@@ -334,7 +334,7 @@ describe('ShopComponent', () => {
     expect(earn.open).toBe(false);
     expect(text(earn.querySelector('summary'))).toBe('How do I get coins?');
     for (const line of earn.querySelectorAll('li')) expect(DE[text(line)]).toBeTruthy();
-    expect(earn.querySelectorAll('li')).toHaveLength(4);
+    expect(earn.querySelectorAll('li')).toHaveLength(5);
   });
 
   // The names reach the pipe as data, so the i18n check does not see them.

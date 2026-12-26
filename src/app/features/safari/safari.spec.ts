@@ -13,7 +13,7 @@ import {
 } from '../../game/modes/safari/safari.testing';
 import type { Catch, SafariState } from '../../game/modes/safari/types';
 import { hear, loaders, meeting, mountPage, save, seedThrows } from './page.testing';
-import { REGION_LOOK } from './start';
+import { REGION_LOOK } from './region-look';
 
 const BAG: Catch[] = [{ id: PIKACHU, p: 48, a: 1 }];
 

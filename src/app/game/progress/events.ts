@@ -14,7 +14,7 @@ export const BATTLE_MODES = [
 export type BattleMode = (typeof BATTLE_MODES)[number];
 
 /** What else can be finished on a day, besides battles and catches. */
-export const ACTIVITIES = ['daybook', 'contest', 'type-train'] as const;
+export const ACTIVITIES = ['daybook', 'contest', 'type-train', 'safari'] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 
 /** A decided battle. A battle that was left or escaped from is never reported. */
@@ -54,7 +54,10 @@ export interface CatchReport {
   readonly dex: number;
 }
 
-/** A Daybook page, a contest or a round of type training was finished, with any result. */
+/**
+ * A Daybook page, a contest, a round of type training or a Safari Expedition was finished, with any
+ * result.
+ */
 export interface ActivityReport {
   readonly kind: 'activity';
   readonly what: Activity;

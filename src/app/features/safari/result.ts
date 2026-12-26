@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { PluralPipe } from '../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { IconComponent } from '../../core/ui/icon/icon';
+import { PayoutLineComponent } from '../../core/ui/payout-line/payout-line';
 import { spriteUrl } from '../../core/utils/dex';
 import { speciesOf } from '../../game/modes/safari/areas';
 import { stars, varietyOf } from '../../game/modes/safari/score';
@@ -28,6 +29,7 @@ const HEADINGS = [
     TranslatePipe,
     PluralPipe,
     IconComponent,
+    PayoutLineComponent,
     RouterLink,
     SafariSceneComponent,
     SafariStarsComponent,
@@ -44,6 +46,9 @@ export class SafariResultComponent {
   readonly back = output<void>();
 
   protected readonly sprite = (id: number): string => spriteUrl(id);
+  protected readonly isDaily = computed(() => this.safari.run()?.day !== undefined);
+  /** A daily run without a point pays nothing, which the card did not say. */
+  protected readonly isUnpaid = computed(() => this.isDaily() && !this.state().banked);
   protected readonly regionName = computed(() => this.words.region(this.state().region));
   protected readonly count = computed(() => stars(this.state().banked));
   protected readonly starRow = computed(() => '★'.repeat(this.count()).padEnd(3, '☆'));

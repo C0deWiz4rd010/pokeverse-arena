@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.8.1',
+    date: '2026-12-26',
+    en: [
+      'Safari of the day: one expedition a day, the same region for everybody.',
+      'It pays 40 coins, and 10 more for each of its three stars.',
+    ],
+    de: [
+      'Tagessafari: jeden Tag eine Expedition, für alle in derselben Region.',
+      'Dafür gibt es 40 Münzen und 10 mehr für jeden der drei Sterne.',
+    ],
+  },
+  {
     version: '3.8.0',
     date: '2026-12-25',
     en: [

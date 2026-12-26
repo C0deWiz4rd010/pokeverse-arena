@@ -1,0 +1,69 @@
+<section class="glass" aria-labelledby="safari-daily" [style.--sky]="look().sky">
+  <span class="view" aria-hidden="true">
+    <img [src]="look().sprite" alt="" width="96" height="96" />
+  </span>
+  <h2 id="safari-daily">
+    <small>{{ "Today's expedition" | t }}</small> {{ region() }}
+  </h2>
+  <p class="facts">
+    <span><pv-icon name="flame" /> {{ 'Streak {0}' | t: [daily().streak] }}</span>
+    <span>
+      <pv-icon name="moon" />
+      @if (left().hours) {
+        {{ 'New in {0} h {1} min' | t: [left().hours, left().minutes] }}
+      } @else {
+        {{ 'New in {0} min' | t: [left().minutes] }}
+      }
+    </span>
+  </p>
+
+  <div class="state">
+    @switch (daily().state) {
+      @case ('done') {
+        <p class="done">
+          <pv-icon name="check" />
+          <span>{{ '{0} points · {1} of 3 stars' | t: [daily().points, stars()] }}</span>
+          <span class="stars" aria-hidden="true">{{ starRow() }}</span>
+        </p>
+        @if (last(); as words) {
+          <p class="last">{{ words }}</p>
+        }
+        @if (daily().run) {
+          <button class="btn" type="button" [disabled]="waiting()" (click)="resume.emit()">
+            {{ 'Show the result' | t }}
+          </button>
+        }
+      }
+      @case ('running') {
+        @if (daily().run; as run) {
+          <pv-safari-standing [state]="run" />
+        }
+        <button
+          class="btn btn-primary"
+          type="button"
+          [disabled]="waiting()"
+          (click)="resume.emit()"
+        >
+          {{ 'Resume' | t }} <pv-icon name="arrow-right" />
+        </button>
+      }
+      @default {
+        <p>{{ '40 coins, 10 more for each star. You have one try.' | t }}</p>
+        @if (lost()) {
+          <p class="lost">
+            <pv-icon name="triangle-alert" />
+            <span>{{ 'This region needs the internet once.' | t }}</span>
+          </p>
+        }
+        <button
+          class="btn btn-primary"
+          type="button"
+          [attr.aria-busy]="packing() || null"
+          (click)="go.emit()"
+        >
+          {{ (packing() ? 'Packing…' : "Start today's expedition") | t }}
+        </button>
+      }
+    }
+  </div>
+</section>

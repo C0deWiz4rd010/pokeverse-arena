@@ -15,6 +15,7 @@ import { REGIONS } from '../world/regions';
 import { ACTIVITIES, battleReport, type ProgressEvent } from './events';
 import { EMPTY_JOURNAL, addToJournal, type Journal } from './journal';
 import {
+  WEEK_ACTIVITIES,
   WEEK_TASKS,
   taskProgress,
   weekDays,
@@ -30,7 +31,7 @@ const MONDAYS = Array.from({ length: 520 }, (_, i) =>
   dailyKey(new Date(Date.UTC(2026, 11, 21 + i * 7))),
 );
 
-const NO_BATTLE: readonly WeekTaskId[] = ['catch', ...ACTIVITIES];
+const NO_BATTLE: readonly WeekTaskId[] = ['catch', ...WEEK_ACTIVITIES];
 
 const quick = (id: number, types: readonly (typeof POKEMON_TYPES)[number][], won = false) =>
   battleReport({ mode: 'quick', won, turns: 5, used: [{ id, types }], foes: [] });
@@ -106,6 +107,19 @@ describe('week tasks', () => {
     expect(seen.size).toBe(11);
     expect(types.size).toBe(POKEMON_TYPES.length);
   });
+});
+
+it('a new activity does not change the tasks of the running week', () => {
+  // As they were before the diary counted the Safari.
+  expect(weekTasks('2026-W52').map(({ id }) => id)).toEqual([
+    'types',
+    'catch',
+    'type-train',
+    'daybook',
+    'contest',
+    'win',
+    'daily',
+  ]);
 });
 
 describe('progress', () => {

@@ -83,6 +83,7 @@ describe('DiaryComponent', () => {
         'Daybook',
         'Contest',
         'Type training',
+        'Safari Expedition',
       ]);
     });
 

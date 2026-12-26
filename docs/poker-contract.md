@@ -194,6 +194,7 @@ export interface PokerMeta { readonly v: 1; readonly settled: string | null; rea
 - After a reload in the shop the income of the last round is unknown: then `Round won! You get {0} Marks.` is left out.
 - `peekPoker().round` is the next round while the shop is open.
 
+- **From E2-4a of the Safari:** if the day record is lost or damaged while the run of that day is still in its slot, `ModesStore.rebookDaily(mode, day)` books it again before `finishDaily`; otherwise the run would never be paid.
 ## 6. Rewards
 - Daily run only: 30 coins from 5 rounds, 60 from 10, **100** for all 15; *Give up* pays 0 (`dailyCoins(rounds, quit)`). Free runs, stakes and unlocks pay nothing; no milestones.
 - Paid with `ModesStore.award('poker', due)`. The cap is shared: after Daybook (60) and Safari (70) only 20 are left. `<pv-payout-line>` then shows `+20 coins` and the existing sentence `Daily coin limit reached.` ("Tageslimit für Münzen erreicht."). The start page says before the run: `Up to {0} coins today` / `Heute noch bis zu {0} Münzen` = min(100, 150 − already paid).

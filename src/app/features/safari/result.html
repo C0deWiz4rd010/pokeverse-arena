@@ -9,10 +9,19 @@
       </pv-safari-scene>
       <div class="text">
         <h2 tabindex="-1">{{ heading() | t }}</h2>
-        <p class="region">{{ regionName() }}</p>
+        <p class="region">
+          @if (isDaily()) {
+            {{ 'Daily Safari' | t }} ·
+          }
+          {{ regionName() }}
+        </p>
         <p class="points">
           <strong>{{ state().banked }}</strong> {{ state().banked | tn: 'point' : 'points' }}
         </p>
+        <pv-payout-line [payout]="safari.payout()" />
+        @if (isUnpaid()) {
+          <p class="note">{{ 'No points, no coins this time.' | t }}</p>
+        }
         @if (safari.news().record) {
           <p class="pill"><pv-icon name="trophy" /> {{ 'Your best expedition so far!' | t }}</p>
         }

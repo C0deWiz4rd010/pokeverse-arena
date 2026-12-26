@@ -22,8 +22,15 @@ import {
   currentStreak as daybookStreak,
   peekDaybook,
 } from '../../game/modes/daybook/meta';
-import { SAFARI_META_KEY, SAFARI_RUN_KEY, peekSafari } from '../../game/modes/safari/meta';
+import { SAFARI_DAILY_KEY, dailyStateOf } from '../../game/modes/safari/daily';
+import {
+  SAFARI_META_KEY,
+  SAFARI_RUN_KEY,
+  peekSafari,
+  type SafariPeek,
+} from '../../game/modes/safari/meta';
 import { SAFARI_NAMES } from '../../game/modes/safari/names';
+import { stars } from '../../game/modes/safari/score';
 import type { Peek } from './peek';
 
 /** An English source text with its slots; the template translates it. */
@@ -251,18 +258,40 @@ export function daybookResume(ctx: ReadContext): Resume[] {
   return detail ? [{ id: 'modes:daybook:run', detail }] : [];
 }
 
-export const SAFARI_KEYS = [SAFARI_META_KEY, SAFARI_RUN_KEY] as const;
+export const SAFARI_KEYS = [SAFARI_META_KEY, SAFARI_RUN_KEY, SAFARI_DAILY_KEY] as const;
 
-export function safariResume({ peek }: ReadContext): Resume[] {
-  const run = peekSafari(peek(SAFARI_META_KEY), peek(SAFARI_RUN_KEY));
-  if (!run) return [];
-  // The numbers stand behind their words, so one step needs no text of its own.
-  const detail: Line = {
-    text: '{0} · Steps {1} · Safe points {2}',
-    params: [SAFARI_NAMES.region[run.region], run.steps, run.points],
-    translate: [0],
+const openSafari = ({ peek }: ReadContext): SafariPeek | null =>
+  peekSafari(peek(SAFARI_META_KEY), peek(SAFARI_RUN_KEY));
+
+/** The numbers stand behind their words, so one step needs no text of its own. */
+const safariLine = (run: SafariPeek): Line => ({
+  text: '{0} · Steps {1} · Safe points {2}',
+  params: [SAFARI_NAMES.region[run.region], run.steps, run.points],
+  translate: [0],
+});
+
+export function safariDaily(ctx: ReadContext): TodayStatus {
+  const record = parseDailyRun(ctx.peek(SAFARI_DAILY_KEY));
+  const run = openSafari(ctx);
+  const state = dailyStateOf(record, run?.day, ctx.day);
+  return {
+    state,
+    result:
+      state === 'done'
+        ? { text: '{0} points · {1} of 3 stars', params: [record.result, stars(record.result)] }
+        : state === 'running' && run
+          ? safariLine(run)
+          : null,
+    streak: dailyRunStreak(record, ctx.day),
+    best: record.best > 0 ? { text: 'Most points {0}', params: [record.best] } : null,
   };
-  return [{ id: SAFARI_RUN_KEY, detail }];
+}
+
+export function safariResume(ctx: ReadContext): Resume[] {
+  const run = openSafari(ctx);
+  if (!run) return [];
+  const title: Line | undefined = run.day ? { text: 'Daily Safari' } : undefined;
+  return [{ id: SAFARI_RUN_KEY, ...(title && { title }), detail: safariLine(run) }];
 }
 
 export const RPG_SAVE_KEYS = ['rpg:save', 'rpg:save:2', 'rpg:save:3'] as const;

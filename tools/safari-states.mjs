@@ -1,12 +1,15 @@
 /**
  * Plays a short Safari Expedition: start, five steps with a ball at the first Pokémon, a camp, a
- * reload in between and the end. e2e-flows runs it as a test; e2e-axe and i18n-scan look at every
+ * reload in between and the end. Then the daily one until something is safe, with its coins.
+ * e2e-flows runs it as a test; e2e-axe and i18n-scan look at every
  * screen on the way, because opening the route shows only the first one.
  * Needs a browser context without a Safari save. The luck of a run is new every time, so the walk
  * reads the saved run instead of expecting a certain one. All data is part of the app.
  */
 const RUN_KEY = 'pv:modes:safari:run';
 const META_KEY = 'pv:modes:safari:meta';
+const DAILY_KEY = 'pv:modes:safari:daily';
+const COINS_KEY = 'pv:modes:coins';
 const STEPS = 5;
 const SLOW = { timeout: 20000 };
 
@@ -91,5 +94,46 @@ export async function walkSafari(page, base, check = async () => {}) {
   const [run, meta] = [await stored(page, RUN_KEY), await stored(page, META_KEY)];
   expect(run.state.phase === 'end' && run.state.banked === state.banked, 'the end cost points');
   expect(meta?.runs === 1 && meta.settled === run.seed, 'the run was not recorded once');
-  return { steps: state.walks, points: run.state.banked };
+  const daily = await walkDaily(page, check);
+  return { steps: state.walks, points: run.state.banked, daily };
+}
+
+/** The scored run of today, from the result of another one. Its luck changes with the day. */
+async function walkDaily(page, check) {
+  await page.locator('pv-safari-result [data-pad-back]').click();
+  const card = page.locator('pv-safari-daily');
+  await card.locator('.btn-primary').click(SLOW);
+  const camp = page.locator('pv-safari-camp');
+  await camp.waitFor(SLOW);
+  let state = await savedState(page);
+  expect(state.rank === 1 && state.kit === 0, 'the daily run is not on rank 1 without equipment');
+  // With more than four steps there is still a way to camp.
+  while (!state.bag.length && state.steps > 4 && state.balls) {
+    if (await camp.count()) await page.locator('pv-safari-camp .go').click();
+    state = await press(page, state.meet ? '1' : '3');
+  }
+  expect(state.bag.length > 0, 'nothing was caught in the whole daily run');
+  await press(page, 'l');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await card.locator('.btn-primary').waitFor(SLOW);
+  await check('start with an open daily run');
+  await page.locator('[data-region="kanto"]').click();
+  await page.locator('[role="alertdialog"]').waitFor(SLOW);
+  await check('question before the daily run is given up');
+  await page.locator('[role="alertdialog"] .ghost').click();
+  await card.locator('.btn-primary').click();
+  await page.locator('pv-safari-camp .end').click(SLOW);
+  await page.locator('[role="alertdialog"] .confirm').click(SLOW);
+  await page.locator('pv-safari-result .coins').waitFor(SLOW);
+  await check('result of the daily run');
+
+  const { banked } = (await stored(page, RUN_KEY)).state;
+  const due = 40 + 10 * [400, 650, 850].filter((min) => banked >= min).length;
+  const [record, coins] = [await stored(page, DAILY_KEY), await stored(page, COINS_KEY)];
+  expect(record.finished && record.result === banked, 'the day has not got its result');
+  expect(coins.total === due, `${banked} points paid ${coins.total} coins instead of ${due}`);
+  await page.locator('pv-safari-result [data-pad-back]').click();
+  await card.locator('.done').waitFor(SLOW);
+  await check('start with a finished daily run');
+  return { points: banked, coins: due };
 }

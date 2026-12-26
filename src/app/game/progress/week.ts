@@ -5,6 +5,16 @@ import { dailyKey } from '../daily/daily';
 import type { Activity } from './events';
 import { usedType, type DayStat, type Journal } from './journal';
 
+/**
+ * The activities that are tasks. A new activity does not become one by itself: that would shuffle
+ * the tasks of the week that is running.
+ */
+export const WEEK_ACTIVITIES = [
+  'daybook',
+  'contest',
+  'type-train',
+] as const satisfies readonly Activity[];
+
 export type WeekTaskId =
   | 'fight'
   | 'win'
@@ -14,7 +24,7 @@ export type WeekTaskId =
   | 'type'
   | 'daily'
   | 'catch'
-  | Activity;
+  | (typeof WEEK_ACTIVITIES)[number];
 
 export interface WeekTask {
   readonly id: WeekTaskId;

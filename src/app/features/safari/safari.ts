@@ -31,7 +31,7 @@ import { SAFARI_NAMES } from '../../game/modes/safari/names';
 import { atCamp, canCamp, odds } from '../../game/modes/safari/reduce';
 import { campCost } from '../../game/modes/safari/risk';
 import { stars } from '../../game/modes/safari/score';
-import type { RegionId, SafariAction, SafariState, Way } from '../../game/modes/safari/types';
+import type { SafariAction, SafariState, Way } from '../../game/modes/safari/types';
 // Only pure focus driving; the Adventure's panels stay out of this chunk.
 import { driveControls } from '../rpg/ui/pad-navigation';
 import { SafariCampComponent, type PlaceChoice } from './camp';
@@ -39,7 +39,7 @@ import { SafariResultComponent } from './result';
 import { SafariWords } from './safari-words';
 import { SafariService } from './safari.service';
 import { keepPlaces } from './scene';
-import { SafariStartComponent } from './start';
+import { SafariStartComponent, type Trip } from './start';
 import { SafariTrailComponent, type TrailPress } from './trail';
 
 type Screen = 'start' | 'loading' | 'offline' | 'gone' | 'camp' | 'trail' | 'result';
@@ -74,6 +74,16 @@ const REPLACE: ConfirmOptions = {
   title: 'Start a new expedition?',
   text: 'The open one ends without points. What is at camp stays yours.',
   confirm: 'New expedition',
+};
+const GIVE_UP: ConfirmOptions = {
+  title: "Give up today's run?",
+  text: "It earns no coins and you can't start it again.",
+  confirm: 'Give up',
+};
+const GIVE_UP_OLD: ConfirmOptions = {
+  title: 'Give up your older daily run?',
+  text: 'If you finish it first, you still get its coins.',
+  confirm: 'Give up',
 };
 
 /** What to ask before a run ends early: above all whether the backpack loses half. */
@@ -140,8 +150,8 @@ export class SafariComponent {
 
   protected readonly live = signal('');
   protected readonly locked = signal(false);
-  protected readonly packing = signal<RegionId | null>(null);
-  protected readonly lost = signal<RegionId | null>(null);
+  protected readonly packing = signal<Trip | null>(null);
+  protected readonly lost = signal<Trip | null>(null);
   protected readonly blocked = signal(false);
 
   protected readonly state = computed(() => this.frozen() ?? this.safari.state());
@@ -240,19 +250,20 @@ export class SafariComponent {
 
   /* ------------------------------------------------------------- the travel board */
 
-  protected async start(id: RegionId): Promise<void> {
+  protected async start(trip: Trip): Promise<void> {
     if (this.packing()) return;
-    if (this.safari.open() && !(await this.ask(REPLACE))) return;
+    if (this.safari.open() && !(await this.ask(this.replaceQuestion()))) return;
     this.lost.set(null);
     this.blocked.set(false);
-    this.packing.set(id);
-    const result = await this.safari.start(id);
+    this.packing.set(trip);
+    const result = await (trip === 'daily' ? this.safari.startDaily() : this.safari.start(trip));
     this.packing.set(null);
     if (result === 'offline') {
-      // The pressed tile shows it, so it is in sight.
-      this.lost.set(id);
+      // What was pressed shows it, so it is in sight.
+      this.lost.set(trip);
       const text = this.i18n.t('This region needs the internet once.');
-      this.say(`${this.words.region(id)}: ${text}`);
+      const region = trip === 'daily' ? this.safari.daily().region : trip;
+      this.say(`${this.words.region(region)}: ${text}`);
     }
     if (result === 'blocked') {
       this.blocked.set(true);
@@ -261,6 +272,12 @@ export class SafariComponent {
     if (result !== 'started') return;
     this.sfx.play('select');
     this.enter();
+  }
+
+  /** What is lost when the open run makes room for a new one. */
+  private replaceQuestion(): ConfirmOptions {
+    if (this.safari.overdue()) return GIVE_UP_OLD;
+    return this.safari.daily().state === 'running' ? GIVE_UP : REPLACE;
   }
 
   /** Not while a region is being packed: that start would soon replace the continued run. */
@@ -475,7 +492,20 @@ export class SafariComponent {
       state.banked,
       stars(state.banked),
     ]);
-    return last ? `${last} ${total}` : total;
+    const unpaid = this.safari.run()?.day && !state.banked;
+    const coins = unpaid ? this.i18n.t('No points, no coins this time.') : this.coins();
+    return [last, total, coins].filter(Boolean).join(' ');
+  }
+
+  /** The words of the payout line, for whoever hears the result. */
+  private coins(): string {
+    const { granted, due } = this.safari.payout() ?? { granted: 0, due: 0 };
+    return [
+      granted ? `${this.i18n.plural(granted, '+{0} coin', '+{0} coins')}.` : '',
+      granted < due ? this.i18n.t('Daily coin limit reached.') : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   private sentence(action: SafariAction, state: SafariState): string {

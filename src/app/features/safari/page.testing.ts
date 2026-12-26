@@ -5,10 +5,12 @@ import { vi } from 'vitest';
 import { SAFARI_LOADER } from '../../core/api/safari-data';
 import { TRAIT_INDEX_LOADER } from '../../core/api/trait-index';
 import { appStore } from '../../core/storage/envelope-store';
+import { SAFARI_DAILY_KEY, dailySeed } from '../../game/modes/safari/daily';
 import { SAFARI_RUN_KEY } from '../../game/modes/safari/meta';
 import { SHIPPED, TINY, TRAITS, freeSeed, meeting } from '../../game/modes/safari/safari.testing';
 import { reduce } from '../../game/modes/safari/reduce';
 import type { RegionId, SafariRegion, SafariState } from '../../game/modes/safari/types';
+import { EMPTY_DAILY_RUN, parseDailyRun, startDailyRun } from '../../game/run/daily-run';
 import { startSession } from '../../game/run/session';
 import { SafariComponent } from './safari';
 import { SafariService } from './safari.service';
@@ -32,11 +34,18 @@ export function loaders() {
 }
 
 /** Put a run into the save, as an earlier visit or another tab would have. */
-export const save = (state: SafariState, seed = 'safari:free:test'): void =>
+export const save = (state: SafariState, seed = 'safari:free:test', day?: string): void =>
   void appStore.write(
     SAFARI_RUN_KEY,
-    startSession('safari', seed, () => state),
+    startSession('safari', seed, () => state, { day }),
   );
+
+/** The same for the scored run of a day, which is booked too. */
+export function saveDaily(day: string, state: SafariState): void {
+  save(state, dailySeed(day), day);
+  const old = appStore.read(SAFARI_DAILY_KEY, EMPTY_DAILY_RUN, parseDailyRun);
+  appStore.write(SAFARI_DAILY_KEY, startDailyRun(old, day));
+}
 
 /** What the other tabs hear after {@link save}. */
 export const hear = (): void => appStore.handleStorageEvent({ key: `pv:${SAFARI_RUN_KEY}` });

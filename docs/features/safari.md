@@ -8,6 +8,9 @@ built.
 
 ## What it does
 
+- **Daily expedition.** One scored run a day, the same for everybody: the region follows from the date, always rank 1 without
+  equipment. Its card shows region, streak and the time left, then the result. It pays 40 coins and 10 more per star, within
+  the daily limit of all modes, which the result page names when it cuts something. Free expeditions pay nothing.
 - **Start.** Eight regions as tiles (Kanto to Galar; Paldea has no encounter data and is not shown), with a mark for those
   that open offline. An open expedition stands above them with `Resume`. Below: the rules in three lines and the record
   (stars, most points, expeditions).
@@ -18,24 +21,28 @@ built.
 - **Scare.** It empties the backpack, costs two more steps and leads back to camp.
 - **Result.** Points, up to three stars (400, 650, 850), best catch, what was lost and the catches by area, with a mark for
   those new in the Safari book.
-- **Play page.** A card under "All modes", and a row under "Continue" while an expedition is open.
+- **Play page.** A "Today" card for the daily run, a card under "All modes", and a row under "Continue" while an
+  expedition is open.
+- **Diary.** A finished expedition of any kind stands under "Today". It is no task of the week pass; the catches count there.
 
-Not built yet: the daily run with coins and the diary entry of a finished run (E2-4a); ranks, equipment, the page of the
-Safari book and achievements (E2-4b). The progress they need is saved already, so nothing earned now is lost.
+Not built yet: ranks, equipment, the page of the Safari book and achievements (E2-4b). The progress they
+need is saved already, so nothing earned now is lost.
 
 ## Files
 
-| Path | Responsibility |
-| ---- | -------------- |
-| `src/app/game/modes/safari/` | The rules without Angular: areas, encounters, risk, points, `reduce`, validation of a saved run, progress (`meta.ts`). |
-| `src/app/core/api/safari-data.ts` | Loads and checks one region; `isKept` asks whether it opens offline. |
-| `public/data/safari/*.json` | One file per region, built by `tools/gen-safari.mjs`. |
-| `src/app/features/safari/safari.ts` | Page: screens, focus, live region, questions, keys and gamepad. |
-| `src/app/features/safari/safari.service.ts` | Data, the shared course of a run (`core/modes/run-course.ts`), stars, book and collection. |
-| `src/app/features/safari/start.ts`, `camp.ts`, `trail.ts`, `result.ts` | One component per screen. |
-| `src/app/features/safari/safari-words.ts` | The sentences for the picture and the screen reader. |
-| `src/app/features/play/mode-cards.ts`, `mode-status.ts` | Card and "Continue" row on the Play page (`safariResume`). |
-| `tools/safari-states.mjs` | Plays a short expedition for the browser checks. |
+| Path                                                                   | Responsibility                                                                                                         |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `src/app/game/modes/safari/`                                           | The rules without Angular: areas, encounters, risk, points, `reduce`, validation of a saved run, progress (`meta.ts`). |
+| `src/app/core/api/safari-data.ts`                                      | Loads and checks one region; `isKept` asks whether it opens offline.                                                   |
+| `public/data/safari/*.json`                                            | One file per region, built by `tools/gen-safari.mjs`.                                                                  |
+| `src/app/features/safari/safari.ts`                                    | Page: screens, focus, live region, questions, keys and gamepad.                                                        |
+| `src/app/game/modes/safari/daily.ts`                                   | Seed of the day, and whether the daily run is open, running or done.                                                   |
+| `src/app/features/safari/safari.service.ts`                            | Data, the shared course of a run (`core/modes/run-course.ts`), stars, book, collection, daily run and coins.           |
+| `src/app/features/safari/daily.ts`                                     | The daily card on the start screen.                                                                                    |
+| `src/app/features/safari/start.ts`, `camp.ts`, `trail.ts`, `result.ts` | One component per screen.                                                                                              |
+| `src/app/features/safari/safari-words.ts`                              | The sentences for the picture and the screen reader.                                                                   |
+| `src/app/features/play/mode-cards.ts`, `mode-status.ts`                | "Today" card (`safariDaily`), card and "Continue" row (`safariResume`) on the Play page.                               |
+| `tools/safari-states.mjs`                                              | Plays a short expedition and the daily one for the browser checks.                                                     |
 
 ## How it works
 
@@ -45,6 +52,12 @@ Safari book and achievements (E2-4b). The progress they need is saved already, s
   camp stays in the collection and the book.
 - **Recorded once.** `modes:safari:meta` keeps the seed of the last recorded run, and a Web Lock keeps two tabs apart. Keys:
   [storage.md](../storage.md). Export, import, save capsules and reset include them like every `pv:` key.
+- **The daily run is paid first,** then come diary, stars and the mark. A tab that dies in between never pays twice. If the
+  browser refuses to save that the day is over, the run stays unrecorded and is tried again.
+- **The day is used once the run starts.** Given up for a free one, it keeps its safe points as the result of the day, without
+  coins; the page asks first. Left open over midnight, it can still be finished and paid until the next daily run starts.
+  A day that was booked but lost its run (closed between two writes) builds the same run again. The other
+  way round, a run whose day record is lost books its day again, so it is still paid and gives no second try.
 - **Catches** go to the living dex and to the week task "Catch Pokémon" as soon as they are safe.
 - **The Play page reads the save with `peekSafari`** and never loads region data or the page. Steps left and safe points are
   shown behind their words, so the line needs no plural forms.
@@ -64,10 +77,12 @@ Safari book and achievements (E2-4b). The progress they need is saved already, s
 
 - `src/app/game/modes/safari/*.spec.ts`: rules, saving and loading after every action; `sim.spec.ts` (in
   `npm run test:cost`) plays 2,000 runs per strategy.
-- `src/app/features/play/play.spec.ts`: the card and the "Continue" row.
+- `src/app/features/safari/daily.service.spec.ts`: coins, limit, midnight, giving up, crashes and refused saves of the daily
+  run; `daily.spec.ts`: its card, questions and result.
+- `src/app/features/play/play.spec.ts`: the cards and the "Continue" row.
 - `src/app/app.routes.spec.ts`, `src/app/core/pages/app-pages.spec.ts`: route, navigation, search words and German titles.
-- `tools/e2e-flows.mjs`: five steps, a throw, a camp, a reload and the end. `tools/e2e-axe.mjs` and `tools/i18n-scan.mjs` look
-  at every screen of the same walk, `tools/e2e-offline.mjs` opens the page without a network.
+- `tools/e2e-flows.mjs`: five steps, a throw, a camp, a reload and the end, then the daily run with its coins.
+  `tools/e2e-axe.mjs` and `tools/i18n-scan.mjs` look at every screen of the same walk, `tools/e2e-offline.mjs` opens the page without a network.
 
 Good to know when changing it:
 

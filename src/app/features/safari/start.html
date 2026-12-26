@@ -8,42 +8,47 @@
     </div>
   }
 
-  @if (safari.open(); as run) {
-    <section class="glass open">
-      <h2>{{ 'Your expedition in {0}' | t: [words.region(run.region)] }}</h2>
-      <p class="left">
-        <span
-          ><pv-safari-glyph name="steps" /> {{ 'Steps' | t }} <b>{{ run.steps }}</b></span
+  <div class="trips">
+    @if (open(); as run) {
+      <section class="glass open">
+        <h2>{{ 'Your expedition in {0}' | t: [words.region(run.region)] }}</h2>
+        <pv-safari-standing [state]="run" />
+        @if (safari.overdue()) {
+          <p class="overdue">
+            {{ 'From an earlier day. Finish it for its coins.' | t }}
+          </p>
+        }
+        <button
+          class="btn btn-primary"
+          type="button"
+          [disabled]="packing() !== null"
+          (click)="resume.emit()"
         >
-        <span
-          ><pv-safari-glyph name="ball" /> {{ 'Balls' | t }} <b>{{ run.balls }}</b></span
-        >
-        <span
-          ><pv-safari-glyph name="tent" /> {{ 'Safe' | t }} <b>{{ run.banked }}</b></span
-        >
-      </p>
-      <button
-        class="btn btn-primary"
-        type="button"
-        [disabled]="packing() !== null"
-        (click)="resume.emit()"
-      >
-        {{ 'Resume' | t }} <pv-icon name="arrow-right" />
-      </button>
-    </section>
-  } @else if (over(); as run) {
-    <section class="glass over">
-      <h2>{{ 'Your last expedition: {0}' | t: [run.region] }}</h2>
-      <p>
-        {{ run.last }}
-        <b>{{ run.points }}</b> {{ run.points | tn: 'point' : 'points' }} ·
-        {{ '{0} of 3 stars' | t: [run.stars] }}
-      </p>
-      <button class="btn" type="button" [disabled]="packing() !== null" (click)="resume.emit()">
-        {{ 'Show the result' | t }}
-      </button>
-    </section>
-  }
+          {{ 'Resume' | t }} <pv-icon name="arrow-right" />
+        </button>
+      </section>
+    } @else if (over(); as run) {
+      <section class="glass over">
+        <h2>{{ 'Your last expedition: {0}' | t: [run.region] }}</h2>
+        <p>
+          {{ run.last }}
+          <b>{{ run.points }}</b> {{ run.points | tn: 'point' : 'points' }} ·
+          {{ '{0} of 3 stars' | t: [run.stars] }}
+        </p>
+        <button class="btn" type="button" [disabled]="packing() !== null" (click)="resume.emit()">
+          {{ 'Show the result' | t }}
+        </button>
+      </section>
+    }
+
+    <pv-safari-daily
+      [packing]="packing() === 'daily'"
+      [waiting]="packing() !== null"
+      [lost]="lost() === 'daily'"
+      (go)="go.emit('daily')"
+      (resume)="resume.emit()"
+    />
+  </div>
 
   <section class="where" aria-labelledby="safari-where">
     <h2 id="safari-where" tabindex="-1">{{ 'Where to?' | t }}</h2>

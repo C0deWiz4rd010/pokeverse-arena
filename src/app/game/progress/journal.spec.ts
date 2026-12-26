@@ -180,6 +180,14 @@ describe('asJournal', () => {
     expect(asJournal({ since: DAY, days: [old] })!.days).toEqual([{ ...old, c: 0, acts: [] }]);
   });
 
+  it('takes a finished safari next to what an older diary holds', () => {
+    const old = { d: DAY, n: 1, w: 1, modes: ['quick'], c: 2, acts: ['daybook'] };
+    const j = asJournal({ since: DAY, days: [old] })!;
+    const next = addToJournal(j, { kind: 'activity', what: 'safari' }, DAY);
+    expect(dayStat(next, DAY)).toMatchObject({ n: 1, c: 2, acts: ['daybook', 'safari'] });
+    expect(reload(next)).toEqual(next);
+  });
+
   it('reads back catches and activities, without what it does not know', () => {
     const day = { d: DAY, c: 4, acts: ['contest', 'poker', 'contest', 7] };
     const j = asJournal({ days: [day, { d: '2026-12-22', c: -1, acts: 'x' }] })!;

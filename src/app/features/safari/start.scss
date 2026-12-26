@@ -17,6 +17,14 @@ h2 {
   font-size: var(--fs-lg);
 }
 
+/* The open run and the one of today, side by side where there is room. */
+.trips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+}
+
 .open {
   display: grid;
   gap: var(--space-2);
@@ -58,23 +66,9 @@ h2 {
   }
 }
 
-.left {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+.overdue {
   margin: 0;
-  color: var(--text-dim);
   font-size: var(--fs-sm);
-
-  span {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35em;
-  }
-  b {
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
-  }
 }
 
 .note {
@@ -265,8 +259,7 @@ h2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
   }
-  .open,
-  .over,
+  .trips,
   .where,
   .world,
   .board > .note {
@@ -289,9 +282,21 @@ h2 {
 
 @include short {
   .regions {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
   }
+  /* The day's run on the left, the regions right beside it. */
   .board {
+    grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
     width: 100%;
+  }
+  .board > * {
+    grid-column: 1 / -1;
+  }
+  .board > .trips,
+  .board > .where {
+    grid-column: auto;
+  }
+  .trips {
+    align-content: start;
   }
 }

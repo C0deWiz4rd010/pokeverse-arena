@@ -246,6 +246,14 @@ Header 64 + its margins 19 + page padding 10 + tab bar 74 leave **473 px**; the 
 - A run that ended before a reload shows as "Your last expedition" on the start screen. "New" marks are lost after a reload, they are not in the save.
 - The scare sentence stays short; the camp screen and "How it works" name the 2 lost steps and what bait costs.
 
+**Settled in E2-4a:**
+- **Order of paying:** guard, `finishDaily`, `award`, diary, then the mark `settled`. If the browser refuses to save the finished day, the run stays unrecorded and is paid later; if only the living dex is refused, the coins are paid and the mark waits.
+- **A run whose day record is lost or damaged books its day again** (`ModesStore.rebookDaily`), so it is paid and gives no second try. It never touches the same day or a later one. Poker and the Hatchery need the same call.
+- **A recorded run is over,** also when its slot still shows it from before the end.
+- A daily run given up keeps its safe points as the result of the day, without coins and without a diary entry. One left open over midnight can be finished and is paid until the next daily run starts.
+- 0 points say `No points, no coins this time.` → `Ohne Punkte gibt es diesmal keine Münzen.`
+- **Week pass:** its tasks come from `WEEK_ACTIVITIES` now, not from all activities, so new modes do not change the tasks of a week.
+
 ## 8. Data: `tools/gen-safari.mjs`
 - **Sources**, in this order as optional local paths (like `gen-trait-index.mjs`): `encounters`, `encounter_slots`, `encounter_methods`, `encounter_conditions`, `encounter_condition_values`, `encounter_condition_value_map`, `location_areas`, `location_area_prose`, `locations`, `location_names`, `regions`, `versions`, `version_groups`, `version_names`, `pokemon` (.csv). All 15 already lie in the scratchpad folder `csv`; **nothing further has to be downloaded.**
 - `writeData('safari/kanto.json', …)`: today `tools/lib/data.mjs` only creates `public/data/`; now it creates the folder of the target file. The other generators keep their output byte for byte.

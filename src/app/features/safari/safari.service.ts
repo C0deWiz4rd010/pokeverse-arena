@@ -10,10 +10,12 @@ import { CollectionService } from '../../core/collection/collection.service';
 import { ModesStore } from '../../core/modes/modes.store';
 import { createRunCourse, type Payout, type StartResult } from '../../core/modes/run-course';
 import { recordProgress } from '../../core/progress/record';
-import { SAFARI_REGIONS } from '../../game/modes/safari/areas';
+import { dailyKey } from '../../game/daily/daily';
+import { SAFARI_REGIONS, dailyRegion } from '../../game/modes/safari/areas';
+import { dailySeed, dailyStateOf, type SafariDailyState } from '../../game/modes/safari/daily';
 import { EMPTY_SAFARI_META, addToBook, applyRun, asSafariMeta } from '../../game/modes/safari/meta';
 import { areasOf, reduce, startSafari } from '../../game/modes/safari/reduce';
-import { bagValue } from '../../game/modes/safari/score';
+import { bagValue, dailyCoins } from '../../game/modes/safari/score';
 import { parseSafariState } from '../../game/modes/safari/state';
 import type {
   Catch,
@@ -23,6 +25,7 @@ import type {
   SafariRegion,
   SafariState,
 } from '../../game/modes/safari/types';
+import { dailyRunStreak, type DailyRunRecord } from '../../game/run/daily-run';
 import { startSession, type Session } from '../../game/run/session';
 
 /** 'offline' = the traits or the region of the run on screen cannot be had. */
@@ -41,6 +44,18 @@ export interface RunNews {
 /** The news belong to one run; another tab may put a different one on screen. */
 interface OwnNews extends RunNews {
   readonly seed: string;
+}
+
+/** The one scored run of today. */
+export interface SafariDaily {
+  readonly state: SafariDailyState;
+  readonly region: RegionId;
+  /** The run itself while the slot has it, open or over. */
+  readonly run: SafariState | null;
+  /** The result once it is done. */
+  readonly points: number;
+  /** Days in a row. */
+  readonly streak: number;
 }
 
 const NO_NEWS: RunNews = { found: new Set(), halved: null, record: false };
@@ -75,17 +90,24 @@ export class SafariService {
       reduce(state, action, seed, { region: this.regionOf(state), traits: this._traits() }),
     isOver: (state) => state.phase === 'end',
     settle: (run) => this.settle(run),
-    seal: (run) => void this.settle(run),
+    seal: (run) => this.seal(run),
     moved: (before, after) => this.moved(before, after),
-    reread: () => this._meta.set(this.readMeta()),
+    reread: () => {
+      this._meta.set(this.readMeta());
+      this.readDaily();
+    },
   });
 
+  readonly today = this.course.today;
   readonly run = this.course.run;
   readonly state = this.course.state;
   readonly notice = this.course.notice;
+  /** Coins of the daily run on screen; null for free runs and after a reload. */
+  readonly payout = this.course.payout;
 
   private readonly _meta = signal<SafariMeta>(this.readMeta());
   readonly meta = this._meta.asReadonly();
+  private readonly _daily = signal<DailyRunRecord>(this.store.daily('safari'));
   private readonly _news = signal<OwnNews | null>(null);
   /** Of the run on screen. */
   readonly news = computed<RunNews>(() => {
@@ -96,15 +118,39 @@ export class SafariService {
   /** Regions that open without internet. */
   readonly kept = this._kept.asReadonly();
 
-  /** The run that can be continued. */
+  /**
+   * The run that can be continued. One that is recorded already is over, even if the slot still has
+   * it from before its end because the browser refused that last save.
+   */
   readonly open = computed(() => {
-    const state = this.state();
-    return state && state.phase !== 'end' ? state : null;
+    const run = this.run();
+    if (!run || run.state.phase === 'end' || run.seed === this.meta().settled) return null;
+    return run.state;
   });
   /** The run that is over and still in the slot; its result can be looked at again. */
   readonly over = computed(() => {
     const state = this.state();
     return state?.phase === 'end' ? state : null;
+  });
+  /** Where today's scored run stands. */
+  readonly daily = computed<SafariDaily>(() => {
+    const today = this.today();
+    const record = this._daily();
+    const isOwn = this.run()?.day === today;
+    const open = isOwn ? this.open() : null;
+    return {
+      state: dailyStateOf(record, open && today, today),
+      region: dailyRegion(today),
+      run: open ?? (isOwn ? this.over() : null),
+      points: record.result,
+      streak: dailyRunStreak(record, today),
+    };
+  });
+  /** The open run is the daily one of an earlier day, and ending it still pays. */
+  readonly overdue = computed(() => {
+    const day = this.run()?.day;
+    const { key, finished } = this._daily();
+    return this.open() !== null && day === key && !finished && day !== this.today();
   });
   /** The region of the run on screen, once its file is there. */
   readonly region = computed(() => {
@@ -135,6 +181,8 @@ export class SafariService {
 
   /** Load (or retry) what the run on screen needs, and settle one left unsettled. */
   async load(): Promise<void> {
+    const run = this.course.stored();
+    if (run) this.mend(run);
     const id = this.run()?.state.region;
     await Promise.all([this.needTraits(), id && this.needRegion(id)]);
     await this.course.settleStored();
@@ -146,7 +194,7 @@ export class SafariService {
     this._kept.set(new Set(SAFARI_REGIONS.filter((_, i) => kept[i])));
   }
 
-  /** Read the saves again (another tab, coming back to the tab). */
+  /** Read the saves again (another tab, a new day, coming back to the tab). */
   refresh(): void {
     this.course.refresh();
   }
@@ -156,17 +204,47 @@ export class SafariService {
    * when that run has moved on since, or when a finished one cannot be recorded now.
    */
   async start(id: RegionId): Promise<StartResult> {
+    const region = await this.prepare(id);
+    if (typeof region === 'string') return region;
+    const seed = freeSeed();
+    return this.course.startFree(startSession('safari', seed, () => startSafari(seed, region)));
+  }
+
+  /**
+   * Today's one scored run, or the same run again when it is there already. Always on rank 1 and
+   * without equipment, so it is the same for everybody. Ask first, as for {@link start}.
+   */
+  async startDaily(): Promise<StartResult> {
+    const day = dailyKey();
+    const ready = await this.prepare(dailyRegion(day), day);
+    if (typeof ready === 'string') return ready;
+    const result = await this.course.startDaily(async (today) => {
+      // Midnight may have passed meanwhile, and with it the region.
+      const region = await this.needRegion(dailyRegion(today));
+      const seed = dailySeed(today);
+      return (
+        region && startSession('safari', seed, () => startSafari(seed, region), { day: today })
+      );
+    });
+    this.readDaily();
+    return result;
+  }
+
+  /** The region of a new run, or why none can start. A stored run of `day` is no obstacle. */
+  private async prepare(
+    id: RegionId,
+    day?: string,
+  ): Promise<SafariRegion | Exclude<StartResult, 'started'>> {
     // The course compares from its own start on, but the player was asked before the loading.
     const asked = this.run();
     const [traits, region] = await Promise.all([this.needTraits(), this.needRegion(id)]);
     if (!traits || !region) return 'offline';
     if (!(await this.isRecorded())) return 'blocked';
-    if (this.movedOn(asked)) {
+    if (this.movedOn(asked) && (!day || this.course.stored()?.day !== day)) {
       this.refresh();
       return 'blocked';
     }
-    const seed = freeSeed();
-    return this.course.startFree(startSession('safari', seed, () => startSafari(seed, region)));
+    return region;
   }
 
   /** Whether an open run is there now that is not the one of `asked`, or further. */
@@ -263,18 +341,61 @@ export class SafariService {
     this.change((meta) => addToBook(meta, catches, this.regionOf(state)));
   }
 
-  /** Record a run that is over or given up, once; free runs pay nothing. */
-  private settle({ seed, state }: Session<SafariState>): Payout | null {
-    const old = this.readMeta();
-    if (old.settled === seed) return null;
+  /** Record a run that is over, once. The daily one is paid first; free runs pay nothing. */
+  private settle(run: Session<SafariState>): Payout | null {
+    this.mend(run);
+    if (this.readMeta().settled === run.seed) return null;
+    const payout = run.day ? this.pay(run.day, run.state.banked) : null;
+    // A day the browser refused to save is tried again, so the run must not count as recorded.
+    const { key, finished } = this._daily();
+    const isPassed = !run.day || (key !== null && key > run.day);
+    if (isPassed || (key === run.day && finished)) this.record(run);
+    return payout;
+  }
+
+  /**
+   * Without the record of its day a run would earn nothing, and the day could be started twice. So
+   * a day whose record is gone is booked again, and closed if its run is recorded (and paid) already.
+   */
+  private mend({ seed, day, state }: Session<SafariState>): void {
+    if (!day) return;
+    this.store.rebookDaily('safari', day);
+    const { key, finished } = this.store.daily('safari');
+    if (key === day && !finished && this.readMeta().settled === seed) {
+      this.store.finishDaily('safari', state.banked, day);
+    }
+    this.readDaily();
+  }
+
+  /** Pay a day once: `finishDaily` is true only the first time, whatever happens to this tab then. */
+  private pay(day: string, points: number): Payout | null {
+    const due = dailyCoins(points);
+    const first = this.store.finishDaily('safari', points, day);
+    const payout = first ? { day, due, granted: this.store.award('safari', due) } : null;
+    this.readDaily();
+    return payout;
+  }
+
+  /** Record an open run that is given up. A daily one keeps its safe points, but earns nothing. */
+  private seal(run: Session<SafariState>): void {
+    this.mend(run);
+    if (this.readMeta().settled === run.seed) return;
+    if (run.day) this.store.finishDaily('safari', run.state.banked, run.day);
+    this.readDaily();
+    this.record(run);
+  }
+
+  /** What a run leaves behind, and the mark that ends all further tries. */
+  private record({ seed, state }: Session<SafariState>): void {
+    const { best } = this.readMeta();
     this.keep(seed, state, state.done);
-    // The mark would end all further tries, so it has to wait until the living dex is saved too.
-    if (state.done.some(({ id }) => !this.collection.isSaved(id))) return null;
+    // So the mark has to wait until the living dex is saved too.
+    if (state.done.some(({ id }) => !this.collection.isSaved(id))) return;
+    if (state.phase === 'end') recordProgress({ kind: 'activity', what: 'safari' });
     this.change((meta) => applyRun(meta, seed, state, this.regionOf(state)));
-    if (state.phase === 'end' && state.banked > old.best) {
+    if (state.phase === 'end' && state.banked > best) {
       this.tell(seed, () => ({ record: true }));
     }
-    return null;
   }
 
   /** Add to the news of the run with this `seed`; those of another run end with it. */
@@ -287,6 +408,10 @@ export class SafariService {
 
   private change(how: (old: SafariMeta) => SafariMeta): void {
     this._meta.set(this.store.updateMeta('safari', EMPTY_SAFARI_META, asSafariMeta, how));
+  }
+
+  private readDaily(): void {
+    this._daily.set(this.store.daily('safari'));
   }
 
   private readMeta(): SafariMeta {

@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.8.1 — 2026-12-26
+
+**Safari: the daily run with coins (E2-4a)**
+
+- **Safari of the day:** one expedition a day in a region that is the same for everybody. It pays 40 coins and 10 more for each star, within the shared limit of 150 a day. A card on the start page and one under "Today" show whether it is open, running or done, with your streak.
+- **Giving up is asked first:** it earns no coins, and there is no second try. A run left open over midnight can still be finished.
+- **Diary and shop** know the Safari: finished expeditions are counted, and "How do I get coins?" names it.
+- **Fixed for all daily modes to come:** a damaged day record no longer costs the coins of a run.
+
 ## v3.8.0 — 2026-12-25
 
 **Safari Expedition: a new mode (E2-3)**
