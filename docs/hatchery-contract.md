@@ -246,6 +246,23 @@ Only the lead edits routes, page registry, dictionaries, `profile.ts`, changelog
 - **Paying (E4-4a):** use `ModesStore.payDaily` and `sealDaily`, not `finishDaily` and `award`, and do not record a run whose payout is `unsaved`; see "Settled in E3-4a" in `poker-contract.md`.
 - `BREEDING_LOADER` takes the traits as its argument. If `breeding.json` and `traits.json` do not belong together, the data is refused: state `offline`.
 - Compared with the prototype and with a second set of rules written from this contract: no difference in 1,000,000 random pairs and 360,000 eggs.
+**Settled in E4-2a and E4-2b:**
+- **Signatures:** `nextOrder`, `drawVisitors`, `visitorReason` and `advance` take the seed, because the state has none. `cheapest` returns `{ weeks, steps }`; `fill` takes `data`. `draw` is split into `draw`, `visitors` and `start`; `prices`, `stable`, `now` and `tip` are extra files. `check` has one more reason, `broken`, for a malformed note.
+- **Loading (E4-3a):** after `parseHatcheryState`, and only if `fitsData`, call `restored(state, data)` once. It also searches again when a note is true but has lost plans. A sound save comes back as the same object. `reduce` itself only calls `proven`.
+- **Children in the replay of `check` have negative numbers.** With the next free number, an unborn child could stand in for a parent that was just sold.
+- **"None" always counts on the incubator**, also without the money for it, because a delivery or a sale can still bring it. So it stays "none" until an animal is bought. "Luck" can therefore mean: buy the incubator first.
+- **Equal stables get equal orders** whoever was bought first: the wished nature is picked from the stable sorted by number.
+- **`welcome` searches again after a new client came**, because handing over an animal can make room in a full stable. Empty client slots are tried again after a delivery, a purchase, the incubator and a dismissal.
+- **Heir:** `startHatchery` leaves out an heir whose line the data no longer have, and drops a lost move. The meta keeps it. Not possible in the daily run; pressing the same one again takes it back.
+- **Saves:** generations, chains and pairs are only accepted if they stay in range until the last week. Order numbers and missed orders stop at 999.
+- **Nest and items:** one item per animal, a second one puts the first away. Placing an animal that already sits elsewhere swaps the seats and ends its training. An animal in the nest cannot be trained.
+- **Ditto owned:** half of the second visitors have no sex, so that Ditto has partners.
+- **Tips** have two kinds the page needs words for: `clear` (empty these places, or a promise breaks) and `ready` (end the week). They count only while the big order is open.
+- **End:** a run that is given up counts for nothing except its longest chain. Orders still open at `finish` count as missed.
+- **Tests:** `sim.spec.ts` holds the promises, `worth.spec.ts` the bands of section 10 and the promises to the expert; both run in `test:sim`. The expert plays 500 seeds in 12 weeks, because 200 have an error of 3 points and the share (76.9 %) is close to the end of its band. `node tools/hatchery-sim.mjs --runs 2000` measures everything and takes about 3 minutes.
+- **Where a run is dull:** in the daily run the first delivery mostly comes in week 4, and in half of the runs the last week has nothing left but End week. No rule was changed for it.
+- **Time limit:** 20 s in CI hold for `sim.spec.ts`; `worth.spec.ts` may take 40 s, because fewer runs would make the bands guesswork.
+- **For E4-3a:** since the first delivery comes late in the daily run, the page must make the way there visible (what hatches next week, what an order still needs).
 ## 10. What the simulation must show
 Bots: **note** follows the note, delivers when nothing on the note is lost, uses a free nest only if `forecast` agrees. **Expert** also buys incubator, third place and Power Bracer. **Direct** sees only one step (a child without the tip); **direct+** also sends impossible clients away. **Random** places any fitting pair and picks 6 at random. Worst luck = the first egg of a pair always has the wrong sex. If a band breaks: first the stars, then the prices, then the length of `due`. Never the rules of 2.2, 2.3 and 2.8.
 

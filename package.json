@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.spec.json",
     "test:ci": "ng test --no-watch --coverage",
     "test:cost": "ng test --no-watch --include src/app/game/rift/cost.spec.ts && npm run test:sim",
-    "test:sim": "ng test --no-watch --include src/app/game/rift/gift-worth.spec.ts --include src/app/game/modes/safari/sim.spec.ts --include src/app/game/modes/poker/sim.spec.ts",
+    "test:sim": "ng test --no-watch --include src/app/game/rift/gift-worth.spec.ts --include src/app/game/modes/safari/sim.spec.ts --include src/app/game/modes/poker/sim.spec.ts --include src/app/game/modes/hatchery/sim.spec.ts --include src/app/game/modes/hatchery/worth.spec.ts",
     "verify": "node tools/verify.mjs",
     "postbuild": "node tools/postbuild.mjs",
     "i18n:check": "node tools/i18n-check.mjs",

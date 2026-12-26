@@ -50,6 +50,19 @@ export const wantedMoves = (orders: readonly Order[]): ReadonlySet<number> =>
 export const lastSexOf = (pairs: PairMemory, a: number, b: number): 'f' | 'm' | null =>
   pairs.find(([x, y]) => (x === a && y === b) || (x === b && y === a))?.[2] ?? null;
 
+/** The memory after another egg of these two. A sex nobody can know changes nothing. */
+export function withLastSex(
+  pairs: PairMemory,
+  line: Line,
+  [a, b]: readonly [a: number, b: number],
+  sex: Sex | null,
+): PairMemory {
+  // Only a line with both sexes has siblings that alternate.
+  if (certainSex(line, null) || !sex || sex === 'n') return pairs;
+  const others = pairs.filter(([x, y]) => !((x === a && y === b) || (x === b && y === a)));
+  return [...others, [a, b, sex]];
+}
+
 /** The sex of the next egg, or null when only the draw decides: siblings alternate. */
 export function certainSex(line: Line, last: 'f' | 'm' | null): Sex | null {
   if (line.rate < 0) return 'n';

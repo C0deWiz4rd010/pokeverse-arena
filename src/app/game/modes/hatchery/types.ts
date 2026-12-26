@@ -162,7 +162,8 @@ export type HatcheryAction =
   | { readonly t: 'deliver'; readonly no: number; readonly id: number }
   | { readonly t: 'buy'; readonly i: 0 | 1 }
   | { readonly t: 'upgrade'; readonly what: 'third' | 'incubator' | 'bracer' }
-  | { readonly t: 'judge' | 'sell' | 'heir'; readonly id: number }
+  | { readonly t: 'sell'; readonly id: number }
+  | { readonly t: 'judge' | 'heir'; readonly id: number }
   | { readonly t: 'forget'; readonly id: number; readonly move: number }
   | { readonly t: 'dismiss'; readonly no: number }
   | { readonly t: 'tip' | 'endWeek' | 'finish' | 'end' };

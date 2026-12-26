@@ -22,7 +22,7 @@ describe('the source of the Hatchery', () => {
     const files = fs
       .readdirSync(FOLDER)
       .filter((name) => name.endsWith('.ts') && !/\.(spec|testing)\.ts$/.test(name));
-    expect(files).toEqual(expect.arrayContaining(['compat.ts', 'inherit.ts', 'values.ts']));
+    expect(files).toEqual(expect.arrayContaining(['check.ts', 'inherit.ts', 'reduce.ts']));
     const found = files.flatMap((name) =>
       banned(fs.readFileSync(`${FOLDER}/${name}`, 'utf8')).map((word) => `${name}: ${word}`),
     );

@@ -85,8 +85,8 @@ heißt, steht dort in Abschnitt 9.
 | E3-4b | Sammelbuch, Einsatz-Stufen, Erfolge; danach Release auf `main` | offen |
 | E4-1a (v3.10.0) | `tools/gen-breeding.mjs`, `public/data/breeding.json` (Zucht- und Level-up-Attacken), Loader, Hinweis-Sätze | ✅ vor v3.9.0 |
 | E4-1b | Passen und Vererben mit Tabellen-Tests | ✅ vor v3.9.0 |
-| E4-2a | Aufträge, unabhängiger Prüfer und Lösbarkeitssuche | offen |
-| E4-2b | Ablauf der 12 Wochen, Zettel, Simulation: 200 Seeds nachweislich lösbar | offen |
+| E4-2a | Aufträge, unabhängiger Prüfer und Lösbarkeitssuche | ✅ nach v3.9.0 |
+| E4-2b | Ablauf der 12 Wochen, Zettel, Simulation: 200 Seeds nachweislich lösbar | ✅ nach v3.9.0 |
 | E4-3a | Seite: Stall, Nest, Aufträge, Wochenbericht; noch nicht verlinkt | offen |
 | E4-3b | Steckbrief, Ergebnis, Tastatur, Gamepad, Texte, Eintrag auf „Spielen“. **Ab hier öffentlich** | offen |
 | E4-4a | Tageslauf, Münzen, Tagebuch | offen |
