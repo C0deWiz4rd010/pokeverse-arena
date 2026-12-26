@@ -78,7 +78,9 @@ import { ModalDirective } from '../../core/ui/modal/modal';
       border-bottom: 1px solid var(--glass-border);
     }
     h2 {
+      min-width: 0;
       margin: 0;
+      overflow-wrap: anywhere;
       font-size: var(--fs-lg);
       line-height: 1.2;
     }

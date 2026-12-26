@@ -1,0 +1,85 @@
+<h3 id="hatchery-orders" tabindex="-1">{{ 'Orders' | t }}</h3>
+<p class="rule">{{ 'Clients want a Pokémon that has hatched here.' | t }}</p>
+
+@for (card of cards(); track card.no) {
+  <article
+    [class.big]="card.isBig"
+    [attr.data-order]="card.no"
+    [attr.aria-labelledby]="'order-' + card.no"
+    tabindex="-1"
+  >
+    <header>
+      <pv-face [look]="card.look" />
+      <div class="ask">
+        <h4 [id]="'order-' + card.no">
+          @if (card.isBig) {
+            <span class="tag"><pv-icon name="crown" /> {{ 'Big order' | t }}</span>
+          }
+          <span class="sr-only">{{ 'Wanted:' | t }} </span>{{ card.name }}
+        </h4>
+        @if (card.moves.length) {
+          <p class="moves">{{ 'with {0}' | t: [card.moves.join(' + ')] }}</p>
+        }
+        @if (card.must) {
+          <p class="moves">{{ card.must }}</p>
+        }
+        <p class="due">{{ card.due }} · {{ card.points }}</p>
+      </div>
+      <img [src]="card.sprite" alt="" width="64" height="64" draggable="false" />
+    </header>
+
+    @if (card.ready.length) {
+      <div class="ready">
+        @for (one of card.ready; track one.id) {
+          <button
+            type="button"
+            class="btn btn-primary"
+            [attr.data-deliver]="card.no"
+            (click)="act.emit({ t: 'deliver', no: card.no, id: one.id })"
+          >
+            <span
+              >{{ 'Deliver {0} · {1}' | t: [one.name, one.points]
+              }}<span class="sr-only"> {{ 'points' | t }}</span></span
+            >
+          </button>
+        }
+      </div>
+    } @else {
+      <p class="sure" [attr.data-sure]="card.sure">
+        <pv-icon [name]="icons[card.sure]" /> <span>{{ card.sureText }}</span>
+      </p>
+      @if (card.egg) {
+        <p class="sure egg">
+          <pv-icon name="egg" /> <span>{{ card.egg }}</span>
+        </p>
+      } @else {
+        <ul>
+          @for (need of card.needs; track $index) {
+            <li [attr.data-need]="need.state">
+              <pv-icon [name]="needIcons[need.state]" /> <span>{{ need.text }}</span>
+            </li>
+          }
+        </ul>
+        @if (card.why) {
+          <p class="wish">{{ card.why }}</p>
+        }
+      }
+    }
+    <p class="wish">{{ card.wish }}</p>
+    @if (card.canDismiss) {
+      <button
+        type="button"
+        class="btn away"
+        [attr.data-dismiss]="card.no"
+        [attr.aria-label]="'Send away: {0}' | t: [card.name]"
+        (click)="act.emit({ t: 'dismiss', no: card.no })"
+      >
+        {{ 'Send away' | t }}
+      </button>
+    }
+  </article>
+} @empty {
+  <p class="none">{{ 'No order is open right now.' | t }}</p>
+}
+
+<button type="button" class="btn give-up" (click)="giveUp.emit()">{{ 'Give up' | t }}</button>

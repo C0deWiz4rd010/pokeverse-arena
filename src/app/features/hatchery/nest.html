@@ -1,0 +1,85 @@
+<div class="nest" [class.rows]="rows()" [class.three]="state().owned.third">
+  <div class="places">
+    @for (place of places(); track place.key) {
+      <div class="place" [class.empty]="!place.animal">
+        <button
+          type="button"
+          class="who"
+          [attr.data-place]="place.at + 1"
+          [attr.aria-describedby]="place.pairs"
+          aria-haspopup="dialog"
+          (click)="choose.emit(place.at)"
+        >
+          <span class="sr-only">{{ 'Place {0}' | t: [place.at + 1] }}: </span>
+          @if (place.animal; as animal) {
+            <img [src]="place.sprite" alt="" width="48" height="48" draggable="false" />
+            <span class="sex" [class]="animal.sex"
+              ><b aria-hidden="true">{{ place.sign }}</b> {{ words.sex(animal.sex) }}</span
+            >
+            <strong>{{ place.name }}</strong>
+          } @else {
+            <span class="plus" aria-hidden="true">+</span>
+            <strong>{{ 'Choose' | t }}</strong>
+          }
+        </button>
+        @if (place.animal; as animal) {
+          <button
+            type="button"
+            class="item"
+            [class.held]="place.item"
+            [attr.data-item-of]="place.at + 1"
+            [attr.aria-pressed]="state().owned.bracer ? null : !!place.item"
+            [attr.aria-haspopup]="state().owned.bracer ? 'dialog' : null"
+            [attr.aria-label]="
+              '{0} for {1}' | t: [place.item ?? 'Everstone' | t, words.who(animal)]
+            "
+            (click)="hold.emit(animal.id)"
+          >
+            <pv-icon [name]="place.item ? 'check' : 'gem'" />
+            <span class="label">{{ place.item ?? 'Everstone' | t }}</span>
+          </button>
+        }
+      </div>
+    }
+  </div>
+
+  @for (pair of pairs(); track pair.at) {
+    <div class="pair" [attr.data-fit]="pair.state" [attr.data-but]="pair.but">
+      <p
+        [id]="'pair-' + pair.at"
+        class="why"
+        [class.sr-only]="rows() && pair.egg && !pair.but && pairs().length > 1"
+      >
+        <pv-icon
+          [name]="
+            pair.but
+              ? 'triangle-alert'
+              : pair.state === 'yes'
+                ? 'heart'
+                : pair.state === 'no'
+                  ? 'heart-crack'
+                  : 'info'
+          "
+        />
+        <span>{{ pair.text }}</span>
+      </p>
+      @if (rows() && pairs().length > 1 && pair.but ? null : pair.egg; as egg) {
+        <p class="egg">
+          <pv-hatchery-egg [dex]="egg.dex" [near]="egg.near" />
+          <span>
+            <span class="sr-only">{{ 'Their egg:' | t }} </span><strong>{{ egg.name }}</strong>
+            @for (word of egg.words; track $index) {
+              · {{ word }}
+            }
+            @if (egg.rest) {
+              · +{{ egg.rest }}
+            }
+            @if (egg.order) {
+              <b class="ordered"><pv-icon name="star" /> {{ 'That is ordered!' | t }}</b>
+            }
+          </span>
+        </p>
+      }
+    </div>
+  }
+</div>

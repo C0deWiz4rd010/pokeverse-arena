@@ -1,0 +1,117 @@
+<div class="start">
+  @if (blocked()) {
+    <div class="glass note" role="alert">
+      <p tabindex="-1">{{ "Your run is open in another tab or your browser can't save." | t }}</p>
+      <button class="btn" type="button" (click)="reload.emit()">{{ 'Reload' | t }}</button>
+    </div>
+  }
+  @if (offline()) {
+    <p class="glass note" role="alert">
+      <span
+        ><pv-icon name="triangle-alert" /> {{ 'The Hatchery needs the internet once.' | t }}</span
+      >
+    </p>
+  }
+
+  <section class="glass play" aria-labelledby="hatchery-start">
+    <div class="art" aria-hidden="true">
+      <img [src]="art[0]" alt="" width="96" height="96" />
+      <pv-hatchery-egg [dex]="MOTHER" />
+      <img class="flip" [src]="art[1]" alt="" width="96" height="96" />
+    </div>
+    <h2 id="hatchery-start" tabindex="-1">
+      {{ (open() ? 'Your open run' : 'Twelve weeks in the Hatchery') | t }}
+    </h2>
+    @if (open(); as where) {
+      <p>{{ where }}</p>
+      <div class="buttons">
+        <button type="button" class="btn btn-primary" data-resume (click)="resume.emit()">
+          {{ 'Resume' | t }}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          data-new
+          [attr.aria-disabled]="busy() ? true : null"
+          (click)="go.emit()"
+        >
+          {{ (busy() ? 'Loading…' : 'New run') | t }}
+        </button>
+      </div>
+    } @else {
+      <p>
+        {{
+          'Choose six Pokémon, find pairs that fit, and hatch exactly the Pokémon your clients dream of.'
+            | t
+        }}
+      </p>
+      <div class="buttons">
+        <button
+          type="button"
+          class="btn btn-primary"
+          data-new
+          [attr.aria-disabled]="busy() ? true : null"
+          (click)="go.emit()"
+        >
+          {{ (busy() ? 'Loading…' : 'New run') | t }}
+        </button>
+      </div>
+    }
+    @if (last(); as run) {
+      <button type="button" class="btn last" (click)="look.emit()">
+        {{ 'Your last run' | t }}: {{ '{0} points' | t: [run.points] }}
+      </button>
+    }
+    @if (meta().runs) {
+      <p class="record">
+        <pv-icon name="trophy" /> {{ 'Your best run: {0} points' | t: [meta().best] }}
+      </p>
+    }
+  </section>
+
+  <section class="glass how" aria-labelledby="hatchery-how">
+    <h2 id="hatchery-how">{{ 'How it works' | t }}</h2>
+    <ol>
+      <li>
+        <span class="pic" aria-hidden="true"
+          ><img [src]="art[0]" alt="" width="48" height="48" /><pv-icon name="heart" /><img
+            class="flip"
+            [src]="art[1]"
+            alt=""
+            width="48"
+            height="48"
+        /></span>
+        <p>
+          {{
+            'Put two Pokémon into the nest that fit: one female, one male, and the same egg group. Ditto fits everybody.'
+              | t
+          }}
+        </p>
+      </li>
+      <li>
+        <span class="pic" aria-hidden="true"><pv-hatchery-egg [dex]="MOTHER" /></span>
+        <p>{{ 'End the week, and they lay an egg. The child is always like its mother.' | t }}</p>
+      </li>
+      <li>
+        <span class="pic" aria-hidden="true"><pv-icon name="target" /></span>
+        <p>
+          {{
+            'Both parents can pass on special moves. A Pokémon can also learn some of them in training.'
+              | t
+          }}
+        </p>
+      </li>
+      <li>
+        <span class="pic" aria-hidden="true"
+          ><img [src]="art[2]" alt="" width="48" height="48" /><pv-icon name="clipboard-list"
+        /></span>
+        <p>
+          {{
+            'Deliver children to your clients. If you are stuck, the tip shows the next step.' | t
+          }}
+        </p>
+      </li>
+    </ol>
+    <p class="record">{{ 'Our rules are simpler than in the games.' | t }}</p>
+  </section>
+</div>

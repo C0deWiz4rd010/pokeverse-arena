@@ -16,7 +16,7 @@ export type Tip =
       readonly father: number;
       /** Line of the child. */
       readonly dex: number;
-      /** The move it brings into the family; null when the child itself is ordered. */
+      /** The move it brings into the family; null when the child itself is ordered or bred only for the nature. */
       readonly move: number | null;
       /** Who should hold the Everstone for it; null = it does not matter. */
       readonly holder: number | null;

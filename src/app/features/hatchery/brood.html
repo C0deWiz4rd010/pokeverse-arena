@@ -1,0 +1,54 @@
+<section aria-labelledby="hatchery-training">
+  <h3 id="hatchery-training">{{ 'Training this week' | t }}</h3>
+  <div class="lesson">
+    <button type="button" class="btn" data-train aria-haspopup="dialog" (click)="train.emit()">
+      @if (lesson(); as own) {
+        <img [src]="own.sprite" alt="" width="40" height="40" draggable="false" />
+        <span>{{ own.text }}</span>
+      } @else {
+        <pv-icon name="target" />
+        <span>{{ 'Nobody is learning. Choose who learns a move.' | t }}</span>
+      }
+    </button>
+    @if (lesson()) {
+      <button
+        type="button"
+        class="btn stop"
+        [attr.aria-label]="'Stop the training' | t"
+        (click)="rest.emit()"
+      >
+        <pv-icon name="x" />
+      </button>
+    }
+  </div>
+</section>
+
+<section aria-labelledby="hatchery-eggs">
+  <h3 id="hatchery-eggs" tabindex="-1">{{ 'Eggs' | t }}</h3>
+  <ul>
+    @for (egg of eggs(); track egg.id) {
+      <li [class.near]="egg.left <= 1">
+        <pv-hatchery-egg [dex]="egg.dex" [near]="egg.left <= 1" />
+        <span class="facts">
+          <span
+            ><strong>{{ egg.name }}</strong>
+            @if (egg.isOrdered) {
+              <b class="ordered"><pv-icon name="star" /> {{ 'That is ordered!' | t }}</b>
+            }
+          </span>
+          @if (egg.moves) {
+            <span class="moves">{{ egg.moves }}</span>
+          }
+          <span class="when">{{ egg.when }}</span>
+        </span>
+        <span class="dots" aria-hidden="true">
+          @for (dot of egg.dots; track dot) {
+            <i></i>
+          }
+        </span>
+      </li>
+    } @empty {
+      <li class="none">{{ 'No eggs yet. A pair in the nest lays one when the week ends.' | t }}</li>
+    }
+  </ul>
+</section>

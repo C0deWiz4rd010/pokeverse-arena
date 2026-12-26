@@ -1,0 +1,316 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+.nest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+p {
+  margin: 0;
+}
+
+/* Two cards beside each other, 150 high on a phone (section 7 of the contract). */
+.places {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-2);
+}
+
+.place {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 9.375rem;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background:
+    radial-gradient(
+      ellipse at 50% 72%,
+      color-mix(in srgb, var(--accent-3) 26%, transparent),
+      transparent 62%
+    ),
+    var(--surface-solid);
+}
+
+/* Straw is all there is so far. */
+.empty {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--accent-3) 60%, transparent);
+}
+
+button {
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+}
+button:focus-visible {
+  outline-offset: -3px;
+}
+
+.who {
+  display: grid;
+  grid-template: 'pic sex' auto 'name name' auto / auto auto;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  gap: 0 var(--space-2);
+  min-height: var(--tap);
+  padding: 0.35rem var(--space-2) 0.15rem;
+
+  img {
+    grid-area: pic;
+    width: 48px;
+    height: 48px;
+    image-rendering: pixelated;
+  }
+  strong {
+    grid-area: name;
+    overflow: hidden;
+    font-size: var(--fs-md);
+    line-height: 1.25;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.sex {
+  grid-area: sex;
+  font-size: var(--fs-xs);
+  text-align: left;
+
+  b {
+    font-size: 1.3em;
+  }
+}
+.f b {
+  color: #ff9fd0;
+}
+.m b {
+  color: #8fc1ff;
+}
+
+.plus {
+  grid-area: pic / pic / sex / sex;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 2px dashed currentColor;
+  border-radius: 50%;
+  color: var(--accent-3);
+  font-size: 1.6rem;
+  line-height: 1;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: var(--tap);
+  padding: 0 var(--space-1);
+  border-top: 1px solid var(--glass-border);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+
+  pv-icon {
+    flex: none;
+  }
+}
+/* A tick, a filled strip and bold: not only a colour. */
+.held {
+  background: color-mix(in srgb, var(--accent-3) 22%, transparent);
+  color: var(--accent-3);
+  font-weight: 700;
+}
+
+/* ---- whether they fit, and their egg ---- */
+
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-2);
+  /* Nothing below jumps when the egg comes and goes. */
+  min-height: 5rem;
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+}
+
+.why,
+.egg {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.25rem;
+}
+
+.why pv-icon {
+  font-size: 1.15rem;
+}
+[data-fit='yes'] .why pv-icon {
+  color: #ff8fb8;
+}
+[data-but] .why {
+  color: var(--accent-3);
+  font-weight: 600;
+}
+[data-but] .why pv-icon {
+  color: inherit;
+}
+[data-fit='no'] .why {
+  color: #ffb3bd;
+}
+[data-fit='open'] .why {
+  color: var(--accent-3);
+  font-weight: 600;
+}
+
+.egg {
+  --egg: 1.7rem;
+
+  strong {
+    font-size: var(--fs-sm);
+  }
+}
+.ordered {
+  color: var(--accent-3);
+  white-space: nowrap;
+
+  pv-icon {
+    vertical-align: -0.12em;
+  }
+}
+
+/* ---- rows: three places, or a phone held sideways ---- */
+
+.rows {
+  gap: var(--space-1);
+
+  .places {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .place {
+    grid-template-columns: minmax(0, 1fr) var(--tap);
+    grid-template-rows: auto;
+    min-height: 3.25rem;
+    border-radius: 0;
+  }
+  .place + .place {
+    border-top: 0;
+  }
+  .place:first-child {
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  }
+  .place:last-child {
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  }
+  .who {
+    grid-template: 'pic name' auto 'pic sex' auto / 40px minmax(0, 1fr);
+    justify-content: stretch;
+    padding-block: 0.2rem;
+
+    img {
+      width: 40px;
+      height: 40px;
+    }
+    strong {
+      line-height: 1.15;
+      text-align: left;
+    }
+  }
+  .empty .who strong {
+    grid-row: 1 / -1;
+  }
+  .sex {
+    line-height: 1.1;
+  }
+  .plus {
+    grid-area: pic;
+    width: 2.25rem;
+    height: 2.25rem;
+    font-size: 1.3rem;
+  }
+  .item {
+    border-top: 0;
+    border-left: 1px solid var(--glass-border);
+    font-size: 1.2rem;
+  }
+  .label {
+    display: none;
+  }
+}
+
+/* One line and a half for each pair: a fit is told by the heart and the egg. */
+.three .pair {
+  min-height: 2.25rem;
+}
+
+@include up(md) {
+  .place {
+    min-height: 11rem;
+  }
+  .who img {
+    width: 80px;
+    height: 80px;
+  }
+  .rows .who img {
+    width: 48px;
+    height: 48px;
+  }
+  .rows .who {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+  .rows .place {
+    min-height: 3.75rem;
+  }
+  .pair {
+    font-size: var(--fs-sm);
+  }
+}
+
+/* What gets the focus is never hidden behind the tabs or the bar. */
+button {
+  scroll-margin-block: var(--clear-top, 0) var(--clear, 0);
+}
+
+@include short {
+  .rows .place {
+    min-height: 3rem;
+  }
+  .rows .who {
+    grid-template-columns: 40px minmax(0, 1fr);
+    padding-block: 0.1rem;
+  }
+  .rows .who img {
+    width: 40px;
+    height: 40px;
+  }
+  .pair {
+    gap: 0;
+    font-size: var(--fs-xs);
+  }
+}
+
+/* Letters twice as big: the names need the whole width. */
+@container (max-width: 16rem) {
+  .rows .who {
+    grid-template: 'pic' auto 'name' auto 'sex' auto / minmax(0, 1fr);
+  }
+  .who strong {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}

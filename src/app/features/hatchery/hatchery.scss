@@ -1,0 +1,369 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+  width: min(73rem, 100%);
+  margin-inline: auto;
+}
+
+.notice {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  width: min(34rem, 100%);
+  margin-inline: auto;
+  padding: var(--space-5) var(--space-3);
+  text-align: center;
+
+  p {
+    margin: 0;
+  }
+  .btn {
+    min-height: var(--tap);
+  }
+}
+
+/* ---- the week: one column on a phone, and only the middle of it moves ---- */
+
+/* How wide a letter of the player is decides below, not only the screen. */
+.frame {
+  container: week / inline-size;
+}
+
+.run {
+  --clear-top: calc(var(--header-h) + 3.5rem);
+  --clear: calc(var(--bottom-offset) + 8rem);
+  display: grid;
+  grid-template: 'values' auto 'tabs' auto 'left' auto 'panel' auto 'bar' auto / minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.values {
+  display: flex;
+  grid-area: values;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+  min-height: 1.5rem;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.money {
+  color: var(--accent-3);
+}
+
+.tabs {
+  position: sticky;
+  top: var(--header-h);
+  z-index: var(--z-sticky);
+  display: grid;
+  grid-area: tabs;
+  /* Three beside each other, unless the letters are so big that a word would be cut. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5rem), 1fr));
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-width: 0;
+    min-height: var(--tap);
+    padding: 0 var(--space-1);
+    border: 1px solid var(--glass-border);
+    border-bottom-width: 3px;
+    background: none;
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+  }
+  button:first-child {
+    border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  }
+  button:last-child {
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  }
+  [aria-selected='true'] {
+    border-bottom-color: var(--accent-3);
+    background: color-mix(in srgb, var(--accent-3) 14%, transparent);
+    color: var(--text);
+  }
+  button:focus-visible {
+    outline-offset: -3px;
+  }
+}
+.count {
+  display: grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding-inline: 0.25rem;
+  border-radius: 999px;
+  background: var(--accent-3);
+  color: var(--on-accent);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+}
+
+.left {
+  display: grid;
+  grid-area: left;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.panel {
+  display: grid;
+  grid-area: panel;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Always in reach: the answer to the last press, the tip, and the end of the week. */
+.bar {
+  position: sticky;
+  bottom: var(--bottom-offset);
+  z-index: var(--z-sticky);
+  display: grid;
+  grid-area: bar;
+  grid-template-columns: minmax(6.25rem, 1fr) minmax(0, 2fr);
+  gap: var(--space-1) var(--space-2);
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--surface-solid);
+  box-shadow: 0 -8px 18px rgba(5, 6, 15, 0.45);
+
+  .btn {
+    min-width: 0;
+    min-height: var(--tap);
+    padding: 0.2rem var(--space-2);
+  }
+}
+.week {
+  flex-direction: column;
+  gap: 0;
+
+  small {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.said {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border-left: 3px solid var(--success);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+
+  pv-icon {
+    margin-top: 0.15em;
+  }
+  &[data-kind='refused'] {
+    border-color: var(--danger);
+  }
+  &[data-kind='tip'] {
+    border-color: var(--accent-3);
+
+    pv-icon {
+      color: var(--accent-3);
+    }
+  }
+}
+
+/* ---- the nest on the left, the tabs on the right ---- */
+
+.wide {
+  grid-template:
+    'values values' auto
+    'left tabs' auto
+    'left panel' 1fr
+    'bar bar' auto / minmax(18rem, 24rem) minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+
+  .left {
+    position: sticky;
+    top: calc(var(--header-h) + var(--space-2));
+    align-self: start;
+  }
+  .panel {
+    min-height: 24rem;
+  }
+}
+
+@include up(md) {
+  .values {
+    justify-content: flex-start;
+    gap: var(--space-5);
+    font-size: var(--fs-lg);
+  }
+  .bar {
+    grid-template-columns: minmax(0, 1fr) 10rem 16rem;
+
+    .said {
+      grid-column: 1;
+      align-self: center;
+    }
+    [data-tip] {
+      grid-column: 2;
+    }
+    .week {
+      grid-column: 3;
+    }
+  }
+}
+
+/* ---- a phone held sideways: the page stands still, and each side moves alone ---- */
+
+@include short {
+  .run {
+    --clear-top: 0.25rem;
+    --clear: 0.25rem;
+    /* What the header of the app really takes, with its margins. */
+    height: calc(var(--dvh) * 100 - 5.5rem - var(--bottom-offset));
+    min-height: 10.75rem;
+    grid-template: 'values' auto 'panel' minmax(0, 1fr) 'bar' auto / minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+  /* The nest has the whole height for itself, the bar stands on the right only. */
+  .wide {
+    grid-template:
+      'values tabs' 1.5rem
+      'left tabs' 1rem
+      'left panel' minmax(0, 1fr)
+      'left bar' auto / minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+  }
+  .values {
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: var(--fs-xs);
+  }
+  .tabs {
+    position: static;
+  }
+  .run :is(.left, .panel) {
+    position: static;
+    align-self: stretch;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .bar {
+    position: relative;
+    bottom: auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    margin: 0;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+
+    /* Over the list, which can be moved, and not in the way of the buttons. */
+    .said {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + var(--space-1));
+      left: 0;
+      max-height: 7rem;
+      overflow-y: auto;
+      background: var(--surface-solid);
+      box-shadow: 0 0 0 1px var(--glass-border);
+      font-size: var(--fs-xs);
+    }
+    [data-tip] {
+      grid-column: 1;
+    }
+    .week {
+      grid-column: 2;
+    }
+  }
+}
+
+/* ---- letters twice as big: nothing beside each other, and little that stands still ---- */
+
+@container week (max-width: 30rem) {
+  .wide {
+    height: auto;
+    grid-template: 'values' auto 'left' auto 'tabs' auto 'panel' auto 'bar' auto / minmax(0, 1fr);
+
+    .panel {
+      min-height: 0;
+    }
+  }
+  .run.wide :is(.left, .panel) {
+    position: static;
+    overflow: visible;
+  }
+  .wide .bar {
+    grid-template-columns: minmax(min-content, auto) minmax(0, 1fr);
+
+    .said {
+      grid-column: 1 / -1;
+    }
+    [data-tip] {
+      grid-column: 1;
+    }
+    .week {
+      grid-column: 2;
+    }
+  }
+}
+
+@container week (max-width: 16rem) {
+  .tabs {
+    position: static;
+
+    button {
+      border-radius: 0;
+    }
+  }
+  .bar {
+    grid-template-columns: minmax(0, 1fr);
+
+    /* A long tip can be moved here; in full it would cover the page. */
+    .said {
+      max-height: 3.5rem;
+      overflow-y: auto;
+    }
+  }
+  .week {
+    white-space: normal;
+
+    small {
+      white-space: normal;
+    }
+  }
+}
+
+@include short {
+  @container week (max-width: 30rem) {
+    .run {
+      height: auto;
+      grid-template: 'values' auto 'left' auto 'tabs' auto 'panel' auto 'bar' auto / minmax(0, 1fr);
+    }
+    .run .bar .said {
+      position: static;
+      grid-column: 1 / -1;
+      max-height: none;
+    }
+  }
+}

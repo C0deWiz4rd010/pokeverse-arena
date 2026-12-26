@@ -37,6 +37,7 @@ describe('route table', () => {
       'safari',
       'rift',
       'poker',
+      'hatchery',
       '**',
     ]);
   });
@@ -69,7 +70,7 @@ describe('route table', () => {
 
   it('hides only the unfinished pages from the menus', () => {
     const unlisted = routes.filter((r) => r.data?.['unlisted']).map((r) => r.path);
-    expect(unlisted).toEqual(['rift']);
+    expect(unlisted).toEqual(['rift', 'hatchery']);
   });
 
   it('shows a not-found page for unknown URLs instead of redirecting home', () => {

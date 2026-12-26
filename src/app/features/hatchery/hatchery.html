@@ -1,0 +1,232 @@
+<div class="hatchery">
+  <pv-page-header
+    icon="egg"
+    [class.sr-only]="screen() === 'run' || screen() === 'pick'"
+    [title]="'Hatchery' | t"
+    [subtitle]="'Hatch the Pokémon your clients dream of.' | t"
+  />
+  <!-- Beside the dialogs and never inert: their buttons are answered here too. -->
+  <p class="sr-only" aria-live="polite" data-keep-live>{{ live() }}</p>
+
+  @switch (screen()) {
+    @case ('start') {
+      <pv-hatchery-start
+        [busy]="starting()"
+        [offline]="offline()"
+        [blocked]="blocked()"
+        (go)="ask()"
+        (resume)="resume()"
+        (look)="enter()"
+        (reload)="reload()"
+      />
+    }
+    @case ('loading') {
+      <pv-spinner label="Opening the Hatchery…" />
+    }
+    @case ('pick') {
+      <pv-hatchery-pick
+        [state]="state()!"
+        [busy]="busy()"
+        [news]="message()?.kind === 'done' ? message()!.text : ''"
+        (go)="act({ t: 'pick', ids: $event })"
+        (refused)="refuse($event)"
+      />
+    }
+    @case ('run') {
+      <div class="frame">
+        <section class="run" [class.wide]="wide() && !isClosing()" [class.closing]="isClosing()">
+          <h2 id="hatchery-week" class="values" tabindex="-1">
+            <span>{{ words.week(state()!) }}</span>
+            <span class="money">{{ '{0} Taler' | t: [state()!.money] }}</span>
+            <span>{{ '{0} points' | t: [state()!.points] }}</span>
+          </h2>
+
+          @if (!isClosing()) {
+            <div class="tabs" role="tablist" [attr.aria-label]="'Hatchery' | t">
+              @for (one of tabs(); track one.id) {
+                <button
+                  type="button"
+                  role="tab"
+                  [id]="'tab-' + one.id"
+                  [attr.aria-selected]="one.id === shown()"
+                  aria-controls="hatchery-panel"
+                  [tabindex]="one.id === shown() ? 0 : -1"
+                  (click)="show(one.id)"
+                  (keydown)="onTabKey($event)"
+                >
+                  {{ one.name | t }}
+                  @if (one.count) {
+                    <span class="count" aria-hidden="true">{{ one.count }}</span>
+                    <span class="sr-only">{{
+                      (one.id === 'orders' ? '{0} ready' : '{0} new') | t: [one.count]
+                    }}</span>
+                  }
+                </button>
+              }
+            </div>
+            @if (wide() || shown() === 'nest') {
+              <div class="left" role="group" [attr.aria-label]="'Nest' | t">
+                @if (!short()) {
+                  <pv-hatchery-order-strip [state]="state()!" (open)="openOrders()" />
+                }
+                <pv-hatchery-nest
+                  [state]="state()!"
+                  (choose)="unfold({ t: 'place', at: $event })"
+                  (hold)="hold($event)"
+                />
+              </div>
+            }
+          }
+
+          <div
+            id="hatchery-panel"
+            class="panel"
+            [attr.role]="isClosing() ? null : 'tabpanel'"
+            [attr.aria-labelledby]="isClosing() ? null : 'tab-' + shown()"
+          >
+            @switch (shown()) {
+              @case ('nest') {
+                @if (short()) {
+                  <pv-hatchery-order-strip [state]="state()!" (open)="openOrders()" />
+                }
+                <pv-hatchery-brood
+                  [state]="state()!"
+                  (train)="unfold({ t: 'train', id: null })"
+                  (rest)="act({ t: 'train', id: null, move: 0 })"
+                />
+              }
+              @case ('stable') {
+                <pv-hatchery-stable
+                  [state]="state()!"
+                  (open)="unfold({ t: 'animal', id: $event })"
+                />
+                <pv-hatchery-market
+                  [state]="state()!"
+                  (act)="act($event)"
+                  (refused)="refuse($event)"
+                />
+              }
+              @case ('orders') {
+                <pv-hatchery-orders [state]="state()!" (act)="act($event)" (giveUp)="giveUp()" />
+              }
+            }
+          </div>
+
+          <div class="bar" [attr.aria-busy]="busy()">
+            @if (message(); as own) {
+              <p class="said" [attr.data-kind]="own.kind">
+                <pv-icon
+                  [name]="
+                    own.kind === 'tip' ? 'wand-sparkles' : own.kind === 'done' ? 'check' : 'info'
+                  "
+                />
+                <span>{{ own.text }}</span>
+              </p>
+            }
+            <button
+              type="button"
+              class="btn"
+              [class.btn-primary]="canFollow()"
+              data-tip
+              (click)="tip()"
+            >
+              <pv-icon [name]="canFollow() ? 'check' : 'wand-sparkles'" />
+              {{ (canFollow() ? 'Do it' : 'Tip') | t }}
+            </button>
+            <button
+              type="button"
+              class="btn week"
+              [class.btn-primary]="!canFollow() && !(isClosing() && readyCount())"
+              data-week
+              (click)="endWeek()"
+            >
+              <span>{{
+                (busy() ? 'One moment…' : isClosing() ? 'Finish the run' : 'End week') | t
+              }}</span>
+              @if (ahead() && !busy()) {
+                <small>{{ ahead() }}</small>
+              }
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+    @case ('result') {
+      <pv-hatchery-end [state]="state()!" (again)="ask()" (back)="home()" />
+    }
+    @case ('gone') {
+      <div class="glass notice" role="alert">
+        <p tabindex="-1">
+          {{ 'A Pokémon of this run is not in the game any more. The run can only be ended.' | t }}
+        </p>
+        <button class="btn btn-primary" type="button" (click)="act({ t: 'end' })">
+          {{ 'End the run' | t }}
+        </button>
+        <button class="btn" type="button" (click)="home()">{{ 'Back' | t }}</button>
+      </div>
+    }
+    @default {
+      <div class="glass notice" role="alert">
+        <p tabindex="-1">{{ 'The Hatchery needs the internet once.' | t }}</p>
+        <button class="btn btn-primary" type="button" (click)="retry()">
+          {{ 'Try again' | t }}
+        </button>
+        <button class="btn" type="button" (click)="home()">{{ 'Back' | t }}</button>
+      </div>
+    }
+  }
+
+  @if (dialog(); as open) {
+    @switch (open.t) {
+      @case ('replace') {
+        <pv-hatchery-replace
+          [week]="state()?.week ?? 1"
+          (resume)="resume()"
+          (replace)="start()"
+          (closed)="close()"
+        />
+      }
+      @case ('place') {
+        <pv-hatchery-place-sheet
+          [state]="state()!"
+          [at]="open.at"
+          (chosen)="place(open.at, $event)"
+          (turned)="pause()"
+          (closed)="close()"
+        />
+      }
+      @case ('animal') {
+        @if (pupil(); as animal) {
+          <pv-hatchery-animal-menu
+            [state]="state()!"
+            [animal]="animal"
+            [answer]="answer()"
+            (act)="inMenu($event)"
+            (train)="unfold({ t: 'train', id: open.id })"
+            (refused)="refuse($event)"
+            (closed)="close()"
+          />
+        }
+      }
+      @case ('train') {
+        <pv-hatchery-train-sheet
+          [state]="state()!"
+          [who]="open.id"
+          (chosen)="learn($event)"
+          (turned)="pause()"
+          (closed)="close()"
+        />
+      }
+      @case ('report') {
+        @if (state()?.last; as report) {
+          <pv-hatchery-week-report
+            [state]="state()!"
+            [before]="open.before"
+            [report]="report"
+            (closed)="closeReport()"
+          />
+        }
+      }
+    }
+  }
+</div>

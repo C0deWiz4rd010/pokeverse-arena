@@ -263,6 +263,18 @@ Only the lead edits routes, page registry, dictionaries, `profile.ts`, changelog
 - **Where a run is dull:** in the daily run the first delivery mostly comes in week 4, and in half of the runs the last week has nothing left but End week. No rule was changed for it.
 - **Time limit:** 20 s in CI hold for `sim.spec.ts`; `worth.spec.ts` may take 40 s, because fewer runs would make the bands guesswork.
 - **For E4-3a:** since the first delivery comes late in the daily run, the page must make the way there visible (what hatches next week, what an order still needs).
+**Settled in E4-3a:**
+- **Route `#/hatchery` is unlisted.** Finished free runs are already recorded once, because `seal` needs that before a new run may start; a run that was given up does not count its points. The result screen stays minimal until E4-3b.
+- **2.13 has one more question:** finishing on the closing day while an order is ready to be delivered. Answers in the first 300 ms of a question are not taken, so a double tap cannot answer it.
+- **Locks:** 300 ms after a press or a new dialog (`PAUSE_MS`), 700 ms after a new screen. Taps 300 to 500 ms apart count as two. If that is too quick for children, raise `PAUSE_MS`.
+- **Week report:** names every lost order, a forgotten move and the reason why no egg came. Its text describes the button, so it is read out.
+- **End of the run:** eggs that hatch too late are marked, and the needs of an order count only children that hatch in time.
+- **Needs list:** a male or sexless animal counts as the mother only with Ditto, and only if it knows all wanted moves.
+- **Landscape:** the bar stands beside the nest; with three places the pair sentences scroll inside the nest. At 568 × 320 only 2 px are left, so nothing more fits there.
+- **Text at 200 %:** the page wraps and stacks, but the header of the app is wider than a phone (all pages, open).
+- **Tools:** `tools/hatchery-states.mjs` (walk through a whole run) and `tools/hatchery-fit.mjs` (heights, widths, 200 % text). E4-3b adds both to the acceptance suite and the walk to `tools/e2e-axe.mjs`.
+- **Not seen yet:** the six-week daily run on the page (no way in before E4-4a), offline, two tabs and refused saving in a real browser (specs only).
+
 ## 10. What the simulation must show
 Bots: **note** follows the note, delivers when nothing on the note is lost, uses a free nest only if `forecast` agrees. **Expert** also buys incubator, third place and Power Bracer. **Direct** sees only one step (a child without the tip); **direct+** also sends impossible clients away. **Random** places any fitting pair and picks 6 at random. Worst luck = the first egg of a pair always has the wrong sex. If a band breaks: first the stars, then the prices, then the length of `due`. Never the rules of 2.2, 2.3 and 2.8.
 

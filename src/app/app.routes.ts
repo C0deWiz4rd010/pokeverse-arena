@@ -167,6 +167,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/poker/poker').then((m) => m.PokerComponent),
   },
   {
+    // Not in any menu yet: it becomes public with step E4-3b of docs/hatchery-contract.md.
+    path: 'hatchery',
+    data: { unlisted: true },
+    title: 'Hatchery · PokéVerse Arena',
+    loadComponent: () => import('./features/hatchery/hatchery').then((m) => m.HatcheryComponent),
+  },
+  {
     // Unknown URLs get a real "not found" page (the address stays as typed) instead of
     // silently landing on Home.
     path: '**',

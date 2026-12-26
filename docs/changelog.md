@@ -4,6 +4,13 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.9.3 — 2026-12-26
+
+**Hatchery: the page (E4-3a, not linked yet)**
+
+- **Hatchery** (reachable by address only): choose six animals, pair them in the nest, train them and fill the orders of your clients in twelve weeks. The page says what an order still needs, what hatches next week and why two animals do or do not fit; a tip is always one press away.
+- **Fixed:** long headings in the windows of Dex Poker wrap instead of running out of the window.
+
 ## v3.9.2 — 2026-12-26
 
 **Rift Hunter: three bosses (D-6b, not linked yet)**

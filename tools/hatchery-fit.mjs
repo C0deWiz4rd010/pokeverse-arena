@@ -1,0 +1,432 @@
+/**
+ * Does the week of the Hatchery fit on one screen (docs/hatchery-contract.md, section 7)? On a phone
+ * of 320 x 640 the orders, the places, the sentence about the pair and the egg to come have to stand
+ * above the bar without scrolling, also with three places. Held sideways the page stands still, and
+ * places and sentence are in sight. On every screen, in both languages: no sideways scrolling, no
+ * target below 44 px, no words cut off that are not given in full elsewhere, and none torn into two
+ * lines. The same screens with text at 200 %: nothing lies outside or under something else, and the
+ * bars leave at least half of the screen to what is behind them.
+ * Unit tests have no layout, so this puts the longest names into the save and measures them.
+ * All data is part of the app.
+ *
+ *   PW_CHANNEL=chrome node tools/hatchery-fit.mjs http://127.0.0.1:4200
+ */
+import { pathToFileURL } from 'node:url';
+import { openBrowser } from './lib/browser.mjs';
+
+const RUN_KEY = 'pv:modes:hatchery:run';
+const SLOW = { timeout: 20000 };
+/**
+ * The same letters on every computer: Arial, or Liberation Sans, which is exactly as wide. The font
+ * of the system decides otherwise, and the one of Linux is wider than any on a phone.
+ */
+const FONT = "body { font-family: Arial, 'Liberation Sans', sans-serif !important; }";
+export const FIT_SIZES = [
+  [320, 640],
+  [568, 320],
+  [375, 812],
+  [768, 1024],
+  [1280, 800],
+];
+
+/* The longest move names in German: Fähigkeitstausch, Initiativetausch, Giftstachelregen,
+   Gefriertrockner, Überschallknall; and lines with long names. */
+const [SKILL_SWAP, SPEED_SWAP, BARB_BARRAGE, FREEZE_DRY, BOOMBURST] = [285, 683, 839, 573, 586];
+const [CUTIEFLY, SWIRLIX, ORANGURU, MISDREAVUS, FRILLISH] = [742, 684, 765, 200, 592];
+const NATURE = 3;
+
+const known = (...ids) => ids.map((id) => ({ id, links: 1 }));
+const animal = (id, dex, sex, moves, over = {}) => ({
+  id,
+  dex,
+  sex,
+  nature: NATURE,
+  ivs: [31, 20, 12, 7, 5, 0],
+  moves,
+  gen: 0,
+  judged: false,
+  shiny: false,
+  from: null,
+  ...over,
+});
+const order = (no, kind, dex, moves, due) => ({
+  no,
+  kind,
+  dex,
+  moves,
+  nature: NATURE,
+  stat: 3,
+  from: 1,
+  due,
+  client: no,
+});
+
+const STABLE = [
+  animal(1, CUTIEFLY, 'f', known(SKILL_SWAP, SPEED_SWAP, BARB_BARRAGE, FREEZE_DRY)),
+  animal(2, CUTIEFLY, 'm', known(SPEED_SWAP, BOOMBURST)),
+  animal(3, CUTIEFLY, 'f', known(SKILL_SWAP)),
+  animal(4, SWIRLIX, 'm', known(BARB_BARRAGE, FREEZE_DRY, BOOMBURST)),
+  animal(5, ORANGURU, 'f', []),
+  animal(6, MISDREAVUS, 'f', known(SKILL_SWAP, SPEED_SWAP), { judged: true, shiny: true }),
+  animal(7, FRILLISH, 'm', known(FREEZE_DRY)),
+  // Bred here and just right for the first order.
+  animal(8, SWIRLIX, 'f', known(BOOMBURST), { gen: 2, from: [SWIRLIX, CUTIEFLY] }),
+];
+const EGGS = [
+  { ...animal(9, CUTIEFLY, 'f', known(SKILL_SWAP, SPEED_SWAP), { gen: 1 }), left: 1, sure: true },
+  { ...animal(10, ORANGURU, 'm', known(SKILL_SWAP), { gen: 1 }), left: 4, sure: false },
+].map((egg) => ({ ...egg, from: [egg.dex, CUTIEFLY] }));
+
+const BASE = {
+  week: 11,
+  phase: 'week',
+  offer: [],
+  stable: STABLE,
+  eggs: EGGS,
+  places: [1, 2, null],
+  items: { everstone: 1, bracer: null },
+  bracerStat: 0,
+  owned: { third: false, incubator: false, bracer: false },
+  train: [4, SPEED_SWAP],
+  pairs: [],
+  orders: [
+    order(0, 3, CUTIEFLY, [SKILL_SWAP, SPEED_SWAP], 13),
+    order(5, 2, ORANGURU, [FREEZE_DRY], 12),
+    order(6, 1, SWIRLIX, [BOOMBURST], 11),
+  ],
+  orderNo: 6,
+  recent: [CUTIEFLY, ORANGURU, SWIRLIX],
+  visitors: [animal(11, MISDREAVUS, 'm', known(SKILL_SWAP)), animal(12, 132, 'n', [])],
+  note: null,
+  nextId: 20,
+  eggNo: 9,
+  money: 1890,
+  points: 1905,
+  delivered: [],
+  missed: 0,
+  tips: 3,
+  last: {
+    laid: [10],
+    hatched: [8],
+    learnt: [4, BARB_BARRAGE],
+    gone: [4],
+    came: [6],
+    full: false,
+  },
+};
+const ALL = { third: true, incubator: true, bracer: true };
+const THIRD = { third: true, incubator: false, bracer: false };
+/** Twenty with the two eggs: no pair lays any more. */
+const FULL = [
+  ...STABLE,
+  ...Array.from({ length: 10 }, (_, i) => animal(20 + i, SWIRLIX, 'm', known(BARB_BARRAGE))),
+];
+export const FIT_STATES = {
+  'two places': {},
+  'two places, no pair': { places: [1, 7, null], items: { everstone: null, bracer: null } },
+  'two places, empty': { places: [null, null, null], items: { everstone: null, bracer: null } },
+  'three places': { owned: ALL, places: [1, 2, 3], items: { everstone: 2, bracer: 1 } },
+  'three places, one empty': { owned: ALL, places: [1, 2, null] },
+  // The nest has to say why nothing comes of a pair that fits.
+  'two places, stable full': { stable: FULL, nextId: 40 },
+  'three places, stable full': { stable: FULL, nextId: 40, owned: THIRD, places: [1, 2, 3] },
+  'three places, too late': { week: 12, owned: THIRD, places: [1, 2, 3] },
+  'no order open': { orders: [] },
+};
+
+/** What does not fit in the week, as sentences. Runs in the page. */
+function measureWeek({ isSideways }) {
+  const faults = [];
+  const box = (el) => el.getBoundingClientRect();
+  const all = (q) =>
+    [...document.querySelectorAll(q)].filter(
+      (el) => el.getClientRects().length && !el.classList.contains('sr-only'),
+    );
+  const bar = box(all('.bar')[0]);
+  const nav = all('pv-bottom-nav nav')[0];
+  const floor = nav ? box(nav).top : window.innerHeight;
+  if (bar.bottom > floor + 1)
+    faults.push(`the bar ends ${Math.round(bar.bottom - floor)} px too low`);
+  // Sideways there is no room for the egg as well: it follows by scrolling, the sentence does not.
+  // With three places not even that: then the nest is scrolled for its sentences.
+  const isThree = all('.place').length === 3;
+  const needed = !isSideways
+    ? 'pv-hatchery-order-strip, .place, .pair'
+    : isThree
+      ? '.place'
+      : '.place, .pair .why';
+  const low = Math.max(
+    ...all(needed).map((el) => {
+      // A pair keeps room for its egg; only what is written counts.
+      const last = el.matches('.pair')
+        ? [...el.children]
+            .filter((one) => one.getClientRects().length && !one.classList.contains('sr-only'))
+            .at(-1)
+        : el;
+      return box(last ?? el).bottom;
+    }),
+  );
+  // Upright the bar covers what is below its top. Sideways it stands beside the nest, whose own
+  // side can be moved: there everything has to be in sight without that.
+  const end = isSideways ? Math.min(box(all('.left')[0]).bottom, floor) : bar.top;
+  if (low > end + 0.5) faults.push(`the nest ends ${Math.round(low - end)} px too low`);
+  if (isSideways && document.documentElement.scrollHeight > window.innerHeight + 1) {
+    const app = document.querySelector('.run').getBoundingClientRect();
+    if (app.bottom > floor + 1) faults.push('the page has to be scrolled');
+  }
+  for (const el of all('.who strong, .values span, .tabs button, .bar .btn > span')) {
+    if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth) {
+      faults.push(`"${el.textContent.trim()}" is cut by ${el.scrollWidth - el.clientWidth} px`);
+    }
+  }
+  return { faults, free: Math.round(end - low), top: Math.round(box(all('.values')[0]).top) };
+}
+
+/**
+ * What is wrong on any screen, as sentences. Runs in the page. With big text the long names of moves
+ * are wider than a phone, so only there a word may go on in the next line.
+ */
+function measureScreen({ isBig, width, height }) {
+  const faults = [];
+  const root = document.querySelector('[role="dialog"]') ?? document.querySelector('pv-hatchery');
+  const wide = document.documentElement.scrollWidth - window.innerWidth;
+  if (wide > 0) faults.push(`it scrolls sideways by ${wide} px`);
+  for (const el of root.querySelectorAll('.content, .left, .panel')) {
+    const more = el.scrollWidth - el.clientWidth;
+    if (more > 1) faults.push(`${el.className} scrolls sideways by ${more} px`);
+  }
+  const range = document.createRange();
+  for (const el of root.querySelectorAll('h2, h3, h4, p, li, strong, button, small')) {
+    if (!el.getClientRects().length || el.closest('.sr-only, [aria-hidden="true"]')) continue;
+    // Lines that may end in dots: their words are given in full for the ears and in the menu.
+    if (el.closest('.line') || el.querySelector('.line, pv-hatchery-animal')) continue;
+    if (el.closest('pv-hatchery-animal') || el.matches('.week small')) continue;
+    const { left, right } = el.getBoundingClientRect();
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const rects = [];
+    while (walker.nextNode()) {
+      // Words for the ears have no place on the screen.
+      if (walker.currentNode.parentElement.closest('.sr-only')) continue;
+      range.selectNodeContents(walker.currentNode);
+      rects.push(...[...range.getClientRects()].filter((r) => r.width > 1));
+    }
+    // Nothing may leave the button or the line it is in, nor the screen.
+    const ends = [Math.max(0, left), Math.min(width, right)];
+    const cut = Math.max(0, ...rects.map((r) => Math.max(r.right - ends[1], ends[0] - r.left)));
+    if (cut > 1.5) faults.push(`"${el.textContent.trim()}" sticks out by ${Math.round(cut)} px`);
+  }
+  const words = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (!isBig && words.nextNode()) {
+    const node = words.currentNode;
+    if (!node.parentElement.getClientRects().length || node.parentElement.closest('.sr-only'))
+      continue;
+    for (const { 0: word, index } of node.data.matchAll(/[\p{L}\d]+/gu)) {
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+      if (lines.size > 1) faults.push(`"${word}" is torn into ${lines.size} lines`);
+    }
+  }
+  const shown = (query) =>
+    [...root.querySelectorAll(query)].filter((el) => el.getClientRects().length);
+  // A number on a tab must not lie on its word.
+  for (const tab of shown('.tabs button')) {
+    range.selectNodeContents([...tab.childNodes].find((node) => node.data?.trim()));
+    const word = range.getBoundingClientRect();
+    const count = tab.querySelector('.count')?.getBoundingClientRect();
+    if (!count || count.left >= word.right - 0.5 || count.top >= word.bottom - 0.5) continue;
+    faults.push(`the number lies on "${tab.textContent.trim()}"`);
+  }
+  // Whatever stays in sight while the page moves must leave room for the page.
+  const stuck = shown('.bar, .tabs, .left').filter((el) =>
+    ['sticky', 'fixed'].includes(window.getComputedStyle(el).position),
+  );
+  for (const el of stuck) {
+    const high = el.getBoundingClientRect().height;
+    if (high > height / 2 && el.className.includes('bar'))
+      faults.push(`the bar takes ${Math.round(high)} of ${height} px`);
+  }
+  for (const el of root.querySelectorAll('pv-hatchery-animal .name, .who strong')) {
+    const cut = el.scrollWidth - el.clientWidth;
+    if (cut > 1) faults.push(`the name "${el.textContent}" is cut by ${cut} px`);
+  }
+  for (const button of root.querySelectorAll('button')) {
+    const { width, height } = button.getBoundingClientRect();
+    if (width && Math.min(width, height) < 43.9) {
+      const name = button.textContent.trim() || button.getAttribute('aria-label');
+      faults.push(`"${name}" is only ${Math.round(width)} x ${Math.round(height)}`);
+    }
+  }
+  return faults;
+}
+
+/** The reason why a press did nothing has to be in the window without scrolling. Runs in the page. */
+function measureRefusal() {
+  const { top, bottom } = document.querySelector('.refusal').getBoundingClientRect();
+  const nav = document.querySelector('pv-bottom-nav nav');
+  const floor = nav?.getClientRects().length ? nav.getBoundingClientRect().top : window.innerHeight;
+  return top < 0 || bottom > floor + 1
+    ? [`the answer lies at ${Math.round(top)} to ${Math.round(bottom)} of ${Math.round(floor)} px`]
+    : [];
+}
+
+const drawn = (page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+const settle = async (page) => {
+  await drawn(page);
+  await page.locator('pv-hatchery:not([data-locked])').waitFor(SLOW);
+};
+/** The focus brings a button out from behind the bar, as with the keyboard; a finger would scroll. */
+const press = async (page, selector) => {
+  await settle(page);
+  await page.locator(selector).first().focus(SLOW);
+  await page.locator(selector).first().click(SLOW);
+  await settle(page);
+};
+const close = async (page) => {
+  await page.keyboard.press('Escape');
+  await page.locator('[role="dialog"]').waitFor({ ...SLOW, state: 'detached' });
+};
+
+/** Put a state into the save made from a real one and open it at its week. */
+async function show(page, start, over) {
+  const run = JSON.parse(start);
+  Object.assign(run.data.state, BASE, over);
+  // The page writes nothing on its way out, so the save stays as it is put here.
+  await page.evaluate(
+    ([key, save]) => localStorage.setItem(key, save),
+    [RUN_KEY, JSON.stringify(run)],
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.addStyleTag({ content: FONT });
+  await press(page, '[data-resume]');
+  await page.locator('.run').waitFor(SLOW);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await settle(page);
+}
+
+/** One of {@link FIT_STATES} on the screen, for pictures. */
+export const showFit = (page, start, name) => show(page, start, FIT_STATES[name]);
+
+/** `seen(label, page)` is awaited on every screen, for pictures. */
+export async function fitHatchery(
+  browser,
+  base,
+  { sizes = FIT_SIZES, langs = ['de', 'en'], seen = async () => {} } = {},
+) {
+  const faults = [];
+  const free = [];
+  for (const lang of langs) {
+    for (const [width, height] of sizes) {
+      const context = await browser.newContext({
+        viewport: { width, height },
+        locale: lang,
+        reducedMotion: 'reduce',
+        // A phone has no scroll bar that takes room.
+        hasTouch: width < 768,
+        isMobile: width < 768,
+      });
+      const page = await context.newPage();
+      const add = (what, list) =>
+        faults.push(...list.map((fault) => `${lang} ${width}x${height} ${what}: ${fault}`));
+      const textAt = (size) =>
+        page.evaluate((to) => {
+          document.documentElement.style.fontSize = to;
+          // The header of the app gets wider than a phone, and the browser then makes the whole page
+          // smaller to show it. That is a matter of the app; here only the Hatchery is looked at.
+          for (const bar of document.querySelectorAll('.topbar')) bar.style.display = to && 'none';
+        }, size);
+      const look = async (what) => {
+        for (const size of ['', '200%']) {
+          const label = size ? `${what}, text at 200 %` : what;
+          await textAt(size);
+          await drawn(page);
+          add(label, await page.evaluate(measureScreen, { isBig: !!size, width, height }));
+          await seen(`${lang} ${width}x${height} ${label}`, page);
+        }
+        await textAt('');
+        await drawn(page);
+      };
+      page.on('pageerror', (error) => add('page', [error.message]));
+
+      await page.goto(`${base}/#/hatchery`, { waitUntil: 'domcontentloaded' });
+      await page.addStyleTag({ content: FONT });
+      await page.locator('[data-new]').waitFor({ timeout: 60000 });
+      await look('start');
+      await press(page, '[data-new]');
+      await page.locator('pv-hatchery-pick').waitFor(SLOW);
+      await press(page, '[data-suggest]');
+      await page.locator('.sure').first().waitFor(SLOW);
+      await look('choosing');
+      // One more than allowed, from the top of the list: the answer has to be where the eyes are.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.locator('[data-offer][aria-pressed="false"]').first().click(SLOW);
+      await page.locator('.refusal').waitFor(SLOW);
+      add('choosing one too many', await page.evaluate(measureRefusal));
+      await look('choosing one too many');
+      await press(page, '[data-go]');
+      await page.locator('.run').waitFor(SLOW);
+      const start = await page.evaluate((key) => localStorage.getItem(key), RUN_KEY);
+
+      const isSideways = height <= 480;
+      for (const [name, over] of Object.entries(FIT_STATES)) {
+        await show(page, start, over);
+        const week = await page.evaluate(measureWeek, { isSideways });
+        add(name, week.faults);
+        free.push(`${lang} ${width}x${height} ${name}: ${week.free} px free`);
+        await look(name);
+      }
+
+      await show(page, start, FIT_STATES['three places, one empty']);
+      await press(page, '[data-place="2"]');
+      await look('sheet of a place');
+      await close(page);
+      await press(page, '[data-train]');
+      await look('who learns');
+      await press(page, '[role="dialog"] [data-animal]');
+      await look('which move');
+      await close(page);
+      await press(page, '#tab-stable');
+      await look('stable');
+      await press(page, 'pv-hatchery-stable [data-animal]');
+      await look('one animal');
+      await close(page);
+      await press(page, '#tab-orders');
+      await look('orders');
+      await press(page, '[data-tip]');
+      await look('a tip');
+      await show(page, start, { ...FIT_STATES['two places'], week: 12, eggs: EGGS });
+      await press(page, '[data-week]');
+      if (await page.locator('[role="alertdialog"]').count()) {
+        await press(page, '[role="alertdialog"] .confirm');
+      }
+      await page.locator('pv-hatchery-week-report .btn-primary').waitFor(SLOW);
+      await look('week report');
+      await press(page, 'pv-hatchery-week-report .btn-primary');
+      await look('closing day');
+      await press(page, '[data-week]');
+      // Cutiefly is ready for the big order, and that is asked about.
+      await press(page, '[role="alertdialog"] .confirm');
+      await page.locator('pv-hatchery-end .btn').first().waitFor(SLOW);
+      await look('result');
+      await context.close();
+    }
+  }
+  return { faults, free };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const browser = await openBrowser();
+  try {
+    const { faults, free } = await fitHatchery(browser, process.argv[2] ?? 'http://127.0.0.1:4200');
+    console.log(free.join('\n'));
+    if (faults.length) {
+      console.error(`hatchery-fit: ${faults.length} faults\n${faults.join('\n')}`);
+      process.exitCode = 1;
+    } else console.log('hatchery-fit ok');
+  } finally {
+    await browser.close();
+  }
+}

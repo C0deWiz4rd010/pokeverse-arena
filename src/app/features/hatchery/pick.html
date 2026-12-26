@@ -1,0 +1,86 @@
+<div class="frame">
+  <div class="pick">
+    <section class="glass big" aria-labelledby="hatchery-pick">
+      <h2 id="hatchery-pick" tabindex="-1">{{ 'Who comes along? Choose {0}.' | t: [size()] }}</h2>
+      @if (big(); as big) {
+        <div class="order">
+          <pv-face [look]="big.look" />
+          <p>
+            <span class="tag"><pv-icon name="crown" /> {{ 'Big order' | t }}</span>
+            <strong>{{ big.name }}</strong>
+            <span>{{ 'with {0}' | t: [big.moves] }}</span>
+            <span>{{ 'Nature: {0}' | t: [big.nature] }}</span>
+          </p>
+          <img [src]="big.sprite" alt="" width="56" height="56" />
+        </div>
+        <ul class="needs">
+          @for (need of needs(); track $index) {
+            <li [attr.data-need]="need.state">
+              <pv-icon [name]="needIcons[need.state]" /> <span>{{ need.text }}</span>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <ul class="offer" [attr.aria-label]="'Pokémon to choose from' | t">
+      @for (animal of state().offer; track animal.id) {
+        <li>
+          <button
+            type="button"
+            class="row"
+            [attr.data-offer]="animal.id"
+            [attr.aria-pressed]="chosen().includes(animal.id)"
+            (click)="toggle(animal.id)"
+          >
+            <pv-hatchery-animal
+              [animal]="animal"
+              [wanted]="wanted()"
+              [liked]="animal.nature === big()?.order?.nature"
+            />
+            <span class="tick" aria-hidden="true">
+              @if (chosen().includes(animal.id)) {
+                <pv-icon name="check" [strokeWidth]="3" />
+              }
+            </span>
+          </button>
+        </li>
+      }
+    </ul>
+
+    <div class="glass bar">
+      <p class="state">
+        <strong>{{ '{0} of {1}' | t: [chosen().length, size()] }}</strong>
+        @if (refusal(); as why) {
+          <span class="refusal"><pv-icon name="info" /> {{ why }}</span>
+        } @else {
+          <span>{{ hint() }}</span>
+        }
+        @if (news(); as text) {
+          <span class="refusal">{{ text }}</span>
+        }
+        @if (preview(); as own) {
+          <span class="sure" [attr.data-sure]="own.big"
+            ><pv-icon [name]="icons[own.big]" /> {{ 'Big order' | t }}:
+            {{ words.sure(own.big, big()!.order, state()) }}</span
+          >
+          <span>{{ 'Clients at the start: {0} of 2' | t: [own.clients] }}</span>
+        }
+      </p>
+      <div class="buttons">
+        <button type="button" class="btn" data-suggest (click)="suggest()">
+          <pv-icon name="wand-sparkles" /> {{ 'Suggest' | t }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary"
+          data-go
+          [attr.aria-disabled]="busy() || (preview()?.clients ?? 0) < CLIENTS ? true : null"
+          (click)="start()"
+        >
+          {{ (busy() ? 'Loading…' : 'Begin') | t }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

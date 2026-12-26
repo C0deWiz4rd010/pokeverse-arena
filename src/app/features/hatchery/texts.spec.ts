@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { DE } from '../../core/i18n/de.bundle';
+import { DE_DATA_HATCHERY } from '../../core/i18n/de.data.hatchery';
+import { MISFITS } from '../../game/modes/hatchery/compat';
+import { VALUE_HINTS } from '../../game/modes/hatchery/values';
+import { CLIENT_LOOKS } from './client-looks';
+import { ITEM_NAMES, STAT_NAMES } from './hatchery-words';
+import { UPGRADES } from './market';
+
+/** Tables of texts, which `npm run i18n:check` does not see. */
+describe('texts of the Hatchery', () => {
+  const slots = (text: string) =>
+    [...new Set([...text.matchAll(/\{\d\}/g)].map(([slot]) => slot))].sort();
+
+  it.each([
+    ...Object.values(MISFITS),
+    ...VALUE_HINTS,
+    ...STAT_NAMES,
+    ...Object.values(ITEM_NAMES),
+    ...UPGRADES.flatMap(({ name, text }) => [name, text]),
+    // Tabs, buttons and questions that are chosen in code.
+    ...['Nest', 'Eggs', 'Stable', 'Orders', 'End week', 'Finish the run', 'One moment…'],
+    ...['Really do this?', 'Do it anyway', 'End the week without a pair?'],
+    'If you do this, the order for {0} is no longer certain.',
+    'If you do this, the orders for {0} are no longer certain.',
+    'No pair that fits is in the nest, so nobody lays an egg this week.',
+    'Finish the run?',
+    'The order for {0} is ready. Finish without handing it over?',
+    'The orders for {0} are ready. Finish without handing them over?',
+    'Tip: put {0} and {1} together. {2} will hatch, and that is ordered.',
+    'Tip: put {0} and {1} together. Their child brings {2} into the family.',
+    'Tip: put {0} and {1} together. Their child has the nature {2}, which the big order needs.',
+    'Tip: put {0} and {1} together. Their child is one step towards an order.',
+    'Hatchery · PokéVerse Arena',
+  ])('has German for: %s', (text) => {
+    expect(DE[text], text).toBeTruthy();
+  });
+
+  it('keeps every number and name in German', () => {
+    for (const [english, german] of Object.entries(DE_DATA_HATCHERY))
+      expect(slots(german), english).toEqual(slots(english));
+  });
+
+  it('has a face for each of the twelve clients', () => {
+    expect(new Set(CLIENT_LOOKS.map((look) => JSON.stringify(look))).size).toBe(12);
+  });
+});
