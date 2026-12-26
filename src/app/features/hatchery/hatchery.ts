@@ -129,7 +129,7 @@ const ignoreHeldEnter = (event: KeyboardEvent): void => {
     HatcheryReplaceComponent,
   ],
   providers: [HatcheryAssets, HatcheryService, HatcheryWords],
-  host: { '[attr.data-locked]': "locked() ? '' : null" },
+  host: { '[attr.data-locked]': "locked() || starting() ? '' : null" },
   templateUrl: './hatchery.html',
   styleUrl: './hatchery.scss',
 })

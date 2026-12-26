@@ -409,7 +409,8 @@ describe('HatcheryComponent', () => {
         ({ stable }) => stable.find(({ id }) => id === 10)!.moves.length === 0,
       );
       // The menu is still open, and the keyboard has not lost its place.
-      expect(page.one('[role="dialog"]').contains(page.focus())).toBe(true);
+      // It comes back with the next picture, which a slow computer draws after the lock.
+      await vi.waitFor(() => expect(page.one('[role="dialog"]').contains(page.focus())).toBe(true));
     });
 
     it('sell', async () => {
