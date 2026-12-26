@@ -4,11 +4,17 @@
       <pv-icon class="cup" name="trophy" />
     }
     <h2 tabindex="-1">{{ words.ending(state()) }}</h2>
+    @if (stakeNews(); as text) {
+      <p class="pill"><pv-icon name="sparkles" /> {{ text }}</p>
+    }
     <p class="deck">
       @if (isDaily()) {
         {{ 'Daily Dex Poker' | t }} ·
       }
       {{ 'Deck {0}' | t: [words.deck(state().deckId)] }}
+      @if (state().stake > 1) {
+        · {{ 'Stake {0}' | t: [state().stake] }}
+      }
     </p>
     <ol class="rounds" [attr.aria-label]="'Rounds won' | t">
       @for (round of rounds(); track round.n) {
@@ -52,6 +58,11 @@
     @if (hint(); as id) {
       <p class="hint"><pv-icon name="star" />&ngsp;{{ hints[id] | t }}</p>
     }
+    @if (isDaily()) {
+      <button class="btn share" type="button" (click)="share()">
+        <pv-icon name="upload" /> {{ 'Share' | t }}
+      </button>
+    }
   </section>
 
   @if (last(); as hand) {
@@ -83,10 +94,16 @@
     </div>
   </ng-template>
 
-  @if (news().decks.length || news().charms.length) {
+  @if (news().stake || news().decks.length || news().charms.length) {
     <section class="glass opened" aria-labelledby="poker-new">
       <h3 id="poker-new"><pv-icon name="sparkles" /> {{ 'Now open for you' | t }}</h3>
       <ul>
+        @if (news().stake; as stake) {
+          <li>
+            <strong>{{ words.newStake(stake, state().deckId) }}</strong> –
+            {{ words.stakeText(stake) }}
+          </li>
+        }
         @for (id of news().decks; track id) {
           <li>
             <strong>{{ 'Deck {0}' | t: [words.deck(id)] }}</strong>
@@ -104,6 +121,9 @@
   @if (canRepeat()) {
     <button class="btn btn-primary again" type="button" (click)="again.emit()">
       <pv-icon name="refresh-cw" /> {{ 'Again with {0}' | t: [words.deck(state().deckId)] }}
+      @if (nextStake() > 1) {
+        · {{ 'Stake {0}' | t: [nextStake()] }}
+      }
     </button>
   }
   <div class="actions">

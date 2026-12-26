@@ -7,13 +7,16 @@ const TARGETS: readonly number[] = [
   700, 900, 1000, 1700, 2200, 2900, 4700, 6000, 6300, 8000, 8000, 8000, 8700, 8700, 8700,
 ];
 
+/** From this round on the highest stakes raise the targets once more. */
+export const LATE_FROM = 7;
+
 /** The rounds in which a target grows by 4 %. */
 type Raise = 'all' | 'boss' | 'late';
 
 const RAISED: Readonly<Record<Raise, (round: number) => boolean>> = {
   all: () => true,
   boss: (round) => round % BOSS_EVERY === 0,
-  late: (round) => round >= 7,
+  late: (round) => round >= LATE_FROM,
 };
 
 export interface Stake {

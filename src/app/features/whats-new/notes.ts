@@ -6,6 +6,20 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.9.1',
+    date: '2026-12-26',
+    en: [
+      'Dex Poker: win with a deck to open its next stake. There are eight for each deck.',
+      'The combo book collects 55 combos and your best size of each.',
+      'Three new achievements, and you can share your Daily Dex Poker.',
+    ],
+    de: [
+      'Dex-Poker: Gewinn mit einem Deck und öffne seinen nächsten Einsatz, bis Stufe 8.',
+      'Das Kombo-Buch sammelt 55 Kombos und wie groß deine beste war.',
+      'Dazu gibt es drei neue Erfolge, und du kannst deinen Tages-Poker teilen.',
+    ],
+  },
+  {
     version: '3.9.0',
     date: '2026-12-26',
     en: [

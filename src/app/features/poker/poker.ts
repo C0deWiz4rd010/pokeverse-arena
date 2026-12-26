@@ -15,6 +15,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router, Scroll } from '@angular/router';
 import { SfxService } from '../../core/audio/sfx.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -35,12 +37,15 @@ import { MAX_CHARMS } from '../../game/modes/poker/state';
 import { targetOf } from '../../game/modes/poker/targets';
 import type { DeckId, PokerAction, PokerState } from '../../game/modes/poker/types';
 import type { Session } from '../../game/run/session';
+import { PokerBookComponent } from './book';
+import { injectBookOpen } from './book-place';
 import { CountUp, isCalm } from './count-up';
 import { PokerDetailsComponent } from './details';
 import { HINTS, type Hint } from './hints';
 import { PAD, drivePanel, focusByPad } from './pad';
 import { PokerPickCardsComponent, type PickKind } from './pick-cards';
 import { PokerPickCharmComponent } from './pick-charm';
+import { PokerPickStakeComponent } from './pick-stake';
 import { PokerAssets } from './poker-assets';
 import { PokerWords, type Trade } from './poker-words';
 import { PokerService } from './poker.service';
@@ -59,12 +64,13 @@ import { PokerShopComponent } from './shop';
 import { PokerStartComponent, type Trip } from './start';
 import { PokerTableComponent, type Gone } from './table';
 
-type Screen = 'start' | 'loading' | 'offline' | 'table' | 'shop' | 'result';
+type Screen = 'start' | 'book' | 'loading' | 'offline' | 'table' | 'shop' | 'result';
 type Dialog =
   | { readonly t: 'details' }
   | { readonly t: 'pick'; readonly kind: PickKind; readonly from?: 'details' }
   | { readonly t: 'charm'; readonly i: number }
-  | { readonly t: 'replace'; readonly trip: Trip };
+  | { readonly t: 'stake'; readonly deck: DeckId }
+  | { readonly t: 'replace'; readonly trip: Trip; readonly stake: number };
 
 /** Presses are ignored this long after an action, so that a double tap is only one. */
 export const PAUSE_MS = 300;
@@ -91,6 +97,7 @@ export const REASON_MS = 6000;
 const COLUMNS = 4;
 const HEADING: Readonly<Record<Screen, string>> = {
   start: '#poker-which',
+  book: 'pv-poker-book h2',
   loading: '.notice p',
   offline: '.notice p',
   table: 'pv-poker-table h2',
@@ -103,6 +110,11 @@ const STEPS: Readonly<Record<string, number>> = {
   ArrowUp: -COLUMNS,
   ArrowDown: COLUMNS,
 };
+
+/** Where the focus comes from into the book. */
+const BOOK_LINK = '.album';
+/** Share of the screen by which the gamepad moves the book. */
+const BOOK_STEP = 0.6;
 
 const ARROWS = {
   left: 'ArrowLeft',
@@ -132,12 +144,14 @@ const ignoreHeldEnter = (event: KeyboardEvent): void => {
     PageHeaderComponent,
     SpinnerComponent,
     PokerStartComponent,
+    PokerBookComponent,
     PokerTableComponent,
     PokerShopComponent,
     PokerResultComponent,
     PokerDetailsComponent,
     PokerPickCardsComponent,
     PokerPickCharmComponent,
+    PokerPickStakeComponent,
     PokerReplaceComponent,
   ],
   providers: [PokerAssets, PokerService, PokerWords],
@@ -156,6 +170,8 @@ export class PokerComponent {
   private readonly hub = inject(INPUT_HUB);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
+  /** The address asks for the combo book. It lies over whatever else is open. */
+  private readonly bookOpen = injectBookOpen();
   private readonly inRun = signal(false);
   /** The table as it was when the deciding hand was played, until its points are counted. */
   private readonly frozen = signal<Session<PokerState> | null>(null);
@@ -212,6 +228,7 @@ export class PokerComponent {
   protected readonly view = computed(() => this.frozen() ?? this.poker.run());
   protected readonly screen = computed<Screen>(() => {
     const view = this.view();
+    if (this.bookOpen()) return 'book';
     if (!this.inRun() || !view) return 'start';
     const status = this.poker.status();
     if (status !== 'ready') return status;
@@ -325,11 +342,17 @@ export class PokerComponent {
     });
     effect(() => {
       const screen = this.screen();
-      if (!this.untold() || ['start', 'loading', 'offline'].includes(screen)) return;
+      if (!this.untold() || !['table', 'shop', 'result'].includes(screen)) return;
       untracked(() => {
         this.untold.set(false);
         this.say(this.withHint(this.standing()));
       });
+    });
+    let wasOpen = false;
+    effect(() => {
+      const isOpen = this.bookOpen();
+      if (isOpen !== wasOpen) untracked(() => this.turnTo(isOpen));
+      wasOpen = isOpen;
     });
     // Heard at the moment the bar is full.
     effect(() => {
@@ -348,6 +371,14 @@ export class PokerComponent {
       if (!wanted && !rescue) return;
       untracked(() => this.moveFocus(wanted, screen));
     });
+
+    // The router scrolls after the focus has moved: back to the old place, but to the top when it
+    // knows none, as after a reload. Then the link that has the focus could be far below.
+    inject(Router)
+      .events.pipe(takeUntilDestroyed())
+      .subscribe((event) => {
+        if (event instanceof Scroll && !event.position) queueMicrotask(() => this.showLink());
+      });
 
     const offInput = this.hub.push({ level: 'menu', press: (press) => this.key(press) });
     const pad = new GamepadPoller((state) => this.drivePad(state));
@@ -424,20 +455,61 @@ export class PokerComponent {
     this.rescue.set(true);
   }
 
+  /* ------------------------------------------------------------- the combo book */
+
+  /** The book was laid over the page, or taken away: the focus goes back to where it came from. */
+  private turnTo(isOpen: boolean): void {
+    if (isOpen) return this.wanted.set(HEADING.book);
+    const state = this.inRun() && this.poker.state();
+    if (state) return this.wanted.set(this.headingOf(state));
+    this.wanted.set(this.poker.hasBook() ? BOOK_LINK : HEADING.start);
+  }
+
+  /** Bring a link of this page that has the focus back into sight. */
+  private showLink(): void {
+    const link = document.activeElement;
+    if (!link?.matches(BOOK_LINK) || !this.host.contains(link)) return;
+    if (link.getBoundingClientRect().bottom > innerHeight * 0.8) {
+      link.scrollIntoView({ block: 'center' });
+    }
+  }
+
   /* ------------------------------------------------------------- the start page */
 
   protected start(trip: Trip): void {
     if (this.dealing()) return;
-    if (this.poker.open()) this.dialog.set({ t: 'replace', trip });
-    else void this.deal(trip);
+    if (trip !== 'daily' && this.poker.meta().stake[trip] > 1) this.askStake(trip);
+    else this.startAt(trip);
   }
 
-  protected async deal(trip: Trip): Promise<void> {
+  /** The second half of a double tap would start the run before the stakes were seen. */
+  private askStake(deck: DeckId): void {
+    this.dialog.set({ t: 'stake', deck });
+    this.locked.set(true);
+    this.isUnseen = true;
+    this.pause(PAUSE_MS);
+  }
+
+  protected startAt(trip: Trip, stake = 1): void {
+    this.dialog.set(null);
+    if (this.poker.open()) this.dialog.set({ t: 'replace', trip, stake });
+    else void this.deal(trip, stake);
+  }
+
+  /** The tile was the way to the stakes, whose dialog is gone: it gets the focus again. */
+  protected keepRun(trip: Trip): void {
+    if (trip !== 'daily') this.wanted.set(`[data-deck="${trip}"]`);
+    this.dialog.set(null);
+  }
+
+  protected async deal(trip: Trip, stake = 1): Promise<void> {
     this.dialog.set(null);
     this.offline.set(null);
     this.blocked.set(false);
     this.dealing.set(trip);
-    const result = await (trip === 'daily' ? this.poker.startDaily() : this.poker.start(trip));
+    const result = await (trip === 'daily'
+      ? this.poker.startDaily()
+      : this.poker.start(trip, stake));
     this.dealing.set(null);
     if (result === 'started') {
       this.sfx.play('select');
@@ -488,11 +560,16 @@ export class PokerComponent {
     return HEADING[phase === 'play' ? 'table' : phase === 'shop' ? 'shop' : 'result'];
   }
 
-  /** A free run with the same deck. The one of the day may be a deck that is not open yet. */
+  /**
+   * A free run with the same deck, at the stake chosen last; a win that has opened a new one asks.
+   * The run of the day may be a deck that is not open yet.
+   */
   protected again(): void {
     const deck = this.poker.state()?.deckId;
-    if (!deck || this.dealing() || !openDecks(this.poker.meta().rounds).includes(deck)) return;
-    void this.deal(deck);
+    const { rounds, pick } = this.poker.meta();
+    if (!deck || this.dealing() || !openDecks(rounds).includes(deck)) return;
+    if (this.poker.news().stake) this.askStake(deck);
+    else void this.deal(deck, pick[deck]);
   }
 
   protected home(): void {
@@ -798,12 +875,12 @@ export class PokerComponent {
 
   /** How a run ended, what it was worth and what it has opened. */
   private outcome(state: PokerState): string {
-    const { decks, charms } = this.poker.news();
     const isDaily = this.poker.run()?.day !== undefined;
     return [
       this.words.ending(state),
+      this.words.topStake(state),
       isDaily ? this.words.coins(state, this.poker.payout()) : '',
-      this.words.opened(decks, charms),
+      this.words.opened(this.poker.news(), state.deckId),
     ]
       .filter(Boolean)
       .join(' ');
@@ -894,6 +971,12 @@ export class PokerComponent {
       return;
     }
     const screen = this.screen();
+    if (screen === 'book' && (state.nav === 'up' || state.nav === 'down')) {
+      // Nothing to press in there but the way back, so the D-pad turns the page.
+      const step = BOOK_STEP * innerHeight * (state.nav === 'up' ? -1 : 1);
+      document.documentElement.scrollTop += step;
+      return;
+    }
     if (screen === 'table') return this.drivePadAtTable(state, pressed);
     if (screen !== 'shop') return drivePanel(this.host, state);
     if (pressed & PAD.y) this.press('i');

@@ -1,9 +1,10 @@
 /**
- * What every charm and every boss does, as one sentence each. English is the key of the German
+ * What every charm, every boss and every stake does, as one sentence each. English is the key of the German
  * text; the numbers come from the rules, so a new balance never leaves a wrong sentence behind.
  */
 import { CHARMS, KING_CHIPS, LIFE_ORB_SWAPS, METRONOME_MOST } from '../../game/modes/poker/charms';
 import { bossOf } from '../../game/modes/poker/bosses';
+import { LATE_FROM, STAKES } from '../../game/modes/poker/targets';
 import type { BossId, CharmId } from '../../game/modes/poker/types';
 
 export interface Sentence {
@@ -85,3 +86,23 @@ export const BOSS_TEXTS: Readonly<Record<BossId, Sentence>> = {
   sticky: says('You can swap only once in this round.'),
   sleepy: says('Your oldest charm falls asleep and does nothing.'),
 };
+
+/** Percent of one raise. Targets are rounded down to 50 points, so most of them grow by less. */
+const RAISE = 4;
+const rulesOf = (stake: number) => STAKES[stake - 1]!;
+
+/** What each stake makes harder than the one before it, from stake 1 on. */
+export const STAKE_TEXTS: readonly Sentence[] = [
+  says('The normal rules.'),
+  says('You start with only {0} Mark.', rulesOf(2).marks),
+  says('The targets are higher, by up to {0}%.', RAISE),
+  says(
+    'A beaten boss brings only {0} extra Mark, not {1}.',
+    rulesOf(4).bossPay,
+    rulesOf(1).bossPay,
+  ),
+  says('In boss rounds the target is higher once more, by up to {0}%.', RAISE),
+  says('Uncommon and rare charms cost {0} Mark more.', rulesOf(6).dearer),
+  says('From round {0} on the targets are higher once more, by up to {1}%.', LATE_FROM, RAISE),
+  says('Releasing cards costs {0} Marks instead of {1}.', rulesOf(8).release, rulesOf(1).release),
+];

@@ -64,6 +64,10 @@ export interface ProfileState {
   readonly safariBest: number;
   readonly safariComplete: number;
   readonly safariCalm: number;
+  /** Dex Poker: a combo of five of one color, runs won with one type for all cards, best hand. */
+  readonly pokerFive: boolean;
+  readonly pokerPure: number;
+  readonly pokerBestHand: number;
   /** Best Stat Showdown streak. */
   readonly showdownBest: number;
   /** Best Who's That Pokémon? streak. */
@@ -272,6 +276,28 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     icon: 'feather',
     get: (s) => s.safariCalm,
     target: 10,
+  }),
+  {
+    id: 'poker-five',
+    name: 'Five of a Color',
+    desc: 'Play a combo of 5 cards of one color in Dex Poker.',
+    icon: 'copy',
+    test: (s) => s.pokerFive,
+  },
+  {
+    id: 'poker-pure',
+    name: 'One True Type',
+    desc: 'Win Dex Poker with a deck whose cards all share one type.',
+    icon: 'crown',
+    test: (s) => s.pokerPure >= 1,
+  },
+  counter({
+    id: 'poker-5000',
+    name: 'Jackpot Hand',
+    desc: 'Score 5000 points with one hand in Dex Poker.',
+    icon: 'gem',
+    get: (s) => s.pokerBestHand,
+    target: 5000,
   }),
   {
     id: 'odyssey-10',

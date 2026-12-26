@@ -1,0 +1,190 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: block;
+}
+
+.book {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  width: min(34rem, 100%);
+  margin-inline: auto;
+}
+
+.back {
+  justify-self: start;
+  min-height: var(--tap);
+}
+
+.flip {
+  transform: scaleX(-1);
+}
+
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+/* The back of a card box: dark felt with a light frame. */
+.cover {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-left: 14px solid #1f2a63;
+  border-radius: 4px var(--radius) var(--radius) 4px;
+  outline: 1px dashed rgba(214, 222, 255, 0.45);
+  outline-offset: -8px;
+  background: linear-gradient(135deg, #3b4bab, #2a2f73);
+  color: #f3f4ff;
+
+  h2 {
+    font-size: var(--fs-xl);
+    line-height: 1.15;
+  }
+  p {
+    font-size: var(--fs-sm);
+    line-height: 1.35;
+  }
+  .sum {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-3);
+  }
+}
+
+section {
+  padding: var(--space-3);
+}
+
+h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-md);
+
+  small {
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+    font-weight: 400;
+  }
+}
+
+ul {
+  display: grid;
+  /* Two words beside each other on the smallest phone, one with big text. */
+  grid-template-columns: repeat(auto-fill, minmax(min(7.5rem, 100%), 1fr));
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: grid;
+  align-content: space-between;
+  gap: 0.35rem;
+  min-width: 0;
+  container-type: inline-size;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--tint) 55%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--tint) 16%, var(--surface-solid));
+}
+
+.word {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 0;
+  /* "Insektenflügel" fits beside its sign on the smallest tile. */
+  font-size: min(var(--fs-sm), 11cqi);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.1rem 0.5rem;
+  font-size: var(--fs-xs);
+}
+
+/* Five small cards, as many of them face up as the combo had. The words say it too. */
+.cards {
+  display: inline-flex;
+  gap: 2px;
+
+  i {
+    width: 0.5rem;
+    height: 0.7rem;
+    border: 1px solid color-mix(in srgb, var(--text) 40%, transparent);
+    border-radius: 2px;
+  }
+  .has {
+    border-color: color-mix(in srgb, var(--tint) 60%, #fff);
+    background: var(--tint);
+  }
+}
+
+.blank {
+  border-style: dashed;
+  border-color: var(--glass-border);
+  background: none;
+
+  .word,
+  .size {
+    color: var(--text-dim);
+  }
+}
+
+.five {
+  border-color: var(--accent-3);
+  box-shadow: inset 0 0 0 1px var(--accent-3);
+
+  .size {
+    font-weight: 700;
+  }
+}
+
+/* Two pages beside each other. */
+@mixin spread {
+  .book {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .back,
+  .cover {
+    grid-column: 1 / -1;
+  }
+}
+
+@include up(md) {
+  @include spread;
+  .book {
+    width: min(62rem, 100%);
+  }
+}
+
+@include short {
+  @include spread;
+  .book {
+    width: 100%;
+  }
+  .cover {
+    padding-block: var(--space-3);
+  }
+  /* Word and size in one line, as far as they fit. */
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+}

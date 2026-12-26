@@ -1,5 +1,5 @@
 /** The combo book: one digit per word of `WORDS`, the size of the biggest combo with it so far. */
-import { FEATURES, WORDS, type Combo } from './types';
+import { FEATURES, WORDS, type Combo, type Feature } from './types';
 
 const ENTRIES: readonly string[] = FEATURES.flatMap((feature) =>
   WORDS[feature].map((word) => `${feature} ${word}`),
@@ -24,3 +24,24 @@ export function noteCombos(book: string, counted: readonly Combo[]): string {
   }
   return digits.join('');
 }
+
+/** The page of one feature: every word it has, with the size of its biggest combo so far. */
+export interface BookPage {
+  readonly feature: Feature;
+  readonly words: readonly { readonly word: string; readonly size: number }[];
+}
+
+export function pagesOf(book: string): readonly BookPage[] {
+  let i = 0;
+  return FEATURES.map((feature) => ({
+    feature,
+    words: WORDS[feature].map((word) => ({ word, size: Number(book[i++]) })),
+  }));
+}
+
+/** How many words have made a combo, and how many of them one of five cards. */
+export const countBook = (book: string): { found: number; five: number; all: number } => ({
+  found: book.replaceAll('0', '').length,
+  five: book.replace(/[^5]/g, '').length,
+  all: ENTRIES.length,
+});

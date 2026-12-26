@@ -53,6 +53,13 @@ export class PokerDetailsComponent {
     });
   });
 
+  /** What the stake of this run makes harder, with all the lower ones; null at the first. */
+  protected readonly harder = computed(() => {
+    const { stake } = this.state();
+    if (stake < 2) return null;
+    return Array.from({ length: stake - 1 }, (_, i) => this.words.stakeText(i + 2));
+  });
+
   /** What 3, 4 and 5 of a kind pay, and whether that counts in this round. */
   protected readonly bonuses = computed(() => {
     const { round } = this.state();

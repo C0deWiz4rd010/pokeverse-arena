@@ -2,6 +2,8 @@
 
 /* A card in the color of its species: chips and types on top, its groups and name at the bottom. */
 :host {
+  /* Grows with the text, or the chips would be cut at the top. */
+  --top: max(18px, 1.125rem);
   --face: color-mix(in srgb, var(--tint) 26%, #17152f);
   position: relative;
   display: flex;
@@ -34,7 +36,7 @@
   align-self: stretch;
   align-items: center;
   justify-content: space-between;
-  height: 18px;
+  height: var(--top);
   padding: 0 3px 0 0;
 
   b {
@@ -139,7 +141,7 @@ img {
 .cut {
   position: absolute;
   z-index: 2;
-  top: 20px;
+  top: calc(var(--top) + 2px);
   display: grid;
   place-items: center;
   width: 17px;

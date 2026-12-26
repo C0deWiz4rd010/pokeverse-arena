@@ -64,6 +64,9 @@ import { TranslatePipe } from '../../i18n/translate.pipe';
     .panel {
       position: relative;
       width: min(26rem, 100%);
+      /* Large text on a low screen: the question scrolls, so both answers can be reached. */
+      max-height: calc(100dvh - 2rem);
+      overflow-y: auto;
       padding: 1.25rem 1.25rem 1rem;
       border-radius: var(--radius);
       background: var(--surface-solid);

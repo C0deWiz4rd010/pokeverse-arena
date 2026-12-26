@@ -4,6 +4,16 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.9.1 — 2026-12-26
+
+**Dex Poker: combo book, stakes and achievements (E3-4b)**
+
+- **Eight stakes per deck** for free runs: a win opens the next one. Each says in one sentence what gets harder. They bring no coins, they show how good you are.
+- **Combo book:** 55 combos of colors, types, shapes and egg groups with your best size of each. It has its own address, and the back button works as expected.
+- **Three achievements:** five cards of one color, a win with a deck of one type, and 5000 points with one hand. Earlier runs count at once.
+- **Share your Daily Dex Poker** as 15 squares, without naming a card.
+- **Fixed:** a question with large text on a low screen can be scrolled, so both answers can be reached. On a phone held sideways the start buttons of Dex Poker no longer lie under the navigation.
+
 ## v3.9.0 — 2026-12-26
 
 **New mode: Dex Poker, with a daily run (E3-4a)**

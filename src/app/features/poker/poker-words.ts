@@ -9,7 +9,7 @@ import { awake, bossAt, bossOf, bossesFor, BOSS_EVERY } from '../../game/modes/p
 import { ALL_COUNT_FROM, wordsOf } from '../../game/modes/poker/combo';
 import { dailyCoins } from '../../game/modes/poker/meta';
 import { BOSS_RULES, POKER_NAMES } from '../../game/modes/poker/names';
-import { ROUNDS, targetOf } from '../../game/modes/poker/targets';
+import { ROUNDS, STAKES, targetOf } from '../../game/modes/poker/targets';
 import {
   FEATURES,
   type BossId,
@@ -22,9 +22,10 @@ import {
 } from '../../game/modes/poker/types';
 import { englishName } from '../../game/modes/species';
 import { TRAIT_LABELS } from '../../game/modes/trait-words';
-import { BOSS_TEXTS, CHARM_TEXTS, CUT_WORDS } from './effects';
+import { BOSS_TEXTS, CHARM_TEXTS, CUT_WORDS, STAKE_TEXTS } from './effects';
 import type { LetterGroup } from './groups';
 import { PokerAssets } from './poker-assets';
+import type { RunNews } from './poker.service';
 
 /** Rounds in which the line below the points still says what counts. */
 const TOLD_ROUNDS = 2;
@@ -79,6 +80,12 @@ export class PokerWords {
 
   bossText(id: BossId): string {
     const { text, params } = BOSS_TEXTS[id];
+    return this.i18n.t(text, params, true);
+  }
+
+  /** What a stake makes harder than the one below it. */
+  stakeText(stake: number): string {
+    const { text, params } = STAKE_TEXTS[stake - 1]!;
     return this.i18n.t(text, params, true);
   }
 
@@ -327,6 +334,11 @@ export class PokerWords {
     );
   }
 
+  /** Praise for the top of the ladder, where a win opens nothing more; empty for any other run. */
+  topStake({ won, stake }: PokerState): string {
+    return won && stake === STAKES.length ? this.i18n.t('You won at the highest stake!') : '';
+  }
+
   /** The coins of a daily run, or why there are none; the words of the payout line for the ears. */
   coins(state: PokerState, payout: Payout | null): string {
     const granted = payout?.granted ?? 0;
@@ -347,13 +359,18 @@ export class PokerWords {
       : this.i18n.t('No coins this time: you need 5 rounds for them.');
   }
 
-  /** What the rounds of a run have opened, by name. */
-  opened(decks: readonly DeckId[], charms: readonly CharmId[]): string {
+  /** What a run with this deck has opened, by name. */
+  opened({ decks, charms, stake }: RunNews, deckId: DeckId): string {
     const names = [
+      ...(stake ? [this.newStake(stake, deckId)] : []),
       ...decks.map((id) => this.i18n.t('Deck {0}', [this.deck(id)])),
       ...charms.map((id) => this.charm(id)),
     ];
     return names.length ? `${this.i18n.t('Now open for you')}: ${names.join(', ')}.` : '';
+  }
+
+  newStake(stake: number, deckId: DeckId): string {
+    return this.i18n.t('Stake {0} for the deck {1}', [stake, this.deck(deckId)]);
   }
 
   /** The charm that a boss has put to sleep, if any. */

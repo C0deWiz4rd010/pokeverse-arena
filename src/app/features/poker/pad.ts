@@ -30,20 +30,25 @@ export function drivePanel(layer: HTMLElement, state: PadState, close?: () => vo
     const isBack = nav === 'left' || nav === 'up';
     const active = document.activeElement;
     if (active instanceof HTMLElement && layer.contains(active)) {
-      if (isRow && active.matches('[role="radio"]')) return turnRadio(active, isBack);
+      if (active.matches('[role="radio"]') && turnRadio(active, isBack, isRow)) return;
       if (!isRow && stepOver(layer, active, isBack)) return;
     }
   }
   driveControls(layer, state, close);
 }
 
-/** Of a group of radio buttons only the chosen one takes the focus, so a step chooses the next. */
-function turnRadio(active: HTMLElement, isBack: boolean): void {
+/**
+ * Of a group of radio buttons only the chosen one takes the focus, so a step chooses the next. In a
+ * list up and down do that too, until its end. False = the step leads out of the group.
+ */
+function turnRadio(active: HTMLElement, isBack: boolean, isRow: boolean): boolean {
   const group = active.closest('[role="radiogroup"]');
-  const all = [...(group?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])];
+  if (!isRow && group?.getAttribute('aria-orientation') !== 'vertical') return false;
+  const all = [...(group?.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)') ?? [])];
   const next = all[all.indexOf(active) + (isBack ? -1 : 1)];
   next?.click();
   focusByPad(next);
+  return isRow || !!next;
 }
 
 /** Up or down from `active`. False = nothing is known about places here (tests have no layout). */

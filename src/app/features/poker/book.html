@@ -1,0 +1,48 @@
+<div class="book">
+  <button class="btn back" type="button" data-pad-back (click)="back()">
+    <pv-icon name="arrow-right" class="flip" /> {{ 'Dex Poker' | t }}
+  </button>
+
+  <header class="cover">
+    <h2 tabindex="-1">{{ 'Combo book' | t }}</h2>
+    <p class="sum">
+      <strong>{{ '{0} of {1} combos' | t: [count().found, count().all] }}</strong>
+      <span>{{ '{0} with 5 cards' | t: [count().five] }}</span>
+    </p>
+    <pv-safari-meter [have]="count().found" [all]="count().all" />
+    <p>{{ 'Your biggest combo for every word. It takes 3 to 5 cards.' | t }}</p>
+  </header>
+
+  @for (page of pages(); track page.feature) {
+    <section class="glass" [attr.aria-labelledby]="'poker-book-' + page.feature">
+      <h3 [id]="'poker-book-' + page.feature">
+        {{ words.feature(page.feature) }}&ngsp;
+        <small>{{ '{0} of {1}' | t: [page.found, page.words.length] }}</small>
+      </h3>
+      <ul>
+        @for (entry of page.words; track entry.word) {
+          <li
+            [class.blank]="!entry.size"
+            [class.five]="entry.size === most"
+            [style.--tint]="entry.tint"
+          >
+            <span class="word"
+              ><pv-poker-sign [feature]="page.feature" [word]="entry.word" />
+              {{ words.word(page.feature, entry.word) }}</span
+            >&ngsp;
+            <span class="size">
+              @if (entry.size) {
+                <span class="cards" aria-hidden="true">
+                  @for (n of places; track n) {
+                    <i [class.has]="n <= entry.size"></i>
+                  }
+                </span>
+              }
+              {{ entry.size ? ('{0} cards' | t: [entry.size]) : ('Not yet' | t) }}
+            </span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</div>

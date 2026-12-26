@@ -40,6 +40,9 @@ const base: ProfileState = {
   safariBest: 0,
   safariComplete: 0,
   safariCalm: 0,
+  pokerFive: false,
+  pokerPure: 0,
+  pokerBestHand: 0,
   showdownBest: 0,
   whosThatBest: 0,
   teamSize: 0,
@@ -88,6 +91,19 @@ describe('profile achievements', () => {
     expect(view({ safariComplete: 1 }, 'safari-area').unlocked).toBe(true);
     expect(view({ safariCalm: 9 }, 'safari-calm').unlocked).toBe(false);
     expect(view({ safariCalm: 10 }, 'safari-calm').unlocked).toBe(true);
+  });
+
+  it('unlocks the Dex Poker ones at five of a color, one pure win and 5000 points', () => {
+    const view = (s: Partial<typeof base>, id: string) =>
+      evaluateAchievements({ ...base, ...s }).find((a) => a.achievement.id === id)!;
+    expect(view({ pokerFive: true }, 'poker-five').unlocked).toBe(true);
+    expect(view({}, 'poker-pure').unlocked).toBe(false);
+    expect(view({ pokerPure: 1 }, 'poker-pure').unlocked).toBe(true);
+    expect(view({ pokerBestHand: 4999 }, 'poker-5000')).toMatchObject({
+      unlocked: false,
+      progress: { cur: 4999, target: 5000 },
+    });
+    expect(view({ pokerBestHand: 5000 }, 'poker-5000').unlocked).toBe(true);
   });
 
   it('unlocks odyssey milestones from wave depth and roster size', () => {

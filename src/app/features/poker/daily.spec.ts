@@ -146,6 +146,65 @@ describe('the daily card of Dex Poker', () => {
     expect(page.live()).not.toMatch(/coin/i);
   });
 
+  /** What the button puts on the clipboard. */
+  const shared = async (page: Awaited<ReturnType<typeof mountPage>>) => {
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    await page.press('.share');
+    return writeText.mock.calls[0]![0];
+  };
+
+  it('shares the result as squares, without a word of the cards or the player', async () => {
+    saveDaily(DAY, losing(6));
+    const page = await mountPage();
+    await page.press(START);
+    await end(page);
+    expect((await shared(page)).split('\n')).toEqual([
+      `PokéVerse Dex Poker · ${DAY}`,
+      'Round 7 of 15',
+      '🟩🟩🟩🟩🟩',
+      '🟩🟥⬜⬜⬜',
+      '⬜⬜⬜⬜⬜',
+      'Same deck for every trainer — PokéVerse Arena',
+    ]);
+  });
+
+  it('shares it in German, with the streak of today', async () => {
+    const yesterday = '2027-01-14';
+    saveDaily(yesterday, lost({ deckId: dailyDeck(yesterday), round: 2 }, dailySeed(yesterday)));
+    saveDaily(DAY, losing(0));
+    const i18n = TestBed.inject(I18nService);
+    await i18n.set('de');
+    try {
+      const page = await mountPage();
+      await page.press(START);
+      await end(page);
+      const text = await shared(page);
+      expect(text).toContain('Runde 1 von 15\n🟥⬜⬜⬜⬜\n');
+      expect(text).toContain('\n🔥 2-Tage-Serie\nDasselbe Deck für alle – PokéVerse Arena');
+      expect(text).not.toContain(DAY);
+    } finally {
+      await i18n.set('en');
+    }
+  });
+
+  it('has nothing to share after a free run', async () => {
+    save(lost());
+    const page = await mountPage();
+    await page.press('.over .btn');
+    expect(page.el.querySelector('pv-poker-result')).not.toBeNull();
+    expect(page.one('.share')).toBeNull();
+  });
+
+  it('stays the same for everybody: stake 1, whatever is open or was chosen', async () => {
+    const eight = { meadow: 8, tide: 8, ember: 8, grove: 8, sky: 8, dusk: 8 };
+    appStore.write(POKER_META_KEY, { ...EMPTY_META, rounds: 400, stake: eight, pick: eight });
+    const page = await mountPage();
+    await page.press(START);
+    expect(page.one('[role=dialog]')).toBeNull();
+    expect(page.poker.state()).toMatchObject({ deckId: DECK, stake: 1 });
+  });
+
   it('offers the deck of the day again only to those who have opened it', async () => {
     // A day whose deck a beginner does not have.
     let day = DAY;

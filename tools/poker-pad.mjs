@@ -4,6 +4,7 @@
  * ring by itself. The gamepad is simulated, because a test browser has none.
  * The luck of a run is new every time, so it is played until it is won or lost, and again until the
  * shop was seen. After every push the focus has to be somewhere in the game, in sight and with a ring.
+ * At the end it leafs through the combo book and chooses a stake.
  * With `isShort` the run is given up in round 2, which e2e-flows has the time for.
  *
  *   PW_CHANNEL=chrome node tools/poker-pad.mjs http://localhost:4200
@@ -12,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { openBrowser } from './lib/browser.mjs';
 
 const RUN_KEY = 'pv:modes:poker:run';
+const META_KEY = 'pv:modes:poker:meta';
 const SLOW = { timeout: 20000 };
 /** Positions in the standard layout of a gamepad. */
 const BUTTON = { a: 0, b: 1, x: 2, y: 3, lb: 4, start: 9, up: 12, down: 13, left: 14, right: 15 };
@@ -56,7 +58,10 @@ async function expectRing(page, where) {
     const name = (el.getAttribute('aria-label') ?? el.textContent).trim().slice(0, 40);
     if (!el.matches(':focus-visible')) return `"${name}" has no ring`;
     const { left, top, width, height } = el.getBoundingClientRect();
-    const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+    // A lucky hand can bring an achievement; its toast goes by itself.
+    const [hit] = document
+      .elementsFromPoint(left + width / 2, top + height / 2)
+      .filter((one) => !one.closest('pv-toasts'));
     return el === hit || el.contains(hit) ? null : `"${name}" is covered`;
   });
   expect(!lost, `${lost} ${where}`);
@@ -223,6 +228,49 @@ async function playRun(page, check, isShort) {
   return isShopSeen;
 }
 
+/** Two won stakes are written into the save: steps to the third one, starts with it, and to the book. */
+async function chooseStake(page, base) {
+  await page.evaluate((key) => {
+    const save = JSON.parse(localStorage.getItem(key));
+    save.data.stake.tide = 3;
+    localStorage.setItem(key, JSON.stringify(save));
+  }, META_KEY);
+  await page.goto(`${base}/#/poker?book=all`, { waitUntil: 'domcontentloaded' });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('pv-poker-book').waitFor(SLOW);
+  await push(page, 'down');
+  await page.waitForFunction(() => window.scrollY > 100, undefined, SLOW);
+  await push(page, 'b');
+  // The app fades from one address to the next, and nothing can be hit meanwhile.
+  await page.waitForFunction(
+    () =>
+      document.activeElement?.matches('.album') &&
+      !document.documentElement.matches(':active-view-transition'),
+    undefined,
+    SLOW,
+  );
+  await expectRing(page, 'after the combo book');
+  await steer(page, '[data-deck]', 'up');
+  await steer(page, '[data-deck="tide"]', 'left');
+  await push(page, 'a');
+  await page.locator('[role="dialog"] .btn-primary:focus').waitFor(SLOW);
+  await page.locator('pv-poker:not([data-locked])').waitFor(SLOW);
+  await steer(page, '[data-stake="1"]', 'up');
+  await steer(page, '[data-stake="3"]', 'down');
+  // Below the last open stake the list only scrolls, so that the closed ones can be read.
+  const go = page.locator('[role="dialog"] .btn-primary:focus');
+  for (let i = 0; i < FAR && !(await go.count()); i++) await push(page, 'down');
+  await expectRing(page, 'after the closed stakes');
+  await push(page, 'a');
+  // The run before is still open, so the page asks.
+  await page.locator('pv-poker-replace [role="dialog"]').waitFor(SLOW);
+  await steer(page, 'pv-poker-replace .foot .btn:not(.btn-primary)', 'left');
+  await push(page, 'a');
+  await page.locator('pv-poker-table').waitFor(SLOW);
+  const { stake, deckId } = (await savedRun(page)).state;
+  expect(stake === 3 && deckId === 'tide', `the run is ${deckId} at stake ${stake}`);
+}
+
 /** `check(label)` is awaited on some screens. Throws when something cannot be done with the pad. */
 export async function playPokerByPad(page, base, check = async () => {}, isShort = false) {
   await page.addInitScript(plugIn);
@@ -238,9 +286,18 @@ export async function playPokerByPad(page, base, check = async () => {}, isShort
     const { seed, state } = await savedRun(page);
     await steer(page, 'pv-poker-result .btn-primary', 'down');
     await push(page, 'a');
+    if (state.won) {
+      // The win has opened a stake, so the next run asks for it.
+      await page.locator('[role="dialog"] [role="radio"]').first().waitFor(SLOW);
+      await page.locator('pv-poker:not([data-locked])').waitFor(SLOW);
+      await push(page, 'a');
+    }
     await page.locator('pv-poker-table').waitFor(SLOW);
     expect((await savedRun(page)).seed !== seed, 'the next run did not start');
-    if (isShopSeen) return { runs, cleared: state.cleared, won: state.won };
+    if (isShopSeen) {
+      await chooseStake(page, base);
+      return { runs, cleared: state.cleared, won: state.won };
+    }
     expect(runs < TRIES, `${runs} runs were lost before a shop`);
   }
 }

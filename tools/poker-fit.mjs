@@ -2,8 +2,10 @@
  * Does the table of Dex Poker fit on one screen, with every boss text and with the longest words? And
  * is everything still there with text at 200 %? Does the number of a big hand stay over the cards, and
  * the bar keep up with it?
- * On the start page: nothing cut off with text at 200 %, and no button that hides behind the bars when
- * the focus comes to it.
+ * On the start page: nothing cut off with text at 200 %, no button that hides behind the bars when
+ * the focus comes to it, and the main button on the first screen: that of the day, or the one of an
+ * open or finished free run. The same for the choice of the stake and for the combo book. After a win
+ * the new stake has to be in sight at once.
  * Unit tests have no layout, so this puts the tightest states into the save and measures them.
  * e2e-flows runs the part for small screens. All data is part of the app.
  *
@@ -237,18 +239,20 @@ function measureBig() {
 }
 
 /**
- * What of the start page is cut off or lies outside of its card, or of the page, as sentences. Runs in
- * the page.
+ * What of a page (`root`) is cut off or lies outside of its card, or of the page, as sentences: also a
+ * word that breaks, and the chips of a card. Runs in the page.
  */
-function measureStart() {
+function measureStart(root) {
   const faults = [];
-  const page = document.querySelector('pv-poker-start').getBoundingClientRect();
+  const page = document.querySelector(root).getBoundingClientRect();
   const range = document.createRange();
   for (const el of document.querySelectorAll(
-    'pv-poker-start :is(h2, p, strong, small, li, dt, dd)',
+    `${root} :is(h2, h3, p, strong, small, li, dt, dd, .word, .size, [role="radio"] span)`,
   )) {
-    if (!el.getClientRects().length || el.closest('[aria-hidden="true"]')) continue;
-    const frame = (el.closest('button, .glass, .which') ?? el).getBoundingClientRect();
+    if (!el.getClientRects().length || el.closest('[aria-hidden="true"], .sr-only')) continue;
+    const frame = (
+      el.closest('button, .cover, .glass, .which, .content') ?? el
+    ).getBoundingClientRect();
     range.selectNodeContents(el);
     const cut = Math.max(
       ...[...range.getClientRects()].map((r) =>
@@ -260,13 +264,42 @@ function measureStart() {
     );
     if (cut > 1) faults.push(`"${el.textContent.trim()}" is cut by ${Math.round(cut)} px`);
   }
-  for (const button of document.querySelectorAll('pv-poker-start button')) {
-    const { left, right, width } = button.getBoundingClientRect();
+  // The names of decks, stakes and combos are read at a glance, so none may break inside of a word,
+  // nor between a number and its percent sign.
+  const names = `${root} :is([data-deck] strong, .album strong, .word, [role="radio"] span)`;
+  for (const el of document.querySelectorAll(names)) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      for (const { 0: word, index } of walker.currentNode.data.matchAll(/[\p{L}\d]+(?:\s*%)?/gu)) {
+        range.setStart(walker.currentNode, index);
+        range.setEnd(walker.currentNode, index + word.length);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+        if (lines.size > 1) faults.push(`"${word}" breaks`);
+      }
+    }
+  }
+  for (const chips of document.querySelectorAll(`${root} pv-poker-card .top b`)) {
+    const card = chips.closest('pv-poker-card').getBoundingClientRect();
+    const cut = card.top - chips.getBoundingClientRect().top;
+    if (cut > 0.5) faults.push(`the chips ${chips.textContent.trim()} are cut by ${cut} px`);
+  }
+  for (const button of document.querySelectorAll(`${root} button`)) {
+    const { left, right, width, height } = button.getBoundingClientRect();
     const name = button.textContent.trim();
     if (left < page.left - 1 || right > page.right + 1) faults.push(`"${name}" lies outside`);
-    if (width < 43.9) faults.push(`"${name}" is only ${Math.round(width)} px wide`);
+    if (Math.min(width, height) < 43.9) {
+      faults.push(`"${name}" is only ${Math.round(width)} x ${Math.round(height)}`);
+    }
   }
   return faults;
+}
+
+/** By how many pixels an element lies below the navigation, or above the screen. Runs in the page. */
+function hiddenBy(selector) {
+  const nav = document.querySelector('pv-bottom-nav nav');
+  const floor = nav?.getClientRects().length ? nav.getBoundingClientRect().top : window.innerHeight;
+  const { top, bottom } = document.querySelector(selector).getBoundingClientRect();
+  return Math.round(Math.max(bottom - floor, -top, 0));
 }
 
 /** Whether header or navigation lie on the button with the focus. Runs in the page. */
@@ -402,9 +435,150 @@ export async function checkPokerBigText(browser, base, size, german, look = () =
   return faults;
 }
 
+/** A player who knows the game: the last stake chosen, and a book with all sizes. */
+const OLD_HAND = {
+  runs: 9,
+  rounds: 400,
+  stake: { meadow: 8, tide: 2, ember: 8, grove: 1, sky: 1, dusk: 8 },
+  pick: { meadow: 7, tide: 1, ember: 1, grove: 1, sky: 1, dusk: 1 },
+  // No five of a color: its achievement would lay a toast over the page.
+  book: '03440'.repeat(2) + '03450'.repeat(9),
+};
+
+/** The choice of the stake and the combo book, with normal text and with text at 200 %. */
+async function checkStakesAndBook(page, base, where, look) {
+  const faults = [];
+  const bigger = (size) =>
+    page.evaluate((to) => {
+      document.documentElement.style.fontSize = to;
+    }, size);
+  const measure = async (name, root) => {
+    for (const size of ['', '200%']) {
+      await bigger(size);
+      await page.waitForTimeout(80);
+      const found = await page.evaluate(measureStart, root);
+      const at = size ? ', text at 200 %' : '';
+      faults.push(...found.map((fault) => `${where}, ${name}${at}: ${fault}`));
+      await look(`${name}${at}`, page);
+    }
+    await bigger('');
+  };
+  await page.evaluate(
+    ([key, over]) => {
+      const save = JSON.parse(localStorage.getItem(key));
+      Object.assign(save.data, over);
+      localStorage.setItem(key, JSON.stringify(save));
+    },
+    [META_KEY, OLD_HAND],
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-deck="meadow"] .stakes').waitFor(SLOW);
+  await page.addStyleTag({ content: FONT });
+  await page.evaluate(() => document.fonts.ready);
+  await measure('stakes open', 'pv-poker-start');
+  await page.locator('[data-deck="meadow"]').click(SLOW);
+  await page.locator('[role="dialog"] .btn-primary:focus').waitFor(SLOW);
+  const isSeen = await page.evaluate(() => {
+    const box = (q) => document.querySelector(q).getBoundingClientRect();
+    const [chosen, list] = [box('[aria-checked="true"]'), box('[role="dialog"] .content')];
+    return chosen.top >= list.top - 1 && chosen.bottom <= list.bottom + 1;
+  });
+  if (!isSeen) faults.push(`${where}: the chosen stake is out of sight`);
+  await measure('choosing a stake', '[role="dialog"] .panel');
+  await page.keyboard.press('Escape');
+  await page.locator('[role="dialog"]').waitFor({ ...SLOW, state: 'detached' });
+  await page.goto(`${base}/#/poker?book=all`, { waitUntil: 'domcontentloaded' });
+  await page.locator('pv-poker-book').waitFor(SLOW);
+  await measure('the combo book', 'pv-poker-book');
+  return faults;
+}
+
+/** One card wins the run at stake 1, which opens stake 2. */
+const NEARLY_WON = { seed: SEEDS.fog, state: inRound(15, { hands: 1, score: 8699 }) };
+
+/** The first win: the new stake is in sight without scrolling, and so it is in the choice after it. */
+async function checkWin(browser, base, size, german, look) {
+  const { context, page, start } = await openTable(browser, base, size, german);
+  const faults = [];
+  const where = `${size.join('x')} ${german ? 'de' : 'en'}, first win`;
+  try {
+    await show(page, start, NEARLY_WON);
+    await page.locator('[data-card="1"]').click(SLOW);
+    await page.locator('[data-key="p"]').click(SLOW);
+    await page.locator('pv-poker-result h2:focus').waitFor(SLOW);
+    if (!(await page.locator('pv-poker-result .sheet .pill').count())) {
+      return [`${where}: the headline names no new stake`];
+    }
+    const low = await page.evaluate(hiddenBy, 'pv-poker-result .sheet .pill');
+    // On a phone the button for the next run stays above the navigation and covers what is below it.
+    const under = await page.evaluate(() => {
+      const box = (q) => document.querySelector(`pv-poker-result ${q}`).getBoundingClientRect();
+      return Math.round(box('.sheet .pill').bottom - box('.again').top);
+    });
+    if (low || under > 0) faults.push(`${where}: the new stake is out of sight`);
+    await look('first win', page);
+    await page.locator('pv-poker:not([data-locked])').waitFor(SLOW);
+    await page.locator('pv-poker-result .again').click(SLOW);
+    await page.locator('[role="dialog"] .btn-primary:focus').waitFor(SLOW);
+    const isSeen = await page.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect();
+      const list = box('[role="dialog"] .content');
+      return ['[data-stake="1"]', '[data-stake="2"]'].every(
+        (q) => box(q).top >= list.top - 1 && box(q).bottom <= list.bottom + 1,
+      );
+    });
+    if (!isSeen) faults.push(`${where}: the new stake is out of sight in the choice`);
+    for (const text of ['', '200%']) {
+      await page.evaluate((to) => {
+        document.documentElement.style.fontSize = to;
+      }, text);
+      await page.waitForTimeout(80);
+      const name = `choosing after a win${text ? ', text at 200 %' : ''}`;
+      const cut = await page.evaluate(measureStart, '[role="dialog"] .panel');
+      faults.push(...cut.map((fault) => `${where}, ${name}: ${fault}`));
+      await look(name, page);
+    }
+  } finally {
+    await context.close();
+  }
+  return faults;
+}
+
+const DAILY_BUTTON = 'pv-poker-daily .btn-primary';
+const FREE_BUTTON = 'pv-poker-start .open .btn';
+/** The states of the start page, each reached from the one before, and the button that matters most. */
+const STARTS = {
+  new: { begin: async () => {}, main: DAILY_BUTTON },
+  'free run open': {
+    begin: async (page) => {
+      await page.locator('[data-deck="meadow"]').click(SLOW);
+      await page.locator('pv-poker-table').waitFor(SLOW);
+    },
+    main: FREE_BUTTON,
+  },
+  'free run over': {
+    begin: async (page) => {
+      await page.locator(FREE_BUTTON).click(SLOW);
+      await page.locator('[data-key="i"]').click(SLOW);
+      await page.locator('[role="dialog"] .danger').click(SLOW);
+      await page.locator('[role="alertdialog"] .confirm').click(SLOW);
+      await page.locator('pv-poker-result').waitFor(SLOW);
+    },
+    main: FREE_BUTTON,
+  },
+  'daily run open': {
+    begin: async (page) => {
+      await page.locator(DAILY_BUTTON).click(SLOW);
+      await page.locator('pv-poker-table').waitFor(SLOW);
+    },
+    main: DAILY_BUTTON,
+  },
+};
+
 /**
- * The start page, new and with an open daily run: walks through it with Tab, and then looks at it with
- * text at 200 %. `look(name, page)` follows on each.
+ * The start page, new, with a free run open and over, and with an open daily run: walks through it with
+ * Tab, and then looks at it with text at 200 %. After that the stakes, the combo book and a win.
+ * `look(name, page)` follows on each.
  */
 export async function checkPokerStart(browser, base, [width, height], german, look = () => {}) {
   const context = await browser.newContext({
@@ -415,17 +589,17 @@ export async function checkPokerStart(browser, base, [width, height], german, lo
   const page = await context.newPage();
   const faults = [];
   try {
-    for (const name of ['new', 'daily run open']) {
+    for (const [name, { begin, main }] of Object.entries(STARTS)) {
       await page.goto(`${base}/#/poker`, { waitUntil: 'domcontentloaded' });
-      if (name !== 'new') {
-        await page.locator('pv-poker-daily .btn-primary').click(SLOW);
-        await page.locator('pv-poker-table').waitFor(SLOW);
-      }
+      await begin(page);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.locator('pv-poker-start .about').first().waitFor(SLOW);
       await page.addStyleTag({ content: FONT });
       await page.evaluate(() => document.fonts.ready);
       const where = `${width}x${height} ${german ? 'de' : 'en'}, start, ${name}`;
+      const low = await page.evaluate(hiddenBy, main);
+      if (low) faults.push(`${where}: the main button is ${low} px below the first screen`);
+      await look(name, page);
       const buttons = await page.locator('pv-poker-start button').count();
       const seen = new Set();
       for (let i = 0; i < 60 && seen.size < buttons; i++) {
@@ -445,13 +619,25 @@ export async function checkPokerStart(browser, base, [width, height], german, lo
         document.documentElement.style.fontSize = '200%';
       });
       await page.waitForTimeout(80);
-      const cut = await page.evaluate(measureStart);
+      const cut = await page.evaluate(measureStart, 'pv-poker-start');
       faults.push(...cut.map((fault) => `${where}, text at 200 %: ${fault}`));
       await look(`${name}, 200 %`, page);
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '';
+      });
     }
+    // The star puts the progress into the save.
+    await page.goto(`${base}/#/poker`, { waitUntil: 'domcontentloaded' });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('pv-poker-daily .btn-primary').click(SLOW);
+    await page.locator('[data-key="b"]').click(SLOW);
+    await page.waitForFunction((key) => localStorage.getItem(key), META_KEY, SLOW);
+    const where = `${width}x${height} ${german ? 'de' : 'en'}`;
+    faults.push(...(await checkStakesAndBook(page, base, where, look)));
   } finally {
     await context.close();
   }
+  faults.push(...(await checkWin(browser, base, [width, height], german, look)));
   return faults;
 }
 

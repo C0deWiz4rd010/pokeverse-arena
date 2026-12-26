@@ -1,4 +1,4 @@
-import { EMPTY_BOOK, isBook, mergeBooks, noteCombos } from './book';
+import { EMPTY_BOOK, countBook, isBook, mergeBooks, noteCombos, pagesOf } from './book';
 import { FEATURES, WORDS, type Combo } from './types';
 
 const combo = (feature: Combo['feature'], word: string, size: number): Combo => ({
@@ -31,6 +31,25 @@ describe('the combo book', () => {
   it('merges two books entry by entry', () => {
     const rest = '0'.repeat(51);
     expect(mergeBooks(`0354${rest}`, `4305${rest}`)).toBe(`4355${rest}`);
+  });
+
+  it('opens at one page per feature, each word with its biggest size', () => {
+    const book = noteCombos(EMPTY_BOOK, [
+      combo('color', 'black', 5),
+      combo('type', 'fire', 3),
+      combo('egg', 'water2', 4),
+    ]);
+    const pages = pagesOf(book);
+    expect(pages.map(({ feature }) => feature)).toEqual(FEATURES);
+    for (const { feature, words } of pages) {
+      expect(words.map(({ word }) => word)).toEqual(WORDS[feature]);
+    }
+    const found = pages.flatMap(({ feature, words }) =>
+      words.filter(({ size }) => size).map(({ word, size }) => `${feature} ${word} ${size}`),
+    );
+    expect(found).toEqual(['color black 5', 'type fire 3', 'egg water2 4']);
+    expect(countBook(book)).toEqual({ found: 3, five: 1, all: 55 });
+    expect(countBook(EMPTY_BOOK)).toEqual({ found: 0, five: 0, all: 55 });
   });
 
   it('knows a damaged one', () => {

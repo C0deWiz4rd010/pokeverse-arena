@@ -122,6 +122,10 @@ h3 {
   }
 }
 
+.share {
+  min-height: var(--tap);
+}
+
 .cards {
   display: flex;
   justify-content: center;

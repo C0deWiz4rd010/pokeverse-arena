@@ -7,7 +7,7 @@ import { asCount, isRecord, type Guard } from '../../../core/storage/guards';
 import { EMPTY_BOOK, isBook, mergeBooks } from './book';
 import type { DeckId, PokerHints, PokerMeta, PokerState } from './types';
 
-export const POKER_META_KEY = 'modes:poker:meta';
+export { POKER_META_KEY } from './facts';
 export const POKER_RUN_KEY = 'modes:poker:run';
 
 /** Also what a run takes as its `pool`. */
@@ -26,6 +26,7 @@ export const EMPTY_META: PokerMeta = {
   bestHand: 0,
   pure: 0,
   stake: { meadow: 1, tide: 1, ember: 1, grove: 1, sky: 1, dusk: 1 },
+  pick: { meadow: 1, tide: 1, ember: 1, grove: 1, sky: 1, dusk: 1 },
   book: EMPTY_BOOK,
   hints: { star: null, swap: false, buy: false },
 };
@@ -34,9 +35,10 @@ const DECK_KEYS = Object.keys(EMPTY_META.stake) as readonly DeckId[];
 
 const count = (v: unknown): number => asCount(v) ?? 0;
 
-function asStakes(v: unknown): PokerMeta['stake'] {
+/** One stake per deck, from 1 up to what `most` allows. */
+function asStakes(v: unknown, most: (id: DeckId) => number): PokerMeta['stake'] {
   const raw = isRecord(v) ? v : {};
-  const stakeOf = (id: DeckId) => Math.min(MAX_STAKE, Math.max(1, count(raw[id])));
+  const stakeOf = (id: DeckId) => Math.min(most(id), Math.max(1, count(raw[id])));
   return Object.fromEntries(DECK_KEYS.map((id) => [id, stakeOf(id)])) as Record<DeckId, number>;
 }
 
@@ -52,6 +54,7 @@ function asHints(v: unknown): PokerHints {
 export const asPokerMeta: Guard<PokerMeta> = (v) => {
   if (!isRecord(v) || v['v'] !== 1) return undefined;
   const { book } = v;
+  const stake = asStakes(v['stake'], () => MAX_STAKE);
   return {
     v: 1,
     settled: asSeed(v['settled']),
@@ -60,7 +63,8 @@ export const asPokerMeta: Guard<PokerMeta> = (v) => {
     rounds: Math.min(MAX_ROUNDS, count(v['rounds'])),
     bestHand: count(v['bestHand']),
     pure: count(v['pure']),
-    stake: asStakes(v['stake']),
+    stake,
+    pick: asStakes(v['pick'], (id) => stake[id]),
     book: isBook(book) ? book : EMPTY_BOOK,
     hints: asHints(v['hints']),
   };
@@ -99,6 +103,15 @@ export function applyRun(
     pure: meta.pure + (isPure(run.deck, traits) ? 1 : 0),
     stake: { ...meta.stake, [run.deckId]: open },
   };
+}
+
+/**
+ * The stake of a new run is the one offered first next time. One that is not open yet comes down to
+ * the highest that is. The same object = nothing new.
+ */
+export function pickStake(meta: PokerMeta, deckId: DeckId, stake: number): PokerMeta {
+  const pick = Math.min(meta.stake[deckId], Math.max(1, stake));
+  return pick === meta.pick[deckId] ? meta : { ...meta, pick: { ...meta.pick, [deckId]: pick } };
 }
 
 /** Something a hint asks for was done in the run `seed`. The same object = known already. */

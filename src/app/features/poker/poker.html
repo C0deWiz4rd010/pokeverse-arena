@@ -19,6 +19,9 @@
         (reload)="reload()"
       />
     }
+    @case ('book') {
+      <pv-poker-book />
+    }
     @case ('loading') {
       <pv-spinner label="Shuffling the cards…" />
     }
@@ -80,12 +83,19 @@
 
   @if (dialog(); as open) {
     @switch (open.t) {
+      @case ('stake') {
+        <pv-poker-pick-stake
+          [deck]="open.deck"
+          (go)="startAt(open.deck, $event)"
+          (closed)="dialog.set(null)"
+        />
+      }
       @case ('replace') {
         <pv-poker-replace
           [daily]="openDay()"
           (resume)="resume()"
-          (replace)="deal(open.trip)"
-          (closed)="dialog.set(null)"
+          (replace)="deal(open.trip, open.stake)"
+          (closed)="keepRun(open.trip)"
         />
       }
       @case ('details') {

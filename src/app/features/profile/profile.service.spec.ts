@@ -154,7 +154,27 @@ describe('ProfileService', () => {
     expect(one('safari-calm').progress).toEqual({ cur: 7, target: 10 });
   });
 
+  it('counts what was played in Dex Poker before it had achievements', () => {
+    // As E3-3 wrote it: no chosen stakes.
+    save.write('modes:poker:meta', {
+      v: 1,
+      settled: 'poker:free:a',
+      runs: 9,
+      wins: 1,
+      rounds: 71,
+      bestHand: 5120,
+      pure: 0,
+      stake: { meadow: 2 },
+      book: `5${'0'.repeat(54)}`,
+    });
+    const svc = create();
+    const has = (id: string) => svc.achievements().find((a) => a.achievement.id === id)!.unlocked;
+    expect(svc.state()).toMatchObject({ pokerFive: true, pokerPure: 0, pokerBestHand: 5120 });
+    expect(['poker-five', 'poker-pure', 'poker-5000'].map(has)).toEqual([true, false, true]);
+  });
+
   it('tolerates malformed stored values', () => {
+    save.write('modes:poker:meta', { v: 1, book: '5', pure: 'x', bestHand: -5 });
     save.write('modes:safari:meta', { v: 1, best: 'x', complete: 3 });
     save.write('arena:badges', 'nope');
     save.write('arena:coins', null);
@@ -164,6 +184,7 @@ describe('ProfileService', () => {
     expect(svc.state().coins).toBe(0);
     expect(svc.state().tournamentRuns).toBe(0);
     expect(svc.state()).toMatchObject({ safariBest: 0, safariComplete: 0 });
+    expect(svc.state()).toMatchObject({ pokerFive: false, pokerPure: 0, pokerBestHand: 0 });
   });
 
   it('saves a trimmed identity and falls back to defaults for blanks', () => {

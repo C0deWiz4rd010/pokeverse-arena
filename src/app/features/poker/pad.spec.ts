@@ -1,5 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appStore } from '../../core/storage/envelope-store';
+import { EMPTY_META, POKER_META_KEY } from '../../game/modes/poker/meta';
 import type { CharmId, PokerState } from '../../game/modes/poker/types';
 import { PAD } from './pad';
 import { bestOf, dealt, inShop, loaders, mountPage, nearly, save } from './page.testing';
@@ -193,6 +196,45 @@ describe('Dex Poker with a gamepad', () => {
     await settle();
     await vi.waitFor(() => expect(last()[0].dataset['key']).toBe('i'));
     expect(last()[1]).toMatchObject({ focusVisible: true });
+  });
+
+  it('chooses a stake with up and down, never a closed one, and starts from the button', async () => {
+    const stake = { ...EMPTY_META.stake, meadow: 3 };
+    appStore.write(POKER_META_KEY, { ...EMPTY_META, runs: 3, stake });
+    const { one, wait, focus, poker } = await mountPage();
+    one('[data-deck="meadow"]').focus();
+    await pad.push(PAD.a);
+    await wait();
+    const chosen = () => one('[role=radio][aria-checked=true]').dataset['stake'];
+    // Without a layout the way up from the button is unknown here; tools/poker-pad.mjs goes it.
+    one('[role=radio][aria-checked=true]').focus();
+    await pad.push(DPAD.down, DPAD.down);
+    expect([chosen(), focus().dataset['stake']]).toEqual(['3', '3']);
+    // The next one is not open, so the step leads out of the group.
+    await pad.push(DPAD.down);
+    expect(chosen()).toBe('3');
+    expect(focus().textContent).toContain('Start at stake 3');
+    await pad.push(PAD.a);
+    await vi.waitFor(() => expect(poker.state()?.stake).toBe(3));
+  });
+
+  it('turns the pages of the combo book and leaves it with B', async () => {
+    appStore.write(POKER_META_KEY, { ...EMPTY_META, runs: 1 });
+    await TestBed.inject(Router).navigateByUrl('/poker?book=all');
+    const { one, settle } = await mountPage();
+    let top = 0;
+    vi.spyOn(document.documentElement, 'scrollTop', 'get').mockImplementation(() => top);
+    vi.spyOn(document.documentElement, 'scrollTop', 'set').mockImplementation((to) => {
+      top = to;
+    });
+    await pad.push(DPAD.down);
+    expect(top).toBeGreaterThan(innerHeight / 2);
+    await pad.push(DPAD.up);
+    expect(top).toBe(0);
+    await pad.push(PAD.b);
+    await vi.waitFor(() => expect(one('pv-poker-book')).toBeNull());
+    await settle();
+    expect(TestBed.inject(Router).url).toBe('/poker');
   });
 
   it('names the keys again when the gamepad is gone', async () => {

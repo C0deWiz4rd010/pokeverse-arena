@@ -181,6 +181,8 @@ export interface PokerMeta {
   readonly pure: number;
   /** Highest open stake per deck. */
   readonly stake: Readonly<Record<DeckId, number>>;
+  /** The stake chosen last per deck, never above the open one. */
+  readonly pick: Readonly<Record<DeckId, number>>;
   readonly book: string;
   readonly hints: PokerHints;
 }

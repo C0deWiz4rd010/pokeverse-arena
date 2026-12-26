@@ -11,7 +11,15 @@ import { dailyKey } from '../../game/daily/daily';
 import { openCharms } from '../../game/modes/poker/charms';
 import { dailySeed, dailyStateOf, type PokerDailyState } from '../../game/modes/poker/daily';
 import { dailyDeck, openDecks } from '../../game/modes/poker/decks';
-import { EMPTY_META, applyRun, asPokerMeta, dailyCoins, learn } from '../../game/modes/poker/meta';
+import { mergeBooks } from '../../game/modes/poker/book';
+import {
+  EMPTY_META,
+  applyRun,
+  asPokerMeta,
+  dailyCoins,
+  learn,
+  pickStake,
+} from '../../game/modes/poker/meta';
 import { reduce, startPoker } from '../../game/modes/poker/reduce';
 import { DAILY_POOL, parsePokerState } from '../../game/modes/poker/state';
 import { ROUNDS } from '../../game/modes/poker/targets';
@@ -34,6 +42,8 @@ export interface RunNews {
   /** Opened by the rounds won. */
   readonly decks: readonly DeckId[];
   readonly charms: readonly CharmId[];
+  /** Opened by a win, for the deck of the run; null while that deck itself is not open yet. */
+  readonly stake: number | null;
 }
 
 /** The one scored run of today. */
@@ -50,7 +60,7 @@ export interface PokerDaily {
   readonly streak: number;
 }
 
-const NO_NEWS: RunNews = { record: false, decks: [], charms: [] };
+const NO_NEWS: RunNews = { record: false, decks: [], charms: [], stake: null };
 
 const freeSeed = (): string =>
   `poker:free:${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36)}`;
@@ -124,6 +134,14 @@ export class PokerService {
     const run = this.run();
     return run?.state.phase === 'end' ? run : null;
   });
+  /** The combo book with the combos of the open run, which come into the save at its end. */
+  readonly book = computed(() => {
+    const open = this.open();
+    const { book } = this.meta();
+    return open ? mergeBooks(book, open.state.book) : book;
+  });
+  /** There is something to see in it, or the player knows what it is about. */
+  readonly hasBook = computed(() => this.meta().runs > 0 || this.book() !== EMPTY_META.book);
   /** Where today's scored run stands. */
   readonly daily = computed<PokerDaily>(() => {
     const today = this.today();
@@ -176,17 +194,27 @@ export class PokerService {
   }
 
   /**
-   * A new free run. Ask the player first while {@link open} has one: it ends. 'blocked' also when
-   * that run has moved on since, or when it or a finished one cannot be recorded now.
+   * A new free run, at the highest open stake if `stake` is not open yet. Ask the player first while
+   * {@link open} has one: it ends. 'blocked' also when that run has moved on since, or when it or a
+   * finished one cannot be recorded now.
    */
-  async start(deckId: DeckId): Promise<StartResult> {
+  async start(deckId: DeckId, stake = 1): Promise<StartResult> {
     const refused = await this.prepare();
     if (refused) return refused;
     const seed = freeSeed();
     const pool = this.roundsWon();
-    return this.course.startFree(
-      startSession('poker', seed, () => startPoker(seed, deckId, 1, pool)),
+    const pick = pickStake(this.readMeta(), deckId, stake).pick[deckId];
+    const result = await this.course.startFree(
+      startSession('poker', seed, () => startPoker(seed, deckId, pick, pool)),
     );
+    if (result === 'started' && this.meta().pick[deckId] !== pick) {
+      this._meta.set(
+        this.store.updateMeta('poker', EMPTY_META, asPokerMeta, (meta) =>
+          pickStake(this.withDone(meta), deckId, pick),
+        ),
+      );
+    }
+    return result;
   }
 
   /**
@@ -337,9 +365,13 @@ export class PokerService {
     const next = this.readMeta();
     this._meta.set(next);
     if (next.settled !== seed) return false;
+    const { deckId } = state;
+    const open = openDecks(next.rounds);
+    const stake = next.stake[deckId];
     const news: RunNews = {
       record: state.bestHand > old.bestHand,
-      decks: openDecks(next.rounds).filter((id) => !openDecks(old.rounds).includes(id)),
+      stake: stake > old.stake[deckId] && open.includes(deckId) ? stake : null,
+      decks: open.filter((id) => !openDecks(old.rounds).includes(id)),
       charms: openCharms(next.rounds).filter((id) => !openCharms(old.rounds).includes(id)),
     };
     this._news.set({ seed, news });

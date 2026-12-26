@@ -12,6 +12,16 @@
     </section>
   }
 
+  @if (harder(); as rules) {
+    <section>
+      <h3>{{ 'Stake {0}' | t: [state().stake] }}</h3>
+      <ul>
+        @for (rule of rules; track $index) {
+          <li>{{ rule }}</li>
+        }
+      </ul>
+    </section>
+  }
   @if (pays()) {
     <section>
       <h3>{{ 'Marks' | t }}</h3>

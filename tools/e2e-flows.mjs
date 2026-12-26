@@ -15,8 +15,10 @@
  *      day as done
  *  12. Safari on the two smallest screens: no word in the picture is cut, every button is in sight
  *  13. Dex Poker: rounds with a swap, a shop, a reload and giving up; the daily run pays its coins;
- *      Play offers the open run, and shows the day as done
- *  14. Dex Poker on the two smallest screens: the table fits, with every boss and the longest words
+ *      Play offers the open run, and shows the day as done; the combo book and back; the text to share;
+ *      a win at stake 3 opens stake 4
+ *  14. Dex Poker on the two smallest screens: the table fits, with every boss and the longest words;
+ *      start page, choice of the stake and combo book also with text at 200 %
  *  15. Dex Poker with the gamepad only: two rounds, the shop, giving up and the next run
  * Fails on any console/page error. Needs network access to PokéAPI (like the adventure flow).
  */
@@ -284,7 +286,7 @@ await flow('poker', async () => {
       'start with a finished daily run': 'a.today.is-done[href="#/poker"]',
     };
     const seen = [];
-    const { rounds, daily } = await walkPoker(game, BASE, async (screen) => {
+    const { rounds, combos, daily } = await walkPoker(game, BASE, async (screen) => {
       if (!signs[screen]) return;
       const play = await openPage(own);
       await play.goto(`${BASE}/#/play`, { waitUntil: 'domcontentloaded' });
@@ -293,7 +295,7 @@ await flow('poker', async () => {
       await play.close();
     });
     if (seen.join() !== '1,1,0') throw new Error(`Play showed ${seen.join()} unfinished runs`);
-    return `: ${rounds} rounds won; daily with ${daily.deck}, ${daily.rounds} rounds, ${daily.coins} coins`;
+    return `: ${rounds} rounds won, ${combos} combos in the book; daily with ${daily.deck}, ${daily.rounds} rounds, ${daily.coins} coins`;
   } finally {
     await own.close();
   }

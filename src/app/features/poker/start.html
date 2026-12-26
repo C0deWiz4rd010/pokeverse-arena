@@ -12,6 +12,9 @@
         <h2>{{ 'Your open run' | t }}</h2>
         <p>
           {{ 'Deck {0}' | t: [words.deck(run.state.deckId)] }} ·
+          @if (run.state.stake > 1) {
+            {{ 'Stake {0}' | t: [run.state.stake] }} ·
+          }
           @if (run.state.phase === 'shop') {
             {{ 'Shop after round {0}' | t: [run.state.round] }}
           } @else {
@@ -67,6 +70,7 @@
             [class.shut]="deck.missing"
             [style.--tint]="deck.tint"
             [attr.aria-disabled]="deck.missing ? true : null"
+            [attr.aria-haspopup]="!deck.missing && deck.stakes > 1 ? 'dialog' : null"
             [attr.aria-busy]="dealing() === deck.id || null"
             (click)="press(deck.id, deck.missing)"
           >
@@ -96,12 +100,28 @@
                   >&ngsp;
                 }
               </small>
+              @if (deck.stakes > 1) {
+                <small class="stakes">{{ 'Stakes 1 to {0}' | t: [deck.stakes] }}</small>
+              }
             }
           </button>
         </li>
       }
     </ul>
   </section>
+
+  @if (poker.hasBook()) {
+    <a class="glass album" routerLink="/poker" [queryParams]="toBook" [state]="fromHere">
+      <span class="cover" aria-hidden="true"><pv-icon name="book" /></span>
+      <span class="facts">
+        <strong>{{ 'Combo book' | t }}</strong
+        >&ngsp;
+        <span>{{ '{0} of {1} combos' | t: [book().found, book().all] }}</span>
+        <pv-safari-meter [have]="book().found" [all]="book().all" />
+      </span>
+      <pv-icon name="arrow-right" />
+    </a>
+  }
 
   <section class="glass how" aria-labelledby="poker-how">
     <h2 id="poker-how">{{ 'How it works' | t }}</h2>

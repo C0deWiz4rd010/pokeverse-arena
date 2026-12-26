@@ -9,6 +9,7 @@ import {
   learn,
   missedStar,
   peekPoker,
+  pickStake,
 } from './meta';
 import type { PokerState } from './types';
 
@@ -65,6 +66,20 @@ describe('recording a run', () => {
     expect(stakes(apply(victory({ deckId: 'sky', stake: 8 }), high)).sky).toBe(8);
   });
 
+  it('keeps the chosen stake when a win opens a higher one', () => {
+    const meta = pickStake(apply(victory({ deckId: 'sky' })), 'sky', 2);
+    expect(meta.pick).toEqual({ ...EMPTY_META.pick, sky: 2 });
+    const next = apply(victory({ deckId: 'sky', stake: 2 }), meta, 'b');
+    expect([next.stake.sky, next.pick.sky]).toEqual([3, 2]);
+  });
+
+  it('takes no stake that is not open yet', () => {
+    const meta = apply(victory({ deckId: 'sky' }));
+    expect(pickStake(meta, 'sky', 5).pick.sky).toBe(2);
+    expect(pickStake(meta, 'tide', 2)).toBe(meta);
+    expect(pickStake(meta, 'sky', 0)).toBe(meta);
+  });
+
   it('counts a win with one type for all cards, also as a second type', () => {
     // Bulbasaur, Gloom and Gengar are all part Poison.
     const pure = (deck: number[], won = true) => apply((won ? victory : over)({ deck })).pure;
@@ -108,6 +123,14 @@ describe('reading the progress', () => {
       stake: EMPTY_META.stake,
     });
     for (const bad of [null, [], 'x', {}, { v: 2 }]) expect(asPokerMeta(bad)).toBeUndefined();
+  });
+
+  it('reads the chosen stakes, never above the open ones; an old save has chosen the first', () => {
+    const good = pickStake(apply(victory({ deckId: 'sky' })), 'sky', 2);
+    const { pick, ...old } = good;
+    expect(asPokerMeta(old)).toEqual({ ...old, pick: EMPTY_META.pick });
+    const read = asPokerMeta({ ...good, pick: { ...pick, sky: 7, tide: 3, dusk: 'x' } });
+    expect(read!.pick).toEqual({ ...EMPTY_META.pick, sky: 2 });
   });
 });
 

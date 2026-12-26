@@ -1,12 +1,20 @@
-/** The start page: the open run, today's scored one, six decks, the rules by one example, the record. */
+/**
+ * The start page: the open run, today's scored one, six decks, the combo book, the rules by one
+ * example, the record. The book comes with the first combo.
+ */
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { LocaleNumberPipe, PluralPipe } from '../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { spriteUrl } from '../../core/utils/dex';
+import { countBook } from '../../game/modes/poker/book';
 import { DECKS, DECK_IDS } from '../../game/modes/poker/decks';
 import { scoreHand } from '../../game/modes/poker/score';
 import type { DeckId, HandCtx } from '../../game/modes/poker/types';
+// Only the bar; the Safari itself stays out of this chunk.
+import { SafariMeterComponent } from '../safari/meter';
+import { BOOK_OPEN, FROM_GAME } from './book-place';
 import { PokerDailyComponent } from './daily';
 import { DECK_LOOK, EXAMPLE } from './deck-look';
 import { focusTags } from './focus';
@@ -44,6 +52,8 @@ export type Trip = DeckId | 'daily';
     PluralPipe,
     LocaleNumberPipe,
     IconComponent,
+    RouterLink,
+    SafariMeterComponent,
     PokerCardComponent,
     PokerDailyComponent,
     PokerSignComponent,
@@ -68,8 +78,12 @@ export class PokerStartComponent {
   protected readonly open = computed(() => (this.poker.daily().run ? null : this.poker.open()));
   protected readonly over = computed(() => (this.poker.daily().run ? null : this.poker.over()));
 
+  protected readonly toBook = BOOK_OPEN;
+  protected readonly fromHere = FROM_GAME;
+  protected readonly book = computed(() => countBook(this.poker.book()));
+
   protected readonly decks = computed(() => {
-    const { rounds } = this.poker.meta();
+    const { rounds, stake } = this.poker.meta();
     const traits = this.traits();
     return DECK_IDS.map((id) => {
       // What a deck is about: its color and its type.
@@ -80,6 +94,7 @@ export class PokerStartComponent {
         tint: tags[0] ? tintOf(tags[0].feature, tags[0].word) : 'var(--accent)',
         sprites: DECK_LOOK[id].map((mon) => spriteUrl(mon)),
         missing: Math.max(0, DECKS[id].open - rounds),
+        stakes: stake[id],
       };
     });
   });

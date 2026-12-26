@@ -100,7 +100,7 @@ describe('PokerService', () => {
     expect(savedMeta()).toMatchObject({ runs: 0, rounds: 7, bestHand: 1200, settled: SEED });
     expect(poker.state()!.pool).toBe(7);
     // The news belong to the old one.
-    expect(poker.news()).toEqual({ record: false, decks: [], charms: [] });
+    expect(poker.news()).toEqual({ record: false, decks: [], charms: [], stake: null });
   });
 
   it('does not count a replaced run twice when it is started again', async () => {

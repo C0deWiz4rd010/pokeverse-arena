@@ -267,6 +267,16 @@ Title "Dex Poker" → "Dex-Poker". Group `adventure`, after Safari. Card on "Pla
 - The start page says why there are fewer coins when other modes were paid today.
 - Browser checks play one hand of the daily run and write the rounds up to the eleventh into the save. All fit checks use one fixed font.
 
+**Settled in E3-4b:**
+- **The stake is asked in a dialog, only for decks that were won once.** A beginner's tap still starts at once. The dialog says that a higher stake brings no coins and shows how good you are. A win opens the next stake, names it under the headline and marks it in the dialog, but does not choose it.
+- **New field `pick`** (last chosen stake per deck) in `modes:poker:meta`; the version stays 1, old saves read as stake 1. The choice made in the open dialog wins over a save that is read again.
+- **The sentences of the stakes say "by up to 4%"**, because targets are rounded down to 50 points and some do not rise.
+- A win at stake 8 is praised on the result, but not kept on the deck tile; that would need a field per deck.
+- **Combo book:** `/poker?book=all`, linked after the first run or combo; the open run counts at once.
+- **Share text:** giving up shows no lost square; the streak only for the run of today.
+- **Achievements** are read from the save, so earlier runs count at once.
+- German texts put U+00A0 before a percent sign, as the character itself: `tools/i18n-dict.mjs` does not read escapes.
+
 ## 8. Data
 - **No generator, no new file, nothing to download.** Everything comes from `public/data/traits.json` (77 kB, precached). Charm names are written by hand from the checked table in 2.5.
 - German names from `species-names-de.json` (64 kB, kept after the first use). If they are missing offline, the page plays on with English names instead of refusing. Only missing traits give the state `offline`.
