@@ -239,6 +239,12 @@ Only the lead edits routes, page registry, dictionaries, `profile.ts`, changelog
 | both parents know the move: numbers 1 (own line) and 2 (other line) | | child has 3 |
 
 **Cases for `forecast` and `breaks`** (hand-made stable: Pikachu ♀ 1, Togetic ♂ 2 with Wish, Eevee ♀ 3; *a* and *b* computed with the prototype): *(a)* week 5, the last egg of 1 + 2 was female, order "Eevee with Wish" due week 9: 1 + 2 in the nest → certain; empty nest → question; due week 10 and empty nest → certain. *(b)* week 6, Pikachu ♂ 10 with Wish has hatched, orders "Eevee with Wish" due 9 and "Pikachu": giving 10 to the second order, or making it forget Wish → question for Eevee; selling Togetic → none; due 11 → neither asks. *(c)* a second pair that lays a promised sibling: its egg fills the step of the note, no question (by the rule of binding; not computed).
+**Settled in E4-1a and E4-1b:**
+- `fits` returns a code (`incomplete`, `dittos`, `sexless`, `females`, `males`, `groups`); `MISFITS` in `compat.ts` holds the sentences, because the page fills in names and groups. Groups are slugs, `TRAIT_LABELS.egg` has their words. **With a Ditto `groups` is empty:** the page (E4-3a) needs its own sentence for that pair.
+- `Egg.from` holds dex numbers, so `bind` (E4-2b) must remember which two **animals** laid an egg, or two pairs of the same lines are mixed up.
+- `childMoves` and `learnMove` take plain move ids (search, checker) and moves with a chain length (game). Training a known move changes nothing; the prototype moved it to the end of the list.
+- `BREEDING_LOADER` takes the traits as its argument. If `breeding.json` and `traits.json` do not belong together, the data is refused: state `offline`.
+- Compared with the prototype and with a second set of rules written from this contract: no difference in 1,000,000 random pairs and 360,000 eggs.
 ## 10. What the simulation must show
 Bots: **note** follows the note, delivers when nothing on the note is lost, uses a free nest only if `forecast` agrees. **Expert** also buys incubator, third place and Power Bracer. **Direct** sees only one step (a child without the tip); **direct+** also sends impossible clients away. **Random** places any fitting pair and picks 6 at random. Worst luck = the first egg of a pair always has the wrong sex. If a band breaks: first the stars, then the prices, then the length of `due`. Never the rules of 2.2, 2.3 and 2.8.
 
