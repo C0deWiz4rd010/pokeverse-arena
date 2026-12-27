@@ -108,8 +108,6 @@ section > .paid {
 
 .heroes .card {
   flex-direction: row;
-  /* What has the focus is never under the button at the lower edge. */
-  scroll-margin-bottom: 6rem;
 
   /* The check mark says it too, not only the thick rim. */
   &[aria-pressed='true'] {

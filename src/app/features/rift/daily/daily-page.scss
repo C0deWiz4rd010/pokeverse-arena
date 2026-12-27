@@ -60,10 +60,33 @@ h3 {
   flex-basis: 100%;
 }
 
-/* Side by side where they fit, or with large text a phone on its side shows nothing but the bar. */
+.today {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+
+  p {
+    margin: 0;
+    font-weight: 700;
+  }
+
+  .btn {
+    min-height: var(--tap);
+
+    /* For a moment it cannot be pressed, but it does not flicker. */
+    &[aria-disabled] {
+      opacity: 1;
+    }
+  }
+}
+
+/* Side by side, or with large text a phone on its side shows nothing but the bar. */
 @media (orientation: landscape) and (max-height: 480px) {
   .bar .btn {
-    flex-basis: auto;
+    flex: 1 1 min-content;
+    max-width: 16rem;
+    min-width: 0;
     padding-inline: var(--space-3);
   }
 }

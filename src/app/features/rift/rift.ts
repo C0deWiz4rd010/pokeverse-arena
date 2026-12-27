@@ -306,13 +306,15 @@ export class RiftComponent implements OnDestroy {
     this.optionsMenu.daily = {
       begin: () => {
         const run = new RiftRun('', freshState(this.rift.daily().hero));
-        void this.launch(() => this.rift.startDaily(), run);
+        const agreed = this.rift.agreed();
+        void this.launch(() => this.rift.startDaily(agreed), run);
       },
       resume: () => {
         const { run, next } = this.rift.daily();
+        const agreed = this.rift.agreed();
         const isRoom = run?.state.phase === 'room' && next !== 'defeat';
         void this.launch(
-          async () => ((await this.rift.resumeDaily()) ? null : 'elsewhere'),
+          async () => ((await this.rift.resumeDaily(agreed)) ? null : 'elsewhere'),
           isRoom ? new RiftRun(run.seed, run.state) : null,
         );
       },
@@ -696,8 +698,10 @@ export class RiftComponent implements OnDestroy {
   /** Before the first room and while you choose cards nobody misses it: the next room opens a new one. */
   private onGone(): void {
     const isIdle = ['start', 'cards', 'result', 'lesson'].includes(this.phase());
-    if (isIdle) this.stage.close();
-    else this.fail();
+    if (!isIdle) return this.fail();
+    this.stage.close();
+    // Nothing is left that could come back; the next picture is a new one and not lost.
+    this.pictureLost.set(false);
   }
 
   private fail(): void {

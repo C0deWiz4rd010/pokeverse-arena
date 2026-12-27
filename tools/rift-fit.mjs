@@ -54,6 +54,16 @@ function measure() {
       faults.push(`"${nameOf(el)}" is only ${Math.round(width)} x ${Math.round(height)}`);
     if (left < -0.5 || right > window.innerWidth + 0.5) faults.push(`"${nameOf(el)}" lies outside`);
   }
+  // What stays at the lower edge has all its buttons in sight, and leaves room for the page above it.
+  for (const bar of page.querySelectorAll('[role="dialog"] > .bar, .cards-actions.main')) {
+    // The one of the start page may lie behind a dialog, scrolled out at the top.
+    if (!isSeen(bar) || (bar.matches('.main') && page.querySelector('[role="dialog"]'))) continue;
+    const { top, bottom, height } = bar.getBoundingClientRect();
+    if (top < -0.5 || bottom > window.innerHeight + 0.5)
+      faults.push(`the bar lies outside, at ${Math.round(top)} to ${Math.round(bottom)} px`);
+    if (height > window.innerHeight * 0.65)
+      faults.push(`the bar takes ${Math.round(height)} of ${window.innerHeight} px`);
+  }
   const boxes = ['pv-rift-coach', '.cluster .round', 'pv-rift-pause-button button', 'pv-rift-hp']
     .flatMap((selector) => [...page.querySelectorAll(selector)].map((el) => [selector, el]))
     .filter(([, el]) => isSeen(el) && !el.closest('pv-rift-layer, [role="dialog"]'));
@@ -94,6 +104,12 @@ async function walkLarge(page, base, look) {
   await page.locator('pv-rift-camp').waitFor({ ...SLOW, state: 'detached' });
   await walkBook(page, check);
   await walkDaily(page, check);
+  // The start page with an open run, whose button to go on stays in sight.
+  await press(page, 'pv-rift-start .cards-actions .btn-primary');
+  await page.locator('pv-rift-hud').waitFor(SLOW);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('pv-rift-start .where').waitFor(SLOW);
+  await check('start with an open run');
 }
 
 /** Resolves to the number of screens and what does not fit on them. */

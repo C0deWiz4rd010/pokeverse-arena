@@ -38,6 +38,21 @@
           <h3>{{ 'Today with this Pokémon' | t }}</h3>
         }
         <pv-rift-hero-face [species]="daily().hero" />
+        <!-- Beside its Pokémon and not in the bar, which has to stay small and goes on with the other. -->
+        @if (run()) {
+          <div class="today">
+            <p class="once">{{ 'You have one try today.' | t }}</p>
+            <button
+              type="button"
+              class="btn"
+              pvAnyFinger
+              [attr.aria-disabled]="ready() ? null : true"
+              (click)="begin()"
+            >
+              {{ 'Start today’s run' | t }}
+            </button>
+          </div>
+        }
       }
 
       <!-- Whoever is done for today has nothing left to earn with it. -->
@@ -51,15 +66,8 @@
           }
         </p>
         <p class="small">{{ 'All modes together pay {0} coins a day.' | t: [cap] }}</p>
-        @if (!rift.coinsLeft()) {
-          <p class="small">
-            {{
-              (run()
-                ? 'You can also finish this run tomorrow and get its coins then.'
-                : 'You can still play for your streak and for Rift shards.'
-              ) | t
-            }}
-          </p>
+        @if (limitAdvice(); as advice) {
+          <p class="small">{{ advice | t }}</p>
         }
       }
 
@@ -100,7 +108,7 @@
   </pv-rift-layer>
 
   <div class="bar">
-    @if (canBegin()) {
+    @if (canBegin() && !run()) {
       <!-- Beside the button and not only among the rules, which a small phone shows after scrolling. -->
       <p class="once">{{ 'You have one try today.' | t }}</p>
     }
@@ -114,17 +122,15 @@
       >
         {{ (isLast() ? 'Show the result' : 'Continue') | t }}
       </button>
-    }
-    @if (canBegin()) {
+    } @else if (canBegin()) {
       <button
         type="button"
-        class="btn"
-        [class.btn-primary]="!run()"
+        class="btn btn-primary"
         pvAnyFinger
         [attr.aria-disabled]="ready() ? null : true"
         (click)="begin()"
       >
-        {{ (run() ? 'Start today’s run' : 'Start the Daily Run') | t }}
+        {{ 'Start the Daily Run' | t }}
       </button>
     }
     <button

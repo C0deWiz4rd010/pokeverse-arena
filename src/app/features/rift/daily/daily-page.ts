@@ -19,7 +19,8 @@ import { ModalDirective } from '../../../core/ui/modal/modal';
 import { spriteUrl } from '../../../core/utils/dex';
 import { DAILY_COIN_CAP } from '../../../game/modes/rewards';
 import { DAILY_COINS, DAILY_RISK } from '../../../game/rift/daily';
-import { ROOMS } from '../../../game/rift/map';
+import { idiv } from '../../../game/rift/fixed';
+import { ROOMS, ROOMS_PER_ZONE } from '../../../game/rift/map';
 import { shardsOf } from '../../../game/rift/risk';
 import { maxHpOf } from '../../../game/rift/run';
 import { injectCountdown } from '../../daybook/countdown';
@@ -74,12 +75,29 @@ export class RiftDailyComponent {
     const run = this.run();
     return run ? shardsOf(run) : 0;
   });
-  protected readonly goingOn = computed(() => goingOn(this.run()!, this.daily().next));
   protected readonly isLast = computed(() => this.daily().next === 'defeat');
-  /** Whether there is still something to earn: not when all that is left to do is to look at the result. */
-  protected readonly canEarn = computed(
-    () => this.canBegin() || (this.run() !== null && !this.isLast()),
+  /** Coins for the cleared zones, which the run gets at once when going on ends it. */
+  private readonly due = computed(() =>
+    this.isLast() ? DAILY_COINS.zone * idiv(this.run()!.room, ROOMS_PER_ZONE) : 0,
   );
+  /** The limit of today would cut them. Tomorrow it would not. */
+  private readonly isCut = computed(() => this.due() > this.rift.coinsLeft());
+  protected readonly goingOn = computed(() =>
+    goingOn(this.run()!, this.daily().next, this.due() > 0 && !this.isCut()),
+  );
+  /** Whether the open run still brings coins that the limit has a say in. */
+  private readonly hasMore = computed(
+    () => this.run() !== null && (!this.isLast() || this.isCut()),
+  );
+  /** Whether there is still something to earn: not when all that is left to do is to look at the result. */
+  protected readonly canEarn = computed(() => this.canBegin() || this.hasMore());
+  /** What to do about a limit that is reached, or that cuts what is due. */
+  protected readonly limitAdvice = computed(() => {
+    if (this.rift.coinsLeft() && !this.isCut()) return null;
+    return this.hasMore()
+      ? 'You can also finish this run tomorrow and get its coins then.'
+      : 'You can still play for your streak and for Rift shards.';
+  });
   /** Today's run waits, whether or not an older one is still open. */
   protected readonly canBegin = computed(() => this.daily().state === 'open');
 

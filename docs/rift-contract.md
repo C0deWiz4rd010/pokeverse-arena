@@ -629,6 +629,7 @@ The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (1
 - **Levels open only in free runs.** Older saves with a win have level 1 open. The save keeps the highest open level, not the highest won one; the book says "open".
 - **Daily Run:** 16 Pokémon, each once in 16 days, never twice in a row. **Marowak and Tyranitar stay out**, because beginners hardly get past the first boss with them (3 and 57 %). Everybody has the same Pokémon, so there is no choice of two.
 - **The day and a restart are booked only when the picture of the room is there.** A room that cannot be loaded costs nothing.
+- **What was agreed on holds** (`RiftService.agreed()`, v3.12.1): day and open run are taken when the button is pressed. If either is another one once the room is loaded, nothing is booked or charged and the page shows the new state.
 - **An address cannot practise the Daily Run:** `?seed=` with a daily seed plays another run.
 - **Days in saves:** `isDayKey` rejects days that do not exist. Later real days stay accepted, or a player with a wrong clock would lose an honest run.
 - **A run that was only half closed** (day closed, shards not written) is closed on load, on return to the tab and before "Continue".

@@ -1,11 +1,11 @@
 /** What going on with the open Daily Run does, in plain words and before it is done. */
 import { tr, type I18nText } from '../../../core/i18n/i18n-params';
 import type { NextStart } from '../../../game/rift/daily';
-import { ROOMS_PER_ZONE } from '../../../game/rift/map';
 import { reduceRun } from '../../../game/rift/run';
 import type { RiftState } from '../../../game/rift/types';
 
-export function goingOn(run: RiftState, next: NextStart): I18nText {
+/** `pays`: the end of the run brings coins, and all of them. */
+export function goingOn(run: RiftState, next: NextStart, pays: boolean): I18nText {
   if (run.phase !== 'room') return tr('You go on exactly where you stopped.');
   switch (next) {
     case 'free':
@@ -20,9 +20,9 @@ export function goingOn(run: RiftState, next: NextStart): I18nText {
       );
     default:
       return tr(
-        run.room < ROOMS_PER_ZONE
-          ? 'You have begun this room anew twice already, so the run is over now.'
-          : 'You have begun this room anew twice already, so the run is over now. You still get the coins for the zones you have cleared.',
+        pays
+          ? 'You have begun this room anew twice already, so the run is over now. You still get the coins for the zones you have cleared.'
+          : 'You have begun this room anew twice already, so the run is over now.',
       );
   }
 }

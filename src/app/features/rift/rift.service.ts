@@ -78,6 +78,12 @@ export interface RiftDaily {
   readonly streak: number;
 }
 
+/** What the player was shown when they agreed to begin or to go on; see {@link RiftService.agreed}. */
+export interface RiftAgreed {
+  readonly day: string;
+  readonly run: Run | null;
+}
+
 const LOCK = 'pv-rift-settle';
 
 /** The diary is only needed when a run is over, so it comes while the first room is played. */
@@ -283,14 +289,21 @@ export class RiftService {
   }
 
   /**
+   * The day and the open run as the page shows them now. Take it when the button is pressed: until the
+   * picture is there, midnight can pass and another tab can play on.
+   */
+  agreed(): RiftAgreed {
+    return { day: this.day.course.today(), run: this.day.open() };
+  }
+
+  /**
    * Today's one scored run; null = started. Ask the player first while {@link RiftDaily.isOld}: the older
    * run ends, its shards are kept and it brings no coins. The day is booked before the run begins, so
-   * there is no second try.
+   * there is no second try, and only when `agreed` still holds.
    */
-  async startDaily(): Promise<StartTrouble | null> {
+  async startDaily(agreed = this.agreed()): Promise<StartTrouble | null> {
     const { day } = this;
-    const asked = day.open();
-    const shown = day.course.today();
+    const { day: shown, run: asked } = agreed;
     this.leaveTrial();
     if (!(await day.isRecorded())) return 'unsaved';
     if (day.open() !== asked) return 'elsewhere';
@@ -319,14 +332,15 @@ export class RiftService {
   }
 
   /**
-   * Goes on with the Daily Run, also with one of an earlier day; false when it is gone. In a room the
+   * Goes on with the Daily Run, also with one of an earlier day; false when it is gone, or no longer the
+   * one of `agreed`, because then it would cost something else than the player was told. In a room the
    * restart counts as {@link RiftDaily.next} says, and with 'defeat' the run is over after it.
    */
-  async resumeDaily(): Promise<boolean> {
+  async resumeDaily({ run }: RiftAgreed = this.agreed()): Promise<boolean> {
     this.leaveTrial();
     this.show(this.day);
     await this.finishSeal();
-    return this.day.resume();
+    return this.day.resume(run);
   }
 
   /* ------------------------------------------------------ the run on screen */

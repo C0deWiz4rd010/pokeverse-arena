@@ -90,7 +90,8 @@ describe('The page of the Daily Run', () => {
     show();
     expect(el.querySelector('.once')).toBeNull();
     goTo('2026-12-28T00:00:10Z');
-    expect(text('.bar .once')).toBe('You have one try today.');
+    expect(text('.today .once')).toBe('You have one try today.');
+    expect(el.querySelectorAll('.once')).toHaveLength(1);
   });
 
   it('begins once, and not with an old press', () => {
@@ -132,6 +133,29 @@ describe('The page of the Daily Run', () => {
     expect(heard).toEqual(['resume']);
   });
 
+  it('promises no coins that the limit would cut when going on ends the run', async () => {
+    await rift.startDaily();
+    const run = rift.play()!;
+    while (run.state().room < 5) {
+      if (run.state().phase === 'room') run.act(CLEARED);
+      walkTo(run, 'room');
+    }
+    for (let n = 0; n < 2; n++) await rift.resumeDaily();
+    TestBed.inject(ModesStore).award('safari', 140);
+    show();
+    expect(text('.cost')).toMatch(/twice already, so the run is over now\.$/);
+    expect(text('.coins')).toBe('Up to 10 coins today');
+    expect(text()).toContain('You can also finish this run tomorrow and get its coins then.');
+    TestBed.inject(ModesStore).award('safari', 10);
+    fixture.detectChanges();
+    expect(text('.coins')).toBe('Daily coin limit reached.');
+    expect(text()).toContain('You can also finish this run tomorrow and get its coins then.');
+    // Tomorrow the limit is a new one, and the promise holds.
+    goTo('2026-12-28T00:00:10Z');
+    expect(text('.cost')).toContain('You still get the coins for the zones you have cleared.');
+    expect(text()).not.toContain('You can also finish this run tomorrow');
+  });
+
   it('promises the coins of the cleared zones when going on ends the run', async () => {
     await rift.startDaily();
     const run = rift.play()!;
@@ -161,7 +185,9 @@ describe('The page of the Daily Run', () => {
     show();
     goTo('2026-12-28T00:00:10Z');
     expect(text('#rift-daily-about')).toBe('Your older Daily Run is still open');
-    expect(names()).toEqual(['Continue', 'Start today’s run', 'Back']);
+    // Three in the bar would leave a small phone with large text nothing to read.
+    expect(names()).toEqual(['Continue', 'Back']);
+    expect(text('pv-rift-hero-face + .today button')).toBe('Start today’s run');
     click('Start today’s run');
     expect(text('pv-rift-daily-ask')).toContain('then ends and brings no coins.');
     expect(text('pv-rift-daily-ask')).toMatch(/You keep its \d+ Rift shards?\./);

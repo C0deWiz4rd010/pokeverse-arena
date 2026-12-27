@@ -27,9 +27,14 @@ describe('The way through the Daily Run', () => {
   let page: Insides;
   /** The pictures of all rooms fail, as without a network. */
   let isDark: boolean;
+  /** Every picture waits for this. */
+  let door: Promise<void>;
+  let views: SilentView[];
 
   beforeEach(() => {
     isDark = false;
+    door = Promise.resolve();
+    views = [];
     localStorage.clear();
     vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DAY}T12:00:00Z`) });
     vi.stubGlobal('requestAnimationFrame', () => 1);
@@ -44,6 +49,8 @@ describe('The way through the Daily Run', () => {
             create: (options: RiftViewOptions) => {
               const view = new SilentView(options);
               view.fail = isDark;
+              view.door = door;
+              views.push(view);
               return view;
             },
           },
@@ -144,6 +151,84 @@ describe('The way through the Daily Run', () => {
     await see('pv-rift-start');
     expect(text('pv-rift-daily-card')).toContain('0 of 15 rooms done');
     expect([slot('run'), slot('dayrun')]).toEqual([free, undefined]);
+  });
+
+  /** From the next visit on the picture takes its time, until what is returned here is called. */
+  const holdPicture = () => {
+    let isThere = () => undefined as void;
+    door = new Promise((done) => (isThere = done));
+    return isThere;
+  };
+  const isOff = async () => {
+    await see('pv-rift-start .trouble');
+    expect(text('.trouble')).toContain('Something has changed');
+  };
+
+  it.each(['begins', 'goes on'])(
+    'and %s in a new picture when the start page has lost its own for good',
+    async (how) => {
+      await load({});
+      if (how === 'goes on') {
+        await press('pv-rift-daily-card', 'Daily Run');
+        await press('pv-rift-daily', 'Start the Daily Run');
+        await see('pv-rift-hud');
+        await reload();
+      }
+      await vi.waitFor(() => expect(views.at(-1)?.calls).toContain('mount'), WAIT);
+      const lost = views.at(-1)!;
+      lost.options.lost(true);
+      await vi.waitFor(() => expect(lost.calls).toContain('destroy'), WAIT);
+      await press('pv-rift-daily-card', 'Daily Run');
+      await press('pv-rift-daily', how === 'begins' ? 'Start the Daily Run' : 'Continue');
+      await see('pv-rift-hud');
+      expect(views.at(-1)).not.toBe(lost);
+      expect(el.querySelector('.banner')).toBeNull();
+      expect(el.querySelector('.count')).not.toBeNull();
+    },
+    20_000,
+  );
+
+  it('does not begin the next day when midnight passes and you come back while it loads', async () => {
+    const isThere = holdPicture();
+    await load({});
+    await press('pv-rift-daily-card', 'Daily Run');
+    await press('pv-rift-daily', 'Start the Daily Run');
+    vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    isThere();
+    await isOff();
+    expect([slot('dayrun'), localStorage.getItem('pv:modes:rift:daily')]).toEqual([
+      undefined,
+      null,
+    ]);
+  });
+
+  it('does not charge more than it said when another tab goes on while it loads', async () => {
+    await load({});
+    await press('pv-rift-daily-card', 'Daily Run');
+    await press('pv-rift-daily', 'Start the Daily Run');
+    await see('pv-rift-hud');
+    const isThere = holdPicture();
+    await reload();
+    await press('pv-rift-daily-card', 'Daily Run');
+    await see('pv-rift-daily .cost');
+    expect(text('pv-rift-daily .cost')).toContain('now for free');
+    await press('pv-rift-daily', 'Continue');
+    const other = { ...slot('dayrun')!, restarts: 1, roomRestarts: 1 };
+    other.rev++;
+    const saved = JSON.parse(localStorage.getItem('pv:modes:rift:dayrun')!) as {
+      data: { state: RiftState };
+    };
+    saved.data.state = other;
+    localStorage.setItem('pv:modes:rift:dayrun', JSON.stringify(saved));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'pv:modes:rift:dayrun' }));
+    isThere();
+    await isOff();
+    expect(slot('dayrun')).toEqual(other);
+    // Now it says what the next one costs.
+    await press('pv-rift-daily-card', 'Daily Run');
+    await see('pv-rift-daily .cost');
+    expect(text('pv-rift-daily .cost')).toContain('for the last time');
   });
 
   it('uses up neither the day nor a restart while its room cannot be shown', async () => {

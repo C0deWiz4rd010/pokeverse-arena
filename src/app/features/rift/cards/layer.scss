@@ -21,6 +21,11 @@ pv-rift-layer {
     var(--bg-deep);
   touch-action: pan-y;
 
+  /* What has the focus is never under the button that stays at the lower edge (`start.scss`). */
+  &:has(> * .cards-actions.main) {
+    scroll-padding-bottom: min(6rem, 40%);
+  }
+
   /* In the middle, and from the top as soon as it does not fit any more. */
   .cards-page {
     display: block;

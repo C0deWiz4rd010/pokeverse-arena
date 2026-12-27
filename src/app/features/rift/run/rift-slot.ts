@@ -7,6 +7,7 @@ import { computed, signal, type Signal } from '@angular/core';
 import type { RunCourse } from '../../../core/modes/run-course';
 import type { RiftMeta } from '../../../game/rift/meta';
 import type { RiftAction, RiftState } from '../../../game/rift/types';
+import type { Session } from '../../../game/run/session';
 
 export class RiftSlot {
   /** Seed of the run that the browser refused to record. Known only after a try. */
@@ -51,11 +52,15 @@ export class RiftSlot {
 
   /**
    * Goes on with the run of the slot as it is now; false when it is gone. In a room this counts a
-   * restart, and that is saved before the room begins. In the Daily Run the restart can be the end.
+   * restart, and that is saved before the room begins. In the Daily Run the restart can be the end, so
+   * there also false when it is not at `agreed` any more.
    */
-  async resume(): Promise<boolean> {
+  async resume(agreed?: Session<RiftState> | null): Promise<boolean> {
     await this.course.resume();
-    if (!this.open()) return false;
+    const run = this.open();
+    if (!run) return false;
+    if (agreed !== undefined && !(run.seed === agreed?.seed && run.state.rev === agreed.state.rev))
+      return false;
     await this.course.dispatch({ t: 'resume' });
     this.compare();
     return true;

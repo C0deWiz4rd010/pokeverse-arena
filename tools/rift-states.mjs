@@ -310,7 +310,7 @@ export async function walkDaily(page, check) {
   await openDaily(page, check, 'daily run, an older one');
   // Going on is the third time in this room, so the result comes without another fight.
   await see(page, `${DAILY} .cost.warn`);
-  await press(page, `${DAILY} .bar .btn:nth-of-type(2)`);
+  await press(page, `${DAILY} .today .btn`);
   await see(page, 'pv-rift-daily-ask');
   await check('question before the daily run of today');
   await page.keyboard.press('Escape');

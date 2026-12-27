@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.12.1 — 2026-12-27
+
+**Rift Hunter: a second look at the Daily Run**
+
+- **A lost picture no longer stops the Daily Run.** When the browser had taken the picture away on the start page, the first room stood still and the try of the day was used up.
+- **What you were shown is what you get:** when midnight passes or another tab plays on while the room loads, nothing is booked and the page says that something has changed.
+- **No promise of coins that the daily limit would cut;** the page says that the run can be finished tomorrow instead.
+- **Large text on phones:** "Start today's run" stands beside its Pokémon, and only the button to go on stays at the lower edge. `rift-fit` now measures these bars as well.
+
 ## v3.12.0 — 2026-12-27
 
 **Rift Hunter: risk levels, Daily Run and collector's book (D-10)**

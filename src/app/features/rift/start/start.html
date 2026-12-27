@@ -194,20 +194,34 @@
         >
           {{ (view() === 'ask' ? 'Continue the open run' : 'Continue') | t }}
         </button>
-        <button
-          type="button"
-          class="btn"
-          pvAnyFinger
-          [attr.aria-disabled]="page.ready() ? null : true"
-          (click)="turn(view() === 'ask' ? 'choose' : 'ask')"
-        >
-          {{ 'New run' | t }}
-        </button>
+        @if (view() === 'ask') {
+          <button
+            type="button"
+            class="btn"
+            pvAnyFinger
+            [attr.aria-disabled]="page.ready() ? null : true"
+            (click)="turn('choose')"
+          >
+            {{ 'New run' | t }}
+          </button>
+        }
       }
     }
   </div>
 
   <div class="cards-actions">
+    <!-- Not in the row above, which stays in sight and has to be small. -->
+    @if (view() === 'open') {
+      <button
+        type="button"
+        class="btn"
+        pvAnyFinger
+        [attr.aria-disabled]="page.ready() ? null : true"
+        (click)="turn('ask')"
+      >
+        {{ 'New run' | t }}
+      </button>
+    }
     <pv-rift-options-button [ready]="page.ready()" [may]="may" />
     <pv-rift-options-button page="help" [ready]="page.ready()" [may]="may" />
     @if (hasBook()) {
