@@ -41,6 +41,13 @@ export const FIT_STATES = {
   'a Pokémon, known, 4 balls left': met(LONG, { balls: 4, last: null }),
   'the last ball': alone({ balls: 0, last: { t: 'missed', id: LONG, p: 0 } }),
   'after a scare': alone({ bag: [], unrest: 0, last: { t: 'scare', id: 0, p: 146 } }),
+  // Rock Tunnel, where Charmander needs two lines on the low screen.
+  'after a scare, a long name': alone({
+    bag: [],
+    unrest: 0,
+    last: { t: 'scare', id: 0, p: 146 },
+    areas: [292, 306, 499],
+  }),
   'with new binoculars': alone({ kit: 2, looks: 1, last: null, hint: true }),
   'with binoculars': met(LONG, { kit: 6, looks: 2 }),
   'through the binoculars': alone({ ...seen, last: null }),

@@ -551,8 +551,14 @@ kbd {
     .stand {
       bottom: -10px;
     }
-    /* The names lie over the feet, or there would be no room for them. */
+    /* The names lie over the feet, or there would be no room for them. A name with two lines grows
+       upwards: a taller picture would push the ways under the navigation. */
     .here {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
       padding-bottom: 2px;
       --sprite: 56px;
       --overlap: -1.3rem;

@@ -4,9 +4,10 @@ name: Deploy to GitHub Pages
 # Hash routing (withHashLocation) means deep links work without server rewrites;
 # the 404.html fallback covers any non-hash path that is requested directly.
 #
-#   verify ─┐           ┌─ e2e ────────┐
-#           ├─ build ───┼─ a11y-i18n ──┼─ deploy   (push only)
-#           │           └─ lighthouse ─┘
+#   verify, measure ─────────┐
+#           ┌─ e2e ──────────┤
+#   build ──┼─ a11y-i18n ────┼─ deploy   (push only)
+#           └─ lighthouse ───┘
 #
 # There is one production build, with the sub-path GitHub Pages serves it from. The browser
 # checks run against exactly those files, and exactly those files are published.
@@ -34,7 +35,7 @@ jobs:
   verify:
     name: Typecheck, lint, format, test
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,9 +53,6 @@ jobs:
         run: npm run i18n:check
       - name: Unit tests + coverage thresholds
         run: npm run test:ci
-      # Coverage hides what a tick really costs and makes whole fights slow, so these run without it.
-      - name: Measurements without coverage (cost of a Rift Hunter tick, then whole games played by bots)
-        run: npm run test:cost
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -67,6 +65,21 @@ jobs:
       - name: Dependency audit report (high, informational)
         run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
+
+  # Coverage hides what a tick really costs and makes whole fights slow, so these run without it. A job
+  # of its own, because the unit tests alone take more than ten minutes here.
+  measure:
+    name: Measurements without coverage (cost of a Rift Hunter tick, then whole games played by bots)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:cost
 
   build:
     name: Production build (as served by GitHub Pages)
@@ -182,7 +195,7 @@ jobs:
           retention-days: 7
 
   deploy:
-    needs: [verify, build, e2e, a11y-i18n, lighthouse]
+    needs: [verify, measure, build, e2e, a11y-i18n, lighthouse]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
