@@ -1,4 +1,4 @@
-/** After the closing day: points, stars, what the run was good for, and who was handed over. */
+/** After the closing day: points, stars, new gifts, the heir, and who was handed over. */
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -11,6 +11,8 @@ import { hasBig, starPoints, stars } from '../../game/modes/hatchery/score';
 import type { HatcheryState } from '../../game/modes/hatchery/types';
 import { HatcheryWords, UNSAVED } from './hatchery-words';
 import { HatcheryService } from './hatchery.service';
+import { HatcheryNews } from './news';
+import { HatcheryTreeLinkComponent } from './tree-link';
 
 interface Fact {
   readonly icon: IconName;
@@ -21,13 +23,14 @@ interface Fact {
 @Component({
   selector: 'pv-hatchery-end',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, IconComponent, PayoutLineComponent],
+  imports: [TranslatePipe, IconComponent, PayoutLineComponent, HatcheryTreeLinkComponent],
   templateUrl: './end.html',
   styleUrl: './end.scss',
 })
 export class HatcheryEndComponent {
   protected readonly hatchery = inject(HatcheryService);
   private readonly words = inject(HatcheryWords);
+  private readonly news = inject(HatcheryNews);
   private readonly i18n = inject(I18nService);
 
   readonly state = input.required<HatcheryState>();
@@ -65,6 +68,8 @@ export class HatcheryEndComponent {
           icon: 'star',
           text: this.i18n.t('Your reputation from all runs: {0} points.', [meta.points]),
         },
+      ...this.news.gifts(state).map((text): Fact => ({ icon: 'sparkles', text })),
+      isSaved && state.closed && this.heirFact(state),
       !state.closed && {
         icon: 'info',
         text: this.i18n.t('The points of this run do not count for your reputation.'),
@@ -89,6 +94,21 @@ export class HatcheryEndComponent {
     ];
     return facts.filter((fact) => fact !== false);
   });
+
+  /** Nothing in a daily run: it knows no heir. */
+  private heirFact({ weeks, heir }: HatcheryState): Fact | false {
+    const own = this.hatchery.heir();
+    if (!own || weeks === 6) return false;
+    return {
+      icon: 'heart',
+      text: this.i18n.t(
+        heir === null
+          ? 'Your heir {0} comes along again to your next free run.'
+          : '{0} is your heir now and comes along to your next free run.',
+        [this.words.who(own)],
+      ),
+    };
+  }
 
   protected readonly given = computed(() =>
     this.state().delivered.map(({ order, animal, points }) => ({

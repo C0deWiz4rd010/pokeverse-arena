@@ -1,7 +1,8 @@
 /**
  * The session of the Hatchery page: its rules for the shared course of a run, what a run leaves
- * behind (reputation, collection, the coins of the day), and the answers of the rules that take long enough to be worked out only once per state
- * (docs/hatchery-contract.md, sections 5 and 11). Provided by the page.
+ * behind (reputation, heir, collection, the coins of the day), and the answers of the rules that
+ * take long enough to be worked out only once per state (docs/hatchery-contract.md, sections 5 and
+ * 11). Provided by the page.
  */
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CollectionService } from '../../core/collection/collection.service';
@@ -23,11 +24,17 @@ import {
 } from '../../game/modes/hatchery/meta';
 import { orderState, restored } from '../../game/modes/hatchery/note';
 import { reduce } from '../../game/modes/hatchery/reduce';
-import { MOST_COINS, dailyCoins } from '../../game/modes/hatchery/score';
-import { previewPick, startHatchery, type PickPreview } from '../../game/modes/hatchery/start';
+import { MOST_COINS, dailyCoins, levelOf } from '../../game/modes/hatchery/score';
+import {
+  knownHeir,
+  previewPick,
+  startHatchery,
+  type PickPreview,
+} from '../../game/modes/hatchery/start';
 import { fitsData, parseHatcheryState } from '../../game/modes/hatchery/state';
 import { tipOf, type Tip } from '../../game/modes/hatchery/tip';
 import type {
+  Animal,
   HatcheryAction,
   HatcheryMeta,
   HatcheryState,
@@ -103,6 +110,13 @@ export class HatcheryService {
 
   private readonly _meta = signal<HatcheryMeta>(this.readMeta());
   readonly meta = this._meta.asReadonly();
+  /** How many gifts the reputation has opened, 0–5. */
+  readonly level = computed(() => levelOf(this.meta().points));
+  /** Who comes along to the next free run; null also while nobody can tell yet. */
+  readonly heir = computed<Animal | null>(() => {
+    const [{ heir }, data] = [this.meta(), this.data()];
+    return heir && data && knownHeir(heir, data);
+  });
   private readonly _daily = signal<DailyRunRecord>(this.store.daily('hatchery'));
   /** Seed of the run that the browser refused to record. Known only after a try. */
   private readonly refused = signal<string | null>(null);
@@ -225,7 +239,11 @@ export class HatcheryService {
     const refused = await this.prepare();
     if (refused) return refused;
     const seed = freeSeed();
-    const build = () => startHatchery(seed, { weeks: 12 }, this.data()!);
+    // Read when it is built: the run that gives way, or another tab, may have added to it.
+    const build = () => {
+      const { points, heir } = this.readMeta();
+      return startHatchery(seed, { weeks: 12, level: levelOf(points), heir }, this.data()!);
+    };
     return this.course.startFree(startSession('hatchery', seed, build));
   }
 

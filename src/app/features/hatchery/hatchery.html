@@ -20,6 +20,25 @@
         (reload)="reload()"
       />
     }
+    @case ('tree') {
+      <!-- Few look at it in a visit, so its part of the app is fetched when somebody does. -->
+      @defer (on immediate) {
+        <pv-hatchery-lineage (back)="closeTree()" (ready)="treeReady()" />
+      } @loading {
+        <!-- Times written here would bring 3 kB of timers into the start of the app. -->
+        <pv-spinner class="late" label="Opening the Hatchery…" />
+      } @error {
+        <div class="glass notice" role="alert" (pvDrawn)="treeReady()">
+          <p tabindex="-1">{{ 'The family tree needs the internet once.' | t }}</p>
+          <button class="btn btn-primary" type="button" (click)="reload()">
+            {{ 'Reload' | t }}
+          </button>
+          <button class="btn" type="button" data-pad-back (click)="closeTree()">
+            {{ 'Back' | t }}
+          </button>
+        </div>
+      }
+    }
     @case ('loading') {
       <pv-spinner label="Opening the Hatchery…" />
     }
@@ -94,7 +113,12 @@
           <!-- Sideways it stands above the buttons, where an answer needs the room. -->
           @if (isClosing() && !(short() && message())) {
             <p class="closing-words">
-              {{ 'Hand over what is ready, then finish your run.' | t }}
+              {{
+                (isHeirOpen()
+                  ? 'Hand over what is ready, choose an heir if you like, then finish your run.'
+                  : 'Hand over what is ready, then finish your run.'
+                ) | t
+              }}
             </p>
           }
           <div
@@ -126,7 +150,11 @@
                 />
               }
               @case ('orders') {
-                <pv-hatchery-orders [state]="state()!" (act)="act($event)" (giveUp)="giveUp()" />
+                <pv-hatchery-orders [state]="state()!" (act)="act($event)" (giveUp)="giveUp()">
+                  @if (isClosing()) {
+                    <pv-hatchery-heir [state]="state()!" (choose)="chooseHeir($event)" />
+                  }
+                </pv-hatchery-orders>
               }
             }
           </div>
@@ -216,7 +244,7 @@
     @switch (open.t) {
       @case ('replace') {
         <pv-hatchery-replace
-          [week]="state()?.week ?? 1"
+          [state]="state()!"
           [daily]="openDay()"
           (resume)="resume()"
           (replace)="start(open.trip)"

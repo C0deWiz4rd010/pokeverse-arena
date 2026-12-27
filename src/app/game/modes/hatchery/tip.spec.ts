@@ -2,6 +2,7 @@ import { DATA, FAMILY, animal, dexOf, moveId, order, running } from './hatchery.
 import { reduce } from './reduce';
 import { actionsOf, tipOf } from './tip';
 import type { HatcheryState } from './types';
+import { breaks } from './week';
 
 const SEED = 'hatchery:free:1';
 const WISH = moveId('wish');
@@ -99,6 +100,17 @@ describe('the tip', () => {
     expect(after.places).toEqual([null, null, null]);
     expect(tip(after)).toEqual({ t: 'idle' });
     expect(actionsOf(after, tip(after))).toEqual([]);
+  });
+
+  it('never asks to empty a nest in which nobody is', () => {
+    // A lesson that is over, as an older save can have it: the pair waits for it for ever.
+    const pupils = [FAMILY[0], { ...FAMILY[1], moves: [] }, FAMILY[2]];
+    const asked = order('pikachu', ['wish'], { due: 3 });
+    const waiting = running(pupils, [asked]);
+    const rows = [[[0, 1], null]] as const;
+    const state = { ...waiting, stable: FAMILY, week: 2, note: { ...waiting.note!, rows } };
+    expect(breaks(state, { t: 'endWeek' }, DATA)).toEqual([1]);
+    expect(tip(state)).toEqual({ t: 'idle' });
   });
 
   it('is honest when nothing is certain', () => {

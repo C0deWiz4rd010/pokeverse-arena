@@ -2,8 +2,10 @@
 import { Injectable, inject } from '@angular/core';
 import type { SfxName } from '../../core/audio/sfx.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { childrenOf } from '../../game/modes/hatchery/meta';
 import { animalOf } from '../../game/modes/hatchery/stable';
 import type { HatcheryAction, HatcheryState } from '../../game/modes/hatchery/types';
+import { newGifts } from './gift-words';
 import { HatcheryWords, ITEM_NAMES } from './hatchery-words';
 import { HatcheryService } from './hatchery.service';
 import { readyFor } from './needs';
@@ -88,8 +90,18 @@ export class HatcheryNews {
   /** How a run ended, with the coins of a daily one: the result page for the ears. */
   outcome(state: HatcheryState): string {
     const ending = this.words.ending(state, this.hatchery.isUnsaved());
-    if (this.hatchery.run()?.day === undefined) return ending;
-    return `${ending} ${this.words.coins(state, this.hatchery.payout())}`.trim();
+    const isDaily = this.hatchery.run()?.day !== undefined;
+    const coins = isDaily ? [this.words.coins(state, this.hatchery.payout())] : [];
+    return [ending, ...coins, ...this.gifts(state)].filter(Boolean).join(' ');
+  }
+
+  /** What the points of this run have just opened; nothing while they are not saved. */
+  gifts(state: HatcheryState): readonly string[] {
+    const { settled, points } = this.hatchery.meta();
+    if (!state.closed || settled !== this.hatchery.run()?.seed) return [];
+    return newGifts(points, state.points).map((gift) =>
+      this.i18n.t('A new gift for your free runs: {0}', [this.i18n.t(gift)]),
+    );
   }
 
   private held(action: Of<'hold'>, state: HatcheryState): string {
@@ -135,24 +147,35 @@ export class HatcheryNews {
     const last = state.delivered.at(-1)!;
     const [next] = state.orders.filter(({ no }) => !before.orders.some((one) => one.no === no));
     const isReady = state.orders.some((order) => readyFor(state, order).length);
-    const words = this.i18n.t('{0} is happy in its new home! You get {1} points and {1} Taler.', [
-      this.words.who(last.animal),
-      last.points,
-    ]);
+    const isHeirOpen = state.heir === null && childrenOf(state).length > 0;
+    // Whoever moves to a client cannot be the heir as well. Both in one sentence: held sideways, a
+    // phone has room for three lines.
+    const isHeirGone = before.heir !== null && state.heir === null;
+    const words = this.i18n.t(
+      isHeirGone
+        ? '{0} is not your heir any more. You get {1} points and {1} Taler.'
+        : '{0} is happy in its new home! You get {1} points and {1} Taler.',
+      [this.words.who(last.animal), last.points],
+    );
     return {
       sound: 'levelup',
       closes: true,
       tab: 'orders',
-      // On the last day nobody new comes: on to the next one that is ready, then to the end.
+      // On the last day nobody new comes: on to the next one that is ready, to the heir, to the end.
       focus:
         state.phase === 'closing'
           ? isReady
             ? '[data-deliver]'
-            : '[data-week]'
+            : isHeirOpen
+              ? '#hatchery-heir'
+              : '[data-week]'
           : next
             ? `[data-order="${next.no}"]`
             : '#hatchery-orders',
-      text: next ? `${words} ${this.i18n.t('New order: {0}.', [this.words.order(next)])}` : words,
+      text: [
+        words,
+        ...(next ? [this.i18n.t('New order: {0}.', [this.words.order(next)])] : []),
+      ].join(' '),
     };
   }
 

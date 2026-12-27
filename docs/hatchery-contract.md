@@ -163,7 +163,7 @@ Seeds: `hatchery:2027-01-15` (daily), `hatchery:free:<base 36>`. **A reload repe
 - The shared `<pv-payout-line>` of E-0 says when the limit applies; no own sentence. Four modes can owe 310 coins, so the start page says before the run `Up to {0} coins today` (key of the Poker contract). Taler never become coins; the result page says so.
 - Shop list: `Hatchery: 40 to 80 coins a day` → „Brutstätte: 40 bis 80 Münzen am Tag“, and a row in the sources table of `docs/economy.md`.
 - `ACTIVITIES` gets `'hatchery'`, reported when a run with a delivery is closed. `TASK_VIEWS` and the diary need its label; the drawn week tasks (`OTHER_TASKS`) stay unchanged, or running weeks would change.
-- Achievements (E4-4b): `hatchery-chain` "First Breeding Chain" / „Erste Zuchtkette“ (in one run, pass a move on through 3 lines) · `hatchery-chain-4` "Four Families" / „Vier Familien“ (4 lines) · `hatchery-big` "Perfect Handover" / „Perfekte Übergabe“ (big order with a value of 31, or delivered before any tip was used).
+- Achievements (E4-4b): `hatchery-chain` "First Breeding Chain" / „Erste Zuchtkette“ (in one run, reach a chain of 3) · `hatchery-chain-4` "Long Breeding Chain" / „Lange Zuchtkette“ (a chain of 4) · `hatchery-big` "Perfect Handover" / „Perfekte Übergabe“ (big order with a value of 31, or delivered before any tip was used).
 ## 7. Page `/hatchery`
 "Hatchery" → „Brutstätte“, icon `egg`, group `adventure`. One screen, three parts: **Stable**, **Nest**, **Orders**.
 
@@ -300,6 +300,18 @@ Only the lead edits routes, page registry, dictionaries, `profile.ts`, changelog
 - **The empty first weeks are explained:** in weeks 1 to 3 the page says that the first order often takes until week 4, but only while an egg is under way. Otherwise it says what to do now. An empty client place says why nobody comes. No rule was changed.
 - **Diary:** a free run with a delivery counts too, as in Dex Poker. The week tasks stay the same.
 - **Seen in the browser:** whole daily runs by pointer, keyboard and simulated gamepad at four sizes in both languages, two tabs, midnight during a run, refused saving, a start without internet.
+- **Not seen yet:** a real child, phone, gamepad or screen reader.
+
+**Settled in E4-4b:**
+- **The chain number counts changes of line, not different species:** it also grows on the way back into a line it has left. So the second achievement is called "Long Breeding Chain" and not "Four Families", and both texts speak of a chain of 3 or 4.
+- **"Perfect Handover"** wants 31 in the one value the client wishes for, or no tip at all. A tip on the closing day counts too while the big order is open.
+- **A lesson that is over leaves the note** (`withoutKnown`), also in older saves. Before, the tip could ask for a lesson the rules refuse and lose a certain big order; it happened in one of many thousand simulated runs.
+- **Heir:** chosen only on the closing day of a free run, and only from what hatched in it. Delivering it takes the choice back and says so; giving up or replacing the run loses the choice, the old heir stays, and the question before says so. It stays the heir until another one is chosen, also when it is sold in a later run.
+- **With a gamepad the D-pad only looks at the heirs, A chooses** (`data-pad-looks` in the shared `poker/pad.ts`), because the choice is lasting.
+- **Points, heir, family tree and the mark of the run are one write.**
+- **Family tree** at `/hatchery?tree=all`, tiles of at least 8.25 rem, because long names of moves do not fit into 88 px. Escape closes it.
+- **No sharing** of a result, because the Safari has none either.
+- **Gifts and heir hardly change the stars** (2,000 runs each, expert: third star 74 % without, 75 % with all gifts and an heir). They are for the fun of it.
 - **Not seen yet:** a real child, phone, gamepad or screen reader.
 
 ## 10. What the simulation must show

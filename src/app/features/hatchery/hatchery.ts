@@ -1,7 +1,8 @@
 /**
- * The Hatchery page: it owns the screens (start, choice, week, result), the tabs, the dialogs, the
- * questions before a press that breaks a promise, the live region, the focus, the sounds, and the
- * short moments in which presses are ignored. Long searches start only after the browser has drawn.
+ * The Hatchery page: it owns the screens (start, family tree, choice, week, result), the tabs, the
+ * dialogs, the questions before a press that breaks a promise, the live region, the focus, the
+ * sounds, and the short moments in which presses are ignored. Long searches start only after the
+ * browser has drawn.
  */
 import {
   ChangeDetectionStrategy,
@@ -15,6 +16,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router, Scroll } from '@angular/router';
 import { CryService } from '../../core/audio/cry.service';
 import { SfxService } from '../../core/audio/sfx.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -26,7 +29,9 @@ import { ShortcutsService } from '../../core/ui/keyboard';
 import { OverlayService } from '../../core/ui/modal/overlay.service';
 import { SpinnerComponent } from '../../core/ui/spinner/spinner';
 import { ToastService } from '../../core/ui/toast/toast.service';
+import { childrenOf } from '../../game/modes/hatchery/meta';
 import { animalOf } from '../../game/modes/hatchery/stable';
+import { pickSize } from '../../game/modes/hatchery/start';
 import { actionsOf, type Tip } from '../../game/modes/hatchery/tip';
 import type { HatcheryAction, HatcheryState } from '../../game/modes/hatchery/types';
 import { isCalm } from '../poker/count-up';
@@ -34,10 +39,13 @@ import { HatcheryAnimalMenuComponent } from './animal-menu';
 import { HatcheryAnimalSheetComponent } from './animal-sheet';
 import { HatcheryBroodComponent } from './brood';
 import { connectControls } from './controls';
+import { DrawnDirective } from './drawn';
 import { HatcheryEndComponent } from './end';
 import { HatcheryAssets } from './hatchery-assets';
 import { HatcheryWords } from './hatchery-words';
 import { HatcheryService } from './hatchery.service';
+import { HatcheryHeirComponent } from './heir';
+import { HatcheryLineageComponent } from './lineage';
 import { HatcheryMarketComponent } from './market';
 import { SHORT, injectMedia } from './media';
 import { readyFor } from './needs';
@@ -50,14 +58,15 @@ import { painted } from './painted';
 import { HatcheryPickComponent } from './pick';
 import { HatcheryPlaceSheetComponent } from './place-sheet';
 import { NEW_PAUSE_MS, PAUSE_MS, PressLock } from './press-lock';
-import { EMPTY_NEST, GIVE_UP, GIVE_UP_DAILY, questionFor } from './questions';
+import { EMPTY_NEST, giveUpOf, questionFor } from './questions';
 import { HatcheryReplaceComponent } from './replace-dialog';
 import { HatcheryStableComponent } from './stable';
 import { HatcheryStartComponent, type Trip } from './start';
 import { HatcheryTrainSheetComponent } from './train-sheet';
+import { TREE_LINK, injectTreeExit, injectTreeOpen } from './tree-place';
 import { HatcheryWeekReportComponent } from './week-report';
 
-type Screen = 'start' | 'loading' | 'offline' | 'gone' | 'pick' | 'run' | 'result';
+type Screen = 'start' | 'tree' | 'loading' | 'offline' | 'gone' | 'pick' | 'run' | 'result';
 type Dialog =
   | { readonly t: 'place'; readonly at: Place }
   | { readonly t: 'animal'; readonly id: number }
@@ -76,11 +85,14 @@ interface Message {
 
 const HEADING: Readonly<Record<Screen, string>> = {
   ...HEADINGS,
+  tree: 'pv-hatchery-lineage h2, .notice p',
   loading: '.notice p',
   offline: '.notice p',
   gone: '.notice p',
 };
 const TABS: readonly Tab[] = ['nest', 'stable', 'orders'];
+/** Share of the screen by which the gamepad moves the family tree. */
+const PAGE = 0.6;
 /** These search for new clients or plans, which can take a while on a slow phone. */
 const SLOW: ReadonlySet<HatcheryAction['t']> = new Set([
   'pick',
@@ -102,6 +114,7 @@ const ignoreHeldEnter = (event: KeyboardEvent): void => {
   selector: 'pv-hatchery',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    DrawnDirective,
     TranslatePipe,
     IconComponent,
     PageHeaderComponent,
@@ -114,6 +127,8 @@ const ignoreHeldEnter = (event: KeyboardEvent): void => {
     HatcheryMarketComponent,
     HatcheryOrdersComponent,
     HatcheryOrderStripComponent,
+    HatcheryHeirComponent,
+    HatcheryLineageComponent,
     HatcheryEndComponent,
     HatcheryPlaceSheetComponent,
     HatcheryAnimalMenuComponent,
@@ -170,8 +185,16 @@ export class HatcheryComponent {
   /** The run whose empty nest was asked about; once is enough. */
   private emptyAsked: string | null = null;
 
+  /** The address asks for the family tree. It lies over whatever else is open. */
+  private readonly treeOpen = injectTreeOpen();
+  protected readonly closeTree = injectTreeExit();
+
   protected readonly state = this.hatchery.state;
   protected readonly screen = computed<Screen>(() => {
+    if (this.treeOpen()) {
+      const status = this.hatchery.status();
+      return status === 'ready' ? 'tree' : status;
+    }
     const state = this.state();
     if (!this.inRun() || !state) return 'start';
     if (state.phase === 'end') return 'result';
@@ -182,6 +205,11 @@ export class HatcheryComponent {
   });
 
   protected readonly isClosing = computed(() => this.state()?.phase === 'closing');
+  /** Somebody can become the heir, and nobody was chosen yet. */
+  protected readonly isHeirOpen = computed(() => {
+    const state = this.state();
+    return state?.phase === 'closing' && state.heir === null && childrenOf(state).length > 0;
+  });
   /** Whether the open run is a scored one, and of which day, for the question before it is lost. */
   protected readonly openDay = computed(() => {
     const day = this.hatchery.open()?.day;
@@ -245,6 +273,12 @@ export class HatcheryComponent {
       const notice = this.hatchery.notice();
       if (notice) untracked(() => this.heed(notice.kind));
     });
+    let wasOpen = false;
+    effect(() => {
+      const isOpen = this.treeOpen();
+      if (isOpen !== wasOpen) untracked(() => this.turnTo(isOpen));
+      wasOpen = isOpen;
+    });
     // Signals are read so this runs again once the screen it waits for exists.
     afterRenderEffect(() => {
       const wanted = this.wanted();
@@ -264,7 +298,21 @@ export class HatcheryComponent {
       closeDialog: () => (this.dialog()?.t === 'report' ? this.closeReport() : this.close()),
       back: () => this.goBack(),
       details: (focused) => this.lookAt(focused),
+      leave: () => {
+        const isOpen = this.treeOpen();
+        if (isOpen) this.closeTree();
+        return isOpen;
+      },
+      scrolls: (isUp) => this.scrollTree(isUp),
     });
+
+    // The router scrolls after the focus has moved: to the top when it knows no old place, as after
+    // a reload. Then the link that has the focus could be far below.
+    inject(Router)
+      .events.pipe(takeUntilDestroyed())
+      .subscribe((event) => {
+        if (event instanceof Scroll && !event.position) queueMicrotask(() => this.showLink());
+      });
 
     const onReturn = () => this.hatchery.refresh();
     document.addEventListener('visibilitychange', onReturn);
@@ -350,6 +398,47 @@ export class HatcheryComponent {
     if (!this.inRun()) return;
     this.tell(this.i18n.t('Updated from another tab.'));
     this.rescue.set(true);
+  }
+
+  /* ------------------------------------------------------------- the family tree */
+
+  /** It was laid over the page, or taken away: the focus goes back to where it came from. */
+  private turnTo(isOpen: boolean): void {
+    if (isOpen) {
+      // They would lie over it, about something that cannot be seen any more.
+      this.confirm.answer(false);
+      this.dialog.set(null);
+      this.opener = null;
+      this.wanted.set(HEADING.tree);
+      return;
+    }
+    const state = this.inRun() ? this.state() : null;
+    const hasLink = this.hatchery.meta().lineage.length > 0;
+    if (state && state.phase !== 'end') this.wanted.set(this.headingOf(state));
+    else if (hasLink) this.wanted.set(TREE_LINK);
+    else this.wanted.set(state ? this.headingOf(state) : HEADING.start);
+  }
+
+  /** Its part of the page may come late, when it had to be fetched, and so may the word that it cannot. */
+  protected treeReady(): void {
+    const active = document.activeElement;
+    if (!active || active === document.body) this.wanted.set(HEADING.tree);
+  }
+
+  /** It has nothing to step to but its button, so up and down move the page. */
+  private scrollTree(isUp: boolean): boolean {
+    if (this.screen() !== 'tree') return false;
+    scrollBy({ top: (isUp ? -PAGE : PAGE) * innerHeight, behavior: isCalm() ? 'auto' : 'smooth' });
+    return true;
+  }
+
+  /** Bring the link of this page that has the focus back into sight. */
+  private showLink(): void {
+    const link = document.activeElement;
+    if (!link?.matches(TREE_LINK) || !this.host.contains(link)) return;
+    if (link.getBoundingClientRect().bottom > innerHeight * 0.8) {
+      link.scrollIntoView({ block: 'center' });
+    }
   }
 
   /* ------------------------------------------------------------- locks */
@@ -448,7 +537,13 @@ export class HatcheryComponent {
 
   private standing(state: HatcheryState): string {
     const points = this.i18n.t('{0} points', [state.points]);
-    if (state.phase === 'pick') return this.i18n.t('Who comes along? Choose {0}.', [6]);
+    if (state.phase === 'pick') {
+      const [heir] = state.stable;
+      return [
+        this.i18n.t('Who comes along? Choose {0}.', [pickSize(state)]),
+        ...(heir ? [this.i18n.t('{0} comes along as your heir.', [this.words.who(heir)])] : []),
+      ].join(' ');
+    }
     if (state.phase === 'end') return this.news.outcome(state);
     const where = `${this.words.week(state)}. ${this.i18n.t('{0} Taler', [state.money])}. ${points}.`;
     // The daily run begins right here, without a choice before it.
@@ -457,6 +552,7 @@ export class HatcheryComponent {
 
   protected home(): void {
     this.sfx.play('back');
+    if (this.treeOpen()) return this.closeTree();
     this.inRun.set(false);
     this.wanted.set(HEADING.start);
     this.pause(NEW_PAUSE_MS);
@@ -464,7 +560,7 @@ export class HatcheryComponent {
 
   protected async retry(): Promise<void> {
     const state = this.state();
-    if (state) this.wanted.set(this.headingOf(state));
+    if (state && !this.treeOpen()) this.wanted.set(this.headingOf(state));
     await this.hatchery.load();
   }
 
@@ -475,7 +571,7 @@ export class HatcheryComponent {
   protected async giveUp(): Promise<void> {
     if (this.locked()) return;
     const asked = this.hatchery.run();
-    const yes = await this.answerTo(this.isDaily() ? GIVE_UP_DAILY : GIVE_UP);
+    const yes = await this.answerTo(giveUpOf(this.state(), this.isDaily(), this.words));
     if (yes && this.hatchery.run() === asked) await this.act({ t: 'end' });
   }
 
@@ -523,6 +619,16 @@ export class HatcheryComponent {
   protected openOrders(): void {
     this.show('orders');
     this.wanted.set('#hatchery-orders');
+  }
+
+  /** Whoever is chosen is saved at once, so a reload on the closing day keeps it. */
+  protected chooseHeir(id: number | null): void {
+    const now = this.state()?.heir ?? null;
+    // The rules take the one who is chosen back by the same press.
+    const press = id ?? now;
+    if (id === now || press === null) return;
+    this.sfx.play('select');
+    void this.hatchery.dispatch({ t: 'heir', id: press });
   }
 
   protected place(at: Place, id: number | null): void {

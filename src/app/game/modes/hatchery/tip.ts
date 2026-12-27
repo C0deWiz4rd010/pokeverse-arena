@@ -53,7 +53,9 @@ export function tipOf(state: HatcheryState, data: Breeding): Tip {
   }
   if (breaks(state, { t: 'endWeek' }, data).length) {
     const own = pair ? ([2] as const) : ([0, 1, 2] as const);
-    return { t: 'clear', places: own.filter((at) => places[at] !== null) };
+    const taken = own.filter((at) => places[at] !== null);
+    // Nobody can be taken out of an empty nest; the page asks before such a week ends.
+    if (taken.length) return { t: 'clear', places: taken };
   }
   return { t: pair || step ? 'ready' : 'idle' };
 }

@@ -30,6 +30,8 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 const MAX_THREADS = 12;
 /** Runs per piece of work. */
 const BATCH = 25;
+/** The heir of these rows is made by a run before, with other luck. */
+const PARENT_SEED = ':before';
 const MOST_SEARCHES = 2100;
 const MOST_FACTS = 128;
 const ROOM = 20;
@@ -45,6 +47,10 @@ const ROWS = {
   'expert, bad luck': ['expert', { worst: true }],
   'expert+why': ['expert', { visitors: 'why', look: true }],
   'expert, gifts': ['expert', { level: 5, prove: true }],
+  'note, heir': ['note', { heir: 'best', look: true, prove: true }],
+  'expert, heir': ['expert', { heir: 'best', look: true, prove: true }],
+  'note, gifts and heir': ['note', { level: 5, heir: 'best', look: true, prove: true }],
+  'expert, gifts and heir': ['expert', { level: 5, heir: 'best', look: true, prove: true }],
   'expert, careless': ['expert', { careless: true }],
   direct: ['direct', { look: true, prove: true }],
   'direct, incubator': ['direct', { incubator: true, look: true, prove: true }],
@@ -64,8 +70,9 @@ async function work() {
   parentPort.on('message', ({ name, weeks, from, seeds }) => {
     const [player, setup] = ROWS[name];
     const runs = seeds.map((seed) => {
+      const heir = setup.heir && weeks === 12 ? bestHeir(game, seed, player, data, setup) : null;
       game.work.mostFacts = 0;
-      const { state, ...run } = game.playHatchery(seed, player, data, { ...setup, weeks });
+      const { state, ...run } = game.playHatchery(seed, player, data, { ...setup, weeks, heir });
       const { points, missed, money } = state;
       const stars = game.stars(points, weeks);
       const big = game.hasBig(state);
@@ -73,6 +80,14 @@ async function work() {
     });
     parentPort.postMessage({ from, runs });
   });
+}
+
+/** Whom a careful player would take along: the most moves, then the highest values. */
+function bestHeir({ playHatchery, childrenOf, heirOf }, seed, player, data, { level }) {
+  const { state } = playHatchery(`${seed}${PARENT_SEED}`, player, data, { level });
+  const worth = ({ moves, ivs }) => 1000 * moves.length + ivs.reduce((sum, one) => sum + one, 0);
+  const [best] = [...childrenOf(state)].sort((a, b) => worth(b) - worth(a));
+  return best ? heirOf(best) : null;
 }
 
 const asModule = (code) => `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`;
@@ -156,6 +171,7 @@ async function bundle() {
     stdin: {
       contents: `export { playHatchery } from './src/testing/hatchery-bot';
 export { hasBig, stars } from './src/app/game/modes/hatchery/score';
+export { childrenOf, heirOf } from './src/app/game/modes/hatchery/meta';
 export { work } from './src/app/game/modes/hatchery/solver';
 export { parseBreeding } from './src/app/core/api/breeding-data';
 export { parseTraits } from './src/app/core/api/trait-index';`,

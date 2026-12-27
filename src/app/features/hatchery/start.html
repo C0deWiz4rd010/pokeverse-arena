@@ -61,8 +61,10 @@
       } @else {
         <p>
           {{
-            'Choose six Pokémon, find pairs that fit, and hatch exactly the Pokémon your clients dream of.'
-              | t
+            (isSeven()
+              ? 'Choose seven Pokémon, find pairs that fit, and hatch exactly the Pokémon your clients dream of.'
+              : 'Choose six Pokémon, find pairs that fit, and hatch exactly the Pokémon your clients dream of.'
+            ) | t
           }}
         </p>
         <div class="buttons">
@@ -96,6 +98,7 @@
       (go)="go.emit('daily')"
       (resume)="resume.emit()"
     />
+    <pv-hatchery-gifts />
   </div>
 
   <section class="glass how" aria-labelledby="hatchery-how">

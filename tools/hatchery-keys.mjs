@@ -1,7 +1,8 @@
 /**
  * Plays a whole free run of the Hatchery with the keyboard only: from the start page to the result and
- * back, with the keys 1, 2, 3, T and N, and with Tab, Enter, the arrows and Escape for the rest. After
- * every step the focus has to be on something in the page that shows it.
+ * back, with the keys 1, 2, 3, T and N, and with Tab, Enter, the arrows and Escape for the rest, also
+ * for the heir and the family tree. After every step the focus has to be on something in the page that
+ * shows it.
  *
  *   PW_CHANNEL=chrome node tools/hatchery-keys.mjs http://127.0.0.1:4200
  */
@@ -81,7 +82,18 @@ export async function playHatcheryByKeys(page, base) {
       await page.keyboard.press('Enter');
     },
     next: () => page.keyboard.press('Enter'),
+    heir: async () => {
+      await tabTo(page, '[data-heir="0"]');
+      await type(page, 'ArrowDown');
+    },
   });
+  if (state.heir !== null) {
+    await tabTo(page, '.tree-link');
+    await type(page, 'Enter');
+    await focused(page, 'pv-hatchery-lineage h2');
+    await type(page, 'Escape');
+    await focused(page, 'pv-hatchery-end .tree-link');
+  }
   await tabTo(page, 'pv-hatchery-end [data-pad-back]');
   await type(page, 'Enter');
   await focused(page, '#hatchery-start');

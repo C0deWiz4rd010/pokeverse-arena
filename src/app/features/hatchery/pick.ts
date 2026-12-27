@@ -1,4 +1,4 @@
-/** Before week 1: which six animals come along. It always tells what the choice means for the orders. */
+/** Before week 1: which animals come along. It always tells what the choice means for the orders. */
 import {
   ChangeDetectionStrategy,
   Component,
@@ -54,7 +54,10 @@ export class HatcheryPickComponent {
   readonly go = output<readonly number[]>();
   readonly refused = output<string>();
 
+  /** Six, or seven with a gift of the reputation. */
   protected readonly size = computed(() => pickSize(this.state()));
+  /** It waits in the stable already and takes none of the places. */
+  protected readonly heir = computed(() => this.state().stable[0] ?? null);
   protected readonly wanted = computed(() => wantedMoves(this.state().orders));
   /** Only as long as it is about the same animals; the choice itself is not saved. */
   protected readonly chosen = linkedSignal<HatcheryState['offer'], readonly number[]>({

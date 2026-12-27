@@ -1,12 +1,22 @@
 /** An animal in a list: picture, name with its sex, special moves, nature and egg groups. */
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  booleanAttribute,
+  computed,
+  inject,
+  input,
+} from '@angular/core';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { spriteUrl } from '../../core/utils/dex';
 import type { Animal } from '../../game/modes/hatchery/types';
 import { HatcheryWords, SEX_SIGNS } from './hatchery-words';
 import { HatcheryMovesComponent } from './moves';
 
-/** Inputs: `animal`, `wanted` = moves of the open orders, `liked` = its nature is what is asked for. */
+/**
+ * Inputs: `animal`, `wanted` = moves of the open orders, `liked` = its nature is what is asked for,
+ * `full` = all moves and what is known of its values, where nothing else tells them.
+ */
 @Component({
   selector: 'pv-hatchery-animal',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -25,7 +35,7 @@ import { HatcheryMovesComponent } from './moves';
           <pv-icon name="sparkles" />
         }
       </strong>
-      <pv-hatchery-moves [moves]="moves()" [wanted]="wanted()" />
+      <pv-hatchery-moves [moves]="moves()" [wanted]="wanted()" [full]="full()" />
       <span class="more"
         ><span class="nature" [class.liked]="liked()">
           @if (liked()) {
@@ -35,6 +45,11 @@ import { HatcheryMovesComponent } from './moves';
         ><span aria-hidden="true"> · </span
         ><span class="groups">{{ words.groups(animal().dex) }}</span></span
       >
+      @if (full()) {
+        <span class="known">{{
+          animal().judged ? words.values(animal()) : words.hint(animal())
+        }}</span>
+      }
     </span>
   `,
   styles: `
@@ -111,6 +126,7 @@ export class HatcheryAnimalComponent {
   readonly animal = input.required<Animal>();
   readonly wanted = input.required<ReadonlySet<number>>();
   readonly liked = input(false);
+  readonly full = input(false, { transform: booleanAttribute });
 
   protected readonly sign = computed(() => {
     const { dex, sex } = this.animal();

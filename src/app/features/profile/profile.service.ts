@@ -56,6 +56,11 @@ const asRpgPeek: Guard<RpgPeek> = (v) =>
       }
     : undefined;
 import { DAYBOOK_META_KEY, EMPTY_META, asDaybookMeta } from '../../game/modes/daybook/meta';
+import {
+  HATCHERY_META_KEY,
+  NO_HATCHERY_FACTS,
+  asHatcheryFacts,
+} from '../../game/modes/hatchery/facts';
 import { NO_POKER_FACTS, POKER_META_KEY, asPokerFacts } from '../../game/modes/poker/facts';
 import { NO_SAFARI_FACTS, SAFARI_META_KEY, asSafariFacts } from '../../game/modes/safari/facts';
 import { loadOdysseyMeta } from '../../game/odyssey/odyssey';
@@ -146,6 +151,7 @@ export class ProfileService {
     const daybook = this.save.read(DAYBOOK_META_KEY, EMPTY_META, asDaybookMeta);
     const safari = this.save.read(SAFARI_META_KEY, NO_SAFARI_FACTS, asSafariFacts);
     const poker = this.save.read(POKER_META_KEY, NO_POKER_FACTS, asPokerFacts);
+    const hatchery = this.save.read(HATCHERY_META_KEY, NO_HATCHERY_FACTS, asHatcheryFacts);
     const fusionsRegistered = this.save.read<unknown[]>(
       'fusion:dex',
       [],
@@ -197,6 +203,8 @@ export class ProfileService {
       pokerFive: poker.five,
       pokerPure: poker.pure,
       pokerBestHand: poker.bestHand,
+      hatcheryChain: hatchery.chain,
+      hatcheryBigClean: hatchery.bigClean,
       showdownBest,
       whosThatBest,
       teamSize,

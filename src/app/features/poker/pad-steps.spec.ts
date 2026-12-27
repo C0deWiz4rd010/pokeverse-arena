@@ -61,6 +61,32 @@ describe('up and down with the gamepad in two columns', () => {
     expect(step('card-1', 'down')).toBe('charm-0');
   });
 
+  it('stops at every radio button whose choice counts for good, and chooses none', () => {
+    const step = open();
+    const chosen: string[] = [];
+    const asRadios = (group: Element) => {
+      group.setAttribute('role', 'radiogroup');
+      for (const [i, el] of [...group.children].entries()) {
+        el.setAttribute('role', 'radio');
+        el.setAttribute('tabindex', i ? '-1' : '0');
+        el.addEventListener('click', () => chosen.push(el.id));
+      }
+    };
+    const own = document.querySelector('#charm-0')!.parentElement!;
+    const sales = document.querySelector('#sell-0')!.parentElement!;
+    asRadios(own);
+    asRadios(sales);
+    // An ordinary group: only the chosen one is a stop.
+    expect(step('look', 'down')).toBe('sell-0');
+    expect(step('go', 'up')).toBe('sell-0');
+    own.setAttribute('data-pad-looks', '');
+    expect(step('charm-0', 'down')).toBe('charm-1');
+    expect(step('charm-1', 'down')).toBe('evolve');
+    expect(step('evolve', 'up')).toBe('charm-1');
+    expect(step('charm-1', 'up')).toBe('charm-0');
+    expect(chosen).toEqual([]);
+  });
+
   it.each(['down', 'up'] as const)('reach every section (%s)', (nav) => {
     const step = open();
     const seen = new Set<string>();

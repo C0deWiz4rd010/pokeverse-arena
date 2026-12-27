@@ -1,0 +1,37 @@
+<div class="tree">
+  <button class="btn back" type="button" data-pad-back (click)="back.emit()">
+    <pv-icon name="arrow-right" class="flip" /> {{ 'Hatchery' | t }}
+  </button>
+
+  <header>
+    <h2 tabindex="-1">{{ 'Family tree' | t }}</h2>
+    @if (heirs().length; as count) {
+      <p>
+        <strong>{{ count | tn: '{0} heir' : '{0} heirs' }}</strong>
+        {{ 'The newest comes first. The last 100 are kept.' | t }}
+      </p>
+    } @else {
+      <p>
+        {{ 'Nobody is here yet. On the closing day of a free run you can choose an heir.' | t }}
+      </p>
+    }
+  </header>
+
+  @if (heirs().length) {
+    <ol reversed>
+      @for (heir of heirs(); track heir.no) {
+        <li>
+          <img [src]="heir.sprite" alt="" width="64" height="64" loading="lazy" />
+          <strong>{{ heir.name }}</strong>
+          <span>{{ 'Nature: {0}' | t: [heir.nature] }}</span>
+          @for (move of heir.moves; track $index) {
+            <span class="move">{{ move }}</span>
+          } @empty {
+            <span class="dim">{{ 'No special move' | t }}</span>
+          }
+          <span class="dim">{{ 'Parents: {0}' | t: [heir.parents] }}</span>
+        </li>
+      }
+    </ol>
+  }
+</div>

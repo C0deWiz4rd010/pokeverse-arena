@@ -106,6 +106,22 @@ ul {
   color: #ffb3bd;
 }
 
+.heir {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--glass-border);
+
+  p {
+    font-size: var(--fs-sm);
+  }
+  p pv-icon {
+    color: var(--accent-3);
+    vertical-align: -0.12em;
+  }
+}
+
 /* What gets the focus is never hidden behind the bar. */
 .offer button {
   scroll-margin-block: calc(var(--header-h) + 0.5rem) calc(var(--bottom-offset) + 11rem);

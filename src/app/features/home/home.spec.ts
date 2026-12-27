@@ -47,6 +47,8 @@ const EMPTY_STATE: ProfileState = {
   pokerFive: false,
   pokerPure: 0,
   pokerBestHand: 0,
+  hatcheryChain: 0,
+  hatcheryBigClean: 0,
   showdownBest: 0,
   whosThatBest: 0,
   teamSize: 0,

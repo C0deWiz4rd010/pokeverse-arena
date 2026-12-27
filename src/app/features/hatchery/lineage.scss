@@ -1,0 +1,74 @@
+:host {
+  display: block;
+}
+
+.tree {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  width: min(62rem, 100%);
+  margin-inline: auto;
+}
+
+.back {
+  justify-self: start;
+  min-height: var(--tap);
+}
+.flip {
+  transform: scaleX(-1);
+}
+
+h2,
+p {
+  margin: 0;
+}
+h2 {
+  font-size: var(--fs-xl);
+  line-height: 1.2;
+}
+p {
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+ol {
+  display: grid;
+  /* Two beside each other on the smallest phone: "Fähigkeitstausch" has to fit into one line. */
+  grid-template-columns: repeat(auto-fill, minmax(min(8.25rem, 100%), 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+li strong {
+  font-size: var(--fs-sm);
+}
+img {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+.move {
+  padding-inline: 0.4rem;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+}
+.dim {
+  color: var(--text-dim);
+}

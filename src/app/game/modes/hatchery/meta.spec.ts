@@ -4,6 +4,7 @@ import {
   MAX_LINEAGE,
   applyRun,
   asHatcheryMeta,
+  childrenOf,
   heirOf,
   noteChain,
   peekHatchery,
@@ -70,6 +71,24 @@ describe('a finished run', () => {
     expect(twice.lineage).toHaveLength(1);
   });
 
+  it('has an heir with new chains, whose family tree keeps the old ones', () => {
+    const { heir, lineage } = applyRun(EMPTY_HATCHERY_META, SEED, closed());
+    // floor(31 x 4 / 5)
+    expect(heir?.ivs[0]).toBe(24);
+    expect(heir?.moves).toEqual([{ id: WISH, links: 1 }]);
+    expect(lineage[0]?.moves).toEqual([{ id: WISH, links: 3 }]);
+  });
+
+  it('takes no heir from a daily run and none who came from outside, whatever the save says', () => {
+    const old = applyRun(EMPTY_HATCHERY_META, SEED, closed());
+    const wrong: Partial<HatcheryState>[] = [{ weeks: 6, week: 7 }, { heir: 1 }, { heir: 77 }];
+    for (const over of wrong) {
+      const next = applyRun(old, 'hatchery:free:2', closed(over));
+      expect(next).toMatchObject({ runs: 2, points: 3000 });
+      expect([next.heir, next.lineage]).toEqual([old.heir, old.lineage]);
+    }
+  });
+
   it('is clean without a tip, or with a perfect value', () => {
     const clean = (over: Partial<HatcheryState>) =>
       applyRun(EMPTY_HATCHERY_META, SEED, closed(over)).bigClean;
@@ -93,6 +112,14 @@ describe('a finished run', () => {
     const { lineage } = applyRun(meta, SEED, closed());
     expect(lineage).toHaveLength(MAX_LINEAGE);
     expect(lineage.at(-1)?.dex).toBe(133);
+  });
+});
+
+describe('who can become the heir', () => {
+  it('is everybody who hatched here and has not left, in a free run', () => {
+    expect(childrenOf(closed())).toEqual([child]);
+    expect(childrenOf(closed({ stable: FAMILY }))).toEqual([]);
+    expect(childrenOf(closed({ weeks: 6 }))).toEqual([]);
   });
 });
 

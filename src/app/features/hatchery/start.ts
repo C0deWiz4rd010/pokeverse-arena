@@ -1,11 +1,16 @@
-/** The ways into a run: the open one, a new one, the scored one of today; and the rules in four pictures. */
+/**
+ * The ways into a run: the open one, a new one, the scored one of today; what the reputation has
+ * opened; and the rules in four pictures.
+ */
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { spriteUrl } from '../../core/utils/dex';
+import { pickSize } from '../../game/modes/hatchery/start';
 import { HatcheryDailyComponent } from './daily';
 import { HatcheryEggComponent } from './egg';
+import { HatcheryGiftsComponent } from './gifts';
 import { HatcheryWords } from './hatchery-words';
 import { HatcheryService } from './hatchery.service';
 import { isWorthless } from './outlook';
@@ -23,7 +28,13 @@ export type Trip = 'free' | 'daily';
 @Component({
   selector: 'pv-hatchery-start',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, IconComponent, HatcheryDailyComponent, HatcheryEggComponent],
+  imports: [
+    TranslatePipe,
+    IconComponent,
+    HatcheryDailyComponent,
+    HatcheryEggComponent,
+    HatcheryGiftsComponent,
+  ],
   templateUrl: './start.html',
   styleUrl: './start.scss',
 })
@@ -43,6 +54,8 @@ export class HatcheryStartComponent {
   readonly reload = output<void>();
 
   protected readonly meta = this.hatchery.meta;
+  /** A gift of the reputation. The daily run has a card of its own, which always says six. */
+  protected readonly isSeven = computed(() => pickSize({ level: this.hatchery.level() }) === 7);
   /** Today's scored run has a card of its own, open or over. */
   private readonly isToday = computed(() => this.hatchery.daily().run !== null);
   protected readonly last = computed(() =>

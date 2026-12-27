@@ -6,6 +6,20 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.11.1',
+    date: '2026-12-27',
+    en: [
+      'Hatchery: your points from all runs now open five gifts for free runs.',
+      'Choose an heir on the closing day. It comes along to your next free run.',
+      'All your heirs stand in the family tree. Three new achievements are waiting.',
+    ],
+    de: [
+      'Brutstätte: Deine Punkte aus allen Läufen öffnen jetzt fünf Geschenke.',
+      'Wähle am Schlusstag einen Erben. Er kommt mit in deinen nächsten freien Lauf.',
+      'Alle deine Erben stehen in der Ahnentafel. Dazu gibt es drei neue Erfolge.',
+    ],
+  },
+  {
     version: '3.11.0',
     date: '2026-12-27',
     en: [

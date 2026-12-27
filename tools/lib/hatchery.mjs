@@ -40,6 +40,38 @@ export function nearlyDone(state, points = 1000) {
   };
 }
 
+/**
+ * The closing day with somebody who hatched here, so that an heir can be chosen. Nearly every run has
+ * one anyway; a check must not hang on the luck of the others.
+ */
+export function withChild(state) {
+  if (state.stable.some(({ gen }) => gen > 0)) return state;
+  const [mother, father] = state.stable;
+  const child = { ...mother, id: state.nextId, gen: 1, from: [mother.dex, father.dex] };
+  return { ...state, stable: [...state.stable, child], nextId: state.nextId + 1 };
+}
+
+/** The first radio button for an heir; the one before it means nobody. */
+export const HEIR = '[data-heir]:not([data-heir="0"])';
+
+/** While one address fades into the next, a picture lies over the page and nothing can be hit. */
+export const faded = (page) =>
+  page.waitForFunction(
+    () => !document.documentElement.matches(':active-view-transition'),
+    undefined,
+    SLOW,
+  );
+
+/** Change saves behind the back of the page: `changes` = by key, what to add to the data. */
+export const patch = (page, changes) =>
+  page.evaluate((all) => {
+    for (const [key, more] of Object.entries(all)) {
+      const save = JSON.parse(localStorage.getItem(key) ?? '{"v":1,"data":{"v":1}}');
+      Object.assign(save.data, more);
+      localStorage.setItem(key, JSON.stringify(save));
+    }
+  }, changes);
+
 export function expect(ok, what) {
   if (!ok) throw new Error(`hatchery: ${what}`);
 }
@@ -57,6 +89,7 @@ export const shortenRests = (page) =>
 
 /** Two frames later the page has drawn the last press, and its lock can be trusted. */
 export async function settle(page) {
+  await faded(page);
   await page.evaluate(
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
@@ -87,7 +120,8 @@ export async function followTips(page, press, told = async () => {}, done = asyn
 
 /**
  * From the first week to the result with one kind of input. `hand` presses: `tip`, `end` = the end of
- * the week or the run, `yes` = the question about an empty nest, `next` = out of the report.
+ * the week or the run, `yes` = the question about an empty nest, `next` = out of the report, `heir` =
+ * the first who hatched here becomes the heir.
  */
 export async function playRun(page, hand) {
   for (let week = 1; week <= WEEKS; week++) {
@@ -107,6 +141,12 @@ export async function playRun(page, hand) {
     await settle(page);
   }
   await followTips(page, hand.tip);
+  const [child] = (await savedState(page)).stable.filter(({ gen }) => gen > 0);
+  if (child) {
+    await hand.heir();
+    await settle(page);
+    expect((await savedState(page)).heir === child.id, 'the heir was not chosen');
+  }
   await hand.end();
   await page.locator('#hatchery-end:focus').waitFor(SLOW);
   await settle(page);
@@ -114,5 +154,6 @@ export async function playRun(page, hand) {
   expect(run.state.closed, 'the run was not finished');
   expect(meta?.settled === run.seed && meta.runs === 1, 'the run was not recorded once');
   expect(meta.points === run.state.points, 'the points were not recorded');
+  expect(meta.lineage.length === (child ? 1 : 0), 'the family tree is not right');
   return run.state;
 }

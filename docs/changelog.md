@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.11.1 — 2026-12-27
+
+**Hatchery: reputation, heir and family tree (E4-4b)**
+
+- **Reputation:** the points of all finished runs open five gifts for free runs, from more Pokémon to choose from to a Power Bracer at the start. What you have earned so far counts.
+- **Heir:** on the closing day of a free run you can choose one Pokémon that hatched. It keeps its moves, its nature and four fifths of its values and comes along to your next free runs.
+- **Family tree** with your last 100 heirs, and **three achievements** for long breeding chains and a perfect handover.
+- **Fixed:** in very rare runs the tip asked for a lesson that was already learnt, and the big order was lost.
+
 ## v3.11.0 — 2026-12-27
 
 **New mode: Rift Hunter (D-7)**

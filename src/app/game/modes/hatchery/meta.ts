@@ -144,7 +144,14 @@ export function noteChain(meta: HatcheryMeta, { born }: HatcheryState): Hatchery
   return chain > meta.chain ? { ...meta, chain } : meta;
 }
 
-/** Whether the big order was done without any tip, or with a perfect value. */
+/** Who can become the heir: everybody who hatched in this run and is still here. Never in a daily run. */
+export const childrenOf = ({
+  stable,
+  weeks,
+}: Pick<HatcheryState, 'stable' | 'weeks'>): readonly Animal[] =>
+  weeks === 6 ? [] : stable.filter(({ gen, from }) => gen > 0 && from !== null);
+
+/** Whether the big order was done without any tip, or with 31 in the value the client wished for. */
 const isClean = ({ delivered, tips }: HatcheryState): boolean =>
   delivered.some(
     ({ order, animal }) =>
@@ -160,7 +167,7 @@ export function applyRun(meta: HatcheryMeta, seed: string, run: HatcheryState): 
   if (meta.settled === seed) return meta;
   const next = { ...noteChain(meta, run), settled: seed };
   if (!run.closed) return next;
-  const chosen = run.stable.find(({ id }) => id === run.heir);
+  const chosen = childrenOf(run).find(({ id }) => id === run.heir);
   const grown = chosen ? heirOf(chosen) : null;
   const ancestor = grown?.from && {
     dex: grown.dex,

@@ -60,6 +60,14 @@ describe.each(LENGTHS)('in %i weeks', (weeks) => {
   });
 });
 
+// In this run a move is learnt for one order while the big one waits for it behind another lesson.
+it.each(['tip', 'note'] as const)('%s is never told to teach what is known already', (player) => {
+  const seed = 'hatchery:report:1154:before';
+  const { state } = playHatchery(seed, player, DATA, { watch: reload });
+  expect(state.missed).toBe(0);
+  expect(hasBig(state)).toBe(true);
+});
+
 describe.skipIf(countsCoverage()).each(LENGTHS)('in %i weeks and many runs', (weeks) => {
   it('the note keeps every promise, also after a reload', () => {
     const runs = play('note', 200, { weeks, look: true, watch: reload });

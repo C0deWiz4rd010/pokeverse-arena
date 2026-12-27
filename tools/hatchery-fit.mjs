@@ -3,11 +3,11 @@
  * of 320 x 640 the orders, the places, the sentence about the pair and the egg to come have to stand
  * above the bar without scrolling, also with three places. Held sideways the page stands still, and
  * places and sentence are in sight. On the closing day something ready can be handed over without
- * scrolling. The daily run has its card on the start page, its closing day and its coins. On every
- * screen, in both languages: no sideways scrolling, no
- * target below 44 px, no words cut off that are not given in full elsewhere, and none torn into two
- * lines. The same screens with text at 200 %: nothing lies outside or under something else, and the
- * bars leave at least half of the screen to what is behind them.
+ * scrolling. With enough reputation there are gifts, an heir and a family tree. The daily run has its
+ * card on the start page, its closing day and its coins. On every screen, in both languages: no
+ * sideways scrolling, no target below 44 px, no words cut off that are not given in full elsewhere,
+ * and none torn into two lines. The same screens with text at 200 %: nothing lies outside or under
+ * something else, and the bars leave at least half of the screen to what is behind them.
  * Unit tests have no layout, so this puts the longest names into the save and measures them.
  * All data is part of the app.
  *
@@ -15,7 +15,7 @@
  */
 import { pathToFileURL } from 'node:url';
 import { openBrowser } from './lib/browser.mjs';
-import { COINS_KEY, DAILY_KEY, META_KEY, RUN_KEY } from './lib/hatchery.mjs';
+import { COINS_KEY, DAILY_KEY, META_KEY, RUN_KEY, faded } from './lib/hatchery.mjs';
 
 const SLOW = { timeout: 20000 };
 /**
@@ -152,6 +152,27 @@ const CLOSING = {
     animal(14, ORANGURU, 'm', known(FREEZE_DRY), { gen: 1, from: [ORANGURU, SWIRLIX] }),
   ],
   orders: BASE.orders.map((one) => ({ ...one, due: 13 })),
+};
+
+/** Three gifts are open, and the points of {@link CLOSING} open the fourth. */
+const PROGRESS = {
+  v: 1,
+  settled: null,
+  runs: 12,
+  points: 12_500,
+  best: 1905,
+  big: 9,
+  bigClean: 1,
+  chain: 4,
+  heir: animal(1, ORANGURU, 'f', known(SKILL_SWAP, SPEED_SWAP), { from: [ORANGURU, SWIRLIX] }),
+  lineage: [CUTIEFLY, SWIRLIX, ORANGURU, MISDREAVUS, FRILLISH, CUTIEFLY, ORANGURU].map(
+    (dex, i) => ({
+      dex,
+      nature: i,
+      moves: known(SKILL_SWAP, SPEED_SWAP, BARB_BARRAGE, FREEZE_DRY).slice(0, i % 5),
+      from: [dex, MISDREAVUS],
+    }),
+  ),
 };
 
 /** The scored run of six weeks. */
@@ -320,7 +341,7 @@ function measureScreen({ isBig, width, height }) {
     const cut = el.scrollWidth - el.clientWidth;
     if (cut > 1) faults.push(`the name "${el.textContent}" is cut by ${cut} px`);
   }
-  for (const button of root.querySelectorAll('button')) {
+  for (const button of root.querySelectorAll('button, a')) {
     const { width, height } = button.getBoundingClientRect();
     if (width && Math.min(width, height) < 43.9) {
       const name = button.textContent.trim() || button.getAttribute('aria-label');
@@ -360,8 +381,8 @@ const close = async (page) => {
   await page.locator('[role="dialog"]').waitFor({ ...SLOW, state: 'detached' });
 };
 
-/** Put a state into the save made from a real one, as a run of today with `isDaily`. */
-async function put(page, start, over, isDaily = false) {
+/** Put a state into the save made from a real one, as a run of today with `isDaily`, or with `meta`. */
+async function put(page, start, over, isDaily = false, meta = null) {
   const run = JSON.parse(start);
   Object.assign(run.data.state, BASE, over);
   const day = new Date().toISOString().slice(0, 10);
@@ -369,16 +390,16 @@ async function put(page, start, over, isDaily = false) {
   const booked = { key: day, result: 0, finished: false, best: 0, days: 1, streak: 1 };
   // The page writes nothing on its way out, so the save stays as it is put here.
   await page.evaluate(
-    ([key, save, record, gone]) => {
+    ([key, save, records, gone]) => {
       // Once recorded, a run with this seed could not be opened again.
       for (const one of gone) localStorage.removeItem(one);
       localStorage.setItem(key, save);
-      if (record) localStorage.setItem(record[0], record[1]);
+      for (const [one, data] of records) localStorage.setItem(one, JSON.stringify({ v: 1, data }));
     },
     [
       RUN_KEY,
       JSON.stringify(run),
-      isDaily ? [DAILY_KEY, JSON.stringify({ v: 1, data: booked })] : null,
+      [...(isDaily ? [[DAILY_KEY, booked]] : []), ...(meta ? [[META_KEY, meta]] : [])],
       [META_KEY, DAILY_KEY, COINS_KEY],
     ],
   );
@@ -514,6 +535,47 @@ export async function fitHatchery(
       await page.locator('.said[data-kind="done"]').waitFor(SLOW);
       add('closing day, a delivery', await page.evaluate(measureDelivery, 2));
       await look('closing day, a delivery');
+
+      await put(page, start, CLOSING, false, PROGRESS);
+      await page.locator('pv-hatchery-gifts .heir').waitFor(SLOW);
+      await look('start with gifts and an heir');
+      await press(page, '.tree-link');
+      await page.locator('pv-hatchery-lineage li').first().waitFor(SLOW);
+      await faded(page);
+      await look('family tree');
+      await press(page, 'pv-hatchery-lineage .back');
+      const chosen = { ...CLOSING, heir: 13 };
+      await put(page, start, chosen, false, PROGRESS);
+      await press(page, '[data-new]');
+      await page.locator('[role="dialog"]').waitFor(SLOW);
+      await look('question before a run with an heir is lost');
+      await close(page);
+      await put(page, start, CLOSING, false, PROGRESS);
+      await press(page, '[data-resume]');
+      await page.locator('.run.closing').waitFor(SLOW);
+      await press(page, '[data-heir="13"]');
+      await look('closing day, an heir is chosen');
+      // Cutiefly 13 is what the big order wants, so the answer has to say two things.
+      await press(page, '[data-deliver="0"]');
+      await page.locator('.said[data-kind="done"]').waitFor(SLOW);
+      add('closing day, the heir is handed over', await page.evaluate(measureDelivery, 2));
+      await look('closing day, the heir is handed over');
+      await press(page, '[data-heir="14"]');
+      await press(page, '.give-up');
+      await page.locator('[role="alertdialog"]').waitFor(SLOW);
+      await look('giving up with an heir');
+      await page.keyboard.press('Escape');
+      await page.locator('[role="alertdialog"]').waitFor({ ...SLOW, state: 'detached' });
+      await press(page, '[data-week]');
+      await press(page, '[role="alertdialog"] .confirm');
+      await page.locator('pv-hatchery-end .tree-link').waitFor(SLOW);
+      await look('result with a gift and an heir');
+      await press(page, 'pv-hatchery-end [data-pad-back]');
+      await press(page, '[data-new]');
+      await page.locator('pv-hatchery-pick .heir').waitFor(SLOW);
+      await press(page, '[data-suggest]');
+      await page.locator('.sure').first().waitFor(SLOW);
+      await look('choosing seven, with an heir');
 
       await show(page, start, DAILY_WEEK, true);
       const week = await page.evaluate(measureWeek, { isSideways });

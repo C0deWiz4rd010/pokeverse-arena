@@ -21,6 +21,16 @@
           }
         </ul>
       }
+      @if (heir(); as own) {
+        <div class="heir">
+          <p><pv-icon name="heart" /> {{ 'Your heir comes along as well:' | t }}</p>
+          <pv-hatchery-animal
+            [animal]="own"
+            [wanted]="wanted()"
+            [liked]="own.nature === big()?.order?.nature"
+          />
+        </div>
+      }
     </section>
 
     <ul class="offer" [attr.aria-label]="'Pokémon to choose from' | t">

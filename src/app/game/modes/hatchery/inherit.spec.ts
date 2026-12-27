@@ -60,6 +60,12 @@ describe('the moves of a child', () => {
     expect(egg.moves).toEqual([{ id: moveId('wish'), links: 1 }]);
   });
 
+  // So a chain of 4 can have been in three lines only, and the achievements speak of the chain.
+  it('makes the chain longer on the way back into a line it has left', () => {
+    const eevee = animal('eevee', 'm', [], { moves: [{ id: moveId('wish'), links: 3 }] });
+    expect(breed(animal('pikachu', 'f'), eevee).moves).toEqual([{ id: moveId('wish'), links: 4 }]);
+  });
+
   it('takes the longer chain when both parents know the move', () => {
     const wish = moveId('wish');
     const mother = animal('pikachu', 'f', [], { moves: [{ id: wish, links: 1 }] });

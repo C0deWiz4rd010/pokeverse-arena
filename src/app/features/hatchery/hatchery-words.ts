@@ -9,6 +9,7 @@ import { NATURES } from '../../core/utils/natures';
 import { DITTO, MISFITS, fits, motherOf } from '../../game/modes/hatchery/compat';
 import { VALUE_HINTS, hintOf } from '../../game/modes/hatchery/values';
 import { eggPreview, type EggPreview } from '../../game/modes/hatchery/inherit';
+import { childrenOf } from '../../game/modes/hatchery/meta';
 import { BIG } from '../../game/modes/hatchery/order';
 import { dailyCoins, stars } from '../../game/modes/hatchery/score';
 import { animalOf } from '../../game/modes/hatchery/stable';
@@ -338,9 +339,12 @@ export class HatcheryWords {
           this.list(tip.places.map((at) => who(state.places[at]!))),
         ]);
       case 'ready':
-        return state.phase === 'closing'
-          ? this.i18n.t('Tip: everything is done. Finish the run!')
-          : this.i18n.t('Tip: everything is ready. End the week!');
+        if (state.phase !== 'closing') {
+          return this.i18n.t('Tip: everything is ready. End the week!');
+        }
+        return state.heir === null && childrenOf(state).length
+          ? this.i18n.t('Tip: choose an heir if you like. Then finish the run!')
+          : this.i18n.t('Tip: everything is done. Finish the run!');
       case 'idle':
         return this.i18n.t("You don't have to do anything this week. Try something out!");
       case 'free':

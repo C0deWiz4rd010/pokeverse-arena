@@ -103,6 +103,8 @@ img {
   .btn {
     flex: 1 1 8rem;
     min-height: var(--tap);
+    /* The page scrolls to the focus: not under the header or the navigation. */
+    scroll-margin-block: calc(var(--header-h) + 1rem) calc(var(--bottom-offset) + 1.5rem);
   }
 }
 

@@ -11,6 +11,7 @@ import {
   proven,
   renew,
   restored,
+  withoutKnown,
   type Laid,
 } from './note';
 import { reduce } from './reduce';
@@ -130,7 +131,7 @@ describe('renewing', () => {
 describe('binding what happened to the note', () => {
   const only = noteOf([EEVEE]);
   const stepsOf = (note: Note): readonly Step[] => note.plans[0]!.steps;
-  const filled = (one: Laid) => bind(only, [one], null).filter((note) => stepsOf(note).length < 2);
+  const filled = (one: Laid) => bind(only, [one]).filter((note) => stepsOf(note).length < 2);
 
   it('puts the right egg of the right two animals into its step', () => {
     const [note] = filled(laid(egg(9, 'm')));
@@ -163,14 +164,14 @@ describe('binding what happened to the note', () => {
     const big = order('pikachu', ['wish'], { kind: 3, nature: 7 });
     const { note } = proveAll([big], factsWith(FAMILY, [big]), DATA)!;
     const claims = (holder: 0 | 1 | 2) =>
-      bind(note, [laid(egg(9, 'f'), { holder })], null).map(({ plans }) => plans[0]!.claim);
+      bind(note, [laid(egg(9, 'f'), { holder })]).map(({ plans }) => plans[0]!.claim);
     expect(claims(2)).toEqual([9, null]);
     expect(claims(1)).toEqual([null]);
   });
 
   it('tries every step an egg could fill, and none', () => {
     const both = noteOf([order('pikachu', ['wish']), PIKACHU]);
-    const claims = bind(both, [laid(egg(9, 'f'))], null).map(({ plans }) =>
+    const claims = bind(both, [laid(egg(9, 'f'))]).map(({ plans }) =>
       plans.map(({ claim }) => claim),
     );
     expect(claims).toHaveLength(3);
@@ -183,20 +184,100 @@ describe('binding what happened to the note', () => {
     );
   });
 
-  it('counts a lesson for every plan that waits for it', () => {
-    const pupils = [FAMILY[0], { ...FAMILY[1], moves: [] }, FAMILY[2]];
-    const asked = [EEVEE, order('pikachu', ['wish'], { no: 2 })];
-    const { note } = proveAll(asked, factsWith(pupils, asked), DATA)!;
-    const lessons = (one: Note) =>
-      one.plans.flatMap(({ steps }) => steps).filter(({ t }) => t === 'train').length;
-    expect(lessons(note)).toBe(2);
-    const [after] = bind(note, [], [2, moveId('wish')]);
-    expect(lessons(after!)).toBe(0);
-    expect(after!.rows).toHaveLength(note.rows.length - 1);
+  it('is a week shorter afterwards', () => {
+    expect(bind(only, [])).toEqual([{ ...only, rows: only.rows.slice(1) }]);
   });
 
   it('is nothing without a note', () => {
-    expect(bind(null, [laid(egg(9, 'm'))], null)).toEqual([]);
+    expect(bind(null, [laid(egg(9, 'm'))])).toEqual([]);
+  });
+});
+
+describe('a lesson that is over', () => {
+  const WISH = moveId('wish');
+  const pupils = [FAMILY[0], { ...FAMILY[1], moves: [] }, FAMILY[2]];
+  const lessons = (note: Note) =>
+    note.plans.flatMap(({ steps }) => steps).filter(({ t }) => t === 'train').length;
+
+  it('is dropped from every plan that waited for it', () => {
+    const asked = [EEVEE, order('pikachu', ['wish'], { no: 2 })];
+    const { note } = proveAll(asked, factsWith(pupils, asked), DATA)!;
+    expect(lessons(note)).toBe(2);
+    expect(withoutKnown(note, factsWith(pupils, asked))).toBe(note);
+    const now = factsWith(FAMILY, asked);
+    const after = withoutKnown(note, now);
+    expect(lessons(after)).toBe(0);
+    expect(after.rows).toHaveLength(note.rows.length);
+    expect(prove(after, now, DATA)).not.toBeNull();
+  });
+
+  // The other plan taught it the second move first.
+  it('is also found behind another lesson, which still has to come', () => {
+    const [first, second] = [moveId('fake-tears'), WISH];
+    const note: Note = {
+      plans: [
+        {
+          no: 1,
+          claim: null,
+          steps: [
+            { t: 'train', who: { own: 2 }, move: first },
+            { t: 'train', who: { step: 0 }, move: second },
+            {
+              t: 'breed',
+              mother: { own: 1 },
+              father: { step: 1 },
+              dex: dexOf('pikachu'),
+              sex: null,
+              holder: 0,
+            },
+          ],
+        },
+      ],
+      rows: [
+        [null, [0, 0]],
+        [null, [0, 1]],
+        [[0, 2], null],
+      ],
+    };
+    expect(withoutKnown(note, factsWith(FAMILY, [EEVEE]))).toEqual({
+      plans: [
+        {
+          no: 1,
+          claim: null,
+          steps: [
+            { t: 'train', who: { own: 2 }, move: first },
+            expect.objectContaining({ mother: { own: 1 }, father: { step: 0 } }),
+          ],
+        },
+      ],
+      rows: [
+        [null, [0, 0]],
+        [null, null],
+        [[0, 1], null],
+      ],
+    });
+  });
+
+  it('is not looked for without an end in a damaged note', () => {
+    const steps: Step[] = [
+      { t: 'train', who: { step: 1 }, move: WISH },
+      { t: 'train', who: { step: 0 }, move: WISH },
+      { t: 'train', who: { step: 7 }, move: WISH },
+    ];
+    const note: Note = { plans: [{ no: 1, claim: null, steps }], rows: [] };
+    expect(withoutKnown(note, facts)).toBe(note);
+  });
+
+  it('is taken out of an older save, and the order stays certain', () => {
+    const waiting = running(pupils, [EEVEE]);
+    expect(lessons(waiting.note!)).toBe(1);
+    const old: HatcheryState = { ...waiting, stable: FAMILY };
+    expect(prove(old.note!, factsOf(old), DATA)).not.toBeNull();
+    for (const loaded of [proven(old, DATA), restored(old, DATA)]) {
+      expect(lessons(loaded.note!)).toBe(0);
+      expect(nos(loaded.note)).toEqual([1]);
+      expect(proven(loaded, DATA)).toBe(loaded);
+    }
   });
 });
 

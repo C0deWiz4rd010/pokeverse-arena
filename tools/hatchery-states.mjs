@@ -1,9 +1,11 @@
 /**
  * Plays the Hatchery through its buttons: choosing the animals, the sheets of nest, training and
  * stable, a pair that does not fit, the question about an empty nest, a reload in the report of a week,
- * and then a whole free run of twelve weeks by the tip alone, which has to deliver the big order. Then
- * a second run that is given up, and at last the daily run: its first week by the buttons, and its
- * closing day, which is put into the save, with the coins and the finished card.
+ * and then a whole free run of twelve weeks by the tip alone, which has to deliver the big order. On
+ * its closing day an heir is chosen, who has to be there after a reload, on the result and in the
+ * family tree. Then a second run with the gifts of 8,000 points and that heir, which is given up, and
+ * at last the daily run, which knows neither: its first week by the buttons, and its closing day,
+ * which is put into the save, with the coins and the finished card.
  * e2e-flows runs it as a test, and e2e-axe and i18n-scan look at every kind of screen on the way,
  * because opening the route shows only the first one.
  * Needs a browser context without a Hatchery save. The luck of a run is new every time, so the walk
@@ -16,17 +18,21 @@ import { openBrowser } from './lib/browser.mjs';
 import {
   COINS_KEY,
   DAILY_KEY,
+  HEIR,
   META_KEY,
   RUN_KEY,
   SLOW,
   WEEKS,
   expect,
+  faded,
   followTips,
   nearlyDone,
+  patch,
   savedState,
   settle,
   shortenRests,
   stored,
+  withChild,
 } from './lib/hatchery.mjs';
 
 /** A press on a button that does nothing now has to be told why, so it must be possible. */
@@ -219,6 +225,58 @@ async function comeBack(page, check) {
   return laid.length;
 }
 
+/** Reputation from before the first run here: any delivery then opens the first gift, at 1,500. */
+const BEFORE = 1499;
+/** Three gifts: 11 animals to choose from, 150 Taler, and seven that come along. */
+const THREE_GIFTS = 8000;
+
+/** The closing day: an heir, who is still chosen after a reload. */
+async function chooseHeir(page, check) {
+  await patch(page, {
+    [RUN_KEY]: { state: withChild(await savedState(page)) },
+    [META_KEY]: { points: BEFORE },
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await press(page, '[data-resume]');
+  await page.locator('.run.closing').waitFor(SLOW);
+  await press(page, HEIR);
+  const { heir } = await savedState(page);
+  expect(heir !== null, 'nobody became the heir');
+  await check('closing day, an heir is chosen');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await press(page, '[data-resume]');
+  await page.locator(`[data-heir="${heir}"][aria-checked="true"]`).waitFor(SLOW);
+}
+
+/** From the result into the family tree and back. */
+async function lookAtTree(page, check) {
+  await press(page, '.tree-link');
+  await page.locator('pv-hatchery-lineage li').first().waitFor(SLOW);
+  await faded(page);
+  expect((await page.locator('pv-hatchery-lineage li').count()) === 1, 'not one heir in the tree');
+  await check('family tree');
+  await press(page, 'pv-hatchery-lineage .back');
+  await page.locator('pv-hatchery-end .tree-link:focus').waitFor(SLOW);
+}
+
+/** A run with gifts and heir up to its first week. */
+async function startWithGifts(page, check) {
+  await patch(page, { [META_KEY]: { points: THREE_GIFTS } });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('pv-hatchery-gifts .heir').waitFor(SLOW);
+  await check('start with gifts and an heir');
+  await press(page, '[data-new]');
+  await page.locator('pv-hatchery-pick .heir').waitFor(SLOW);
+  expect((await page.locator('[data-offer]').count()) === 11, 'not 11 animals to choose from');
+  await check('choosing seven, with an heir');
+  await press(page, '[data-suggest]');
+  await page.locator('.sure[data-sure="certain"]').waitFor(SLOW);
+  await press(page, '[data-go]');
+  await page.locator('.run').waitFor(SLOW);
+  const { stable, money } = await savedState(page);
+  expect(stable.length === 8 && money === 150, `${stable.length} animals and ${money} Taler`);
+}
+
 /** Three stars and the big order. */
 const MOST_COINS = 80;
 
@@ -230,6 +288,7 @@ async function walkDaily(page, check) {
   const start = await savedState(page);
   expect(start.weeks === 6 && start.stable.length === 6, 'the daily run is no run of six weeks');
   expect(start.orders.length === 3, 'the daily run does not open with two clients');
+  expect(start.level === 0 && start.money === 100, 'the daily run has a gift');
   await check('first week of the daily run');
   await press(page, '#tab-orders');
   await check('orders of the daily run');
@@ -250,6 +309,7 @@ async function walkDaily(page, check) {
   await check('start with an open daily run');
   await press(page, '[data-daily]');
   await page.locator('.run.closing').waitFor(SLOW);
+  expect(!(await page.locator('[data-heir]').count()), 'the daily run asks for an heir');
   await check('closing day of the daily run');
   await press(page, '[data-deliver]');
   await press(page, '[data-week]');
@@ -311,6 +371,7 @@ export async function walkHatchery(page, base, look = async () => {}) {
   await page.locator('.run.closing').waitFor(SLOW);
   await check('closing day');
   await follow();
+  await chooseHeir(page, check);
   await press(page, '[data-week]');
   await page.locator('pv-hatchery-end').waitFor(SLOW);
   await check('result');
@@ -318,20 +379,18 @@ export async function walkHatchery(page, base, look = async () => {}) {
   const { points, delivered, missed } = run.state;
   expect(run.state.closed, 'the run was not finished');
   expect(meta?.settled === run.seed && meta.runs === 1, 'the run was not recorded once');
-  expect(meta.points === points && meta.best === points, 'the points were not recorded');
+  expect(meta.points === points + BEFORE && meta.best === points, 'the points were not recorded');
+  expect(meta.heir && meta.lineage.length === 1, 'the heir was not recorded once');
   expect(
     delivered.some(({ order }) => order.kind === 3),
     'the big order was not delivered',
   );
 
+  await lookAtTree(page, check);
   await press(page, 'pv-hatchery-end .btn:not(.btn-primary)');
   await page.locator('pv-hatchery-start .last').waitFor(SLOW);
   await check('start with a last run');
-  await press(page, '[data-new]');
-  await page.locator('pv-hatchery-pick').waitFor(SLOW);
-  await press(page, '[data-suggest]');
-  await page.locator('.sure[data-sure="certain"]').waitFor(SLOW);
-  await press(page, '[data-go]');
+  await startWithGifts(page, check);
   await press(page, '#tab-orders');
   await press(page, '.give-up');
   await page.locator('[role="alertdialog"]').waitFor(SLOW);
@@ -340,7 +399,8 @@ export async function walkHatchery(page, base, look = async () => {}) {
   await page.locator('pv-hatchery-end').waitFor(SLOW);
   await check('result of a run given up');
   const after = await stored(page, META_KEY);
-  expect(after.points === points, 'the points of a run given up were counted');
+  expect(after.points === THREE_GIFTS, 'the points of a run given up were counted');
+  expect(after.lineage.length === 1 && after.heir, 'the heir did not outlive the run');
   await press(page, 'pv-hatchery-end [data-pad-back]');
   const coins = await walkDaily(page, check);
   return { points, delivered: delivered.length, missed, longest, eggs, coins };

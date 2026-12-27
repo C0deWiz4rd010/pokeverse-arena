@@ -1,13 +1,27 @@
 /**
  * Plays a whole free run of the Hatchery with a gamepad only: X follows the tip, Start ends the week,
- * LB and RB turn the tabs, Y shows an animal, and D-pad, A and B do the rest. The gamepad is simulated, because a test
- * browser has none. After every push the focus has to be in the page, in sight and with a ring.
+ * LB and RB turn the tabs, Y shows an animal, and D-pad, A and B do the rest, also for the heir and the
+ * family tree. Walking past the heirs must choose nobody, also while something is still to be handed
+ * over. The gamepad is simulated, because a test browser has none. After every push the focus has to be
+ * in the page, in sight and with a ring.
  *
  *   PW_CHANNEL=chrome node tools/hatchery-pad.mjs http://127.0.0.1:4200
  */
 import { pathToFileURL } from 'node:url';
 import { openBrowser } from './lib/browser.mjs';
-import { SLOW, expect, playRun, settle, shortenRests } from './lib/hatchery.mjs';
+import {
+  HEIR,
+  RUN_KEY,
+  SLOW,
+  expect,
+  faded,
+  nearlyDone,
+  patch,
+  playRun,
+  savedState,
+  settle,
+  shortenRests,
+} from './lib/hatchery.mjs';
 
 /** Positions in the standard layout of a gamepad. */
 const BUTTON = {
@@ -82,7 +96,34 @@ async function pushTo(page, name, selector) {
   await settle(page);
   await push(page, name);
   await page.locator(`${selector}:focus`).waitFor(SLOW);
+  await faded(page);
   await expectRing(page, `after ${name}`);
+}
+
+/** Down over all heirs to the button below them and up again: only A may choose. */
+async function walkPastHeirs(page) {
+  await steer(page, '.give-up');
+  await settle(page);
+  await steer(page, '[data-heir]', 'up');
+  await settle(page);
+  expect((await savedState(page)).heir === null, 'walking past chose an heir');
+}
+
+/**
+ * The closing day with something ready: from there down come the heirs and then the end, and the same
+ * way up again. `state` is any state of a run.
+ */
+async function walkLastDay(page, state) {
+  await patch(page, { [RUN_KEY]: { seed: 'hatchery:free:pad', state: nearlyDone(state) } });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('[data-resume]').waitFor(SLOW);
+  await steer(page, '[data-resume]');
+  await pushTo(page, 'a', '#hatchery-week');
+  await steer(page, '[data-deliver]');
+  await push(page, 'down');
+  expect(await has(page, '[data-heir]'), 'below what is ready there are no heirs for the gamepad');
+  await walkPastHeirs(page);
+  await steer(page, '[data-deliver]', 'up');
 }
 
 /** Resolves to the state at the end. Throws when something cannot be done with the gamepad. */
@@ -98,6 +139,7 @@ export async function playHatcheryByPad(page, base) {
   await page.locator('.sure[data-sure="certain"]').waitFor(SLOW);
   await steer(page, '[data-go]', 'up');
   await pushTo(page, 'a', '#hatchery-week');
+  const first = await savedState(page);
 
   // Held for long it still turns one tab only.
   await settle(page);
@@ -136,8 +178,25 @@ export async function playHatcheryByPad(page, base) {
       await expectRing(page, 'in the report');
       await push(page, 'a');
     },
+    heir: async () => {
+      await steer(page, '[data-heir="0"]');
+      await walkPastHeirs(page);
+      await steer(page, '[data-heir="0"]', 'left');
+      // On a wide screen the next one stands beside it, and to the right is the next one everywhere.
+      await push(page, 'right');
+      expect(await has(page, HEIR), 'nobody who hatched here is next to the first button');
+      await settle(page);
+      await push(page, 'a');
+      await expectRing(page, 'on the heir');
+    },
   });
+  if (state.heir !== null) {
+    await steer(page, '.tree-link', 'up');
+    await pushTo(page, 'a', 'pv-hatchery-lineage h2');
+    await pushTo(page, 'b', 'pv-hatchery-end .tree-link');
+  }
   await pushTo(page, 'b', '#hatchery-start');
+  await walkLastDay(page, first);
   return state;
 }
 

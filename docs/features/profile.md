@@ -6,7 +6,7 @@ The connective layer that unifies progress from every system into one identity.
 
 - **Identity**: an editable trainer name (max 20 characters) and title (max 28), persisted; blanks fall back to "Trainer" / "Rising Challenger".
 - **Rank**: Rookie, Adept, Veteran, Elite, Legend, derived from a weighted progression score, with a progress bar toward the next tier (or a max-rank message).
-- **Achievement ring and wall**: 29 achievements evaluated by pure predicates over the aggregate state, unlocked ones listed first with a check, locked ones with a lock; the ring shows the completion percentage.
+- **Achievement ring and wall**: 45 achievements evaluated by pure predicates over the aggregate state, unlocked ones listed first with a check, locked ones with a lock; the ring shows the completion percentage.
 - **Mastery bars**: gym badges, Spire depth, Ascension tier, cup win rate, World dex (of 1025) and Contest ribbons (of 5).
 - **Records**: a grid of 21 figures (gym badges, Arena Champion, tournament wins and runs, Spire depth/clears/Ascension, coins, Adventure badges and catches, World dex, shiny catches, ribbons, daily streak and best, Odyssey wave and starters, rivalry W-L, crystal-ball hits, fusions registered, Nuzlocke badges, chimeras slain).
 - **Settings card**: a link to the settings page, which holds language, colours, sound and the other preferences as well as backup, import, data refresh and reset, see [settings.md](settings.md).

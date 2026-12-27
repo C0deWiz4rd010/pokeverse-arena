@@ -203,7 +203,7 @@ const sum = (numbers: readonly number[]): number => numbers.reduce((a, b) => a +
 export function renew(notes: readonly (Note | null)[], facts: Facts, data: Breeding): Note | null {
   let best: Proof | null = null;
   for (const note of notes) {
-    const proof: Proof | null = note && kept(note, facts, data);
+    const proof: Proof | null = note && kept(withoutKnown(note, facts), facts, data);
     if (proof && (!best || proof.note.plans.length > best.note.plans.length)) best = proof;
   }
   const has = best?.note.plans.map(({ no }) => no) ?? [];
@@ -220,20 +220,20 @@ export function renew(notes: readonly (Note | null)[], facts: Facts, data: Breed
   return best?.note ?? null;
 }
 
-/** The note without one step of a plan, whose child or trainee is this animal now. */
-function withDone(note: Note, p: number, done: number, animal: number): Note {
+/** The note without one step of a plan; what waits for its child or trainee gets `by` instead. */
+function withDone(note: Note, p: number, done: number, by: Ref): Note {
   const { no, steps } = note.plans[p]!;
   const isLast = done === steps.length - 1;
   const refOf = (ref: Ref): Ref => {
     if ('own' in ref || ref.step < done) return ref;
-    return ref.step === done ? { own: animal } : { step: ref.step - 1 };
+    return ref.step === done ? by : { step: ref.step - 1 };
   };
   const stepOf = (step: Step): Step =>
     step.t === 'train'
       ? { ...step, who: refOf(step.who) }
       : { ...step, mother: refOf(step.mother), father: refOf(step.father) };
   const plan: Plan = isLast
-    ? { no, claim: animal, steps: [] }
+    ? { no, claim: 'own' in by ? by.own : null, steps: [] }
     : { no, claim: null, steps: steps.filter((_, at) => at !== done).map(stepOf) };
   const cellOf = (cell: Cell): Cell => {
     if (!cell || cell[0] !== p || cell[1] < done) return cell;
@@ -256,24 +256,20 @@ const isChild = (step: Step, { egg, mother, father, holder }: Laid): boolean =>
   (step.sex === null || step.sex === egg.sex) &&
   (step.holder === 0 || step.holder === holder);
 
-const isLesson = (step: Step, [animal, move]: readonly [number, number]): boolean =>
-  step.t === 'train' && 'own' in step.who && step.who.own === animal && step.move === move;
-
 /**
- * The note after a week: what was laid and learnt is no longer a plan. An egg can fill one of
- * several steps, or none, so there is one note for every assignment; `renew` takes the best.
+ * The note after a week: what was laid is no longer a plan. An egg can fill one of several steps,
+ * or none, so there is one note for every assignment; `renew` takes the best, and drops what was
+ * learnt.
  */
-export function bind(
-  note: Note | null,
-  laid: readonly Laid[],
-  trained: readonly [animal: number, move: number] | null,
-): Note[] {
+export function bind(note: Note | null, laid: readonly Laid[]): Note[] {
   if (!note) return [];
-  let notes = [trained ? withLesson(note, trained) : note];
+  let notes = [note];
   for (const one of laid) {
     notes = notes.flatMap((old) => [
       ...old.plans.flatMap(({ steps }, p) =>
-        steps.flatMap((step, at) => (isChild(step, one) ? [withDone(old, p, at, one.egg.id)] : [])),
+        steps.flatMap((step, at) =>
+          isChild(step, one) ? [withDone(old, p, at, { own: one.egg.id })] : [],
+        ),
       ),
       old,
     ]);
@@ -281,11 +277,32 @@ export function bind(
   return notes.map(({ plans, rows }) => ({ plans, rows: rows.slice(1) }));
 }
 
-/** One lesson counts for every plan that waits for it. */
-function withLesson(note: Note, trained: readonly [number, number]): Note {
+/** The animal that a lesson is for, behind all lessons before it; null = it is not born yet. */
+function pupilOf(steps: readonly Step[], lesson: number): number | null {
+  for (let at = lesson; ; ) {
+    const step = steps[at];
+    if (step?.t !== 'train') return null;
+    if ('own' in step.who) return step.who.own;
+    // A damaged note could go round in a circle.
+    if (step.who.step >= at) return null;
+    at = step.who.step;
+  }
+}
+
+/**
+ * The note without lessons that are over: the pupil has learnt the move, maybe for another plan, or
+ * has it from its parents. `check` finds such a lesson harmless, but the rules refuse it: the tip
+ * would ask for it again and again, and never name the pair that waits for it. The same object =
+ * there was none.
+ */
+export function withoutKnown(note: Note, facts: Facts): Note {
   for (const [p, { steps }] of note.plans.entries()) {
-    const at = steps.findIndex((step) => isLesson(step, trained));
-    if (at >= 0) return withLesson(withDone(note, p, at, trained[0]), trained);
+    for (const [at, step] of steps.entries()) {
+      if (step.t !== 'train') continue;
+      const pupil = facts.animals.find(({ id }) => id === pupilOf(steps, at));
+      if (pupil?.moves.includes(step.move))
+        return withoutKnown(withDone(note, p, at, step.who), facts);
+    }
   }
   return note;
 }
@@ -319,12 +336,13 @@ const factsNow = (state: HatcheryState): Facts =>
   factsOf(state.phase === 'pick' ? { ...state, stable: state.offer } : state);
 
 /**
- * The state with a note that is true. A save is never trusted: a note that proves nothing is
- * searched again. The same object back = it was fine.
+ * The state with a note that is true and has no lesson that is over, as older saves can have. A
+ * save is never trusted: a note that proves nothing is searched again. The same object back = it was fine.
  */
 export function proven(state: HatcheryState, data: Breeding): HatcheryState {
   const facts = factsNow(state);
-  if (state.note && prove(state.note, facts, data)) return state;
+  const isFine = (old: Note) => withoutKnown(old, facts) === old && prove(old, facts, data);
+  if (state.note && isFine(state.note)) return state;
   const note = renew([state.note], facts, data);
   return note === state.note ? state : { ...state, note };
 }

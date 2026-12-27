@@ -4,6 +4,7 @@ import { DE_DATA_HATCHERY } from '../../core/i18n/de.data.hatchery';
 import { MISFITS } from '../../game/modes/hatchery/compat';
 import { VALUE_HINTS } from '../../game/modes/hatchery/values';
 import { CLIENT_LOOKS } from './client-looks';
+import { GIFT_TEXTS } from './gift-words';
 import { ITEM_NAMES, STAT_NAMES, UNSAVED } from './hatchery-words';
 import { UPGRADES } from './market';
 
@@ -32,10 +33,22 @@ describe('texts of the Hatchery', () => {
     'Tip: put {0} and {1} together. Their child has the nature {2}, which the big order needs.',
     'Tip: put {0} and {1} together. Their child is one step towards an order.',
     UNSAVED,
+    ...GIFT_TEXTS,
+    'Choose six Pokémon, find pairs that fit, and hatch exactly the Pokémon your clients dream of.',
+    'Choose seven Pokémon, find pairs that fit, and hatch exactly the Pokémon your clients dream of.',
+    '{0} is happy in its new home! You get {1} points and {1} Taler.',
+    '{0} is not your heir any more. You get {1} points and {1} Taler.',
+    'Hand over what is ready, then finish your run.',
+    'Hand over what is ready, choose an heir if you like, then finish your run.',
+    'Tip: choose an heir if you like. Then finish the run!',
+    '{0} is your heir now and comes along to your next free run.',
+    'Your heir {0} comes along again to your next free run.',
+    ...['First Breeding Chain', 'Long Breeding Chain', 'Perfect Handover'],
     'Hatchery · PokéVerse Arena',
     // The animal sheet, giving up, and the row on the Play page.
     ...['Mother', 'Father', 'Parent', 'Give up'],
     "Give up this run? Its points won't count for your reputation.",
+    "Give up this run? Its points won't count for your reputation, and {0} won't be your heir.",
     'You are choosing your Pokémon',
     // The daily run: the Play page, the questions before it is lost, the coins and the first week.
     'Daily Hatchery',

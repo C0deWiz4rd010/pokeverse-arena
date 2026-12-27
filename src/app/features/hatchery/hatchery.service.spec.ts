@@ -195,10 +195,167 @@ describe('HatcheryService', () => {
     it('and opens the gifts of the reputation from the first point on', async () => {
       save(closing({ points: 1600 }));
       const hatchery = await open();
+      expect(hatchery.level()).toBe(0);
       await hatchery.dispatch({ t: 'finish' });
       expect(levelOf(savedMeta()!.points)).toBe(1);
-      // Nobody has been offered an heir yet.
-      expect(savedMeta()!.heir).toBeNull();
+      expect(hatchery.level()).toBe(1);
+      expect(await hatchery.start()).toBe('started');
+      expect(hatchery.state()).toMatchObject({ level: 1, stable: [] });
+      expect(hatchery.state()!.offer).toHaveLength(11);
+    });
+  });
+
+  describe('the gifts and the heir', () => {
+    const son = {
+      ...animal('pikachu', 'm', [], { id: 10, gen: 1, nature: 3, from: [25, 175] }),
+      ivs: [31, 31, 31, 31, 31, 31] as const,
+      moves: [{ id: WISH, links: 2 }],
+    };
+    const lastDay = (over: Parameters<typeof inRun>[2] = {}) =>
+      inRun([...FAMILY, son], [order('pikachu', [], { no: 2 })], {
+        week: 13,
+        phase: 'closing',
+        points: 700,
+        ...over,
+      });
+    const progress = (over: object) =>
+      appStore.write(HATCHERY_META_KEY, { ...EMPTY_HATCHERY_META, ...over });
+    const again = () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [HatcheryAssets, HatcheryService, ...stubs.providers],
+      });
+      return open();
+    };
+    const heirs = () => savedMeta()!.lineage.length;
+
+    it('open at once for the points of the versions before', async () => {
+      // As v3.10.0 and v3.10.1 wrote it.
+      progress({ settled: 'hatchery:free:a', runs: 9, points: 8000, best: 1450, chain: 3 });
+      const hatchery = await open();
+      expect(hatchery.level()).toBe(3);
+      expect(hatchery.heir()).toBeNull();
+      await hatchery.start();
+      expect(hatchery.state()).toMatchObject({ level: 3, money: 150, stable: [] });
+    });
+
+    it('come along to the next free run, and four fifths of the values with the heir', async () => {
+      save(lastDay());
+      const hatchery = await open();
+      await hatchery.dispatch({ t: 'heir', id: 10 });
+      await hatchery.dispatch({ t: 'finish' });
+      expect(hatchery.heir()).toMatchObject({ ivs: [24, 24, 24, 24, 24, 24], nature: 3 });
+      expect(heirs()).toBe(1);
+      expect(await hatchery.start()).toBe('started');
+      const { stable } = hatchery.state()!;
+      expect(stable).toHaveLength(1);
+      expect(stable[0]).toMatchObject({ dex: son.dex, gen: 0, moves: [{ id: WISH, links: 1 }] });
+      // It stays the heir whatever happens to it there, until somebody else is chosen.
+      await hatchery.dispatch({ t: 'end' });
+      expect(savedMeta()!.heir).toMatchObject({ dex: son.dex });
+      expect(heirs()).toBe(1);
+    });
+
+    it('do not reach the daily run, and that run changes neither', async () => {
+      const own = applyRun(EMPTY_HATCHERY_META, 'hatchery:free:a', {
+        ...lastDay({ heir: 10 }),
+        phase: 'end',
+        closed: true,
+      });
+      progress({ ...own, points: 22_000 });
+      const hatchery = await open();
+      expect(hatchery.level()).toBe(5);
+      await hatchery.startDaily();
+      expect(hatchery.state()).toMatchObject({ level: 0, money: 100, owned: { bracer: false } });
+      expect(hatchery.state()!.stable).toHaveLength(6);
+      expect(hatchery.state()!.stable.every(({ from }) => from === null)).toBe(true);
+      await hatchery.dispatch({ t: 'end' });
+      expect(hatchery.heir()).toEqual(own.heir);
+      expect(heirs()).toBe(1);
+    });
+
+    it('keep the choice over a reload, and take it back when the chosen one is delivered', async () => {
+      save(lastDay());
+      const hatchery = await open();
+      await hatchery.dispatch({ t: 'heir', id: 10 });
+      const later = await again();
+      expect(later.state()!.heir).toBe(10);
+      await later.dispatch({ t: 'deliver', no: 2, id: 10 });
+      expect(later.state()!.heir).toBeNull();
+      await later.dispatch({ t: 'finish' });
+      expect(savedMeta()).toMatchObject({ runs: 1, heir: null, lineage: [] });
+    });
+
+    it('are lost with a run that is given up, and the old heir stays', async () => {
+      const old = applyRun(EMPTY_HATCHERY_META, 'hatchery:free:a', {
+        ...lastDay({ heir: 10 }),
+        phase: 'end',
+        closed: true,
+      });
+      progress(old);
+      save(lastDay({ heir: 10 }));
+      const hatchery = await open();
+      await hatchery.dispatch({ t: 'end' });
+      expect(savedMeta()).toMatchObject({ settled: SEED, runs: 1, heir: old.heir });
+      expect(heirs()).toBe(1);
+    });
+
+    it('survive a tab that dies between any two writes, and enter the tree only once', async () => {
+      const ended = { ...lastDay({ heir: 10 }), rev: 3, phase: 'end', closed: true } as const;
+      // The run is saved as over, but nothing of its progress.
+      save(ended);
+      await open();
+      expect(savedMeta()).toMatchObject({ settled: SEED, runs: 1, heir: { dex: son.dex } });
+      await again();
+      expect(heirs()).toBe(1);
+      // The progress is saved, but the run still stands on its closing day.
+      save(lastDay({ heir: 10 }));
+      const later = await again();
+      expect(later.open()).toBeNull();
+      await later.dispatch({ t: 'finish' });
+      expect([savedMeta()!.runs, heirs()]).toEqual([1, 1]);
+    });
+
+    it('are recorded once when a second tab has finished the run with another choice', async () => {
+      save(lastDay());
+      const hatchery = await open();
+      // The other tab: no heir.
+      const other = { ...lastDay(), rev: 9, phase: 'end', closed: true } as const;
+      save(other);
+      appStore.write(HATCHERY_META_KEY, applyRun(EMPTY_HATCHERY_META, SEED, other));
+      await hatchery.dispatch({ t: 'heir', id: 10 });
+      await hatchery.dispatch({ t: 'finish' });
+      await hatchery.load();
+      expect(savedMeta()).toMatchObject({ runs: 1, points: 700, heir: null, lineage: [] });
+    });
+
+    it('promise nobody while the browser refuses to save, and keep the choice for later', async () => {
+      save(lastDay({ heir: 10 }));
+      const hatchery = await open();
+      const allow = refuse(HATCHERY_META_KEY);
+      await hatchery.dispatch({ t: 'finish' });
+      expect(hatchery.heir()).toBeNull();
+      expect(await hatchery.start()).toBe('blocked');
+      allow();
+      hatchery.refresh();
+      await vi.waitFor(() => expect(hatchery.heir()).toMatchObject({ dex: son.dex }));
+      expect(heirs()).toBe(1);
+      expect(await hatchery.start()).toBe('started');
+      expect(hatchery.state()!.stable).toHaveLength(1);
+    });
+
+    it('announce nobody whose line the data have lost, and lose only a damaged heir', async () => {
+      const ended = { ...lastDay({ heir: 10 }), phase: 'end', closed: true } as const;
+      const own = applyRun(EMPTY_HATCHERY_META, 'hatchery:free:a', ended);
+      progress({ ...own, heir: { ...own.heir!, dex: 1025 } });
+      expect((await open()).heir()).toBeNull();
+      progress({ ...own, heir: { ...own.heir!, ivs: 'x' }, points: 1500 });
+      const hatchery = await again();
+      expect(hatchery.heir()).toBeNull();
+      expect(hatchery.level()).toBe(1);
+      expect(hatchery.meta().lineage).toEqual(own.lineage);
+      await hatchery.start();
+      expect(hatchery.state()).toMatchObject({ level: 1, stable: [] });
     });
   });
 

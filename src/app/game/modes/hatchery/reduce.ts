@@ -48,6 +48,7 @@ function act(
       ? welcome(next, seed, data)
       : next;
   }
+  if (action.t === 'tip') return countTip(state);
   if (phase === 'closing') {
     if (action.t === 'finish') {
       const missed = Math.min(MAX_ORDERS, state.missed + state.orders.length);
@@ -68,17 +69,18 @@ function act(
       return upgrade(state, action.what, seed, data);
     case 'dismiss':
       return dismiss(state, action.no, seed, data);
-    case 'tip':
-      // Only the big order asks how often, so nothing counts after it.
-      return state.orders.some(({ kind }) => kind === BIG)
-        ? { ...state, tips: Math.min(MAX_REV, state.tips + 1) }
-        : null;
     case 'endWeek':
       return endWeek(state, seed, data);
     default:
       return null;
   }
 }
+
+/** Only the big order asks how often, so nothing counts after it. It can also wait for the last day. */
+const countTip = (state: HatcheryState): HatcheryState | null =>
+  state.orders.some(({ kind }) => kind === BIG)
+    ? { ...state, tips: Math.min(MAX_REV, state.tips + 1) }
+    : null;
 
 const changed = (state: HatcheryState, change: Change | null): HatcheryState | null =>
   change && { ...state, ...change };

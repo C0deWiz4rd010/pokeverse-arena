@@ -43,6 +43,8 @@ const base: ProfileState = {
   pokerFive: false,
   pokerPure: 0,
   pokerBestHand: 0,
+  hatcheryChain: 0,
+  hatcheryBigClean: 0,
   showdownBest: 0,
   whosThatBest: 0,
   teamSize: 0,
@@ -104,6 +106,25 @@ describe('profile achievements', () => {
       progress: { cur: 4999, target: 5000 },
     });
     expect(view({ pokerBestHand: 5000 }, 'poker-5000').unlocked).toBe(true);
+  });
+
+  it('unlocks the Hatchery ones at chains of 3 and 4 and one clean big order', () => {
+    const view = (s: Partial<typeof base>, id: string) =>
+      evaluateAchievements({ ...base, ...s }).find((a) => a.achievement.id === id)!;
+    expect(view({ hatcheryChain: 2 }, 'hatchery-chain')).toMatchObject({
+      unlocked: false,
+      progress: { cur: 2, target: 3 },
+    });
+    expect(view({ hatcheryChain: 3 }, 'hatchery-chain').unlocked).toBe(true);
+    expect(view({ hatcheryChain: 3 }, 'hatchery-chain-4').unlocked).toBe(false);
+    expect(view({ hatcheryChain: 4 }, 'hatchery-chain-4').unlocked).toBe(true);
+    // The words promise what is counted: a chain can go back to a species, and only one value matters.
+    const desc = (id: string) => view({}, id).achievement.desc;
+    expect(desc('hatchery-chain')).toContain('a chain of 3');
+    expect(desc('hatchery-chain-4')).toContain('a chain of 4');
+    expect(desc('hatchery-big')).toContain('31 in the value the client wishes for');
+    expect(view({}, 'hatchery-big').unlocked).toBe(false);
+    expect(view({ hatcheryBigClean: 1 }, 'hatchery-big').unlocked).toBe(true);
   });
 
   it('unlocks odyssey milestones from wave depth and roster size', () => {

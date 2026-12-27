@@ -80,7 +80,7 @@ export function advance(
     last,
   };
   const hidden = new Set(hatched.filter(({ sure }) => !sure).map(({ id }) => id));
-  const notes = bind(state.note, nest.laid, train);
+  const notes = bind(state.note, nest.laid);
   return {
     state: { ...next, note: renew(notes, factsOf(next, hidden), data) },
     open: nest.open,

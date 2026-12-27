@@ -584,7 +584,8 @@ describe('HatcheryComponent', () => {
     save(inRun(FAMILY, [], { week: 4 }));
     const page = await mountPage();
     await page.press('[data-new]');
-    expect(page.text('[role="dialog"]')).toContain('Your open run in week 4 ends then.');
+    // It has no points yet and no heir, so there is nothing more to lose.
+    expect(page.text('[role="dialog"] p')).toBe('Your open run in week 4 ends then.');
     await page.press('[role="dialog"] .btn-primary');
     expect(page.state().week).toBe(4);
     await page.press('#tab-orders');

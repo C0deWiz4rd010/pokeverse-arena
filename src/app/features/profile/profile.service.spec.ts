@@ -173,7 +173,29 @@ describe('ProfileService', () => {
     expect(['poker-five', 'poker-pure', 'poker-5000'].map(has)).toEqual([true, false, true]);
   });
 
+  it('counts what was hatched before the Hatchery had achievements', () => {
+    // As v3.10.0 wrote it.
+    save.write('modes:hatchery:meta', {
+      v: 1,
+      settled: 'hatchery:free:a',
+      runs: 5,
+      points: 4300,
+      best: 1450,
+      big: 2,
+      bigClean: 1,
+      chain: 3,
+      heir: null,
+      lineage: [],
+    });
+    const svc = create();
+    const has = (id: string) => svc.achievements().find((a) => a.achievement.id === id)!.unlocked;
+    expect(svc.state()).toMatchObject({ hatcheryChain: 3, hatcheryBigClean: 1 });
+    const ids = ['hatchery-chain', 'hatchery-chain-4', 'hatchery-big'];
+    expect(ids.map(has)).toEqual([true, false, true]);
+  });
+
   it('tolerates malformed stored values', () => {
+    save.write('modes:hatchery:meta', { v: 1, chain: '9', bigClean: -1 });
     save.write('modes:poker:meta', { v: 1, book: '5', pure: 'x', bestHand: -5 });
     save.write('modes:safari:meta', { v: 1, best: 'x', complete: 3 });
     save.write('arena:badges', 'nope');
@@ -185,6 +207,7 @@ describe('ProfileService', () => {
     expect(svc.state().tournamentRuns).toBe(0);
     expect(svc.state()).toMatchObject({ safariBest: 0, safariComplete: 0 });
     expect(svc.state()).toMatchObject({ pokerFive: false, pokerPure: 0, pokerBestHand: 0 });
+    expect(svc.state()).toMatchObject({ hatcheryChain: 0, hatcheryBigClean: 0 });
   });
 
   it('saves a trimmed identity and falls back to defaults for blanks', () => {

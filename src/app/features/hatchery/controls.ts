@@ -12,7 +12,7 @@ import { PAD as SHARED, drivePanel } from '../poker/pad';
 
 const PAD = { ...SHARED, rb: 1 << 5 } as const;
 
-/** Letter keys and what they press; while the six are chosen the same keys do the like. */
+/** Letter keys and what they press; while the animals are chosen the same keys do the like. */
 const KEYS: Readonly<Record<string, string>> = {
   t: '[data-tip], [data-suggest]',
   n: '[data-week], [data-go]',
@@ -32,6 +32,10 @@ export interface Controlled {
   back(): void;
   /** Show all about the animal under the focus. */
   details(focused: Element | null): void;
+  /** Escape with no dialog open. False = there is nothing to leave. */
+  leave(): boolean;
+  /** Up or down on a screen that is only read. False = the step goes to the next button. */
+  scrolls(isUp: boolean): boolean;
 }
 
 /** Needs an injection context; ends with it. */
@@ -49,7 +53,9 @@ export function connectControls(page: Controlled): void {
 
   // The hub itself keeps away what is typed, held with Ctrl, or meant for an open dialog.
   const key = ({ key: name, repeat }: InputPress): boolean => {
-    if (repeat || !shortcuts.enabled()) return false;
+    if (repeat) return false;
+    if (name === 'Escape') return page.leave();
+    if (!shortcuts.enabled()) return false;
     if (/^[123]$/.test(name) && page.hasTabs()) {
       page.turnTab({ at: Number(name) - 1 });
       return true;
@@ -83,6 +89,8 @@ export function connectControls(page: Controlled): void {
     } else if (pressed & PAD.x) click(KEYS['t']!);
     else if (pressed & PAD.start) click(KEYS['n']!);
     else if (pressed & PAD.y) page.details(document.activeElement);
+    else if ((state.nav === 'up' || state.nav === 'down') && page.scrolls(state.nav === 'up'))
+      return;
     else drivePanel(host, state, () => page.back());
   };
 

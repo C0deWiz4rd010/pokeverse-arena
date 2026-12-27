@@ -68,6 +68,9 @@ export interface ProfileState {
   readonly pokerFive: boolean;
   readonly pokerPure: number;
   readonly pokerBestHand: number;
+  /** Hatchery: longest chain of a move in one run, big orders with 31 in the wished value or without a tip. */
+  readonly hatcheryChain: number;
+  readonly hatcheryBigClean: number;
   /** Best Stat Showdown streak. */
   readonly showdownBest: number;
   /** Best Who's That Pokémon? streak. */
@@ -299,6 +302,30 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     get: (s) => s.pokerBestHand,
     target: 5000,
   }),
+  counter({
+    id: 'hatchery-chain',
+    name: 'First Breeding Chain',
+    // Not "through 3 species": the chain also grows on the way back into a line it has left.
+    desc: 'Reach a chain of 3 in the Hatchery. It grows when a move is passed on to another species.',
+    icon: 'dna',
+    get: (s) => s.hatcheryChain,
+    target: 3,
+  }),
+  counter({
+    id: 'hatchery-chain-4',
+    name: 'Long Breeding Chain',
+    desc: 'Reach a chain of 4 in the Hatchery. It grows when a move is passed on to another species.',
+    icon: 'egg',
+    get: (s) => s.hatcheryChain,
+    target: 4,
+  }),
+  {
+    id: 'hatchery-big',
+    name: 'Perfect Handover',
+    desc: 'Do the big Hatchery order without a tip, or with 31 in the value the client wishes for.',
+    icon: 'crown',
+    test: (s) => s.hatcheryBigClean >= 1,
+  },
   {
     id: 'odyssey-10',
     name: 'Wayfarer',

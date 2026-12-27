@@ -1,5 +1,6 @@
 /** Loader stubs with the shipped data and hand-made saves, for the specs of the Hatchery page. */
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { BREEDING_LOADER } from '../../core/api/breeding-data';
 import { TRAIT_INDEX_LOADER } from '../../core/api/trait-index';
@@ -24,6 +25,8 @@ export function loaders() {
     traits,
     breeding,
     providers: [
+      // The family tree is a query of the page itself; the links to other pages lead nowhere.
+      provideRouter([{ path: '**', children: [] }]),
       { provide: TRAIT_INDEX_LOADER, useValue: traits },
       { provide: BREEDING_LOADER, useValue: breeding },
     ],

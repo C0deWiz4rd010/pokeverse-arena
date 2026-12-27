@@ -1,8 +1,8 @@
 # Coins and economy
 
 Where coins come from, what takes them and which limits apply. "Coins" means the wallet coins shared by the
-Arena, the Spire, the Cups and the activity modes. The Adventure has its own money (₽) and shards, which never
-reach the wallet.
+Arena, the Spire, the Cups and the activity modes. The Adventure has its own money (₽) and shards, and Rift Hunter has
+its Rift shards; none of them ever reach the wallet.
 
 ## Rules
 
@@ -43,6 +43,18 @@ reach the wallet.
 | Spire shop (items 40 + 4 × floor, relics 80 + 6 × floor, heal 50) | coins of the current climb, before they are banked       |
 | Odyssey trader                                                    | coins of the current march, which never reach the wallet |
 | Coin shop (5 colours 2000, 5 frames 2000, 6 backgrounds 4250)     | the wallet, see [features/shop.md](features/shop.md)     |
+
+## Rift shards
+
+The own money of [Rift Hunter](features/rift.md), kept in `modes:rift:meta`. They are never exchanged for coins, in neither
+direction, and nothing else in the app takes them.
+
+- **Source:** rooms that were beaten (`game/rift/rewards.ts`): fight 2, elite 4, bosses 10, 15 and 20. They stay after a win, a
+  defeat and giving up. No limit per day.
+- **Sink:** the camp (`game/rift/camp.ts`): 12 Pokémon × 30, 2 item packs × 60, 3 comforts × (20 + 40 + 60) = 840. Finite;
+  shards that are left over have no further use, and the page says so.
+- **Measured** with the bots of `tools/rift-sim.mjs`: a won run brings 69 shards on average, a run of the simple bot 36. All
+  of the camp takes about 12 wins or 23 runs of a beginner.
 
 ## Measured income per Spire climb
 

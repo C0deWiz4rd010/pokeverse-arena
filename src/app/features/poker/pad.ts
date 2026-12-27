@@ -14,6 +14,13 @@ export const PAD = { a: 1, b: 1 << 1, x: 1 << 2, y: 1 << 3, lb: 1 << 4, start: 1
 const CONTROLS = 'button, a[href], [tabindex]:not([tabindex="-1"])';
 /** Parts that stay in place while the rest scrolls: whoever steps down does not mean them. */
 const FIXED = '.bar, .foot, .panel > header';
+/**
+ * A group of radio buttons whose choice counts for good: whoever walks past must not make one. Here
+ * every button is a stop like any other, and only A chooses.
+ */
+const LOOKS = '[data-pad-looks]';
+/** Of the other groups only the chosen button is a stop. */
+const NO_STOP = `:disabled, [role="radio"][tabindex="-1"]:not(${LOOKS} *)`;
 /** Tops of one row may differ this much. */
 const SAME_ROW = 12;
 /** Share of its height by which a text moves with one press. */
@@ -30,7 +37,8 @@ export function drivePanel(layer: HTMLElement, state: PadState, close?: () => vo
     const isBack = nav === 'left' || nav === 'up';
     const active = document.activeElement;
     if (active instanceof HTMLElement && layer.contains(active)) {
-      if (active.matches('[role="radio"]') && turnRadio(active, isBack, isRow)) return;
+      const isRadio = active.matches('[role="radio"]') && !active.closest(LOOKS);
+      if (isRadio && turnRadio(active, isBack, isRow)) return;
       if (!isRow && stepOver(layer, active, isBack)) return;
     }
   }
@@ -58,9 +66,7 @@ function stepOver(layer: HTMLElement, active: HTMLElement, isUp: boolean): boole
   const controls = [...layer.querySelectorAll<HTMLElement>(CONTROLS)].filter(
     (el) =>
       el === active ||
-      (!el.matches(':disabled, [role="radio"][tabindex="-1"]') &&
-        !el.closest('[inert]') &&
-        el.getClientRects().length > 0),
+      (!el.matches(NO_STOP) && !el.closest('[inert]') && el.getClientRects().length > 0),
   );
   const part = active.closest(FIXED);
   const own = controls.filter((el) => el.closest(FIXED) === part);

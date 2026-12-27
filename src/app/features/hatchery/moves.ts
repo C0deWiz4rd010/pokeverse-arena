@@ -6,16 +6,18 @@ import { HatcheryWords } from './hatchery-words';
 
 /**
  * Inputs: `moves` as ids, `wanted` = moves of the open orders, `most` = how many are written out.
- * On a phone below 360 px it is one fewer; the others are a number then. Ears always get all of them.
+ * On a phone below 360 px it is one fewer; the others are a number then. Ears always get all of them,
+ * and with `full` the eyes do too, in as many lines as it takes.
  */
 @Component({
   selector: 'pv-hatchery-moves',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [TranslatePipe, IconComponent],
+  host: { '[class.full]': 'full()' },
   template: `
     <span class="all" aria-hidden="true">
       @for (move of shown(); track move.id) {
-        <span class="move" [class.wanted]="move.wanted" [class.second]="$index && $last">
+        <span class="move" [class.wanted]="move.wanted" [class.second]="!full() && $index && $last">
           @if (move.wanted) {
             <pv-icon name="star" />
           }
@@ -27,7 +29,7 @@ import { HatcheryWords } from './hatchery-words';
       @if (rest(); as more) {
         <b class="wide">+{{ more }}</b>
       }
-      @if (shown().length > 1) {
+      @if (!full() && shown().length > 1) {
         <b class="narrow">+{{ rest() + 1 }}</b>
       }
     </span>
@@ -61,6 +63,13 @@ import { HatcheryWords } from './hatchery-words';
     .narrow {
       display: none;
     }
+    :host(.full) .all {
+      flex-wrap: wrap;
+      white-space: normal;
+    }
+    :host(.full) .move:not(:last-child)::after {
+      content: ' ·';
+    }
     @container (max-width: 16rem) {
       .all {
         flex-wrap: wrap;
@@ -85,6 +94,7 @@ export class HatcheryMovesComponent {
   readonly moves = input.required<readonly number[]>();
   readonly wanted = input.required<ReadonlySet<number>>();
   readonly most = input(2);
+  readonly full = input(false);
 
   private readonly all = computed(() => {
     const wanted = this.wanted();
@@ -92,7 +102,9 @@ export class HatcheryMovesComponent {
       .map((id) => ({ id, name: this.words.move(id), wanted: wanted.has(id) }))
       .sort((a, b) => Number(b.wanted) - Number(a.wanted));
   });
-  protected readonly shown = computed(() => this.all().slice(0, this.most()));
+  protected readonly shown = computed(() =>
+    this.full() ? this.all() : this.all().slice(0, this.most()),
+  );
   protected readonly rest = computed(() => this.all().length - this.shown().length);
   protected readonly spoken = computed(() =>
     this.all()

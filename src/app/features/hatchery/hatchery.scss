@@ -459,3 +459,13 @@ kbd {
     }
   }
 }
+
+/* What loads in no time must not flash. */
+.late {
+  animation: late 0.1s 0.1s both;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}

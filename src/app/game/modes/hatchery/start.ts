@@ -87,9 +87,10 @@ export function startHatchery(
 
 /**
  * The heir as far as the data still know it. A newer file can have lost its line or a move, and an
- * animal that does not fit the data would leave the new run without any button but giving up.
+ * animal that does not fit the data would leave the new run without any button but giving up. The
+ * page asks here too, so that it never announces somebody who then does not come.
  */
-function knownHeir(heir: Animal, data: Breeding): Animal | null {
+export function knownHeir(heir: Animal, data: Breeding): Animal | null {
   if (!data.lines.has(heir.dex)) return null;
   return { ...heir, moves: heir.moves.filter(({ id }) => data.slug.has(id)) };
 }

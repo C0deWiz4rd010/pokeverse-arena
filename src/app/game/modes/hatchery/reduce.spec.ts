@@ -276,6 +276,13 @@ describe('the tips', () => {
     expect(act(running(FAMILY, [big]), { t: 'tip' }, { t: 'tip' }).tips).toBe(2);
     expect(isRefused(state(), { t: 'tip' })).toBe(true);
   });
+
+  it('are counted on the closing day too, as long as the big order is open', () => {
+    const last = { week: 13, phase: 'closing' } as const;
+    const big = order('pikachu', ['wish'], { no: 0, kind: 3 });
+    expect(act(running(FAMILY, [big], last), { t: 'tip' }).tips).toBe(1);
+    expect(isRefused(running(FAMILY, [], last), { t: 'tip' })).toBe(true);
+  });
 });
 
 describe('the end of a week', () => {

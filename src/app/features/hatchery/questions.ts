@@ -1,5 +1,6 @@
 /** What the Hatchery asks before a press: what would be lost by it, and an empty nest once per run. */
 import type { ConfirmOptions } from '../../core/ui/confirm/confirm.service';
+import { animalOf } from '../../game/modes/hatchery/stable';
 import type {
   Breeding,
   HatcheryAction,
@@ -22,6 +23,22 @@ export const GIVE_UP_DAILY: ConfirmOptions = {
   ...GIVE_UP,
   text: 'Give up the Daily Hatchery? Your points stay as its result, but you get no coins.',
 };
+
+/** What giving up would lose: also the heir, who only comes along from a finished run. */
+export function giveUpOf(
+  state: HatcheryState | null,
+  isDaily: boolean,
+  words: HatcheryWords,
+): ConfirmOptions {
+  if (isDaily) return GIVE_UP_DAILY;
+  const heir = state && animalOf(state, state.heir);
+  if (!heir) return GIVE_UP;
+  return {
+    ...GIVE_UP,
+    text: "Give up this run? Its points won't count for your reputation, and {0} won't be your heir.",
+    params: [words.who(heir)],
+  };
+}
 
 export const EMPTY_NEST: ConfirmOptions = {
   title: 'End the week without a pair?',
