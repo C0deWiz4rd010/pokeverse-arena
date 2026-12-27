@@ -49,12 +49,28 @@ its Rift shards; none of them ever reach the wallet.
 The own money of [Rift Hunter](features/rift.md), kept in `modes:rift:meta`. They are never exchanged for coins, in neither
 direction, and nothing else in the app takes them.
 
-- **Source:** rooms that were beaten (`game/rift/rewards.ts`): fight 2, elite 4, bosses 10, 15 and 20. They stay after a win, a
+- **Source:** rooms that were beaten (`game/rift/rewards.ts`): fight 2, elite 4, bosses 5, 15 and 25. They stay after a win, a
   defeat and giving up. No limit per day.
 - **Sink:** the camp (`game/rift/camp.ts`): 12 Pokémon × 30, 2 item packs × 60, 3 comforts × (20 + 40 + 60) = 840. Finite;
   shards that are left over have no further use, and the page says so.
-- **Measured** with the bots of `tools/rift-sim.mjs`: a won run brings 69 shards on average, a run of the simple bot 36. All
-  of the camp takes about 12 wins or 23 runs of a beginner.
+- **Measured** with the bots of `tools/rift-sim.mjs`: a won run brings 69 shards on average, a run of the simple bot 32 with an
+  empty camp and 35 with a full one. All of the camp takes about 12 wins or 25 runs of a beginner.
+- **A run to the end pays more per minute than leaving after a boss,** for every bot. With 10, 15 and 20 shards for the bosses
+  it did not: leaving after room 5 paid best for a beginner, and with quick menus for everybody. Shards per minute, 504 runs
+  each, empty camp, seeds other than those the numbers were chosen with:
+
+| Bot    | Time between the fights | After room 5 | After room 10 | To the end | To the end with 10/15/20 (after room 5) |
+| ------ | ----------------------- | ------------ | ------------- | ---------- | --------------------------------------- |
+| simple | normal                  | 3.36         | 3.57          | 3.68       | 4.12 (4.56)                             |
+| simple | quick                   | 4.39         | 4.43          | 4.50       | 5.03 (5.96)                             |
+| walker | normal                  | 3.45         | 4.14          | 4.77       | 4.83 (4.78)                             |
+| walker | quick                   | 4.51         | 5.12          | 5.73       | 5.80 (6.24)                             |
+| good   | normal                  | 3.46         | 4.19          | 4.95       | 4.96 (4.79)                             |
+| good   | quick                   | 4.52         | 5.18          | 5.95       | 5.95 (6.25)                             |
+
+Only the fights are simulated. The rest is assumed and not measured: cards 8 s (quick 3), special rooms 20 s (6), doors 6 s (2),
+2 s per room and 15 s (8) around a run. A beginner with quick menus gets hardly more at the end than after room 10: +0.08 ±0.04
+with an empty camp, +0.01 ±0.04 with a full one. `rewards.spec.ts` keeps the rule.
 
 ## Measured income per Spire climb
 

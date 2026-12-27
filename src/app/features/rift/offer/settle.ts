@@ -53,6 +53,21 @@ export class Settling {
 
   /* -------------------------------------------------------- fingers and mouse */
 
+  /**
+   * Hears every press inside `host`. On the way down, before a button makes a click of it, and not in
+   * the templates: nothing on the cards changes with a press, so nothing has to be checked.
+   */
+  watch(host: HTMLElement): void {
+    host.addEventListener('pointerdown', (e) => this.pointerDown(e.pointerId), true);
+    host.addEventListener('pointerup', (e) => this.pointerUp(e.pointerId), true);
+    host.addEventListener('pointercancel', (e) => this.pointerGone(e.pointerId), true);
+    host.addEventListener('keydown', () => this.keyDown(), true);
+    // A press would move the focus before its click is refused.
+    host.addEventListener('mousedown', (event) => {
+      if (!this.open) event.preventDefault();
+    });
+  }
+
   pointerDown(id: number): void {
     if (this.over()) this.pointers.add(id);
     this.disturb();

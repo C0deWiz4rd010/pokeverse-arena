@@ -1,11 +1,12 @@
 import { Injectable, InjectionToken, inject, signal, type Type } from '@angular/core';
 import type { InputMode } from '../controls/rift-input';
 
-export type MenuPage = 'options' | 'help';
+export type MenuPage = 'options' | 'help' | 'camp';
 
 const PAGES: Readonly<Record<MenuPage, () => Promise<Type<unknown>>>> = {
   options: () => import('./options-page').then((m) => m.RiftOptionsComponent),
   help: () => import('../help/help-page').then((m) => m.RiftHelpComponent),
+  camp: () => import('../camp/camp-page').then((m) => m.RiftCampComponent),
 };
 
 /** Fetches a page, each a chunk of its own. A token so that specs can let it fail. */
@@ -15,7 +16,7 @@ export const LOAD_OPTIONS = new InjectionToken<(page: MenuPage) => Promise<Type<
 );
 
 /**
- * Opens the options or the help from wherever somebody may want them. The menu below stays until the page has
+ * Opens the options, the help or the camp from wherever somebody may want them. The menu below stays until the page has
  * been fetched: in between nothing would hold the keys and the gamepad back from the game.
  */
 @Injectable()

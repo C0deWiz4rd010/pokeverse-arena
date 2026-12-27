@@ -29,6 +29,13 @@ h3 {
   text-align: center;
 }
 
+.next {
+  max-width: 34rem;
+  margin: var(--space-3) auto 0;
+  color: var(--text-dim);
+  text-align: center;
+}
+
 .note {
   max-width: 34rem;
   margin: 0 auto var(--space-4);

@@ -22,7 +22,7 @@ const SHOP: RiftState = {
   phase: 'shop',
   room: 7,
   path: [0, 1, 0, 1, 0, 0, 1, 1],
-  shards: 24,
+  shards: 19,
   rev: 40,
 };
 
@@ -102,8 +102,8 @@ describe('the rest is repaired', () => {
     ['hp', 1e6, maxHpOf(SHOP)],
     ['sparks', -1, 0],
     ['sparks', 1e6, 10 + 10 + 20 + 10 + 20 + 30 + 10 + 20 + 10],
-    ['shards', 0, 2 + 2 + 2 + 10 + 2 + 2],
-    ['shards', 1e6, 2 + 4 + 4 + 10 + 2 + 4],
+    ['shards', 0, 2 + 2 + 2 + 5 + 2 + 2],
+    ['shards', 1e6, 2 + 4 + 4 + 5 + 2 + 4],
     ['rev', 0, 7],
     ['rev', 1e300, 7],
     ['rev', COUNT_MOST + 1, 7],

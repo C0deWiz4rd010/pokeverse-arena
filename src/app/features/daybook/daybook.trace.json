@@ -31,7 +31,7 @@
       {
         "do": "A: start twice at once",
         "gives": ["started", "blocked"],
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-23", "rev": 0, "resume": 1 } },
         "saved": {
           "daily": {
@@ -368,7 +368,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "daily": {
@@ -605,7 +605,7 @@
       {
         "do": "A: start (the old page is filled and paid)",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": {
           "A": { "page": "2026-12-24", "rev": 0, "puzzle": "1 solve", "resume": 1, "paid": null }
         },
@@ -820,7 +820,7 @@
       {
         "do": "A: start (a practice page is open)",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-25", "rev": 0, "resume": 1, "paid": null } },
         "saved": {
           "daily": {
@@ -1014,7 +1014,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "daily": {
@@ -1125,7 +1125,7 @@
       {
         "do": "A: start (the old page is open, in German)",
         "gives": "started",
-        "writes": "meta, daily, -run, daily @pv-modes-daily:daybook, run",
+        "writes": "meta @pv-daybook-settle, daily @pv-daybook-settle, -run @pv-daybook-settle, daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": {
           "A": { "page": "2026-12-24", "rev": 0, "puzzle": "1 solve", "resume": 1, "stale": null }
         },
@@ -1183,7 +1183,7 @@
       {
         "do": "A: start (the old page is open, a day was missed)",
         "gives": "started",
-        "writes": "meta, daily, -run, daily @pv-modes-daily:daybook, run",
+        "writes": "meta @pv-daybook-settle, daily @pv-daybook-settle, -run @pv-daybook-settle, daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-26", "rev": 0, "resume": 1, "stale": null } },
         "saved": {
           "daily": { "data.key": "2026-12-26", "data.days": 3, "data.streak": 1 },
@@ -1240,7 +1240,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "daily": {
@@ -1308,7 +1308,7 @@
       {
         "do": "A: start (the old page is open, another tab is booking)",
         "gives": "blocked",
-        "writes": "meta, daily, -run",
+        "writes": "meta @pv-daybook-settle, daily @pv-daybook-settle, -run @pv-daybook-settle",
         "shows": {
           "A": { "page": null, "rev": null, "puzzle": null, "today": "2026-12-24", "resume": null }
         },
@@ -1350,7 +1350,7 @@
       {
         "do": "A: start (the day is booked, the page is missing)",
         "gives": "started",
-        "writes": "run",
+        "writes": "run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-24", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "run": {
@@ -1579,7 +1579,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "daily": {
@@ -1660,7 +1660,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-24", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "daily": { "data.key": "2026-12-24", "data.days": 2, "data.streak": 2 },
@@ -1728,7 +1728,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "run",
+        "writes": "run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "run": {
@@ -1770,7 +1770,7 @@
       },
       {
         "do": "A: start, and the tab dies after write 2 of 2",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "saved": {
           "daily": {
             "v": 1,
@@ -2142,7 +2142,7 @@
       {
         "do": "A: start (the old page is filled, but not paid)",
         "gives": "started",
-        "writes": "daily @pv-daybook-settle, modes:coins @pv-daybook-settle, progress:journal @pv-daybook-settle, meta @pv-daybook-settle, daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-daybook-settle, modes:coins @pv-daybook-settle, progress:journal @pv-daybook-settle, meta @pv-daybook-settle, daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": {
           "A": {
             "page": "2026-12-24",
@@ -2235,7 +2235,7 @@
       },
       {
         "do": "A: start over an open page, and the tab dies after write 1 of 5",
-        "writes": "meta",
+        "writes": "meta @pv-daybook-settle",
         "saved": {
           "meta": {
             "data.history": [
@@ -2255,7 +2255,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "meta, daily, -run, daily @pv-modes-daily:daybook, run",
+        "writes": "meta @pv-daybook-settle, daily @pv-daybook-settle, -run @pv-daybook-settle, daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": {
           "A": { "page": "2026-12-25", "rev": 0, "puzzle": "1 solve", "resume": 1, "stale": null }
         },
@@ -2283,7 +2283,7 @@
       },
       {
         "do": "A: start over an open page, and the tab dies after write 2 of 5",
-        "writes": "meta, daily",
+        "writes": "meta @pv-daybook-settle, daily @pv-daybook-settle",
         "saved": {
           "daily": { "data.finished": true },
           "meta": {
@@ -2310,7 +2310,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "meta, daily, -run, daily @pv-modes-daily:daybook, run",
+        "writes": "meta @pv-daybook-settle, daily @pv-daybook-settle, -run @pv-daybook-settle, daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": {
           "A": { "page": "2026-12-25", "rev": 0, "puzzle": "1 solve", "resume": 1, "stale": null }
         },
@@ -2327,7 +2327,7 @@
       },
       {
         "do": "A: start over an open page, and the tab dies after write 3 of 5",
-        "writes": "meta, daily, -run",
+        "writes": "meta @pv-daybook-settle, daily @pv-daybook-settle, -run @pv-daybook-settle",
         "saved": {
           "daily": { "data.finished": true },
           "meta": {
@@ -2347,7 +2347,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-25", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "daily": {
@@ -2362,7 +2362,7 @@
       },
       {
         "do": "A: start over an open page, and the tab dies after write 4 of 5",
-        "writes": "meta, daily, -run, daily @pv-modes-daily:daybook",
+        "writes": "meta @pv-daybook-settle, daily @pv-daybook-settle, -run @pv-daybook-settle, daily @pv-modes-daily:daybook",
         "saved": {
           "daily": { "data.key": "2026-12-25", "data.days": 3, "data.streak": 3 },
           "meta": {
@@ -2382,14 +2382,14 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "run",
+        "writes": "run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-25", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": { "run": "as after step 31" },
         "raw": "e54fdfa"
       },
       {
         "do": "A: start over an open page, and the tab dies after write 5 of 5",
-        "writes": "meta, daily, -run, daily @pv-modes-daily:daybook, run",
+        "writes": "meta @pv-daybook-settle, daily @pv-daybook-settle, -run @pv-daybook-settle, daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "saved": {
           "daily": { "data.key": "2026-12-25", "data.days": 3, "data.streak": 3 },
           "meta": {
@@ -2542,7 +2542,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "daily": {
@@ -2778,7 +2778,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "run",
+        "writes": "run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-24", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "run": {
@@ -2848,7 +2848,7 @@
       {
         "do": "A: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "A": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "daily": {
@@ -3083,7 +3083,7 @@
       {
         "do": "B: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": {
           "B": {
             "page": "2026-12-24",
@@ -3181,7 +3181,7 @@
       {
         "do": "B: start (the old page has moved on in the other tab)",
         "gives": "started",
-        "writes": "meta, daily, -run, daily @pv-modes-daily:daybook, run",
+        "writes": "meta @pv-daybook-settle, daily @pv-daybook-settle, -run @pv-daybook-settle, daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "B": { "page": "2026-12-25", "today": "2026-12-25", "streak": 0 } },
         "saved": {
           "daily": { "data.key": "2026-12-25", "data.days": 3, "data.streak": 3 },
@@ -3289,7 +3289,7 @@
       {
         "do": "B: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "B": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "daily": {
@@ -3510,7 +3510,7 @@
       {
         "do": "B: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": {
           "B": {
             "page": "2026-12-24",
@@ -3727,7 +3727,7 @@
       {
         "do": "B: start",
         "gives": "started",
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": { "B": { "page": "2026-12-25", "rev": 0, "puzzle": "1 solve", "resume": 1 } },
         "saved": {
           "daily": {
@@ -3952,7 +3952,7 @@
       {
         "do": "A and B: start",
         "gives": ["started", "started"],
-        "writes": "daily @pv-modes-daily:daybook, run",
+        "writes": "daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": {
           "A": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 },
           "B": { "page": "2026-12-23", "rev": 0, "puzzle": "1 solve", "resume": 1 }
@@ -4035,7 +4035,7 @@
       {
         "do": "A and B: start over the open page",
         "gives": ["started", "started"],
-        "writes": "meta, daily, -run, daily @pv-modes-daily:daybook, run",
+        "writes": "meta @pv-daybook-settle, daily @pv-daybook-settle, -run @pv-daybook-settle, daily @pv-modes-daily:daybook, run @pv-daybook-settle",
         "shows": {
           "A": { "page": "2026-12-24", "rev": 0, "today": "2026-12-24" },
           "B": { "page": "2026-12-24", "rev": 0, "today": "2026-12-24" }

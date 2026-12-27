@@ -6,6 +6,20 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.11.2',
+    date: '2026-12-27',
+    en: [
+      'Rift Hunter: the Rift Camp is open. Spend your Rift shards there after your first run.',
+      'It has twelve more Pokémon, four items and help such as more HP.',
+      'The first boss now gives fewer shards, the last one more. A win brings as many as before.',
+    ],
+    de: [
+      'Rissjäger: Das Lager ist offen. Nach deinem ersten Lauf kaufst du dort mit Risssplittern.',
+      'Es gibt zwölf weitere Pokémon, vier Items und Hilfen wie mehr KP.',
+      'Der erste Boss gibt jetzt weniger Splitter, der letzte mehr. Ein Sieg bringt gleich viel.',
+    ],
+  },
+  {
     version: '3.11.1',
     date: '2026-12-27',
     en: [

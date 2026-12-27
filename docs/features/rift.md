@@ -7,7 +7,7 @@ Route: `/rift`. Rules, numbers and reasons: [rift-contract.md](../rift-contract.
 
 ## What it does
 
-- **Start.** Choose one of six Pokémon, or go on with the open run. A new run asks first, because it ends the open one.
+- **Start.** Choose one of six Pokémon and of those bought in the camp (18 in the end), or go on with the open run. A new run asks first, because it ends the open one.
 - **Tutorial** (German "Übung"). About 40 seconds: walk, attack, roll out of a marked area, use a second attack, take a
   card. It is offered on the start page until it was played, skipped or declined; after that it is in the help of the start
   page. Every step waits for the player, never for a clock: the marked area stands still until you leave it, and the foe
@@ -21,14 +21,19 @@ Route: `/rift`. Rules, numbers and reasons: [rift-contract.md](../rift-contract.
   and what helps when it is too hard.
 - **Options.** Tempo, longer warnings, less damage, attack 1 by itself, sides swapped, calm view, strong outlines,
   vibration. They change neither shards nor coins; the result names them.
-- **Result.** Room reached, time, foes, shards and cards.
+- **Result.** Room reached, time, foes, shards and cards, and what the camp has for the shards now.
+- **Camp** (Rift Camp, German "Lager"). Spends the Rift shards: 12 Pokémon for 30 each, two item packs for 60 each (Life Orb
+  with Shell Bell, Scope Lens with Metronome) and three comforts with three levels for 20, 40 and 60 (5 % more HP, one more
+  free set of new cards, 10 Sparks to start with; each per level). 23 purchases, 840 shards, then everything is bought. A
+  purchase counts from the next run on. The start page shows its door once the first run is over, whatever became of the
+  tutorial. The shards of an open run come on top when that run is over; start page and camp say so.
 - **Coins.** The first win of all pays 100 once, within the daily limit of all modes. When the limit cuts it, the result
   says so and the rest is paid on a later visit. Nothing else in the Rift pays coins.
 - **Play page.** A card under "All modes" with the best room and the wins, and a row under "Continue" while a run is open.
 - **Diary.** A run that was won or lost counts as an activity of the day; one that you end yourself does not.
 
-Not built yet: the camp where shards are spent (D-9), the daily run, and the collector's book (D-10). The help says that
-shards cannot be spent yet; that line has to go with the camp.
+Not built yet: the daily run and the collector's book (D-10). The daily run is to ignore the camp: it must not ask
+`perksOf()` and `heroesOf()` in `perks.ts`.
 
 ## Files
 
@@ -36,12 +41,14 @@ shards cannot be spent yet; that line has to go with the camp.
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | `src/app/game/rift/`                                         | The rules without Angular: whole numbers only, 60 ticks a second, the run between the rooms.      |
 | `src/app/game/rift/meta.ts`, `parse-run.ts`                  | Progress and saved runs, and how damaged ones are repaired.                                       |
+| `src/app/game/rift/camp.ts`, `perks.ts`                      | What the camp sells and one function that buys; what a new run gets from it.                      |
 | `src/app/game/rift/peek.ts`                                  | Open room, best room and wins for the Play page, without the rest of the rules.                   |
 | `src/app/features/rift/rift.ts`                              | Page: what is due next, clock, pause, focus, live region.                                         |
 | `src/app/features/rift/rift.service.ts`                      | The shared course of a run (`core/modes/run-course.ts`), progress, first win, diary.              |
 | `src/app/features/rift/course.ts`, `open-course.ts`          | What is played in the rooms: a run, a demo or the tutorial.                                       |
 | `src/app/features/rift/tutorial/`                            | `tutorial-course.ts` the room, `coach.ts` the words over it, `lesson-cards.ts` the pages after it |
 | `src/app/features/rift/start/`, `end/`, `help/`, `options/`  | One page each.                                                                                    |
+| `src/app/features/rift/camp/`                                | The camp: `goods.ts` the words, `ask.ts` the question, `purchase.ts` one purchase.                |
 | `src/app/features/rift/cards/`, `offer/`, `fork/` …          | The pages between two rooms.                                                                      |
 | `src/app/features/rift/controls/`                            | Keyboard, gamepad and fingers, HUD, pause menu; `device.ts` knows what you chose with last.       |
 | `src/app/features/rift/render/`                              | The picture, drawn with Pixi.                                                                     |
@@ -54,14 +61,22 @@ shards cannot be spent yet; that line has to go with the camp.
 - **Saved between the rooms.** Every step is saved before it is shown. Inside a room nothing is saved: after a reload the
   room begins anew with the HP you came in with.
 - **Recorded once.** `modes:rift:meta` keeps the seeds of the last 16 recorded runs, and a Web Lock keeps two tabs apart.
+  The lock is kept for 50 ms after every write (`core/modes/lock.ts`), because in Chrome the next tab can have it up to 15 ms
+  before it sees what was written. A run that is replaced is sealed under the same lock.
   The slot is emptied only when the result was left, so a reload comes back to it. Keys: [storage.md](../storage.md).
 - **The first win** is a milestone (`rift:first-win`). The page asks for it on every opening and every return to the tab
   while there is a win; `ModesStore.payMilestone` knows what is still due, so it is never paid twice.
-- **On demand:** cards, result, help, options, tutorial, the parts for bosses and the diary. The route itself has to stay
+- **Buying** is one write of `modes:rift:meta` under the same Web Lock, so price and thing are saved together or not at all,
+  and two tabs cannot spend the same shards. Where the browser has no locks, two presses in the same moment still can. With
+  refused storage nothing is bought and the page says so. The question before it is a dialog of the Rift and not that of the coin shop, which the gamepad cannot reach from here.
+- **Perks stay with the run.** The state of a run holds what the camp gave it at the start; later purchases do not touch it.
+- **On demand:** cards, result, help, options, camp, tutorial, the parts for bosses and the diary. The route itself has to stay
   under 120 kB transferred without Pixi, so new parts belong there. The Rift draws its rooms with `scene.ts` of the
-  Adventure; houses and furniture are in `map-scene.ts`, which it must not import.
+  Adventure; houses and furniture are in `map-scene.ts`, which it must not import. For the same reason the looks of the
+  regions it uses are in `game/rpg/wild-themes.ts`, and `perks.ts` is apart from `camp.ts`.
 - **Offline.** After one visit a run and the tutorial start without a network. A Pokémon whose picture was never loaded gets
-  a stand-in.
+  a stand-in in the rooms; on the cards its place stays empty, name and words are there. The camp opens offline once it was
+  open with a network, otherwise the button says that it did not load.
 - **Addresses to try things out:** `/rift?seed=abc` plays that very run in memory only (`&hero=25` chooses the Pokémon);
   `?offer=boss` shows cards; `?zone=`, `?probe=`, `?boons=` and `?items=` open demo rooms, see `demo-course.ts`. None of
   them saves or counts.
@@ -83,18 +98,21 @@ shards cannot be spent yet; that line has to go with the camp.
 - `src/app/game/rift/**/*.spec.ts`: the rules; replays with fixed hashes keep them from changing by accident.
 - `src/app/features/rift/rift.service.spec.ts`: recorded once, first win with and without the limit, refused saves, another
   tab. `rift.spec.ts`, `rift-saves.spec.ts`: the page and its reloads.
+- `src/app/game/rift/camp.spec.ts`, `src/app/features/rift/rift-buying.spec.ts`: every purchase from 840 shards to 0, refusals,
+  crashes between two writes, two tabs. `src/app/features/rift/camp/*.spec.ts`: the page and the ways to it.
 - `src/app/features/rift/tutorial/*.spec.ts`: every step, with keyboard, gamepad and fingers, skipped in each way, and that
   it leaves the slot of an open run alone.
 - `tools/e2e-flows.mjs`: the tutorial with each device, a run with a real first room, a reload, giving up, a win with its
-  coins, and the two smallest screens. `tools/e2e-axe.mjs` and `tools/i18n-scan.mjs` look at every screen of the same walk,
+  coins, the camp with nothing, something and everything bought, and the two smallest screens. `tools/e2e-axe.mjs` and `tools/i18n-scan.mjs` look at every screen of the same walk,
   `tools/e2e-offline.mjs` starts the tutorial and a run without a network.
 
 Good to know when changing it:
 
-- `node tools/with-dist.mjs tools/rift-fit.mjs` measures all sizes in both languages, the tutorial also with large text
-  (over 5 minutes); `e2e-flows` runs the two smallest in German.
+- `node tools/with-dist.mjs tools/rift-fit.mjs` measures all sizes in both languages, tutorial and camp also with large
+  text (over 5 minutes); `e2e-flows` runs the two smallest in German.
 - The browser walk puts what lies deeper in a run into the save (`jump` in `tools/rift-states.mjs`). A seed counts only once,
   so a second result needs another one.
 - Without a graphics card the pictures are slow: wait for a state, never for a time or a frame rate.
-- Buttons on cards rest for half a second. A script has to wait until `aria-disabled` is gone (`press` in
+- Buttons on cards rest for half a second, in the camp also after every answer to its question. A script has to
+  wait until `aria-disabled` is gone (`press` in
   `tools/lib/rift.mjs`).

@@ -2,8 +2,9 @@
  * Dresses a Rift Hunter room as an Adventure map, so that the Adventure's scene builder can draw
  * it. Only the look is decided here; where you can walk is `RoomSpec.solid` alone.
  */
-import { DEPTHS, THEMES, type CaveTheme, type OutdoorTheme } from '../../game/rpg/regions';
+import type { CaveTheme, OutdoorTheme } from '../../game/rpg/regions';
 import type { MapDef, TileKind } from '../../game/rpg/rpg-types';
+import { DEPTHS, ROUTE_1, STARFALL_CRATER } from '../../game/rpg/wild-themes';
 import type { RoomSpec } from '../../game/rift/types';
 
 type Zone = RoomSpec['zone'];
@@ -14,7 +15,7 @@ type Zone = RoomSpec['zone'];
  * orange lumps, which look like the shots of the foes; here only cracks and small stones are left.
  */
 const THEME: Readonly<Record<Zone, OutdoorTheme | CaveTheme>> = {
-  0: THEMES['route-1'] as OutdoorTheme,
+  0: ROUTE_1,
   1: {
     ...DEPTHS,
     rubble: [
@@ -23,7 +24,7 @@ const THEME: Readonly<Record<Zone, OutdoorTheme | CaveTheme>> = {
     ],
   },
   2: {
-    ...(THEMES['starfall-crater'] as OutdoorTheme),
+    ...STARFALL_CRATER,
     scatter: [
       [5, 0],
       [6, 0],

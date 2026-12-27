@@ -12,12 +12,15 @@ import {
 import { Router } from '@angular/router';
 import { SpeciesNamePipe } from '../../../core/api/species-names';
 import { SfxService } from '../../../core/audio/sfx.service';
+import { PluralPipe } from '../../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { typeColorVar } from '../../../core/ui/format';
 import { IconComponent } from '../../../core/ui/icon/icon';
+import type { IconName } from '../../../core/ui/icon/icons.data';
 import { PayoutLineComponent } from '../../../core/ui/payout-line/payout-line';
 import { roomReached } from '../../../game/rift/bank';
 import { familyOf } from '../../../game/rift/boons';
+import { CAMP_ITEMS, affordable, refusalOf } from '../../../game/rift/camp';
 import { TICK_RATE } from '../../../game/rift/fixed';
 import { ROOMS } from '../../../game/rift/map';
 import type { RiftState } from '../../../game/rift/types';
@@ -36,6 +39,7 @@ import { slugOf } from '../start/heroes';
     AnyFingerDirective,
     IconComponent,
     PayoutLineComponent,
+    PluralPipe,
     RiftOptionsButtonComponent,
     SpeciesNamePipe,
     TranslatePipe,
@@ -97,6 +101,25 @@ export class RiftEndComponent {
         rank: null,
       })),
     ];
+  });
+
+  /**
+   * What can be bought in the camp now, one sign for each kind of thing; else how many shards the next
+   * thing still needs. Null = nothing is left to buy, or this run does not count.
+   */
+  protected readonly camp = computed(() => {
+    if (this.note()) return null;
+    const meta = this.rift.meta();
+    const kinds = affordable(meta).map(({ kind }) => kind);
+    const now: { readonly icon: IconName; readonly name: string }[] = [];
+    if (kinds.some((kind) => kind !== 'hero' && kind !== 'pack')) {
+      now.push({ icon: 'heart', name: 'An easier start' });
+    }
+    if (kinds.includes('pack')) now.push({ icon: 'target', name: 'Two new items' });
+    if (kinds.includes('hero')) now.push({ icon: 'swords', name: 'A new Pokémon' });
+    const missing = CAMP_ITEMS.filter((item) => refusalOf(meta, item) === 'shards');
+    if (!now.length && !missing.length) return null;
+    return { now, short: Math.min(...missing.map(({ price }) => price)) - meta.shards };
   });
 
   /** The help that was switched on. That is no blame: everybody plays as it suits them. */

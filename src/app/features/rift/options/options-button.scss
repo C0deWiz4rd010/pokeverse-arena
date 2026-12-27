@@ -5,6 +5,13 @@
 
 .btn {
   min-height: 3rem;
+  /* On the start page a button lies over the lower edge. */
+  scroll-margin-bottom: 6rem;
+
+  /* In the first moment it cannot be pressed, but it should not flicker. */
+  &[aria-disabled] {
+    opacity: 1;
+  }
 }
 
 p {

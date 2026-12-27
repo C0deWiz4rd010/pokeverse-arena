@@ -1,0 +1,136 @@
+/* The cards and their layer are those of the runs, see `layer.scss`. */
+.camp {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-deep);
+
+  /* Above the bar and not under it, so that nothing it shows is ever hidden. */
+  > pv-rift-layer {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+section {
+  margin-top: var(--space-5);
+
+  > p {
+    max-width: 34rem;
+    margin: var(--space-1) auto var(--space-3);
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+    text-align: center;
+  }
+}
+
+h3 {
+  margin: 0;
+  color: var(--accent-3);
+  font-size: var(--fs-md);
+  text-align: center;
+}
+
+.purse {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
+
+  strong {
+    font-size: var(--fs-md);
+  }
+
+  p {
+    max-width: 34rem;
+    margin: 0;
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+  }
+}
+
+.progress {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: center;
+  width: min(16rem, 100%);
+  font-size: var(--fs-sm);
+
+  .line {
+    width: 100%;
+    height: 0.5rem;
+    overflow: hidden;
+    border: 1px solid var(--text-dim);
+    border-radius: 999px;
+
+    > span {
+      display: block;
+      height: 100%;
+      background: var(--accent-3);
+    }
+  }
+}
+
+.heroes {
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+
+  @media (width >= 48rem) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+pv-rift-hero-face {
+  gap: var(--space-2);
+}
+
+/* Price at the lower edge, also of a card that has less to say than its neighbours. */
+.cards-foot {
+  margin-top: auto;
+}
+
+/* The word and the check mark say it, the rim only repeats it. */
+.owned {
+  border-color: var(--success);
+  cursor: default;
+}
+
+.yours pv-icon {
+  color: var(--success);
+}
+
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) calc(var(--space-3) + var(--safe-right))
+    calc(var(--space-2) + var(--safe-bottom)) calc(var(--space-3) + var(--safe-left));
+  border-top: 1px solid var(--glass-border);
+  background: var(--surface-solid);
+
+  p {
+    min-width: 0;
+    margin: 0;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  pv-icon {
+    color: var(--accent-3);
+  }
+
+  .btn {
+    flex: 0 1 16rem;
+    min-height: var(--tap);
+
+    /* For a moment it cannot be pressed, but it does not flicker. */
+    &[aria-disabled] {
+      opacity: 1;
+    }
+  }
+}

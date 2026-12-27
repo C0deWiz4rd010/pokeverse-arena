@@ -36,6 +36,9 @@
   font-size: var(--fs-lg);
   font-weight: 700;
   line-height: 1.2;
+  /* One long word with large text. */
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .part {

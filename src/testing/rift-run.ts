@@ -31,6 +31,7 @@ import type {
   Build,
   FamilyId,
   ItemId,
+  Perks,
   RiftAction,
   RiftState,
   RiskLevel,
@@ -51,6 +52,8 @@ export interface RunPlan {
   readonly risk?: RiskLevel;
   /** The help that is switched on; none unless given. */
   readonly assist?: Assist;
+  /** What comes from the camp; nothing unless given. */
+  readonly perks?: Perks;
   /** Ticks instead of `lateOf` for the simple bot. */
   readonly late?: number;
 }
@@ -72,7 +75,7 @@ export interface RunResult {
   readonly state: RiftState;
 }
 
-const NO_PERKS = { hp: 0, rerolls: 0, sparks: 0, items: [] } as const;
+const NO_PERKS: Perks = { hp: 0, rerolls: 0, sparks: 0, items: [] };
 
 /** What a gift means as a build; the boons at ★1. */
 export function buildOf(gift?: Gift): Build {
@@ -83,8 +86,9 @@ export function buildOf(gift?: Gift): Build {
   return { boons: boons.map((id) => ({ id, rank: 1 })), items: [] };
 }
 
-function startOf({ species, gift, risk = 0, assist = NO_HELP }: RunPlan): RiftState {
-  const s = newRun({ species, risk, daily: false, assist, perks: NO_PERKS });
+function startOf(plan: RunPlan): RiftState {
+  const { species, gift, risk = 0, assist = NO_HELP, perks = NO_PERKS } = plan;
+  const s = newRun({ species, risk, daily: false, assist, perks });
   const started = { ...s, build: buildOf(gift) };
   return { ...started, hp: maxHpOf(started) };
 }

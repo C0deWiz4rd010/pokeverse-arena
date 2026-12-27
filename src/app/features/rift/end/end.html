@@ -73,6 +73,26 @@
     <pv-payout-line [payout]="payout" />
   }
 
+  @if (camp(); as next) {
+    @if (next.now.length) {
+      <h3 id="rift-next">{{ 'In the camp you can now buy' | t }}</h3>
+      <ul class="build" aria-labelledby="rift-next">
+        @for (one of next.now; track one.name) {
+          <li><pv-icon [name]="one.icon" style="--c: var(--accent-3)" />{{ one.name | t }}</li>
+        }
+      </ul>
+    } @else {
+      <p class="next">
+        {{
+          next.short
+            | tn
+              : '{0} more Rift shard, and you can buy something in the camp.'
+              : '{0} more Rift shards, and you can buy something in the camp.'
+        }}
+      </p>
+    }
+  }
+
   @if (build().length) {
     <h3 id="rift-build">{{ 'Your cards' | t }}</h3>
     <ul class="build" aria-labelledby="rift-build">
@@ -126,6 +146,14 @@
     >
       {{ 'Another Pokémon' | t }}
     </button>
+    @if (!rift.isTrial()) {
+      <pv-rift-options-button
+        page="camp"
+        [label]="camp()?.now?.length ? 'Spend Rift shards' : 'Rift Camp'"
+        [ready]="page.ready()"
+        [may]="may"
+      />
+    }
     <!-- The next run starts right here, so whoever wants help switches it on here. -->
     <pv-rift-options-button [ready]="page.ready()" [may]="may" />
     <pv-rift-options-button page="help" [ready]="page.ready()" [may]="may" />

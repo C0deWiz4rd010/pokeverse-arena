@@ -30,7 +30,7 @@ export interface RiftSeen {
   readonly bosses: readonly BossId[];
 }
 
-/** What the camp has given you. Empty until D-9 builds it. */
+/** What the camp has given you, see `camp.ts`. */
 export interface RiftCamp extends Pick<Perks, 'hp' | 'rerolls' | 'sparks'> {
   /** Dex numbers of the Pokémon that came on top of the six free ones. */
   readonly heroes: readonly number[];
@@ -74,10 +74,13 @@ const HEROES = KITS.map(({ species }) => species);
 export const FREE_HEROES: readonly number[] = KITS.filter(({ free }) => free).map(
   ({ species }) => species,
 );
-const CAMP_HEROES = HEROES.filter((species) => !FREE_HEROES.includes(species));
+/** Those you get in the camp. */
+export const CAMP_HEROES: readonly number[] = HEROES.filter(
+  (species) => !FREE_HEROES.includes(species),
+);
 const FOE_SPECIES = FOES.map(({ species }) => species);
 const BOSS_IDS = BOSSES.map(({ slug }) => slug);
-const PACKS = [1, 2] as const;
+export const PACKS = [1, 2] as const;
 const LEVELS = [0, 1, 2, 3] as const;
 
 const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});

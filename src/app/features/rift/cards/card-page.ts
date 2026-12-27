@@ -97,28 +97,16 @@ export class CardPage {
     });
   }
 
-  /**
-   * Not in the templates: nothing on the cards changes with a press, so nothing has to be checked.
-   * On the way down, before a button makes a click of it.
-   */
   private listen(): void {
-    const { host, settling } = this;
-    host.addEventListener('pointerdown', (e) => settling.pointerDown(e.pointerId), true);
-    host.addEventListener('pointerup', (e) => settling.pointerUp(e.pointerId), true);
-    host.addEventListener('pointercancel', (e) => settling.pointerGone(e.pointerId), true);
-    host.addEventListener(
+    this.settling.watch(this.host);
+    this.host.addEventListener(
       'keydown',
       (event) => {
-        settling.keyDown();
         // A button clicks for every repeat of a held Enter, but one press is one choice.
         if (event.repeat && event.key === 'Enter') event.preventDefault();
       },
       true,
     );
-    // A press would move the focus before its click is refused.
-    host.addEventListener('mousedown', (event) => {
-      if (!settling.open) event.preventDefault();
-    });
   }
 
   /* ------------------------------------------------------------ keys and pad */

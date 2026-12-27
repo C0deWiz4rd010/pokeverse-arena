@@ -206,7 +206,7 @@ describe('the way through a zone', () => {
   it('ends with the last boss, without another offer', () => {
     const path = Array.from({ length: 15 }, () => 0);
     const s = does(at('room', { room: 14, path }), CLEARED);
-    expect(s).toMatchObject({ phase: 'end', won: true, hp: 50, sparks: 130, shards: 20 });
+    expect(s).toMatchObject({ phase: 'end', won: true, hp: 50, sparks: 130, shards: 25 });
   });
 });
 
@@ -215,9 +215,10 @@ describe('a cleared room', () => {
     [0, 'fight', 10, 2],
     [1, 'fight', 10, 2],
     [1, 'elite', 20, 4],
-    [4, 'boss', 30, 10],
+    [4, 'boss', 30, 5],
     [9, 'boss', 30, 15],
     [13, 'elite', 20, 4],
+    [14, 'boss', 30, 25],
   ] as const)('room %i, %s: %i Sparks and %i shards', (room, kind, sparks, shards) => {
     const { seed } = SEEDS.shop;
     const path = Array.from({ length: room }, () => 0);

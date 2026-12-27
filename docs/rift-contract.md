@@ -365,7 +365,7 @@ export function parseRun(raw: unknown): RiftState | null;
 **Decided before D-6a:**
 
 - **`room`** counts 0–14, five per zone: fight, fight or elite, special, fight or elite, boss. `RiftMap.doors[room]` holds the kinds to choose from (one entry = no choice), `path[room]` the chosen index, so `path.length === room + 1` in every phase but `fork`. In `fork` the state still has the room that is done; `door` enters the next one. A room without a choice is entered at once.
-- **Cleared:** Funken 10/20/30 and Risssplitter 2/4/(10, 15, 20) for fight, elite, boss; then the offer. The last boss ends the run with `won`.
+- **Cleared:** Funken 10/20/30 and Risssplitter 2/4/(5, 15, 25) for fight, elite, boss; then the offer. The last boss ends the run with `won`.
 - **`rerolled`** counts the new offers at this place and is 0 at the next. After a fight `perks.rerolls` of them are free, every further one costs 10 Funken.
 - **Shop:** three cards (stream `shop`; boons and items, never a heal) for 30 each, 30 % heal for 20, new cards for 10, as often as the Funken last. Buying a card also lays out new ones (`rerolled` + 1), so nothing has to be stored. `buy` 0–2 is a card, 3 the heal, `reroll` new cards, `skip` leaves.
 - **Rest:** `rest` 0 heals 35 %, `rest` n raises the n-th boon of `build.boons` that is at ★1.
@@ -605,6 +605,19 @@ The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (1
 - **`scene.ts` of the Adventure is split:** land and caves stay, houses are in `map-scene.ts`, which the Rift must not import.
 - **Not seen yet:** a real phone, gamepad or screen reader; a last boss really fought to its end in the browser.
 
+**Settled in D-9** (the camp):
+
+- **Bosses give 5/15/25 Risssplitter instead of 10/15/20.** A win brings the same total. Before, ending every run after the first boss paid best; now a whole run pays most for every bot, with an empty and a full camp and under four sets of assumed menu times (`rewards.spec.ts`, `docs/economy.md`). The weakest case is a beginner with quick menus: hardly more at the end than after room 10. All 840 take about 12 wins or 25 runs of a beginner.
+- **Balance with everything bought** (504 runs per bot, risk 0): simple 20 % instead of 17 %, walker 84 % instead of 83 %, good 100 % instead of 99 %. No rule was changed for it. The bots never use the comfort "new cards".
+- **Marks of the twelve** come from 200 runs of the simple bot each: "Good first choice" Clefairy, Gengar and Crobat (51 to 69 %); "Needs practice" Metagross, Mamoswine, Dragonite, Tyranitar and Marowak (0 to 6 %).
+- **What was bought counts from the next run on:** the perks are part of the state of a run. `?seed=` runs get nothing from the camp.
+- **The lock is kept for 50 ms after the work** (`core/modes/lock.ts`), because in Chrome a lock can reach the next tab before what was written under it: 15 of 36 races between two tabs lost a write before, 0 of 60 now. Sealing a replaced run happens under the same lock. This holds for all modes. `ModesStore.beginDaily` has a lock of its own without that rest.
+- **The door to the camp** appears after the first run, not after the tutorial.
+- **The camp rests for half a second** after it opens and after every answer, so a double press neither buys twice nor asks for the next thing.
+- **The button that starts a run is in sight at every size,** also with 18 Pokémon.
+- **Size:** start page, first room and options are at 119.98 of 120 kB. The camp is 10 kB on demand. D-10 has to make room first.
+- **Not seen yet:** a real phone, gamepad or screen reader; Safari and Firefox.
+
 ## 11. Accessibility
 
 - **Options:** tempo 70/85/100 %; warnings 100/130/160 %; damage taken 100/70/40 %; auto attack; swap sides; calm view; strong outlines; vibration. Warnings and damage change from the next room, the rest at once.
@@ -613,7 +626,7 @@ The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (1
 
 ## 12. Progress, rewards and names
 
-- **Risssplitter:** 2 per fight, 4 per elite, 10/15/20 per boss. A win gives 63–75. A lost or quit run keeps them. They never become coins.
+- **Risssplitter:** 2 per fight, 4 per elite, 5/15/25 per boss. A win gives 63–75. A lost or quit run keeps them. They never become coins.
 - **Lager:** 6 of 18 Pokémon free, 12 for 30 each. Four items from the start, two packs of two for 60 each. Three comforts with three levels (20/40/60): max HP +5 %, one more new offer, 10 starting Funken. **Total 840, finite.**
 - **Risk 1–5, cumulative:** foe HP +15 %; warnings −15 % (never below 30 ticks); one more attacker at once; healing halved; bosses start in phase 2. Risssplitter +10 % per level.
 - **Tageslauf:** seed `rift-${dailyKey()}`, built by the service. Same Pokémon, map and waves for everyone; the same choices in the same situation give the same offers. All items unlocked, no comforts, risk 1. Assists are allowed; the result shows `eased`, including the lowest tempo.

@@ -7,7 +7,8 @@ import { computed, signal, untracked, type Signal, type WritableSignal } from '@
 import { NO_HELP } from '../../../game/rift/help';
 import { kitOf } from '../../../game/rift/kit';
 import { buildMap, kindOf } from '../../../game/rift/map';
-import { FREE_HEROES } from '../../../game/rift/meta';
+import { EMPTY_RIFT_META, FREE_HEROES } from '../../../game/rift/meta';
+import { perksOf } from '../../../game/rift/perks';
 import { riddleOf } from '../../../game/rift/riddle';
 import { newRun, offersOf, reduceRun } from '../../../game/rift/run';
 import type { RiftAction, RiftMap, RiftState } from '../../../game/rift/types';
@@ -25,15 +26,16 @@ export function randomSeed(): string {
 }
 
 /**
- * How a run without comforts or risk begins; Pikachu plays for a species without a kit. Help comes in
- * with the first room, see `RunCourse`.
+ * How a free run without risk begins; Pikachu plays for a species without a kit. What the `camp` gives
+ * is asked for here and never again: the state keeps it. Help comes in with the first room, see
+ * `RunCourse`.
  */
-export function freshState(species = FIRST_HERO): RiftState {
+export function freshState(species = FIRST_HERO, camp = EMPTY_RIFT_META.camp): RiftState {
   return newRun({
     species: kitOf(species) ? species : FIRST_HERO,
     risk: 0,
     assist: NO_HELP,
-    perks: { hp: 0, rerolls: 0, sparks: 0, items: [] },
+    perks: perksOf(camp),
     daily: false,
   });
 }

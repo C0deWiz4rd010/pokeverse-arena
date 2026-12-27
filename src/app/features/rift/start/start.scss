@@ -54,6 +54,28 @@ section > .paid {
   font-weight: 700;
 }
 
+/* The way to the camp. Above the Pokémon, because eighteen of them are a long way to scroll. */
+.camp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 var(--space-4);
+  margin-bottom: var(--space-3);
+  font-weight: 700;
+
+  pv-icon {
+    color: var(--accent-3);
+  }
+
+  p {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--accent-3);
+    text-align: center;
+  }
+}
+
 /* ------------------------------------------------------------ the open run */
 
 .where {
@@ -74,7 +96,7 @@ section > .paid {
   }
 }
 
-/* ---------------------------------------------------------------- the six */
+/* ------------------------------------------------------------- who can go */
 
 .heroes {
   grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
@@ -84,81 +106,37 @@ section > .paid {
   }
 }
 
-/* The picture beside the words: six cards below each other are long enough as it is. */
 .heroes .card {
   flex-direction: row;
-  align-items: center;
   /* What has the focus is never under the button at the lower edge. */
   scroll-margin-bottom: 6rem;
-
-  img {
-    flex: none;
-    width: 64px;
-    height: 64px;
-  }
 
   /* The check mark says it too, not only the thick rim. */
   &[aria-pressed='true'] {
     border-color: var(--accent-3);
     box-shadow: inset 0 0 0 2px var(--accent-3);
   }
-
-  strong {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: var(--fs-md);
-  }
-
-  strong pv-icon {
-    color: var(--accent-3);
-  }
-
-  em {
-    color: var(--accent-3);
-    font-size: var(--fs-sm);
-    font-style: normal;
-    font-weight: 700;
-  }
 }
 
-.about {
-  display: grid;
-  flex: 1;
-  gap: 0.15rem;
-  min-width: 0;
-  font-size: var(--fs-sm);
-}
-
-.types {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-3);
-  color: var(--text-dim);
-
-  > span {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-  }
-
-  pv-icon {
-    color: color-mix(in srgb, var(--c) 70%, white);
-  }
-}
-
+/* Always in sight: with eighteen Pokémon no screen has room for all, and nobody has to scroll past
+   everybody to begin. Where they do fit, it stays in its place. */
 .main {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  /* Beside the button lie cards that can be chosen. */
+  pointer-events: none;
+
   .btn {
     min-width: min(16rem, 100%);
     box-shadow: var(--shadow);
+    pointer-events: auto;
   }
 
-  /* Always there where the six do not fit: nobody has to scroll past everybody to begin. */
+  /* Where the button takes most of the width, the words beside it would only be scraps. */
   @media (width < 48rem), (height < 48rem) {
-    position: sticky;
-    z-index: 1;
-    bottom: 0;
     padding: var(--space-2) 0;
     background: linear-gradient(transparent, var(--bg-deep) 35%);
+    pointer-events: auto;
   }
 }

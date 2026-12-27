@@ -126,18 +126,26 @@ export class RiftService {
     if (this.open() !== asked) return 'elsewhere';
     const seed = randomSeed();
     const result = await this.course.startFree(
-      startSession('rift', seed, () => freshState(species)),
+      startSession('rift', seed, () => freshState(species, this.readMeta().camp)),
     );
     if (result !== 'started') return this.open() === asked ? 'unsaved' : 'elsewhere';
     this.late.set(false);
     this.bonus.set(null);
-    if (this.meta().last !== species) this.change((meta) => ({ ...meta, last: species }));
+    await underLock(LOCK, () => {
+      if (this.readMeta().last !== species) this.change((meta) => ({ ...meta, last: species }));
+    });
     return null;
   }
 
-  /** A run in memory only: never saved, never counted. What the slot holds stays as it is. */
-  startTrial(species: number, seed = randomSeed()): void {
-    this.course.startPractice(startSession('rift', seed, () => freshState(species)));
+  /**
+   * A run in memory only: never saved, never counted. What the slot holds stays as it is. One with a
+   * `seed` gets nothing from the camp, so that it is the same run for everybody.
+   */
+  startTrial(species: number, seed?: string): void {
+    const camp = seed ? undefined : this.readMeta().camp;
+    this.course.startPractice(
+      startSession('rift', seed ?? randomSeed(), () => freshState(species, camp)),
+    );
   }
 
   leaveTrial(): void {
@@ -200,6 +208,29 @@ export class RiftService {
     });
   }
 
+  /**
+   * Spends shards by the rules of `deal`, which gets what you own now and returns what you own then, or
+   * why not. Price and purchase are one write, so there is never one without the other. The run that is
+   * open does not change by it. What is for sale is only known to the camp (`camp/purchase.ts`).
+   */
+  async spend<No extends string>(
+    deal: (meta: RiftMeta) => RiftMeta | No,
+  ): Promise<No | 'done' | 'unsaved'> {
+    let result: No | 'done' | 'unsaved' = 'unsaved';
+    await underLock(LOCK, () => {
+      // Another tab may have spent the shards while you were asked.
+      const next = deal(this.readMeta());
+      if (typeof next === 'string') {
+        result = next;
+        this.progress.set(this.readMeta());
+        return;
+      }
+      this.change(() => next);
+      if (this.meta().shards === next.shards) result = 'done';
+    });
+    return result;
+  }
+
   /** Whether no finished run is left whose shards are not counted, on screen or in the slot. */
   private async isRecorded(): Promise<boolean> {
     // The end may be known only on screen, when its last save was refused.
@@ -215,10 +246,15 @@ export class RiftService {
     return this.readMeta().settled.includes(run.seed);
   }
 
-  /** Cards and foes for the collector's book, as soon as they were there. */
+  /**
+   * Cards and foes for the collector's book, as soon as they were there. Under the lock like every
+   * other write, or it could take back what another tab buys in this moment.
+   */
   private note({ seed, state }: Run): void {
-    const meta = this.readMeta();
-    if (noteSeen(meta, seed, state) !== meta) this.change((old) => noteSeen(old, seed, state));
+    void underLock(LOCK, () => {
+      const meta = this.readMeta();
+      if (noteSeen(meta, seed, state) !== meta) this.change((old) => noteSeen(old, seed, state));
+    });
   }
 
   /** A run that came to its end by itself is something you have done today; one you ended is not. */

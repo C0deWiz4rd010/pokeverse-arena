@@ -1,0 +1,137 @@
+<div class="camp" role="dialog" aria-labelledby="rift-camp" pvModal (pvModalClose)="menu.close()">
+  <pv-rift-layer>
+    <div class="cards-page">
+      <header class="cards-title">
+        <pv-icon [name]="bought() === all ? 'trophy' : 'gem'" />
+        <h2 id="rift-camp" tabindex="-1" data-autofocus aria-describedby="rift-camp-about">
+          {{ 'Rift Camp' | t }}
+        </h2>
+        <p id="rift-camp-about">
+          @if (bought() === all) {
+            {{ 'Everything here is yours. Well done!' | t }}
+            @if (rift.meta().shards; as left) {
+              {{
+                left
+                  | tn
+                    : 'You have {0} Rift shard left. There is nothing else to spend it on, and it never becomes coins.'
+                    : 'You have {0} Rift shards left. There is nothing else to spend them on, and they never become coins.'
+              }}
+            }
+          } @else {
+            {{ 'You spend Rift shards here. What you buy stays yours for good.' | t }}
+          }
+        </p>
+      </header>
+
+      <div class="purse">
+        @if (bought() < all) {
+          <strong>
+            {{ rift.meta().shards | tn: 'You have {0} Rift shard.' : 'You have {0} Rift shards.' }}
+          </strong>
+          @if (isPoor()) {
+            <p>{{ 'Every fight you win brings Rift shards, most of them from bosses.' | t }}</p>
+          }
+        }
+        <span class="progress">
+          <span class="line" aria-hidden="true">
+            <span [style.width.%]="(100 * bought()) / all"></span>
+          </span>
+          {{ '{0} of {1} bought' | t: [bought(), all] }}
+        </span>
+        @if (rift.open(); as run) {
+          @if (run.state.shards; as more) {
+            <p>
+              {{
+                more
+                  | tn
+                    : 'You get {0} more Rift shard as soon as your open run is over.'
+                    : 'You get {0} more Rift shards as soon as your open run is over.'
+              }}
+            </p>
+          }
+          <p>{{ 'Your open run stays as it is. What you buy counts from the next run on.' | t }}</p>
+        }
+      </div>
+
+      @for (shelf of shelves(); track shelf.kind) {
+        <section [attr.aria-labelledby]="'rift-' + shelf.kind">
+          <h3 [id]="'rift-' + shelf.kind">{{ shelf.name | t }}</h3>
+          <p>{{ shelf.text | t }}</p>
+          <ul
+            class="cards"
+            [class.two]="shelf.kind === 'pack'"
+            [class.heroes]="shelf.kind === 'hero'"
+          >
+            @for (good of shelf.goods; track $index) {
+              <li>
+                <button
+                  type="button"
+                  class="card"
+                  pvAnyFinger
+                  [class.shut]="good.short"
+                  [class.owned]="good.owned"
+                  [style.--c]="good.color"
+                  [attr.data-item]="good.item.kind + good.item.n"
+                  [attr.aria-disabled]="good.owned || good.short || !ready() ? true : null"
+                  (click)="ask(good.item)"
+                >
+                  @if (shelf.kind === 'hero') {
+                    <pv-rift-hero-face [species]="good.item.n" />
+                  }
+                  @for (face of good.faces; track face.name) {
+                    <pv-rift-face [face]="face" />
+                  }
+                  <span class="cards-foot">
+                    @if (good.owned) {
+                      <span class="yours">
+                        <pv-icon name="check" [strokeWidth]="3" />{{ 'Bought' | t }}
+                      </span>
+                    } @else {
+                      <span>
+                        <pv-icon name="gem" />{{ '{0} Rift shards' | t: [good.item.price] }}
+                      </span>
+                      @if (good.short) {
+                        <span class="why">{{
+                          good.short
+                            | tn: 'You are {0} Rift shard short.' : 'You are {0} Rift shards short.'
+                        }}</span>
+                      }
+                    }
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </div>
+  </pv-rift-layer>
+
+  <div class="bar">
+    <p role="status">
+      @if (news(); as said) {
+        <pv-icon [name]="said.good ? 'check' : 'triangle-alert'" />
+        {{ said.text.text | t: said.text.params }}
+      }
+    </p>
+    <button
+      type="button"
+      class="btn btn-primary"
+      data-pad-back
+      pvAnyFinger
+      [attr.aria-disabled]="ready() ? null : true"
+      (click)="leave()"
+    >
+      {{ 'Back' | t }}
+    </button>
+  </div>
+</div>
+
+@if (asked(); as item) {
+  <pv-rift-ask
+    [what]="titleOf(item)"
+    [price]="item.price"
+    [shards]="rift.meta().shards"
+    (answer)="answer($event)"
+  />
+}

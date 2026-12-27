@@ -5,6 +5,8 @@ import { german } from '../../../../testing/german';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { ModesStore } from '../../../core/modes/modes.store';
 import type { RiftState } from '../../../game/rift/types';
+import { CAMP_ITEMS } from '../../../game/rift/camp';
+import { EMPTY_RIFT_META, type RiftMeta } from '../../../game/rift/meta';
 import { SETTLE_MS } from '../offer/settle';
 import { OptionsMenu } from '../options/options-menu';
 import { RiftService } from '../rift.service';
@@ -159,6 +161,62 @@ describe('The result of a run', () => {
     expect(el.querySelector('.note button')).toBeNull();
   });
 
+  describe('and the camp', () => {
+    /** A run that brought nothing, over what was there before. */
+    async function after(change: Partial<RiftMeta>): Promise<void> {
+      const data = { ...EMPTY_RIFT_META, runs: 1, last: 4, ...change };
+      localStorage.setItem(META, JSON.stringify({ v: 1, data }));
+      const run = await started();
+      run.act({ t: 'quit' });
+      await flush();
+      show(run.state());
+    }
+    const next = () =>
+      [...el.querySelectorAll('[aria-labelledby="rift-next"] li')].map((one) =>
+        one.textContent.trim(),
+      );
+    const door = () => buttons().map((one) => one.textContent.trim())[2];
+    const heroes = CAMP_ITEMS.filter(({ kind }) => kind === 'hero').map(({ n }) => n);
+
+    it('says what the shards are enough for', async () => {
+      await after({ shards: 35 });
+      expect(next()).toEqual(['An easier start', 'A new Pokémon']);
+      expect(door()).toBe('Spend Rift shards');
+      const open = vi.spyOn(TestBed.inject(OptionsMenu), 'open').mockResolvedValue();
+      buttons()[2]!.click();
+      expect(open).not.toHaveBeenCalled();
+      click(buttons()[2]!);
+      expect(open.mock.calls).toEqual([['camp']]);
+    });
+
+    it('counts what the next thing still needs, whatever is yours already', async () => {
+      await after({ shards: 18 });
+      expect(text('.next')).toMatch(/^2 more Rift shards, and/);
+      expect([next(), door()]).toEqual([[], 'Rift Camp']);
+      el.remove();
+      vi.useRealTimers();
+      const camp = { hp: 1, rerolls: 1, sparks: 1, heroes, packs: [1, 2] } as const;
+      await after({ shards: 39, camp });
+      TestBed.runInInjectionContext(() => rift['course'].refresh());
+      fixture.detectChanges();
+      expect(text('.next')).toMatch(/^1 more Rift shard, and/);
+    });
+
+    it('promises nothing when all is bought, or when the run does not count', async () => {
+      const camp = { hp: 3, rerolls: 3, sparks: 3, heroes, packs: [1, 2] } as const;
+      await after({ shards: 900, camp });
+      expect(el.querySelector('#rift-next, .next')).toBeNull();
+      expect(door()).toBe('Rift Camp');
+      el.remove();
+      rift.startTrial(4, 'a');
+      const run = rift.play()!;
+      run.act({ t: 'quit' });
+      show(run.state());
+      expect(el.querySelector('#rift-next, .next')).toBeNull();
+      expect(door()).toBe('Options');
+    });
+  });
+
   it('leads to the next run, to another Pokémon and out, but not with an old press', async () => {
     const run = await started();
     run.act({ t: 'quit' });
@@ -167,7 +225,8 @@ describe('The result of a run', () => {
     fixture.componentInstance.playAgain.subscribe(() => heard.push('again'));
     fixture.componentInstance.another.subscribe(() => heard.push('another'));
     const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    const isStep = (one: HTMLElement) => !['Options', 'Help'].includes(one.textContent.trim());
+    const isStep = (one: HTMLElement) =>
+      !['Options', 'Help', 'Rift Camp'].includes(one.textContent.trim());
     for (const one of buttons().filter(isStep)) one.click();
     expect([heard, go.mock.calls]).toEqual([[], []]);
     click(buttons()[0]!);

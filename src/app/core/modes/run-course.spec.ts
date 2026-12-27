@@ -279,8 +279,11 @@ describe('RunCourse', () => {
       });
       const tab = open();
       await tab.daily();
+      // Before and after the booking an open run may have to be sealed.
+      expect(names).toEqual([LOCK, `pv-modes-daily:${MODE}`, LOCK]);
+      names.length = 0;
       await tab.add(GOAL);
-      expect(names).toEqual([`pv-modes-daily:${MODE}`, LOCK]);
+      expect(names).toEqual([LOCK]);
       expect(tab.store.coins()).toBe(COINS);
 
       at('2026-12-24T12:00:00Z');
@@ -289,6 +292,32 @@ describe('RunCourse', () => {
       await tab.add(GOAL);
       expect(tab.meta.runs).toBe(2);
       expect(tab.store.coins()).toBe(2 * COINS);
+    });
+
+    it('is sealed under the same lock, whatever takes its place', async () => {
+      const tab = open();
+      let isHeld = false;
+      setLocks(async (name, ...rest) => {
+        await Promise.resolve();
+        isHeld = name === LOCK;
+        const held = (rest.at(-1) as (lock: object) => unknown)({});
+        isHeld = false;
+        return held;
+      });
+      const write = Storage.prototype.setItem.bind(localStorage);
+      const free: string[] = [];
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key, value) => {
+        if (key === META && !isHeld) free.push(value);
+        write(key, value);
+      });
+      await tab.course.startFree(freeRun('a'));
+      await tab.course.startFree(freeRun('b'));
+      await tab.daily();
+      at('2026-12-24T12:00:00Z');
+      await tab.daily();
+      expect(tab.meta.given).toEqual([`${FREE}a 0`, `${FREE}b 0`, `${TODAY} 0`]);
+      expect(free).toEqual([]);
+      vi.restoreAllMocks();
     });
 
     it('waits for the data, also when the page was closed before it was settled', async () => {

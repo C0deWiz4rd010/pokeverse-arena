@@ -25,7 +25,7 @@ export const NO_MODS: Mods = {
 };
 
 /** More maximum HP per level of the comfort, percent. */
-const COMFORT_HP = 5;
+export const COMFORT_HP = 5;
 /** Cooldowns never get shorter than this percentage. */
 export const COOLDOWN_LEAST = 60;
 /** From this risk on healing is worth half. */

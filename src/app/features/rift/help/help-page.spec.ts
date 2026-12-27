@@ -31,6 +31,9 @@ describe('The help of Rift Hunter', () => {
     expect(ROOMS_PER_ZONE).toBe(5);
     expect(buildMap('a').families).toHaveLength(4);
     expect(text()).toContain('cannot be played with a screen reader');
+    expect(text()).toContain('You spend them in the Rift Camp');
+    expect(text()).toContain('yours as soon as the run is over');
+    expect(text()).toContain('After your first run you get to the camp');
     for (const way of ['WASD or arrow keys', 'Left stick or d-pad', 'Button with the wind']) {
       expect(text()).toContain(way);
     }

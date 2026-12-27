@@ -1,0 +1,57 @@
+/* The picture beside the words: so many cards below each other are long enough as it is. */
+:host {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+}
+
+img {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+}
+
+.about {
+  display: grid;
+  flex: 1;
+  gap: 0.15rem;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+
+strong {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: var(--fs-md);
+
+  pv-icon {
+    color: var(--accent-3);
+  }
+}
+
+em {
+  color: var(--accent-3);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--text-dim);
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  pv-icon {
+    color: color-mix(in srgb, var(--c) 70%, white);
+  }
+}

@@ -27,7 +27,7 @@ import { UpdateService } from '../../core/update/update.service';
 import { kitOf } from '../../game/rift/kit';
 import { ROOMS } from '../../game/rift/map';
 import { roomReached } from '../../game/rift/bank';
-import { FREE_HEROES } from '../../game/rift/meta';
+import { heroesOf } from '../../game/rift/perks';
 import { H, type World } from '../../game/rift/world';
 import { RiftBossBarComponent } from './boss-bar';
 import { RiftBossCallComponent } from './boss-call';
@@ -109,7 +109,7 @@ type Phase = 'loading' | 'start' | 'running' | CardsPart | 'unsupported' | 'fail
 export class RiftComponent implements OnDestroy {
   /** `?seed=`: this very run, to try it out; it is never saved and counts for nothing. */
   readonly seed = input<string>();
-  /** `?hero=25`: who is chosen, by dex number; with a seed any of the 18, else only a free one. */
+  /** `?hero=25`: who is chosen, by dex number; with a seed any of the 18, else only one of yours. */
   readonly hero = input<string>();
   /** These four ask for a demo instead of a run, see `demo-course.ts`. */
   readonly probe = input<string>();
@@ -220,9 +220,11 @@ export class RiftComponent implements OnDestroy {
   protected readonly isTrialAddress = computed(() => !!this.seed() && !isDemo(this.address()));
   /** Whom the address names, else the last one, else a good one to begin with. */
   protected readonly startHero = computed(() => {
-    const [named, last] = [Number(this.hero()), this.rift.meta().last];
+    const { last, camp } = this.rift.meta();
+    const named = Number(this.hero());
     if (this.isTrialAddress() && kitOf(named)) return named;
-    return [named, last].find((one) => one !== null && FREE_HEROES.includes(one)) ?? FIRST_HERO;
+    const own = heroesOf(camp);
+    return [named, last].find((one) => one !== null && own.includes(one)) ?? FIRST_HERO;
   });
 
   private readonly hub = inject(INPUT_HUB);

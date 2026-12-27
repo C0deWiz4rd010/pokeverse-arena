@@ -88,6 +88,19 @@
     </div>
   }
 
+  @if (hasCamp()) {
+    <div class="camp">
+      <span>
+        <pv-icon name="gem" />
+        {{ rift.meta().shards | tn: '{0} Rift shard' : '{0} Rift shards' }}
+      </span>
+      <pv-rift-options-button page="camp" [ready]="page.ready()" [may]="may" />
+      @if (firstBuy()) {
+        <p>{{ 'You can buy something in the camp for the first time!' | t }}</p>
+      }
+    </div>
+  }
+
   @switch (view()) {
     @case ('open') {
       <div class="where" id="rift-where">
@@ -96,7 +109,13 @@
           <strong>{{ slugOf(open()!.state.species) | pvSpecies }}</strong>
           <span>{{ place().text | t: place().params }}</span>
           <pv-rift-hp [hp]="open()!.state.hp" [maxHp]="maxHp()" />
-          <span>{{ open()!.state.shards | tn: '{0} Rift shard' : '{0} Rift shards' }}</span>
+          <!-- Not yet among those above, which can be spent. -->
+          <span>
+            {{
+              open()!.state.shards
+                | tn: 'In this run so far: {0} Rift shard' : 'In this run so far: {0} Rift shards'
+            }}
+          </span>
         </div>
       </div>
       @if (open()!.state.phase === 'room') {
@@ -105,37 +124,18 @@
     }
     @case ('choose') {
       <ul class="cards heroes" [attr.aria-label]="'Choose your Pokémon' | t">
-        @for (hero of heroes; track hero.species) {
+        @for (species of heroes(); track species) {
           <li [style.--i]="$index">
             <button
               type="button"
               class="card"
               pvAnyFinger
-              [style.--c]="colorOf(hero.types[0]!)"
-              [attr.aria-pressed]="hero.species === chosen()"
+              [style.--c]="colorOf(species)"
+              [attr.aria-pressed]="species === chosen()"
               [attr.aria-disabled]="page.ready() ? null : true"
-              (click)="choose(hero.species)"
+              (click)="choose(species)"
             >
-              <img [src]="picture(hero.species)" alt="" width="96" height="96" />
-              <span class="about">
-                <strong>
-                  {{ hero.slug | pvSpecies }}
-                  @if (hero.species === chosen()) {
-                    <pv-icon name="check" [strokeWidth]="4" />
-                  }
-                </strong>
-                <span class="types">
-                  @for (type of hero.types; track type) {
-                    <span [style.--c]="colorOf(type)">
-                      <pv-icon [name]="icons[type]" />{{ nameOf(type) | t }}
-                    </span>
-                  }
-                </span>
-                @if (hero.tag; as tag) {
-                  <em>{{ tags[tag] | t }}</em>
-                }
-                <span>{{ hero.text | t }}</span>
-              </span>
+              <pv-rift-hero-face [species]="species" [chosen]="species === chosen()" />
             </button>
           </li>
         }

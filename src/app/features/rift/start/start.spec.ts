@@ -5,12 +5,14 @@ import { german } from '../../../../testing/german';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { ModesStore } from '../../../core/modes/modes.store';
-import { EMPTY_RIFT_META } from '../../../game/rift/meta';
+import { CAMP_ITEMS } from '../../../game/rift/camp';
+import { KITS } from '../../../game/rift/data/kits';
+import { EMPTY_RIFT_META, FREE_HEROES, type RiftMeta } from '../../../game/rift/meta';
 import { SETTLE_MS } from '../offer/settle';
 import { OptionsMenu } from '../options/options-menu';
 import { RiftService } from '../rift.service';
 import { CLEARED, walkTo } from '../run/walk.testing';
-import { HEROES } from './heroes';
+import { heroOf } from './heroes';
 import { RiftStartComponent } from './start';
 
 describe('The start page of Rift Hunter', () => {
@@ -72,25 +74,120 @@ describe('The start page of Rift Hunter', () => {
       expect(first).toContain(word);
     }
     expect(text().match(/Good first choice/g)).toHaveLength(1);
-    // Nobody hears of the others before there is a way to them.
-    expect(text().toLowerCase()).not.toContain('unlock');
-    for (const { text: words, slug, types } of HEROES) {
-      expect([words.length > 0, slug.length > 0, types.length > 0]).toEqual([true, true, true]);
-    }
+    // Whoever is new has other things to read first.
+    expect(el.querySelector('.camp')).toBeNull();
   });
 
   it('starts with the one that is chosen, and not in the first moment', () => {
     show({ hero: 4 });
-    expect(chosen()).toBe(2);
-    heroes()[1]!.click();
+    expect(chosen()).toBe(0);
+    heroes()[2]!.click();
     button('Start the run').click();
     fixture.detectChanges();
-    expect([chosen(), heard]).toEqual([2, []]);
-    click(heroes()[1]!);
-    expect(chosen()).toBe(1);
+    expect([chosen(), heard]).toEqual([0, []]);
+    click(heroes()[2]!);
+    expect(chosen()).toBe(2);
     // Choosing is no step, so the next press counts at once.
     button('Start the run').click();
     expect(heard).toEqual(['begin 1']);
+  });
+
+  describe('with a camp', () => {
+    const put = (change: Partial<RiftMeta>) => {
+      const data = { ...EMPTY_RIFT_META, runs: 1, last: 25, ...change };
+      localStorage.setItem('pv:modes:rift:meta', JSON.stringify({ v: 1, data }));
+      TestBed.runInInjectionContext(() => rift['course'].refresh());
+    };
+    const camp = (change: Partial<RiftMeta['camp']>) => ({
+      camp: { ...EMPTY_RIFT_META.camp, ...change },
+    });
+
+    it('says how many shards you have, and the first time that they are enough for something', () => {
+      put({ shards: 19 });
+      show();
+      expect(text('.camp')).toBe('19 Rift shards Rift Camp');
+      put({ shards: 20 });
+      fixture.detectChanges();
+      expect(text('.camp')).toContain('for the first time!');
+      put({ shards: 500, ...camp({ hp: 1 }) });
+      fixture.detectChanges();
+      expect(text('.camp')).toBe('500 Rift shards Rift Camp');
+    });
+
+    it('opens it, but not with a press from before, and not for a run to try out', async () => {
+      put({ shards: 1 });
+      const menu = TestBed.inject(OptionsMenu);
+      const asked = vi.spyOn(menu, 'open').mockResolvedValue();
+      show();
+      button('Rift Camp').click();
+      expect(asked).not.toHaveBeenCalled();
+      click(button('Rift Camp'));
+      expect(asked.mock.calls).toEqual([['camp']]);
+      el.remove();
+      show({ trial: true });
+      expect(el.querySelector('.camp')).toBeNull();
+      el.remove();
+      await rift.start(4);
+      show();
+      expect(text('.camp')).toContain('Rift Camp');
+    });
+
+    it('hides the door until the first run is over, whatever became of the tutorial', async () => {
+      show();
+      click(button('No, thanks'));
+      expect(el.querySelector('.camp')).toBeNull();
+      el.remove();
+      await rift.start(4);
+      walkTo(rift.play()!, 'offer');
+      show();
+      // The shards of the open run cannot be spent yet, and it says so.
+      expect(el.querySelector('.camp')).toBeNull();
+      expect(text('.where')).toContain('In this run so far: 2 Rift shards');
+      el.remove();
+      rift.play()!.act({ t: 'quit' });
+      await vi.waitFor(() => expect(rift.meta().runs).toBe(1));
+      show();
+      expect(text('.camp')).toBe('2 Rift shards Rift Camp');
+      el.remove();
+      // A save whose count of runs was damaged keeps the way to its shards.
+      put({ runs: 0, last: null, shards: 7 });
+      show();
+      expect(text('.camp')).toBe('7 Rift shards Rift Camp');
+    });
+
+    it('offers whom you have bought behind the free ones, and the last one first', () => {
+      put(camp({ heroes: [94, 35] }));
+      show({ hero: 35 });
+      const names = heroes().map((one) => one.querySelector('strong')!.textContent.trim());
+      expect(names).toEqual([
+        'Clefairy',
+        'Pikachu',
+        'Bulbasaur',
+        'Charmander',
+        'Squirtle',
+        'Eevee',
+        'Lucario',
+        'Gengar',
+      ]);
+      expect(chosen()).toBe(0);
+      click(heroes()[7]!);
+      click(button('Start the run'));
+      expect(heard).toEqual(['begin 94']);
+      // One that is bought while the page is open joins the others and moves nobody.
+      const all = CAMP_ITEMS.filter(({ kind }) => kind === 'hero').map(({ n }) => n);
+      put(camp({ heroes: all }));
+      fixture.detectChanges();
+      expect(heroes()).toHaveLength(18);
+      expect(heroes()[0]!.textContent).toContain('Clefairy');
+      expect(heroes()[chosen()]!.textContent).toContain('Gengar');
+    });
+
+    it('has the Pokémon of an address to try out, also one you do not own', () => {
+      show({ hero: 150, trial: true });
+      expect(heroes()).toHaveLength(7);
+      expect(heroes()[0]!.textContent).toContain('Mewtwo');
+      expect(chosen()).toBe(0);
+    });
   });
 
   it('offers the open run first, and asks before a new one ends it', async () => {
@@ -206,8 +303,8 @@ describe('The start page of Rift Hunter', () => {
     expect(text('.where')).toContain('Glumanda');
     click(button(t('New run')));
     click(button(t('New run')));
-    for (const { text: words, tag } of HEROES) {
-      expect(t(words)).not.toBe(words);
+    for (const { species } of KITS) expect(t(heroOf(species).text)).not.toBe(heroOf(species).text);
+    for (const { text: words, tag } of FREE_HEROES.map(heroOf)) {
       expect(text()).toContain(t(words));
       if (tag) expect(text()).toMatch(/Gut für den Anfang|Braucht Übung/);
     }

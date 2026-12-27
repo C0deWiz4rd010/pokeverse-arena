@@ -1,0 +1,11 @@
+/* Over the styles of the pause menu, which this question shares. With large text the longest names
+   would push the panel out of a small phone. */
+.layer {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+h2 {
+  font-size: min(var(--fs-xl), 10vw);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}

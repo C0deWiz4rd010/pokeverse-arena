@@ -33,7 +33,7 @@ export interface CourseRules<S extends { readonly rev: number }, A> {
   readonly mode: ModeId;
   /** Version of the state shape. */
   readonly v: number;
-  /** Name of the lock under which a run is settled. */
+  /** Name of the lock under which a run is settled or sealed. */
   readonly settleLock: string;
   /** Whether the mode saves free runs; without them a stored run without a day is ignored. */
   readonly free: boolean;
@@ -149,9 +149,7 @@ export class RunCourse<S extends { readonly rev: number }, A> {
       if (!this.rules.ready()) return 'offline';
       const done = await this.settleOld();
       if (this.owes()) return 'blocked';
-      const open = this.unrecorded(done);
-      if (open && this.outdated(asked, open)) return 'blocked';
-      return this.replace(open, session);
+      return this.locked(() => this.takeOver(asked, done, session));
     });
   }
 
@@ -242,16 +240,15 @@ export class RunCourse<S extends { readonly rev: number }, A> {
     if (this.owes()) return 'blocked';
     // Waiting can take a while: the day may be over, or another tab may have started its run.
     if (dailyKey() !== today) return this.book(build, asked);
-    if (this.adopt(today)) return 'started';
-
-    const old = this.stored();
-    // Before booking, because only the booked day takes a result.
-    if (old?.day && !rules.isOver(old.state)) {
-      if (!this.close(old, done)) return 'blocked';
-    } else {
+    const early = await this.locked((): StartResult | null => {
+      if (this.adopt(today)) return 'started';
+      const old = this.stored();
+      // Before booking, because only the booked day takes a result.
+      if (old?.day && !rules.isOver(old.state)) return this.close(old, done) ? null : 'blocked';
       const free = this.unrecorded(done);
-      if (free && this.outdated(asked, free)) return 'blocked';
-    }
+      return free && this.outdated(asked, free) ? 'blocked' : null;
+    });
+    if (early) return early;
 
     // A booked day without a run (closed between the two writes) is rebuilt, not booked again.
     const record = store.daily(rules.mode);
@@ -259,9 +256,27 @@ export class RunCourse<S extends { readonly rev: number }, A> {
       (record.key === today && !record.finished) || (await store.beginDaily(rules.mode));
     // Midnight passed on the way to the lock: the new day is booked and needs its own run.
     if (booked && store.daily(rules.mode).key !== today) return this.book(build, asked);
-    // Another tab may have saved its run while we waited.
-    if (this.adopt(today)) return 'started';
-    if (!booked) return 'blocked';
+    return this.locked(() => {
+      // Another tab may have saved its run while we waited.
+      if (this.adopt(today)) return 'started';
+      return booked ? this.takeOver(asked, done, session) : 'blocked';
+    });
+  }
+
+  /**
+   * For everything that settles or seals a run, because that writes the progress of the mode, which
+   * another tab may be writing right now. What it depends on is looked up inside, after the wait.
+   */
+  private locked<T>(work: () => T): Promise<T> {
+    return underLock(this.rules.settleLock, work);
+  }
+
+  /** Put `session` into the slot, unless the player was asked about something older than what is there. */
+  private takeOver(
+    asked: Session<S> | null,
+    done: string | null,
+    session: Session<S>,
+  ): StartResult {
     const open = this.unrecorded(done);
     if (open && this.outdated(asked, open)) return 'blocked';
     return this.replace(open, session);
@@ -368,7 +383,7 @@ export class RunCourse<S extends { readonly rev: number }, A> {
       // Null must not take away what is already shown, unless that was still waiting to be paid.
       if (payout || this._payout()?.unsaved) this._payout.set(payout);
     };
-    await underLock(rules.settleLock, pay);
+    await this.locked(pay);
   }
 
   private apply(run: Session<S>, action: A): Session<S> {

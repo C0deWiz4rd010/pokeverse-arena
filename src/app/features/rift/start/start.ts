@@ -15,11 +15,12 @@ import { SpeciesNamePipe } from '../../../core/api/species-names';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { PluralPipe } from '../../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { titleCase, typeColorVar } from '../../../core/ui/format';
+import { typeColorVar } from '../../../core/ui/format';
 import { IconComponent } from '../../../core/ui/icon/icon';
-import { TYPE_ICONS } from '../../../core/ui/icon/type-icons';
 import { spriteUrl } from '../../../core/utils/dex';
+import { speciesBase } from '../../../game/rift/data/rift-data';
 import { ROOMS } from '../../../game/rift/map';
+import { FIRST_PRICE, heroesOf, ownedCount } from '../../../game/rift/perks';
 import { maxHpOf } from '../../../game/rift/run';
 import { CardMenu } from '../cards/card-menu';
 import { CardPage } from '../cards/card-page';
@@ -29,7 +30,8 @@ import { RiftOptionsButtonComponent } from '../options/options-button';
 import { RiftOptionsService } from '../options/options.service';
 import { RiftService, type StartTrouble } from '../rift.service';
 import { placeText } from '../run/names';
-import { HEROES, HERO_TAGS, slugOf } from './heroes';
+import { RiftHeroFaceComponent } from './hero-face';
+import { slugOf } from './heroes';
 
 /** An open run comes first; a new one is asked about before it takes its place. */
 type View = 'open' | 'ask' | 'choose';
@@ -45,6 +47,7 @@ type View = 'open' | 'ask' | 'choose';
     AnyFingerDirective,
     IconComponent,
     PluralPipe,
+    RiftHeroFaceComponent,
     RiftHpComponent,
     RiftOptionsButtonComponent,
     SpeciesNamePipe,
@@ -91,14 +94,29 @@ export class RiftStartComponent {
     return !this.trial() && !this.open() && !runs && last === null && !this.options.all().taught;
   });
 
+  /**
+   * The way to the camp, once there is something to know about it: not before the first run is over,
+   * whatever became of the tutorial.
+   */
+  protected readonly hasCamp = computed(() => {
+    const { runs, shards, camp } = this.rift.meta();
+    return !this.trial() && runs + shards + ownedCount(camp) > 0;
+  });
+
   protected readonly rooms = ROOMS;
-  protected readonly heroes = HEROES;
-  protected readonly tags = HERO_TAGS;
-  protected readonly icons = TYPE_ICONS;
+  /** Whom you may take, the last one first: with eighteen of them you would have to look for it. */
+  protected readonly heroes = computed(() => {
+    const first = this.hero();
+    return [first, ...heroesOf(this.rift.meta().camp).filter((one) => one !== first)];
+  });
+  /** Nobody has bought anything yet, and now the shards are enough for something. */
+  protected readonly firstBuy = computed(() => {
+    const { camp, shards } = this.rift.meta();
+    return ownedCount(camp) === 0 && shards >= FIRST_PRICE;
+  });
   protected readonly picture = (species: number) => spriteUrl(species);
   protected readonly slugOf = slugOf;
-  protected readonly colorOf = typeColorVar;
-  protected readonly nameOf = titleCase;
+  protected readonly colorOf = (species: number) => typeColorVar(speciesBase(species)!.types[0]!);
   protected readonly maxHp = computed(() => maxHpOf(this.open()!.state));
   protected readonly place = computed(() => placeText(this.open()!.state.room));
 

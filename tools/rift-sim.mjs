@@ -17,6 +17,7 @@
  *
  *   --bot LIST     simple, good, walker, still, or several of them with commas (both = simple,good)
  *   --walker       short for --bot walker       --risk N      0 to 5 (0)
+ *   --camp full    with --runs: everything from the camp, none = nothing (none)
  *   --gifts        with --runs: the same runs with and without a boon, a set or an item from the start
  *   --damage N     help from the options: damage taken, 100, 70 or 40 percent (100)
  *   --warn N       and how long warnings take, 100, 130 or 160 percent (100)
@@ -152,13 +153,17 @@ function ownSeeds(o) {
 }
 
 async function runs(o) {
-  const { play, bots, kits, late, risk, assist, json } = o;
+  const { play, bots, kits, late, risk, assist, json, game, camp } = o;
+  const perks = game.CAMPS[camp];
   const plans = bots.flatMap((player) =>
-    kits.map((species) => ({ species, player, late, risk, assist })),
+    kits.map((species) => ({ species, player, late, risk, assist, perks })),
   );
   const played = await playPlans(play, 'playRun', plans, ownSeeds(o), (plan, seed) => [plan, seed]);
   checkHelp(played, assist);
-  if (!json) console.log(`Damage taken ${assist.damagePct} %, warnings ${assist.warnPct} %`);
+  checkCamp(played, perks);
+  if (!json) {
+    console.log(`Damage taken ${assist.damagePct} %, warnings ${assist.warnPct} %, camp: ${camp}`);
+  }
   return report.runs(played, o);
 }
 
@@ -167,6 +172,15 @@ function checkHelp(played, { damagePct, warnPct }) {
   for (const { state } of played.flatMap(({ results }) => results)) {
     if (state.assist.damagePct !== damagePct || state.assist.warnPct !== warnPct) {
       fail('the runs were played without the help of --damage and --warn');
+    }
+  }
+}
+
+/** The same for what comes from the camp. */
+function checkCamp(played, perks) {
+  for (const { state } of played.flatMap(({ results }) => results)) {
+    if (JSON.stringify(state.perks) !== JSON.stringify(perks)) {
+      fail('the runs were played without the camp of --camp');
     }
   }
 }
@@ -267,6 +281,7 @@ function readOptions(args) {
     risk: '0',
     damage: '100',
     warn: '100',
+    camp: 'none',
     hp: '100',
     threads: String(MAX_THREADS),
     json: false,
@@ -302,6 +317,10 @@ function readOptions(args) {
   if (!given.runs && (assist.warnPct !== 100 || assist.damagePct !== 100)) {
     fail('--damage and --warn need --runs');
   }
+  const camp = oneOf('camp', ['none', 'full']);
+  if (camp !== 'none' && (!given.runs || given.gifts)) {
+    fail('--camp needs --runs and does not go together with --gifts');
+  }
   if (!['fight', 'elite'].includes(given.kind)) fail('--kind is one of fight, elite');
   const first = given.room === '' ? (whole('zone', 1, 3) - 1) * 5 : whole('room', 0, 14);
   const rooms = Array.from({ length: whole('rooms', 1, 15) }, (_, n) => first + n);
@@ -315,6 +334,7 @@ function readOptions(args) {
     late: given.late === '' ? undefined : whole('late', 0, 60),
     risk: whole('risk', 0, 5),
     assist,
+    camp,
     hp: whole('hp', 1, 100),
     rooms,
     threads: whole('threads', 1, MAX_THREADS),
@@ -350,6 +370,13 @@ export { proofSteps, prove, stepName } from './src/app/game/rift/boss-proof.test
 import { BOON_IDS, FAMILIES } from './src/app/game/rift/boons';
 import { ITEM_IDS } from './src/app/game/rift/items';
 import { KITS } from './src/app/game/rift/data/kits';
+import { EMPTY_RIFT_META } from './src/app/game/rift/meta';
+import { perksOf } from './src/app/game/rift/perks';
+const { camp } = EMPTY_RIFT_META;
+export const CAMPS = {
+  none: perksOf(camp),
+  full: perksOf({ ...camp, hp: 3, rerolls: 3, sparks: 3, packs: [1, 2] }),
+};
 export const ALL_KITS = KITS.map((kit) => kit.species);
 export const ALL_GIFTS = [...BOON_IDS, ...ITEM_IDS, ...FAMILIES.map((family) => 'set-' + family)];`,
       resolveDir: root,

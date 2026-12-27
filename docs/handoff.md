@@ -57,7 +57,7 @@ Abschnitt 13. Zahlen dürfen sich in den dort genannten Bändern ändern, Regeln
 | D-6b | Drei Bosse und Balance je Starter | ✅ v3.9.2 |
 | D-8 | Zugänglichkeit (vor D-7, damit nichts Unfertiges öffentlich wird) | ✅ v3.9.4 |
 | D-7 | Fortsetzen, Ergebnis, Hilfe, Tagebuch, Eintrag auf „Spielen“. **Ab hier öffentlich** | ✅ v3.11.0 |
-| D-9 | Lager und Risssplitter | offen |
+| D-9 | Lager und Risssplitter | ✅ v3.11.2 |
 | D-10 | Risikostufen, Tageslauf, Sammelbuch, Erfolge; danach Release auf `main` | offen |
 
 ### Teil E – vor jedem Modus ein kurzer Vertrag mit Kritiker

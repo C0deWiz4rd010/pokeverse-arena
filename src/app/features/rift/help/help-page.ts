@@ -87,8 +87,9 @@ const TOPICS: readonly Topic[] = [
     icon: 'gem',
     name: 'Rift shards and coins',
     lines: [
-      'You get Rift shards for every fight you win, most of them from bosses. You keep them even if you lose or stop.',
-      'You cannot spend them yet, but they are kept for later.',
+      'Every fight you win brings Rift shards, most of them from bosses. They are yours as soon as the run is over, even if you lose or stop.',
+      'You spend them in the Rift Camp: on new Pokémon, new items and an easier start. What you buy stays yours for good.',
+      'After your first run you get to the camp from the start page and from every result.',
       'Your very first win also brings you 100 coins.',
     ],
   },

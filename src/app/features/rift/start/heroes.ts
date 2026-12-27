@@ -2,7 +2,6 @@
 import type { PokemonType } from '../../../core/utils/type-chart';
 import { KITS } from '../../../game/rift/data/kits';
 import { speciesBase } from '../../../game/rift/data/rift-data';
-import { FREE_HEROES } from '../../../game/rift/meta';
 
 export interface Hero {
   readonly species: number;
@@ -15,19 +14,32 @@ export interface Hero {
 }
 
 /**
- * The tags follow the beginner of `tools/rift-sim.mjs` (`--runs --bot simple`, 55 runs each): it wins
- * 38 % with Pikachu, 22 and 13 % with Bulbasaur and Charmander, and at most 5 % with the others.
+ * The tags follow the beginner of `tools/rift-sim.mjs` (`--runs --bot simple`, at least 200 runs each,
+ * nothing from the camp). `easy` wins as often as Pikachu (31 %) or more: Clefairy 69, Gengar 60,
+ * Crobat 51. `hard` wins at most every fifteenth run. All others are between 8 and 26 %.
  */
-const WORDS: Readonly<Record<number, Pick<Hero, 'text' | 'tag'>>> = {
-  25: {
-    text: 'Very fast. Its lightning hits everybody around it, but it cannot take much itself.',
-    tag: 'easy',
-  },
-  1: { text: 'Plants seeds on the ground that hit again and again.' },
-  4: { text: 'Quick. Its flames hit foes in front of it and all around it.' },
-  7: { text: 'Slow but tough. Shoots through whole rows of foes.', tag: 'hard' },
-  133: { text: 'Bites and shouts, so it has to get close to its foes.', tag: 'hard' },
-  448: { text: 'Throws waves of aura and dashes right through its foes.', tag: 'hard' },
+const WORDS: Readonly<Record<number, readonly [text: string, tag?: Hero['tag']]>> = {
+  25: [
+    'Very fast. Its lightning hits everybody around it, but it cannot take much itself.',
+    'easy',
+  ],
+  1: ['Plants seeds on the ground that hit again and again.'],
+  4: ['Quick. Its flames hit foes in front of it and all around it.'],
+  7: ['Slow but tough. Shoots through whole rows of foes.', 'hard'],
+  133: ['Bites and shouts, so it has to get close to its foes.', 'hard'],
+  448: ['Throws waves of aura and dashes right through its foes.', 'hard'],
+  473: ['Tough. Its ice flies far, but its hardest blow hurts it too.', 'hard'],
+  169: ['Very fast. Poisons the ground and hits foes all around it.', 'easy'],
+  105: ['Very slow. Its bone flies through whole rows of foes.', 'hard'],
+  823: ['Tough. Fights up close, and its fastest attack hurts it too.'],
+  150: ['Fast. Fights from afar, and its first attack finds its target by itself.'],
+  212: ['Dashes right through its foes and cuts them up close.'],
+  248: ['Tough but slow. Bites, throws rocks and makes the ground shake.', 'hard'],
+  94: ['Very fast, but it cannot take much. One of its attacks heals it.', 'easy'],
+  149: ['Sends storms ahead of it and strikes hard up close.', 'hard'],
+  359: ['Bites, dashes and hits all around it, but it cannot take much itself.'],
+  376: ['Tough. Has to get close to its foes for its heavy blows.', 'hard'],
+  35: ['Slow, but it hits foes all around it, and one attack heals it.', 'easy'],
 };
 
 export const HERO_TAGS: Readonly<Record<NonNullable<Hero['tag']>, string>> = {
@@ -35,13 +47,11 @@ export const HERO_TAGS: Readonly<Record<NonNullable<Hero['tag']>, string>> = {
   hard: 'Needs practice',
 };
 
-/** Those you can choose. The camp (D-9) adds the ones it has unlocked. */
-export const HEROES: readonly Hero[] = FREE_HEROES.map((species) => ({
-  species,
-  slug: slugOf(species),
-  types: speciesBase(species)!.types,
-  ...WORDS[species]!,
-}));
+/** A Pokémon with a kit, whether it is yours already or still in the camp. */
+export function heroOf(species: number): Hero {
+  const [text, tag] = WORDS[species]!;
+  return { species, slug: slugOf(species), types: speciesBase(species)!.types, text, tag };
+}
 
 /** The name of a Pokémon with a kit, as a slug. */
 export function slugOf(species: number): string {

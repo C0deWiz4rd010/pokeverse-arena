@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.11.2 — 2026-12-27
+
+**Rift Hunter: the Rift Camp (D-9)**
+
+- **Rift Camp:** spend your Rift shards on twelve more Pokémon, two packs with two items each, and three kinds of help with three levels (more HP, new cards, Sparks to start with). What you buy counts from the next run on. 840 shards buy everything.
+- **Rift shards:** the bosses give 5, 15 and 25 instead of 10, 15 and 20, so that a whole run pays more than quitting early. A win brings as many as before.
+- **Start page:** the button that starts a run stays in sight, however many Pokémon there are.
+- **Two tabs:** when two tabs save in the same moment, neither loses what the other one wrote. This holds for all modes.
+
 ## v3.11.1 — 2026-12-27
 
 **Hatchery: reputation, heir and family tree (E4-4b)**
