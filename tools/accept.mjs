@@ -19,6 +19,7 @@
  */
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
+import { annotate } from './lib/annotate.mjs';
 
 const PORT = process.env.ACCEPT_PORT ?? '4300';
 const PARALLEL = process.env.ACCEPT_PARALLEL
@@ -59,13 +60,7 @@ const run = ([name, file, env], isLast = false) =>
     p.on('close', (code) => {
       const secs = Math.round((Date.now() - started) / 1000);
       console.log(`\n▶ ${name} (${secs} s)\n${out}`);
-      // The log of a run needs a login on GitHub, its annotations do not.
-      if (code !== 0 && process.env.GITHUB_ACTIONS) {
-        const faults = out.split('\n').filter((line) => /✘|Error/.test(line));
-        const text = (faults.length ? faults : out.trim().split('\n')).slice(-10).join('\n');
-        const safe = text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-        console.log(`::${isLast ? 'error' : 'warning'} title=${name}::${safe}`);
-      }
+      if (code !== 0) annotate(isLast ? 'error' : 'warning', name, out);
       resolve([name, code ?? 1]);
     });
   });

@@ -81,8 +81,13 @@ export async function followLesson(page, hand, look = async () => {}) {
   await look('tutorial, walking');
   await until(page, 0, () => stroll(page, hand, 'right'));
   await look('tutorial, a foe');
-  // It stands on the other side, so back you go.
-  await until(page, 1, () => stroll(page, hand, 'left', () => hand.button(1)));
+  // It stands on the other side, so back you go. On a slow computer every stroll is longer and may
+  // end behind it, so walk to and fro, and attack while you stand too: only a hit from close counts.
+  await until(page, 1, async (i) => {
+    await stroll(page, hand, i % 16 < 8 ? 'left' : 'right', () => hand.button(1));
+    if (i % 2) await played(page, 400);
+    if (i % 2) await hand.button(1);
+  });
   await look('tutorial, a marked area');
   await until(page, 2, async (i) => {
     await stroll(page, hand, i % 2 ? 'down' : 'up', () => hand.button(0));

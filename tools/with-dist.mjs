@@ -8,6 +8,7 @@
  */
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { annotate } from './lib/annotate.mjs';
 
 const freePort = () =>
   new Promise((resolve) => {
@@ -40,10 +41,17 @@ if (!up) {
   process.exit(1);
 }
 const child = spawn(process.execPath, [script, ...args], {
-  stdio: 'inherit',
+  stdio: ['inherit', 'pipe', 'pipe'],
   env: { ...process.env, SHOTS_BASE: base },
 });
+let output = '';
+for (const stream of ['stdout', 'stderr'])
+  child[stream].setEncoding('utf8').on('data', (part) => {
+    output += part;
+    process[stream].write(part);
+  });
 child.on('close', (code) => {
   server.kill();
+  if (code !== 0) annotate('error', script, output);
   process.exit(code ?? 1);
 });
