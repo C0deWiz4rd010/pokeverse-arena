@@ -24,6 +24,8 @@ import {
   odysseyResume,
   pokerDaily,
   pokerResume,
+  riftRecord,
+  riftResume,
   safariDaily,
   safariResume,
   spireDaily,
@@ -374,6 +376,20 @@ describe('mode status', () => {
     expect(hatcheryResume(next)).toHaveLength(1);
   });
 
+  it('tells in which room Rift Hunter stands, and what was reached so far', () => {
+    const state = { phase: 'offer', room: 3 };
+    const run = { v: 1, mode: 'rift', seed: 'a', rng: 1, state };
+    const meta = { v: 1, settled: ['b'], best: 9, wins: 2 };
+    const at = (more: object) =>
+      context({ 'modes:rift:run': run, 'modes:rift:meta': meta, ...more });
+    expect(riftResume(at({}))).toEqual([
+      { id: 'modes:rift:run', detail: { text: 'You are in room {0} of {1}', params: [4, 15] } },
+    ]);
+    expect(riftResume(at({ 'modes:rift:meta': { ...meta, settled: ['a'] } }))).toEqual([]);
+    expect(riftRecord(at({}))).toEqual({ text: 'Best room {0} · Wins {1}', params: [9, 2] });
+    expect(riftRecord(context({}))).toBeNull();
+  });
+
   it("reports today's outbreak and board progress only", () => {
     const save = {
       name: 'Red',
@@ -523,6 +539,23 @@ describe('PlayComponent', () => {
     const today = el.querySelector('a.today[href="/hatchery"]')!;
     expect(today.classList).toContain('is-open');
     expect(today.querySelector('h3')!.textContent).toBe('Daily Hatchery');
+  });
+
+  it('shows Rift Hunter as a mode with its record and as a run to continue, not as one of the day', async () => {
+    const data = { v: 1, mode: 'rift', seed: 'a', rng: 1, state: { phase: 'room', room: 6 } };
+    localStorage.setItem('pv:modes:rift:run', JSON.stringify({ v: 1, data }));
+    const { fixture, el } = await create();
+    const row = el.querySelector<HTMLAnchorElement>('a.run')!;
+    expect(row.getAttribute('href')).toBe('/rift');
+    expect(row.textContent).toContain('You are in room 7 of 15');
+    const mode = el.querySelector('a.mode[href="/rift"]')!;
+    expect(mode.querySelector('.best')).toBeNull();
+    external('modes:rift:meta', { v: 1, settled: ['a'], best: 7, wins: 1 });
+    await fixture.whenStable();
+    expect(mode.querySelector('.best')!.textContent).toBe('Best room 7 · Wins 1');
+    expect(el.querySelector('a.run')).toBeNull();
+    // Its daily run comes later, so nothing is promised for today.
+    expect(el.querySelector('a.today[href="/rift"]')).toBeNull();
   });
 
   it('shows Dex Poker as a mode, as a run of the day and as one to continue', async () => {

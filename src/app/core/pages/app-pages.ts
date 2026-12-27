@@ -231,6 +231,14 @@ export const APP_PAGES: readonly AppPage[] = [
     group: 'adventure',
   },
   {
+    path: '/rift',
+    navLabel: 'Rift Hunter',
+    title: 'Rift Hunter',
+    icon: 'sword',
+    hint: 'Fight in real time through 15 rooms',
+    group: 'adventure',
+  },
+  {
     path: '/profile',
     navLabel: 'Profile',
     title: 'Trainer Profile',

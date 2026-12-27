@@ -125,6 +125,16 @@ describe('phase and action', () => {
     }
   }
 
+  it('counts time and foes of the fight that is given up, and of no other room', () => {
+    const quit = { t: 'quit', ticks: 720, kills: 9 } as const;
+    const before = { ticks: 100, kills: 5 };
+    expect(does(at('room', before), quit)).toMatchObject({ ticks: 820, kills: 14 });
+    // They were counted when the fight was over.
+    for (const phase of ['offer', 'fork', 'shop'] as const) {
+      expect(does(at(phase, before), quit)).toMatchObject(before);
+    }
+  });
+
   it('refuses a number that points nowhere', () => {
     for (const i of [-1, 0.5, 4, 99, NaN, Infinity]) {
       refuses(at('fork'), { t: 'door', i });

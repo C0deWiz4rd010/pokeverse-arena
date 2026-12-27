@@ -21,6 +21,7 @@ export const ACTIVITIES = [
   'safari',
   'poker',
   'hatchery',
+  'rift',
 ] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 
@@ -62,9 +63,9 @@ export interface CatchReport {
 }
 
 /**
- * A Daybook page, a contest, a round of type training, a Safari Expedition, a run of Dex Poker or of the
- * Hatchery was finished, with any result. In the last two a run that was given up is none, and neither
- * is one of the Hatchery in which no client got anything.
+ * A Daybook page, a contest, a round of type training, a Safari Expedition, a run of Dex Poker, of the
+ * Hatchery or of Rift Hunter was finished, with any result. In the last three a run that was given up
+ * is none, and neither is one of the Hatchery in which no client got anything.
  */
 export interface ActivityReport {
   readonly kind: 'activity';

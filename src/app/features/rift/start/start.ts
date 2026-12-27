@@ -2,94 +2,131 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  computed,
   inject,
+  input,
+  linkedSignal,
   output,
   viewChild,
+  type OutputEmitterRef,
 } from '@angular/core';
 import { Router } from '@angular/router';
+import { SpeciesNamePipe } from '../../../core/api/species-names';
 import { SfxService } from '../../../core/audio/sfx.service';
+import { PluralPipe } from '../../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { titleCase, typeColorVar } from '../../../core/ui/format';
 import { IconComponent } from '../../../core/ui/icon/icon';
+import { TYPE_ICONS } from '../../../core/ui/icon/type-icons';
+import { spriteUrl } from '../../../core/utils/dex';
 import { ROOMS } from '../../../game/rift/map';
+import { maxHpOf } from '../../../game/rift/run';
 import { CardMenu } from '../cards/card-menu';
 import { CardPage } from '../cards/card-page';
 import { AnyFingerDirective } from '../controls/any-finger';
+import { RiftHpComponent } from '../controls/hp';
 import { RiftOptionsButtonComponent } from '../options/options-button';
+import { RiftOptionsService } from '../options/options.service';
+import { RiftService, type StartTrouble } from '../rift.service';
+import { placeText } from '../run/names';
+import { HEROES, HERO_TAGS, slugOf } from './heroes';
+
+/** An open run comes first; a new one is asked about before it takes its place. */
+type View = 'open' | 'ask' | 'choose';
 
 /**
  * Before the first room: nobody is thrown into a fight, whoever needs help can switch it on first,
- * and whoever cannot see the fight hears that before it begins. Choosing a Pokémon comes with D-7.
+ * and whoever cannot see the fight hears that before it begins.
  */
 @Component({
   selector: 'pv-rift-start',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AnyFingerDirective, IconComponent, RiftOptionsButtonComponent, TranslatePipe],
+  imports: [
+    AnyFingerDirective,
+    IconComponent,
+    PluralPipe,
+    RiftHpComponent,
+    RiftOptionsButtonComponent,
+    SpeciesNamePipe,
+    TranslatePipe,
+  ],
   // There is no fight yet that the pause menu could tell anything about.
   providers: [{ provide: CardMenu, useValue: null }],
-  template: `
-    <section aria-labelledby="rift-start">
-      <header class="cards-title">
-        <pv-icon name="swords" />
-        <h2 #heading id="rift-start" tabindex="-1" aria-describedby="rift-goal rift-honest">
-          {{ 'Rift Hunter' | t }}
-        </h2>
-        <p id="rift-goal">
-          {{ 'Fight your way through {0} rooms. Three bosses are waiting for you.' | t: [rooms] }}
-        </p>
-      </header>
-      <div class="cards-actions">
-        <button
-          type="button"
-          class="btn btn-primary"
-          pvAnyFinger
-          [attr.aria-disabled]="page.ready() ? null : true"
-          (click)="go()"
-        >
-          {{ 'Start the run' | t }}
-        </button>
-        <pv-rift-options-button [ready]="page.ready()" [may]="may" />
-        <!-- No link: a router link would follow a press that does not count yet. -->
-        <button
-          type="button"
-          class="btn btn-ghost"
-          pvAnyFinger
-          [attr.aria-disabled]="page.ready() ? null : true"
-          (click)="leave()"
-        >
-          {{ 'Back to Play' | t }}
-        </button>
-      </div>
-      <p>
-        {{
-          'Is it too fast or too hard? In the options you can slow the game down, see attacks for longer and take less damage.'
-            | t
-        }}
-      </p>
-      <p id="rift-honest">
-        {{
-          'The fights cannot be played with a screen reader. It can read out the cards, the menus and the result.'
-            | t
-        }}
-      </p>
-    </section>
-  `,
+  templateUrl: './start.html',
   styleUrl: './start.scss',
   host: { class: 'cards-page' },
 })
 export class RiftStartComponent {
-  readonly begin = output<void>();
+  /** Who is chosen when the page opens. */
+  readonly hero = input.required<number>();
+  /** The address names a run to try out; the one that is saved has nothing to do with it. */
+  readonly trial = input(false);
+  /** A run is being started. */
+  readonly busy = input(false);
+  /** Why you are here (again). */
+  readonly trouble = input<StartTrouble | null>(null);
+  /** Each with the chosen Pokémon: a new run, and one that is not saved. */
+  readonly begin = output<number>();
+  readonly anyway = output<number>();
+  readonly resume = output<number>();
+  /** The tutorial, which is offered once before the first run. */
+  readonly learn = output<number>();
 
+  protected readonly rift = inject(RiftService);
+  private readonly options = inject(RiftOptionsService);
   private readonly sfx = inject(SfxService);
   private readonly router = inject(Router);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
-  protected readonly page = new CardPage({ news: () => null, heading: this.heading });
-  protected readonly may = () => this.page.done();
-  protected readonly rooms = ROOMS;
 
-  protected go(): void {
+  protected readonly open = computed(() => (this.trial() ? null : this.rift.open()));
+  /** Another run, or the same one further on, was not what you were asked about. */
+  protected readonly view = linkedSignal<View>(() => (this.open() ? 'open' : 'choose'));
+  protected readonly chosen = linkedSignal(() => this.hero());
+  protected readonly page = new CardPage({ news: () => this.view(), heading: this.heading });
+  protected readonly may = () => this.page.done();
+
+  /** Nobody has begun a run on this device, or answered yet. */
+  protected readonly isNew = computed(() => {
+    const { runs, last } = this.rift.meta();
+    return !this.trial() && !this.open() && !runs && last === null && !this.options.all().taught;
+  });
+
+  protected readonly rooms = ROOMS;
+  protected readonly heroes = HEROES;
+  protected readonly tags = HERO_TAGS;
+  protected readonly icons = TYPE_ICONS;
+  protected readonly picture = (species: number) => spriteUrl(species);
+  protected readonly slugOf = slugOf;
+  protected readonly colorOf = typeColorVar;
+  protected readonly nameOf = titleCase;
+  protected readonly maxHp = computed(() => maxHpOf(this.open()!.state));
+  protected readonly place = computed(() => placeText(this.open()!.state.room));
+
+  /** You may still change your mind, so nothing has to wait after this press. */
+  protected choose(species: number): void {
+    if (!this.page.ready()) return;
+    this.sfx.play('tap');
+    this.chosen.set(species);
+  }
+
+  protected turn(view: View): void {
     if (!this.page.done()) return;
     this.sfx.play('tap');
-    this.begin.emit();
+    this.view.set(view);
+  }
+
+  /** The question goes away with its buttons, so the focus moves on. */
+  protected decline(): void {
+    if (!this.page.done()) return;
+    this.sfx.play('tap');
+    this.heading().nativeElement.focus({ preventScroll: true });
+    this.options.set({ taught: true });
+  }
+
+  protected go(where: OutputEmitterRef<number>): void {
+    if (this.busy() || !this.page.done()) return;
+    this.sfx.play('tap');
+    where.emit(this.chosen());
   }
 
   protected leave(): void {

@@ -181,7 +181,9 @@ export type RiftAction =
     }
   | { readonly t: 'down'; readonly ticks: number; readonly kills: number }
   | { readonly t: 'door' | 'pick' | 'buy' | 'rest' | 'answer'; readonly i: number }
-  | { readonly t: 'reroll' | 'skip' | 'resume' | 'quit' }
+  /** In a fight with what happened in it so far. */
+  | { readonly t: 'quit'; readonly ticks?: number; readonly kills?: number }
+  | { readonly t: 'reroll' | 'skip' | 'resume' }
   | { readonly t: 'assist'; readonly assist: Assist };
 
 export interface RiftMap {

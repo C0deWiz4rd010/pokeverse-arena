@@ -33,8 +33,9 @@ export class RiftOptionsService {
     this.save.write(OPTIONS_KEY, this.chosen());
   }
 
+  /** What you can see and set there; what you have learnt stays. */
   reset(): void {
-    this.set(DEFAULT_OPTIONS);
+    this.set({ ...DEFAULT_OPTIONS, taught: this.chosen().taught });
   }
 
   private load(): RiftOptions {

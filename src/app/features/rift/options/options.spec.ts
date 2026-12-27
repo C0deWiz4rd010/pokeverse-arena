@@ -10,6 +10,7 @@ describe('asRiftOptions', () => {
     calm: false,
     outlines: true,
     buzz: false,
+    taught: true,
   };
 
   it('keeps what is right', () => {

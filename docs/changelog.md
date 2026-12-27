@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.11.0 — 2026-12-27
+
+**New mode: Rift Hunter (D-7)**
+
+- **Rift Hunter** is on Play, in the menu and in the search. Choose one of six Pokémon, fight in real time through 15 rooms, take a card after every fight and beat three bosses.
+- **Tutorial and help:** a short lesson for touch, keyboard or gamepad that waits for you and can be skipped. The help explains controls, warnings, cards and what to do when it is too hard.
+- **Runs are saved** between the rooms, so you can go on later. The result shows room, time, foes and cards. The first win pays 100 coins within the daily limit.
+- **Fixed:** the outcome of a fight counts at once, also when the page is closed right after it.
+
 ## v3.10.1 — 2026-12-27
 
 **Daily Hatchery (E4-4a)**

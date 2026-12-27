@@ -44,6 +44,7 @@ const ALL = [
   '#/safari',
   '#/poker',
   '#/hatchery',
+  '#/rift',
   '#/profile',
   '#/settings',
   '#/diary',

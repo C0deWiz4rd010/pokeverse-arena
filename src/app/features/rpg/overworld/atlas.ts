@@ -4,10 +4,6 @@
  * geometry of their cells and the blob autotile layout they share. Pure data and math; both
  * renderers turn it into pixels.
  */
-import { ANIMALS_URL, EMOTES_URL } from '../../../game/rpg/cast';
-import { FIGURE_FRAMES, FIGURE_H, FIGURE_W } from '../../../game/rpg/trainer/figure';
-import { SHEET_DIRS } from '../ui/trainer-art';
-import type { Direction } from '../../../game/rpg/rpg-types';
 
 export const TILE_PX = 16;
 
@@ -28,8 +24,8 @@ export const SHEET_URL = {
   field: 'rpg/sheets/field.png',
   ripples: 'rpg/sheets/anim-ripples.png',
   flag: 'rpg/sheets/anim-flag.png',
-  animals: ANIMALS_URL,
-  emotes: EMOTES_URL,
+  animals: 'rpg/sheets/animals.png',
+  emotes: 'rpg/sheets/emotes.png',
 } as const;
 
 /** `props` and `lake` are drawn at runtime (see props.ts); every other sheet is a file. */
@@ -79,25 +75,10 @@ export function tileHash(x: number, y: number): number {
   return Math.imul(h ^ (h >>> 13), 0x5bd1e995) >>> 0;
 }
 
-/* ------------------------------------------------------------- characters */
-
-export const CHAR_WALK_FRAMES = FIGURE_FRAMES;
-/** How far a figure reaches above its tile: the feet stand on the tile's lower edge. */
-export const CHAR_LIFT = FIGURE_H - TILE_PX;
-
+/** A piece of a sheet, in its pixels. */
 export interface Rect {
   readonly x: number;
   readonly y: number;
   readonly w: number;
   readonly h: number;
-}
-
-/** A walk frame on a trainer's sheet (see {@link TrainerArt}). */
-export function charFrameRect(dir: Direction, frame: number): Rect {
-  return {
-    x: SHEET_DIRS.indexOf(dir) * FIGURE_W,
-    y: (frame % CHAR_WALK_FRAMES) * FIGURE_H,
-    w: FIGURE_W,
-    h: FIGURE_H,
-  };
 }

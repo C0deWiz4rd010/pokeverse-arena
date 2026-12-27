@@ -4,7 +4,7 @@ import type { RoomSpec } from '../../../game/rift/types';
 import type { World } from '../../../game/rift/world';
 import { mixColor } from '../../rpg/overworld/grade';
 import type { Pixi, PApplication, PContainer, PSprite } from '../../rpg/overworld/pixi-types';
-import { buildScene } from '../../rpg/overworld/scene';
+import { buildLandscape } from '../../rpg/overworld/scene';
 import { VOID, loadSheets, paintScene, type Sheets } from '../../rpg/overworld/tile-renderer';
 import { roomMap, zoneTheme } from '../room-map';
 import { Areas } from './areas';
@@ -142,7 +142,7 @@ export class PixiRiftView implements RiftView {
     const { stage, sheets } = this;
     if (!stage || !sheets) return;
     const theme = zoneTheme(room.zone);
-    const painted = paintScene(sheets, buildScene(roomMap(room), undefined, theme));
+    const painted = paintScene(sheets, buildLandscape(roomMap(room), theme));
     const mood = theme.kind === 'outdoor' ? theme.mood : undefined;
     const old = this.roomArt;
     this.roomArt = [painted.below, painted.above].map((picture, i) => {

@@ -23,7 +23,16 @@
     }
     @case ('start') {
       <pv-rift-layer>
-        <pv-rift-start (begin)="start()" />
+        <pv-rift-start
+          [hero]="startHero()"
+          [trial]="isTrialAddress()"
+          [busy]="busy()"
+          [trouble]="trouble()"
+          (begin)="start($event)"
+          (anyway)="tryOut($event)"
+          (resume)="resume()"
+          (learn)="learn()"
+        />
       </pv-rift-layer>
     }
     @case ('running') {
@@ -43,7 +52,10 @@
           <pv-rift-progress [state]="r.state()" />
         }
         @if (hud.state()?.boss; as boss) {
-          <pv-rift-boss-bar [boss]="boss" [swap]="swap()" />
+          <!-- No boss waits in the first room, so its parts come later, see `enter`. -->
+          @defer (on immediate) {
+            <pv-rift-boss-bar [boss]="boss" [swap]="swap()" />
+          }
         }
       </pv-rift-hud>
       @if (words.word(); as word) {
@@ -53,7 +65,18 @@
           </p>
         }
       }
-      @if (!input.walked()) {
+      @if (course()?.lesson; as lesson) {
+        <!-- Fetched before, see `enter`. -->
+        @defer (on immediate) {
+          <pv-rift-coach
+            [lesson]="lesson"
+            [mode]="input.mode()"
+            [auto]="options.all().auto ?? input.mode() === 'touch'"
+            [swap]="swap()"
+            (skip)="endLesson()"
+          />
+        }
+      } @else if (!input.walked()) {
         @switch (input.mode()) {
           @case ('keys') {
             <p class="hint" [class.swap]="swap()">{{ 'Walk: WASD or arrow keys' | t }}</p>
@@ -64,7 +87,15 @@
         }
       }
       @if (pause.state() === 'menu') {
-        <pv-rift-pause [buttons]="buttons()" [mode]="input.mode()" (goOn)="goOn()" />
+        <pv-rift-pause
+          [buttons]="buttons()"
+          [mode]="input.mode()"
+          [run]="openRun()"
+          [saved]="saved()"
+          [lesson]="!!course()?.lesson"
+          (goOn)="goOn()"
+          (quit)="course()?.lesson ? endLesson() : quit()"
+        />
       }
     }
     @case ('cards') {
@@ -74,13 +105,39 @@
         <pv-rift-cards
           [run]="run()!"
           [mode]="input.mode()"
+          [unsaved]="rift.isBehind()"
           (enter)="nextRoom()"
-          (playAgain)="playAgain()"
         />
       }
       @if (cardMenu()) {
-        <pv-rift-pause [buttons]="buttons()" [mode]="input.mode()" (goOn)="goOn()" />
+        <pv-rift-pause
+          [buttons]="buttons()"
+          [mode]="input.mode()"
+          [run]="run()!.state()"
+          [saved]="saved()"
+          (goOn)="goOn()"
+          (quit)="quit()"
+        />
       }
+    }
+    @case ('result') {
+      <pv-rift-layer>
+        @defer (on immediate) {
+          <pv-rift-end
+            [state]="run()!.state()"
+            [busy]="busy()"
+            (playAgain)="playAgain()"
+            (another)="another()"
+          />
+        }
+      </pv-rift-layer>
+    }
+    @case ('lesson') {
+      <pv-rift-layer>
+        @defer (on immediate) {
+          <pv-rift-lesson-cards (done)="endLesson()" />
+        }
+      </pv-rift-layer>
     }
     @case ('offer') {
       @defer (on immediate) {
@@ -107,7 +164,7 @@
             pictureLost()
               ? 'Your device has not brought it back. Try again: your room is still there.'
               : stuck()
-                ? 'Try again first: your run is still there. If that does not help, load the page anew. Then your run starts from the beginning.'
+                ? 'Try again first: your run is still there. If that does not help, load the page anew. But your browser has not saved all of this run, so you may lose it.'
                 : run()?.state()?.rev
                   ? 'Check your connection and try again. Your run is still there.'
                   : 'Check your connection and try again.'
@@ -139,7 +196,9 @@
       <!-- The banner about the lost picture needs the place, and there is nothing to fight. -->
       @if (!pictureLost()) {
         @if (boss.call(); as call) {
-          <pv-rift-boss-call [class.swap]="swap()" [class.calm]="calm()" [call]="call" />
+          @defer (on immediate) {
+            <pv-rift-boss-call [class.swap]="swap()" [class.calm]="calm()" [call]="call" />
+          }
         }
         @if (bossHint(); as text) {
           <p class="boss-hint" [class.swap]="swap()">{{ text | t }}</p>

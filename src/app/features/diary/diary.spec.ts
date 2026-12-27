@@ -86,6 +86,7 @@ describe('DiaryComponent', () => {
         'Safari Expedition',
         'Dex Poker',
         'Hatchery',
+        'Rift Hunter',
       ]);
     });
 

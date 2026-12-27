@@ -187,13 +187,16 @@
       <h2 id="play-modes">{{ 'All modes' | t }}</h2>
     </div>
     <ul class="modes">
-      @for (m of modes; track m.path) {
+      @for (m of modes(); track m.path) {
         <li [class.featured]="m.featured">
           <a class="glass glass--flat mode" [style.--tone]="m.accent" [routerLink]="m.path">
             <span class="icon" aria-hidden="true"><pv-icon [name]="m.icon" /></span>
             <span class="copy">
               <h3>{{ m.title | t }}</h3>
               <span>{{ m.text | t }}</span>
+              @if (m.best; as best) {
+                <span class="best">{{ best.text | t: best.params }}</span>
+              }
             </span>
           </a>
         </li>

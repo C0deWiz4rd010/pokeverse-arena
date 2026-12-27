@@ -64,9 +64,9 @@
 
   :host(.below) {
     top: auto;
-    right: calc(11rem + var(--safe-right));
+    right: calc(176px + var(--safe-right));
     bottom: calc(var(--space-2) + var(--safe-bottom));
-    left: calc(8.5rem + var(--safe-left));
+    left: calc(136px + var(--safe-left));
   }
 
   /* The small line about the second phase is at the bottom, up to three lines high. */
@@ -80,8 +80,8 @@
   }
 
   :host(.swap.below) {
-    right: calc(8.5rem + var(--safe-right));
-    left: calc(11rem + var(--safe-left));
+    right: calc(136px + var(--safe-right));
+    left: calc(176px + var(--safe-left));
   }
 }
 

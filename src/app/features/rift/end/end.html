@@ -1,0 +1,143 @@
+<section aria-labelledby="rift-end">
+  <header class="cards-title">
+    <pv-icon [name]="state().won ? 'trophy' : quit() ? 'check' : 'heart-crack'" />
+    <h2 #heading id="rift-end" tabindex="-1" aria-describedby="rift-how">
+      {{ (state().won ? 'You made it!' : 'The run is over') | t }}
+    </h2>
+    <p id="rift-how">
+      {{
+        (state().won
+          ? 'All rooms are cleared, and the rift is closed.'
+          : quit()
+            ? 'You have ended it yourself.'
+            : 'Your Pokémon is worn out and needs a rest.'
+        ) | t
+      }}
+    </p>
+  </header>
+
+  @if (note(); as text) {
+    <div class="note" role="alert">
+      <p><pv-icon name="triangle-alert" /> {{ text | t }}</p>
+      @if (!rift.isTrial()) {
+        <button
+          type="button"
+          class="btn"
+          pvAnyFinger
+          [attr.aria-disabled]="page.ready() ? null : true"
+          (click)="saveAgain()"
+        >
+          {{ 'Try to save again' | t }}
+        </button>
+      }
+    </div>
+  }
+
+  <dl>
+    <div>
+      <dt>{{ 'Your Pokémon' | t }}</dt>
+      <dd>{{ hero() | pvSpecies }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'Room reached' | t }}</dt>
+      <dd>{{ '{0} of {1}' | t: [reached(), rooms] }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'Time in the rooms' | t }}</dt>
+      <dd>{{ time() }}</dd>
+    </div>
+    <div>
+      <dt>{{ 'Foes defeated' | t }}</dt>
+      <dd>{{ state().kills }}</dd>
+    </div>
+    @if (state().restarts; as times) {
+      <div>
+        <dt>{{ 'Rooms begun anew' | t }}</dt>
+        <dd>{{ times }}</dd>
+      </div>
+    }
+    <div>
+      <dt>{{ 'Rift shards from this run' | t }}</dt>
+      <dd>{{ state().shards }}</dd>
+    </div>
+    @if (!note()) {
+      <div>
+        <dt>{{ 'All your Rift shards' | t }}</dt>
+        <dd>{{ rift.meta().shards }}</dd>
+      </div>
+    }
+  </dl>
+
+  @if (firstWin(); as payout) {
+    <h3>{{ 'Your first win' | t }}</h3>
+    <pv-payout-line [payout]="payout" />
+  }
+
+  @if (build().length) {
+    <h3 id="rift-build">{{ 'Your cards' | t }}</h3>
+    <ul class="build" aria-labelledby="rift-build">
+      @for (card of build(); track $index) {
+        <li>
+          <pv-icon [name]="card.icon" [style.--c]="card.color" />
+          <span>
+            <strong>{{ card.name | t }}</strong>
+            @if (card.part) {
+              · {{ card.part | t }}
+            }
+            @if (card.rank; as rank) {
+              · {{ 'Rank {0}' | t: [rank] }}
+            }
+          </span>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (help().length) {
+    <h3 id="rift-help">{{ 'This is how you made it fit you' | t }}</h3>
+    <ul class="build" aria-labelledby="rift-help">
+      @for (one of help(); track one.name) {
+        <li>
+          <pv-icon name="check" />
+          <span
+            ><strong>{{ one.name | t }}</strong> {{ '{0}%' | t: [one.value] }}</span
+          >
+        </li>
+      }
+    </ul>
+  }
+
+  <div class="cards-actions">
+    <button
+      type="button"
+      class="btn btn-primary"
+      pvAnyFinger
+      [attr.aria-disabled]="page.ready() && !busy() ? null : true"
+      (click)="go(playAgain)"
+    >
+      {{ 'Play again' | t }}
+    </button>
+    <button
+      type="button"
+      class="btn"
+      pvAnyFinger
+      [attr.aria-disabled]="page.ready() && !busy() ? null : true"
+      (click)="go(another)"
+    >
+      {{ 'Another Pokémon' | t }}
+    </button>
+    <!-- The next run starts right here, so whoever wants help switches it on here. -->
+    <pv-rift-options-button [ready]="page.ready()" [may]="may" />
+    <pv-rift-options-button page="help" [ready]="page.ready()" [may]="may" />
+    <!-- No link: a router link would follow a press that does not count yet. -->
+    <button
+      type="button"
+      class="btn btn-ghost"
+      pvAnyFinger
+      [attr.aria-disabled]="page.ready() ? null : true"
+      (click)="leave()"
+    >
+      {{ 'Back to Play' | t }}
+    </button>
+  </div>
+</section>

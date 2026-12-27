@@ -30,6 +30,7 @@ describe('RiftComponent', () => {
   let asked: number;
 
   beforeEach(() => {
+    localStorage.clear();
     views = [];
     supported = true;
     failures = 0;
@@ -258,6 +259,8 @@ describe('RiftComponent', () => {
 
   it('plays a real Pokémon with its own attacks', async () => {
     const names = async (hero?: string) => {
+      // The one before would be offered first.
+      localStorage.clear();
       const { el, fixture } = await open(hero ? { hero } : {});
       frame(0);
       const list = [...el.querySelectorAll('.round')].map((b) => b.getAttribute('aria-label'));
@@ -527,6 +530,7 @@ describe('RiftComponent', () => {
       expect(text(el.querySelector('pv-rift-hud')!)).toContain('Room 1 of 5');
       const world = views[0]!.world!;
       world.h[H.outcome] = 1;
+      world.h[H.hp] = 60;
       frame((now += 50));
       frame((now += 50));
       await page.settle();
@@ -585,17 +589,17 @@ describe('RiftComponent', () => {
     });
 
     it('asks again for cards that did not come, and keeps the run', async () => {
-      const asked: boolean[] = [];
+      const asked: string[] = [];
       let works = false;
       TestBed.overrideProvider(LOAD_CARDS, {
-        useValue: (demo: boolean) => {
-          asked.push(demo);
+        useValue: (part: string) => {
+          asked.push(part);
           return works ? Promise.resolve() : Promise.reject(new Error('offline'));
         },
       });
       const page = await open({ seed: 'a' });
       // Once ahead of time, and nobody notices that it failed.
-      expect(asked).toEqual([false]);
+      expect(asked).toEqual(['cards']);
       expect(page.el.querySelector('pv-state')).toBeNull();
       await finish(page);
       expect(text(page.el.querySelector('.state')!)).toContain('Your run is still there.');
@@ -606,7 +610,22 @@ describe('RiftComponent', () => {
       page.fixture.destroy();
     });
 
-    it('leaves it to you to load the page anew, because that ends the run', async () => {
+    it('loads the page anew by itself when the run is saved', async () => {
+      const reload = vi.fn();
+      TestBed.overrideProvider(PAGE_RELOAD, { useValue: reload });
+      TestBed.overrideProvider(LOAD_CARDS, {
+        useValue: () => Promise.reject(new Error('replaced')),
+      });
+      const page = await open();
+      await finish(page);
+      expect(reload).not.toHaveBeenCalled();
+      page.el.querySelector<HTMLButtonElement>('pv-state button')!.click();
+      await page.settle();
+      expect(reload).toHaveBeenCalledOnce();
+      page.fixture.destroy();
+    });
+
+    it('leaves it to you to load the page anew when that would lose the run', async () => {
       const reload = vi.fn();
       let works = false;
       TestBed.overrideProvider(PAGE_RELOAD, { useValue: reload });
@@ -621,7 +640,7 @@ describe('RiftComponent', () => {
       for (let n = 0; n < 3; n++) {
         buttons()[0]!.click();
         await page.settle();
-        expect(said()).toContain('Then your run starts from the beginning.');
+        expect(said()).toContain('so you may lose it.');
         expect(buttons().map((one) => text(one).trim())).toEqual([
           'Try again',
           'Load the page anew',
@@ -776,6 +795,7 @@ describe('RiftComponent', () => {
         (fixture.componentInstance as unknown as { run: () => RiftRun }).run().seed;
       const seeds: string[] = [];
       for (const inputs of [{}, {}, { seed: 'a' }] as Record<string, string>[]) {
+        localStorage.clear();
         const page = await open(inputs);
         seeds.push(seedOf(page));
         page.fixture.destroy();

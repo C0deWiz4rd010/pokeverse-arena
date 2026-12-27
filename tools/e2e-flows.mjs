@@ -25,6 +25,10 @@
  *      coins and is done on Play; with the keyboard only; and with the gamepad only
  *  17. Hatchery on the two smallest screens, also with text at 200 %: nothing is cut, too small or
  *      covered
+ *  18. Rift Hunter: the tutorial with keyboard, gamepad and fingers, played and skipped; beside it a run
+ *      with a real first room, cards, a reload and giving up, and a win that pays its coins; Play offers
+ *      the open run and shows the best room; both small screens, with the longest words, are looked at
+ *      on another way through it
  * Fails on any console/page error. Needs network access to PokéAPI (like the adventure flow).
  */
 import { openBrowser } from './lib/browser.mjs';
@@ -35,6 +39,9 @@ import { walkHatchery } from './hatchery-states.mjs';
 import { checkPokerFit, checkPokerStart } from './poker-fit.mjs';
 import { playPokerByPad } from './poker-pad.mjs';
 import { walkPoker } from './poker-states.mjs';
+import { fitRift, FIT_SIZES as RIFT_SIZES } from './rift-fit.mjs';
+import { walkRift } from './rift-states.mjs';
+import { playRiftTutorials } from './rift-tutorial.mjs';
 import { FIT_SIZES, checkSafariFit } from './safari-fit.mjs';
 import { walkSafari } from './safari-states.mjs';
 
@@ -379,6 +386,50 @@ await flow('hatchery fit', async () => {
   const faults = parts.flatMap((part) => part.faults);
   faults.slice(3).forEach((one) => fail(`hatchery fit: ${one}`));
   if (faults.length) throw new Error(faults.slice(0, 3).join('; '));
+});
+
+/* ---- 18 · Rift Hunter ------------------------------------------------------------------------------ */
+await flow('rift', async () => {
+  const context = await browser.newContext({
+    locale: 'en-US',
+    viewport: { width: 375, height: 812 },
+  });
+  const onPlay = async (selector) => {
+    const play = await openPage(context);
+    await play.goto(`${BASE}/#/play`, { waitUntil: 'domcontentloaded' });
+    await play.locator(selector).first().waitFor({ timeout: 20000 });
+    await play.close();
+  };
+  const run = async (page) => {
+    const seen = await walkRift(
+      page,
+      BASE,
+      async (screen) => {
+        if (screen === 'start with an open run') await onPlay('a.run[href="#/rift"]');
+      },
+      true,
+    );
+    await onPlay('a.mode[href="#/rift"] .best');
+    return seen;
+  };
+  try {
+    const [{ coins }] = await Promise.all([
+      run(await openPage(context)),
+      playRiftTutorials(browser, BASE, openPage),
+    ]);
+    // German has the longest words.
+    const parts = await Promise.all(
+      RIFT_SIZES.slice(0, 2).map((size) =>
+        fitRift(browser, BASE, { sizes: [size], langs: ['de'] }),
+      ),
+    );
+    const faults = parts.flatMap((part) => part.faults);
+    faults.slice(3).forEach((one) => fail(`rift fit: ${one}`));
+    if (faults.length) throw new Error(faults.slice(0, 3).join('; '));
+    return `: ${coins} coins for the first win`;
+  } finally {
+    await context.close();
+  }
 });
 
 await browser.close();

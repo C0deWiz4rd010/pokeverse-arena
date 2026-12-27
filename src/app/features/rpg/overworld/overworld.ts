@@ -13,11 +13,13 @@ import {
 import { RpgService } from '../rpg.service';
 import type { MapDef } from '../../../game/rpg/rpg-types';
 import { VOID, drawOp, drawRect, loadSheets, paintScene, type Painted, type Sheets } from './tile-renderer';
-import { CHAR_LIFT, TILE_PX, charFrameRect, type Rect } from './atlas';
+import { TILE_PX, type Rect } from './atlas';
+import { CHAR_LIFT, charFrameRect } from './char-atlas';
 import { lookFor } from '../../../game/rpg/trainer/cast-looks';
 import { TrainerArt } from '../ui/trainer-art';
 import { gardenPlants, type GardenPlant } from './garden-plants';
-import { buildScene, spentOn } from './scene';
+import { buildScene } from './map-scene';
+import { spentOn } from './scene';
 import { plotsOf } from '../../../game/rpg/garden';
 import type { ScenePlan } from './plan';
 import { ITEM_BALL, LEAFY_PLANT, SPROUT_PLANT, berryCluster, plantFruit } from './props';

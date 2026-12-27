@@ -42,6 +42,7 @@ export class RiftOfferComponent {
   readonly rerolls = input<Reroll | null>(null);
   /** Whether you may go on without a card. */
   readonly skippable = input(true);
+  readonly skipText = input('Take nothing');
   /** Index of the chosen card. */
   readonly pick = output<number>();
   readonly reroll = output<void>();

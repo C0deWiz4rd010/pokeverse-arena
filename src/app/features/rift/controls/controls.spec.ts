@@ -8,6 +8,7 @@ import { RiftControlsComponent } from './controls';
 import { RiftHudComponent } from './hud';
 import type { HudState } from './hud-state';
 import { buttonsOf } from './labels';
+import { freshState } from '../run/rift-run';
 import { RiftPauseComponent } from './pause-dialog';
 import { RiftInput } from './rift-input';
 
@@ -251,6 +252,66 @@ describe('RiftPauseComponent', () => {
     fixture.componentRef.setInput('mode', 'touch');
     await fixture.whenStable();
     expect(el.querySelector('kbd, p')).toBeNull();
+    fixture.destroy();
+  });
+
+  it('tells what becomes of the run, and asks before it ends', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), OptionsMenu] });
+    const fixture = TestBed.createComponent(RiftPauseComponent);
+    const heard: string[] = [];
+    fixture.componentInstance.goOn.subscribe(() => heard.push('on'));
+    fixture.componentInstance.quit.subscribe(() => heard.push('quit'));
+    const run = freshState();
+    const inputs = { buttons: buttonsOf(demoHero(25)), mode: 'touch', run, saved: true };
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    await fixture.whenStable();
+    const fate = () => el.querySelector('.fate')!.textContent.replace(/\s+/g, ' ').trim();
+    expect(fate()).toBe('If you leave, your run is still there. This room then begins anew.');
+    fixture.componentRef.setInput('run', { ...run, phase: 'offer', shards: 12 });
+    await fixture.whenStable();
+    expect(fate()).toBe('If you leave, your run is still there.');
+
+    const ask = () => el.querySelector<HTMLElement>('[data-ask]')!;
+    ask().click();
+    await fixture.whenStable();
+    expect(el.querySelector('h2')!.textContent).toBe('End this run?');
+    expect(fate()).toBe('You cannot go on with it after that. You keep its 12 Rift shards.');
+    expect(document.activeElement!.textContent.trim()).toBe('Keep playing');
+    // Escape takes the question back, not the menu.
+    const escape = () => new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    document.activeElement!.dispatchEvent(escape());
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(ask());
+    expect(heard).toEqual([]);
+    ask().click();
+    await fixture.whenStable();
+    [...el.querySelectorAll('button')].at(-1)!.click();
+    expect(heard).toEqual(['quit']);
+
+    fixture.componentRef.setInput('saved', false);
+    await fixture.whenStable();
+    expect(fate()).toBe('You cannot go on with it after that.');
+    document.activeElement!.dispatchEvent(escape());
+    await fixture.whenStable();
+    expect(fate()).toContain('you may lose it');
+    fixture.destroy();
+  });
+
+  it('has a way out of the tutorial, and nothing to end', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), OptionsMenu] });
+    const fixture = TestBed.createComponent(RiftPauseComponent);
+    let count = 0;
+    fixture.componentInstance.quit.subscribe(() => count++);
+    const inputs = { buttons: buttonsOf(demoHero(25)), mode: 'pad', lesson: true };
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const names = [...el.querySelectorAll('button, a')].map((one) => one.textContent.trim());
+    expect(names).toEqual(['Continue', 'Options', 'Help', 'Skip the tutorial', 'Leave']);
+    el.querySelectorAll('button')[3]!.click();
+    expect(count).toBe(1);
     fixture.destroy();
   });
 

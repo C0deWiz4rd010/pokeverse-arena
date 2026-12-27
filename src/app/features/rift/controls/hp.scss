@@ -8,7 +8,8 @@
   align-items: center;
   /* Very large text would push the number out of its box on a small phone. */
   gap: min(var(--space-2), 2.5vw);
-  min-height: 2rem;
+  /* Never higher than the pause button beside it: right below begin the words of the tutorial. */
+  min-height: min(2rem, max(44px, 16vmin));
   padding: 0 min(var(--space-3), 4vw);
   border: 1px solid var(--glass-border);
   border-radius: 999px;

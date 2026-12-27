@@ -6,6 +6,7 @@
 import { pageByPath } from '../../core/pages/app-pages';
 import type { IconName } from '../../core/ui/icon/icons.data';
 import {
+  RIFT_KEYS,
   RPG_SAVE_KEYS,
   DAYBOOK_KEYS,
   HATCHERY_KEYS,
@@ -21,11 +22,14 @@ import {
   odysseyResume,
   pokerDaily,
   pokerResume,
+  riftRecord,
+  riftResume,
   safariDaily,
   safariResume,
   spireDaily,
   spireResume,
   tournamentResume,
+  type Line,
   type ReadContext,
   type Resume,
   type TodayStatus,
@@ -47,6 +51,8 @@ interface ModeEntry {
     read(ctx: ReadContext): TodayStatus;
   };
   resume?(ctx: ReadContext): readonly Resume[];
+  /** What was reached so far, for a mode without a "Today" card that could say it. */
+  record?(ctx: ReadContext): Line | null;
 }
 
 export interface ModeCard extends ModeEntry {
@@ -134,6 +140,14 @@ const ENTRIES: readonly ModeEntry[] = [
     keys: HATCHERY_KEYS,
     today: { title: 'Daily Hatchery', read: hatcheryDaily },
     resume: hatcheryResume,
+  },
+  {
+    path: '/rift',
+    text: 'Fight in real time: 15 rooms and three bosses.',
+    accent: 'var(--type-ghost)',
+    keys: RIFT_KEYS,
+    resume: riftResume,
+    record: riftRecord,
   },
   {
     path: '/showdown',

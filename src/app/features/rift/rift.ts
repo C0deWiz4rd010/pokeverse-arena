@@ -24,8 +24,10 @@ import { OverlayService } from '../../core/ui/modal/overlay.service';
 import { StateComponent } from '../../core/ui/state/state';
 import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
 import { UpdateService } from '../../core/update/update.service';
-import { ROOMS, ROOMS_PER_ZONE } from '../../game/rift/map';
-import { zoneOf } from '../../game/rift/rooms';
+import { kitOf } from '../../game/rift/kit';
+import { ROOMS } from '../../game/rift/map';
+import { roomReached } from '../../game/rift/bank';
+import { FREE_HEROES } from '../../game/rift/meta';
 import { H, type World } from '../../game/rift/world';
 import { RiftBossBarComponent } from './boss-bar';
 import { RiftBossCallComponent } from './boss-call';
@@ -36,6 +38,7 @@ import { RiftCardsComponent } from './cards/run-cards';
 import { RiftControlsComponent } from './controls/controls';
 import { RiftHudComponent } from './controls/hud';
 import { HudFeed } from './controls/hud-state';
+import { DeviceWatch } from './controls/device';
 import { buttonsOf } from './controls/labels';
 import { PadRouter } from './controls/pad-router';
 import { Pause } from './controls/pause';
@@ -44,9 +47,10 @@ import { RiftInput } from './controls/rift-input';
 import { WordFeed } from './controls/words';
 import type { Course } from './course';
 import { coverPage } from './cover-page';
-import { LOAD_CARDS } from './offer/load-cards';
+import { RiftEndComponent } from './end/end';
+import { LOAD_CARDS, type CardsPart } from './offer/load-cards';
 import { RiftOfferDemoComponent } from './offer/offer-demo';
-import { openCourse, type RiftAddress } from './open-course';
+import { isDemo, openDemo, openTutorial, type RiftAddress } from './open-course';
 import { OptionsMenu } from './options/options-menu';
 import { RiftOptionsService } from './options/options.service';
 import { PageFocus } from './page-focus';
@@ -54,18 +58,27 @@ import { RIFT_VIEWS, type Look, type RiftView } from './render/rift-view';
 import { RiftBuzz } from './rift-buzz';
 import { RiftLoop } from './rift-loop';
 import { RiftSound } from './rift-sound';
-import { BOSS_HINTS, ZONE_NAMES } from './run/names';
+import { RiftService, type StartTrouble } from './rift.service';
+import { BOSS_HINTS, placeText } from './run/names';
 import { RiftProgressComponent } from './run/progress';
+import { FIRST_HERO, RiftRun, freshState } from './run/rift-run';
+import { RunCourse } from './run/run-course';
 import { Stage } from './stage';
 import { RiftStartComponent } from './start/start';
-
-/** `start` comes before the first room; `offer` are the cards without a run around them. */
-type Phase = 'loading' | 'start' | 'running' | 'cards' | 'offer' | 'unsupported' | 'failed';
+import { RiftCoachComponent } from './tutorial/coach';
+import { RiftLessonCardsComponent } from './tutorial/lesson-cards';
 
 /**
- * The full-screen page of Rift Hunter; no menu leads here yet. It connects clock, picture, input,
+ * `start` comes before the first room, `result` when a run is over; `offer` are the cards without a
+ * run around them.
+ */
+type Phase = 'loading' | 'start' | 'running' | CardsPart | 'unsupported' | 'failed';
+
+/**
+ * The full-screen page of Rift Hunter. It connects clock, picture, input,
  * pause and run and knows none of their insides: a room is played until its course says that it is
- * over, then come the cards, and they say when the next room is due.
+ * over, then come the cards, and they say when the next room is due. `rift.service.ts` saves the run
+ * and what stays of it.
  */
 @Component({
   selector: 'pv-rift',
@@ -75,9 +88,12 @@ type Phase = 'loading' | 'start' | 'running' | 'cards' | 'offer' | 'unsupported'
     RiftBossBarComponent,
     RiftBossCallComponent,
     RiftCardsComponent,
+    RiftCoachComponent,
     RiftControlsComponent,
+    RiftEndComponent,
     RiftHudComponent,
     RiftLayerComponent,
+    RiftLessonCardsComponent,
     RiftOfferDemoComponent,
     RiftPauseComponent,
     RiftProgressComponent,
@@ -86,14 +102,14 @@ type Phase = 'loading' | 'start' | 'running' | 'cards' | 'offer' | 'unsupported'
     StateComponent,
     TranslatePipe,
   ],
-  providers: [CardMenu, OptionsMenu],
+  providers: [CardMenu, OptionsMenu, RiftService],
   templateUrl: './rift.html',
   styleUrl: './rift.scss',
 })
 export class RiftComponent implements OnDestroy {
-  /** `?seed=`: the same run again, instead of a new one. */
+  /** `?seed=`: this very run, to try it out; it is never saved and counts for nothing. */
   readonly seed = input<string>();
-  /** `?hero=25`: which of the 18 Pokémon you are, by dex number. */
+  /** `?hero=25`: who is chosen, by dex number; with a seed any of the 18, else only a free one. */
   readonly hero = input<string>();
   /** These four ask for a demo instead of a run, see `demo-course.ts`. */
   readonly probe = input<string>();
@@ -118,7 +134,7 @@ export class RiftComponent implements OnDestroy {
   protected readonly pictureLost = signal(false);
   /** The cards failed more than once in a run, and nothing but a reload may bring them. */
   protected readonly stuck = signal(false);
-  private readonly options = inject(RiftOptionsService);
+  protected readonly options = inject(RiftOptionsService);
   protected readonly optionsMenu = inject(OptionsMenu);
   /** Everything on the other side of the screen. */
   protected readonly swap = computed(() => this.options.all().swap);
@@ -127,8 +143,16 @@ export class RiftComponent implements OnDestroy {
     (): Look => ({ calm: this.calm(), strong: this.options.all().outlines, swap: this.swap() }),
   );
 
-  /** What is played, once it is known. */
-  private readonly course = signal<Course | null>(null);
+  protected readonly rift = inject(RiftService);
+  /** A run is being started or gone on with. */
+  protected readonly busy = signal(false);
+  /** Why you are on the start page again. */
+  protected readonly trouble = signal<StartTrouble | null>(null);
+  /** Whether a reload would bring back all of the run. */
+  protected readonly saved = computed(() => !this.rift.isTrial() && !this.rift.isBehind());
+
+  /** What is played, once it is known; none on the start page. */
+  protected readonly course = signal<Course | null>(null);
   protected readonly run = computed(() => this.course()?.run ?? null);
   protected readonly buttons = computed(() => {
     const course = this.course();
@@ -137,18 +161,26 @@ export class RiftComponent implements OnDestroy {
   /** Said when a room begins, for whoever cannot see it. */
   protected readonly place = computed(() => {
     const room = this.run()?.state().room;
-    if (room === undefined) return null;
-    const zone = tr(ZONE_NAMES[zoneOf(room)]);
-    return tr('{0}, room {1} of {2}', [zone, (room % ROOMS_PER_ZONE) + 1, ROOMS_PER_ZONE]);
+    return room === undefined ? null : placeText(room);
   });
 
-  /** Said between two rooms and at the end: how far you are, which the heading there does not say. */
+  /** For the pause menu: a run that is over can be neither left nor ended any more. */
+  protected readonly openRun = computed(() => {
+    const state = this.run()?.state();
+    return state && state.phase !== 'end' ? state : null;
+  });
+
+  /**
+   * Said between two rooms and at the end: how far you are, which the heading there does not say. At the
+   * end the same as on the page, because the run does not tell whether its last room was done.
+   */
   protected readonly result = computed(() => {
-    const state = this.phase() === 'cards' ? this.run()?.state() : null;
+    const isBetween = this.phase() === 'cards' || this.phase() === 'result';
+    const state = isBetween ? this.run()?.state() : null;
     if (state?.phase === 'offer') return tr('{0} of {1} rooms done', [state.room + 1, ROOMS]);
     if (state?.phase !== 'end') return null;
-    const done = state.room + (state.won ? 1 : 0);
-    return tr('{0} of {1} rooms done, {2} foes defeated.', [done, ROOMS, state.kills]);
+    const reached = [roomReached(state), ROOMS, state.kills];
+    return tr('Room {0} of {1} reached, {2} foes defeated.', reached);
   });
 
   protected readonly pause = new Pause({
@@ -185,11 +217,28 @@ export class RiftComponent implements OnDestroy {
     }),
   );
 
+  protected readonly isTrialAddress = computed(() => !!this.seed() && !isDemo(this.address()));
+  /** Whom the address names, else the last one, else a good one to begin with. */
+  protected readonly startHero = computed(() => {
+    const [named, last] = [Number(this.hero()), this.rift.meta().last];
+    if (this.isTrialAddress() && kitOf(named)) return named;
+    return [named, last].find((one) => one !== null && FREE_HEROES.includes(one)) ?? FIRST_HERO;
+  });
+
   private readonly hub = inject(INPUT_HUB);
   private readonly stopKeys = this.hub.push(this.input);
-  private readonly pad = new GamepadPoller(
-    new PadRouter(this.hub, { menu: () => this.openMenu(), goOn: () => this.goOn() }).frame,
+  private readonly device = new DeviceWatch(
+    () => this.phase() !== 'running',
+    (mode) => this.input.mode.set(mode),
   );
+  private readonly router = new PadRouter(this.hub, {
+    menu: () => this.openMenu(),
+    goOn: () => this.goOn(),
+  });
+  private readonly pad = new GamepadPoller((state) => {
+    this.device.pad(state);
+    this.router.frame(state);
+  });
 
   private readonly stage = new Stage(
     inject(RIFT_VIEWS),
@@ -205,10 +254,10 @@ export class RiftComponent implements OnDestroy {
   private world: World | null = null;
   /** What the page waits for; anything else that opens or closes it ends the wait. */
   private waiting: object | null = null;
-  /** You have pressed "Start"; a run that follows in the same place needs no second press. */
-  private started = false;
   /** You come from another room, from cards or a lost picture: eyes and thumbs need a moment. */
   private counts = false;
+  /** The tutorial is asked for instead of a run. */
+  private learning = false;
   private uncover: (() => void) | null = null;
   private readonly loop = new RiftLoop({
     input: () => this.input.read(this.world!.h[H.alive]! > 0),
@@ -222,7 +271,7 @@ export class RiftComponent implements OnDestroy {
       this.buzz.ticked(w);
     },
     draw: (w, alpha) => {
-      if (this.course()!.over) this.leaveRoom(w);
+      if (this.course()!.over) this.leaveRoom();
       else this.stage.now?.draw(w, alpha);
     },
   });
@@ -239,11 +288,17 @@ export class RiftComponent implements OnDestroy {
       this.offer();
       if (this.uncover) untracked(() => this.restart());
     });
+    // Another tab is further with this run, or has begun another one.
+    effect(() => {
+      const isNews = this.rift.notice()?.kind === 'synced' && this.rift.notice()?.n;
+      if (isNews) untracked(() => this.onSynced());
+    });
     // Options that change while a room stands still or runs.
     effect(() => this.stage.setLook(this.look()));
     effect(() => (this.loop.tempo = this.options.help().tempo));
     effect(() => this.input.autoAttack.set(this.course()?.autoAttack ?? this.options.all().auto));
     this.optionsMenu.mode = this.input.mode;
+    this.optionsMenu.tutorial = () => (this.phase() === 'start' ? () => this.learn() : null);
     // By hand: `NgComponentOutlet` would come into the first bundle of the app.
     effect(() => {
       const page = this.optionsMenu.page();
@@ -267,54 +322,110 @@ export class RiftComponent implements OnDestroy {
     this.waiting = null;
     this.stopKeys();
     this.pad.stop();
+    this.device.destroy();
     this.pause.destroy();
     this.loop.destroy();
     this.stage.destroy();
     delete window.riftStats;
+    // Whoever leaves the result has read it. A reload comes back to it.
+    if (this.phase() === 'result' && !this.rift.isTrial()) void this.rift.putAway();
   }
 
   /* ---------------------------------------------------- opening what is next */
 
-  /** Shows what is due now: the cards, or the room with its picture. */
+  /** Shows what is due now: the start page, the cards, the room with its picture, or the result. */
   private async enter(again = false): Promise<void> {
     const waiting = (this.waiting = {});
     const isHere = () => this.waiting === waiting;
     this.phase.set('loading');
     this.stuck.set(false);
     if (!this.stage.now) this.pictureLost.set(false);
-    const cards = this.offer() ? 'offer' : this.course()?.resting ? 'cards' : null;
+    const part = this.partDue();
     try {
-      if (cards) {
-        await this.loadCards(cards === 'offer');
-        if (isHere()) this.phase.set(cards);
+      if (part) {
+        // Its picture may have gone for good just after it was done. The next room is another one.
+        this.loop.stop();
+        this.world = null;
+        // Behind a boss lies another zone; its picture comes while you read the cards.
+        if (part === 'cards') this.prepare(this.course()!);
+        await this.loadCards(part);
+        if (isHere()) this.phase.set(part);
         return;
       }
       if (!this.stage.now && !this.stage.supported()) return this.giveUp('unsupported');
-      const course = this.course() ?? (await openCourse(this.address(), this.options.help));
-      if (!isHere()) return;
-      this.course.set(course);
-      if (course.run && !this.started) {
-        // The picture comes while you read; if it fails, `enter` asks again.
-        this.stage.prepare(course.zone, course.species);
-        this.phase.set('start');
-        return;
+      if (!this.course()) {
+        if (!this.learning && !isDemo(this.address())) return this.showStart();
+        const course = await (this.learning ? this.openLesson() : this.openDemo());
+        if (!isHere()) return;
+        this.course.set(course);
       }
-      const view = await this.stage.open(course.zone, course.species);
+      const course = this.course()!;
+      const [view] = await Promise.all([
+        this.stage.open(course.zone, course.species),
+        this.loadBoss(course),
+      ]);
       if (view && isHere()) this.begin(view, course);
     } catch {
-      if (isHere()) this.onFailure(cards !== null, again);
+      const isLesson = this.learning && !this.course();
+      if (isHere()) this.onFailure(part !== null || isLesson, again);
     }
+  }
+
+  /** The pages that have a chunk of their own; null = a room, or the start before it. */
+  private partDue(): CardsPart | null {
+    if (this.offer()) return 'offer';
+    if (this.learning) return this.course()?.resting ? 'lesson' : null;
+    // Nobody has read the result yet, for example because the page was loaded anew.
+    const isOwn = !isDemo(this.address()) && !this.isTrialAddress();
+    if (!this.course() && isOwn && this.rift.over()) this.takeRun();
+    if (this.run()?.state().phase === 'end') return 'result';
+    return this.course()?.resting ? 'cards' : null;
+  }
+
+  private openDemo(): Promise<Course> {
+    return openDemo(this.address(), this.options.help);
+  }
+
+  /** With the words over its room and the pages after it, so that nobody gets stuck there offline. */
+  private async openLesson(): Promise<Course> {
+    const [course] = await Promise.all([openTutorial(), this.loadCards('lesson')]);
+    return course;
+  }
+
+  /** From the second room on, so that a boss never waits for its bar; it could be fought without. */
+  private async loadBoss({ run }: Course): Promise<void> {
+    if (run?.state().room !== 0) await this.loadCards('boss').catch(() => undefined);
+  }
+
+  private showStart(): void {
+    const open = this.isTrialAddress() ? null : this.rift.open();
+    const run = open
+      ? new RiftRun(open.seed, open.state)
+      : new RiftRun('', freshState(this.startHero()));
+    // It comes while you read. For another Pokémon it only has to load that one.
+    this.prepare(new RunCourse(run));
+    this.phase.set('start');
+  }
+
+  /** The picture ahead of time; if it fails, `enter` asks again. */
+  private prepare({ zone, species }: Course): void {
+    this.stage.prepare(zone, species);
+  }
+
+  /** What is played from now on is the run that the service has. */
+  private takeRun(): void {
+    this.course.set(new RunCourse(this.rift.play()!, this.options.help));
   }
 
   /**
    * `again`: it has failed before. If cards fail once more although there is a connection, a new
-   * version of the app has replaced their chunk, and only a reload brings the new one. It would end a
-   * run, which lives in memory only (until D-7), so there the player decides.
+   * version of the app has replaced their chunk, and only a reload brings the new one. A saved run
+   * waits on the start page then; for one that would be lost the player decides.
    */
   private onFailure(cards: boolean, again: boolean): void {
     if (!cards) return this.fail();
     const replaced = again && navigator.onLine;
-    if (replaced && !this.run()) return this.loadAnew();
+    if (replaced && (!this.run() || this.saved())) return this.loadAnew();
     this.stuck.set(replaced);
     this.giveUp('failed');
   }
@@ -327,20 +438,34 @@ export class RiftComponent implements OnDestroy {
   private restart(): void {
     // These cards follow their word by themselves, and have taken the focus already.
     if (this.phase() === 'offer' && this.offer()) return;
+    this.stage.close();
+    this.toStart();
+  }
+
+  /** `trouble`: why nobody asked for it. */
+  private toStart(trouble: StartTrouble | null = null): void {
     this.focus.keep();
     this.loop.stop();
-    this.stage.close();
     this.pause.clear();
     this.input.reset();
-    this.started = false;
     this.forget();
+    this.rift.leaveTrial();
+    this.trouble.set(trouble);
     void this.enter();
+  }
+
+  private onSynced(): void {
+    const run = this.run();
+    // Your own result can still be read, and the start page has changed by itself.
+    if (!run || this.rift.isTrial() || run.state().phase === 'end') return;
+    this.toStart('elsewhere');
   }
 
   private forget(): void {
     this.world = this.loop.meter = null;
     this.counts = false;
     this.course.set(null);
+    this.learning = false;
     this.cardMenu.set(false);
     this.optionsMenu.close();
     delete window.riftStats;
@@ -352,19 +477,85 @@ export class RiftComponent implements OnDestroy {
     void this.enter(true);
   }
 
-  protected start(): void {
+  /* -------------------------------------------------------- runs begin and end */
+
+  protected start(species: number): void {
+    if (this.isTrialAddress()) this.tryOut(species);
+    else void this.launch(() => this.rift.start(species));
+  }
+
+  /** Without saving it. */
+  protected tryOut(species: number): void {
+    this.rift.startTrial(species, this.seed() || undefined);
+    this.setOut();
+  }
+
+  protected resume(): void {
+    void this.launch(async () => ((await this.rift.resume()) ? null : 'elsewhere'));
+  }
+
+  protected learn(): void {
     this.focus.keep();
-    this.optionsMenu.close();
-    this.started = true;
-    this.counts = true;
+    this.forget();
+    this.trouble.set(null);
+    this.learning = true;
     void this.enter();
   }
 
-  /** Another run in the same picture. */
+  /** Finished or skipped: it is not offered again, but the help still has it. */
+  protected endLesson(): void {
+    this.options.set({ taught: true });
+    this.toStart();
+  }
+
+  /** The same Pokémon again. If another tab has begun a run by now, you are asked about that first. */
   protected playAgain(): void {
+    const { species } = this.run()!.state();
+    if (this.rift.isTrial()) this.tryOut(species);
+    else if (this.rift.open()) this.toStart('elsewhere');
+    else this.start(species);
+  }
+
+  protected another(): void {
+    if (!this.rift.isTrial()) void this.rift.putAway();
+    this.toStart();
+  }
+
+  /** You end the run yourself; what it has brought stays yours. */
+  protected quit(): void {
+    const h = this.world?.h;
+    const soFar = h ? { ticks: h[H.tick]!, kills: h[H.kills]! } : {};
+    if (!this.run()?.act({ t: 'quit', ...soFar })) return this.toStart('elsewhere');
+    this.focus.keep();
+    this.loop.stop();
+    this.pause.clear();
+    this.input.reset();
+    this.world = null;
+    this.cardMenu.set(false);
+    this.optionsMenu.close();
+    void this.enter();
+  }
+
+  /** `begin` says why there is no run after all. */
+  private async launch(begin: () => Promise<StartTrouble | null>): Promise<void> {
+    if (this.busy()) return;
+    const waiting = (this.waiting = {});
+    this.busy.set(true);
+    const trouble = await begin();
+    this.busy.set(false);
+    // The address has changed, or the page is gone.
+    if (this.waiting !== waiting) return;
+    if (trouble) this.toStart(trouble);
+    else this.setOut();
+  }
+
+  /** Into the run that the service has now, in the same picture. */
+  private setOut(): void {
     this.focus.keep();
     this.forget();
+    this.trouble.set(null);
     this.counts = true;
+    this.takeRun();
     void this.enter();
   }
 
@@ -391,21 +582,23 @@ export class RiftComponent implements OnDestroy {
     else if (this.counts) this.pause.goOn();
     this.counts = false;
     // While you fight, so that nobody waits for the cards. If it fails, `enter` asks again.
-    if (this.run()) this.loadCards(false).catch(() => undefined);
+    const run = this.run();
+    if (run) this.loadCards('cards').catch(() => undefined);
+    // Whoever is past the first room will want it sooner or later.
+    if (run && run.state().room > 0) this.loadCards('result').catch(() => undefined);
   }
 
-  private leaveRoom(world: World): void {
+  private leaveRoom(): void {
     const course = this.course()!;
-    course.leave(world);
     this.world = null;
     this.counts = true;
+    // Another tab has moved on, so this room does not count any more.
+    if (course.run?.state().phase === 'room') return this.toStart('elsewhere');
     if (!course.resting) return this.begin(this.stage.now!, course);
     this.focus.keep();
     this.loop.stop();
     this.input.reset();
     void this.enter();
-    // Behind a boss lies another zone; its picture comes while you read the cards.
-    if (this.run()!.state().phase !== 'end') this.stage.prepare(course.zone, course.species);
   }
 
   /** The cards have nothing more to ask. */
@@ -458,7 +651,8 @@ export class RiftComponent implements OnDestroy {
 
   /** Before the first room and while you choose cards nobody misses it: the next room opens a new one. */
   private onGone(): void {
-    if (this.phase() === 'start' || this.phase() === 'cards') this.stage.close();
+    const isIdle = ['start', 'cards', 'result', 'lesson'].includes(this.phase());
+    if (isIdle) this.stage.close();
     else this.fail();
   }
 

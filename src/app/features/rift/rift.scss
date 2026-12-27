@@ -100,7 +100,8 @@
   border-radius: var(--radius-sm);
   background: var(--glass-solid);
   color: var(--text);
-  font-size: var(--fs-sm);
+  /* Stick and buttons do not grow with the text, so neither does the place between them. */
+  font-size: min(var(--fs-sm), 4.6vmin);
   font-weight: 700;
   line-height: 1.25;
   pointer-events: none;
@@ -111,17 +112,17 @@
   }
 
   @media (orientation: landscape) and (max-height: 480px) {
-    right: calc(11rem + var(--safe-right));
+    right: calc(176px + var(--safe-right));
     bottom: calc(var(--space-2) + var(--safe-bottom));
-    left: calc(8.5rem + var(--safe-left));
+    left: calc(136px + var(--safe-left));
     width: fit-content;
     max-width: none;
     margin-inline: auto;
     text-align: center;
 
     &.swap {
-      right: calc(8.5rem + var(--safe-right));
-      left: calc(11rem + var(--safe-left));
+      right: calc(136px + var(--safe-right));
+      left: calc(176px + var(--safe-left));
     }
   }
 }

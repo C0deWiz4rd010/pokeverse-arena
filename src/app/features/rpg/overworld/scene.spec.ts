@@ -3,7 +3,8 @@ import { THEMES, buildingFor, themeFor } from '../../../game/rpg/regions';
 import { TILE_PX } from './atlas';
 import { findBuildings } from './buildings';
 import { gardenPlants } from './garden-plants';
-import { buildScene, treeSpots } from './scene';
+import { buildScene } from './map-scene';
+import { treeSpots } from './scene';
 import { GROW_MS } from '../../../game/rpg/garden';
 import { depthsMap } from '../../../game/rpg/depths/layout';
 

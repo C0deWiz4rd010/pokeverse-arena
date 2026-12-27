@@ -2,7 +2,7 @@
  * Dresses a Rift Hunter room as an Adventure map, so that the Adventure's scene builder can draw
  * it. Only the look is decided here; where you can walk is `RoomSpec.solid` alone.
  */
-import { DEPTHS, THEMES, type OutdoorTheme, type Theme } from '../../game/rpg/regions';
+import { DEPTHS, THEMES, type CaveTheme, type OutdoorTheme } from '../../game/rpg/regions';
 import type { MapDef, TileKind } from '../../game/rpg/rpg-types';
 import type { RoomSpec } from '../../game/rift/types';
 
@@ -13,8 +13,8 @@ type Zone = RoomSpec['zone'];
  * look flat. The Adventure strews round boulders there, which look like the pillars of a room, and
  * orange lumps, which look like the shots of the foes; here only cracks and small stones are left.
  */
-const THEME: Readonly<Record<Zone, Theme>> = {
-  0: THEMES['route-1']!,
+const THEME: Readonly<Record<Zone, OutdoorTheme | CaveTheme>> = {
+  0: THEMES['route-1'] as OutdoorTheme,
   1: {
     ...DEPTHS,
     rubble: [
@@ -33,7 +33,7 @@ const THEME: Readonly<Record<Zone, Theme>> = {
 };
 
 /** The look of a zone: Blossom Meadow, Crystal Cave, Starfall Crater. */
-export function zoneTheme(zone: Zone): Theme {
+export function zoneTheme(zone: Zone): OutdoorTheme | CaveTheme {
   return THEME[zone];
 }
 

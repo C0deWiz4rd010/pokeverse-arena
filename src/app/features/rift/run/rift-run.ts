@@ -1,17 +1,22 @@
 /**
- * One run in memory: seed, map and state as signals, and one way to change them. The rules are in
- * `game/rift/run.ts`; whoever wants to know whether something is possible asks them too.
+ * One run as the pages see it: seed, map and state as signals, and one way to change them. The rules
+ * are in `game/rift/run.ts`; whoever wants to know whether something is possible asks them too. Who
+ * saves it, if anybody, is up to {@link Apply}; `rift.service.ts` does.
  */
 import { computed, signal, untracked, type Signal, type WritableSignal } from '@angular/core';
 import { NO_HELP } from '../../../game/rift/help';
 import { kitOf } from '../../../game/rift/kit';
 import { buildMap, kindOf } from '../../../game/rift/map';
+import { FREE_HEROES } from '../../../game/rift/meta';
 import { riddleOf } from '../../../game/rift/riddle';
 import { newRun, offersOf, reduceRun } from '../../../game/rift/run';
 import type { RiftAction, RiftMap, RiftState } from '../../../game/rift/types';
 
-/** Until the start page lets you choose (D-7). */
-const FIRST_HERO = 25;
+/** Beginners do best with Pikachu, see `start/heroes.ts`. */
+export const FIRST_HERO = FREE_HEROES[0]!;
+
+/** Does an action. Null = it could not be done to this state, for example because it is old. */
+export type Apply = (state: RiftState, action: RiftAction) => RiftState | null;
 
 /** Free runs get a seed nobody can guess; the rules never make one themselves. */
 export function randomSeed(): string {
@@ -20,20 +25,22 @@ export function randomSeed(): string {
 }
 
 /**
- * A new run without comforts or risk; Pikachu plays for a species without a kit. Help comes in with
- * the first room, see `RunCourse`.
+ * How a run without comforts or risk begins; Pikachu plays for a species without a kit. Help comes in
+ * with the first room, see `RunCourse`.
  */
+export function freshState(species = FIRST_HERO): RiftState {
+  return newRun({
+    species: kitOf(species) ? species : FIRST_HERO,
+    risk: 0,
+    assist: NO_HELP,
+    perks: { hp: 0, rerolls: 0, sparks: 0, items: [] },
+    daily: false,
+  });
+}
+
+/** A new run that nobody saves. */
 export function startRun(seed = randomSeed(), species = FIRST_HERO): RiftRun {
-  return new RiftRun(
-    seed,
-    newRun({
-      species: kitOf(species) ? species : FIRST_HERO,
-      risk: 0,
-      assist: NO_HELP,
-      perks: { hp: 0, rerolls: 0, sparks: 0, items: [] },
-      daily: false,
-    }),
-  );
+  return new RiftRun(seed, freshState(species));
 }
 
 export class RiftRun {
@@ -44,6 +51,7 @@ export class RiftRun {
   constructor(
     readonly seed: string,
     start: RiftState,
+    private readonly apply: Apply = (state, action) => reduceRun(state, action, seed),
   ) {
     this.map = buildMap(seed);
     this.now = signal(start);
@@ -68,8 +76,10 @@ export class RiftRun {
   /** False when the rules refuse it; then nothing has changed. */
   act(action: RiftAction): boolean {
     const before = this.now();
-    this.now.set(reduceRun(before, action, this.seed));
-    return this.now() !== before;
+    const after = this.apply(before, action);
+    if (!after || after === before) return false;
+    this.now.set(after);
+    return true;
   }
 
   /** Whether the rules would accept it now. */

@@ -95,3 +95,13 @@ p {
   color: var(--text-dim);
   font-size: var(--fs-sm);
 }
+
+/* What becomes of the run is more important than which key does what. */
+.fate {
+  color: var(--text);
+  text-align: center;
+
+  h2 + & {
+    margin: 0 0 var(--space-3);
+  }
+}

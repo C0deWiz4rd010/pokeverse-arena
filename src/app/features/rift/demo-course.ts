@@ -38,8 +38,6 @@ class Probe implements Course {
   ticked(w: World): void {
     this.attacks.tick(w);
   }
-
-  leave(): void {}
 }
 
 export function demoCourse(

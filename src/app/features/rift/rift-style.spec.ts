@@ -51,8 +51,8 @@ describe('the styles of the rift page', () => {
       )![0];
     // On the edge below you, between the stick and the buttons and not beside you.
     expect(low).toContain('bottom: calc(var(--space-2) + var(--safe-bottom));');
-    expect(low).toContain('left: calc(8.5rem + var(--safe-left));');
-    expect(low).toContain('right: calc(11rem + var(--safe-right));');
+    expect(low).toContain('left: calc(136px + var(--safe-left));');
+    expect(low).toContain('right: calc(176px + var(--safe-right));');
   });
 
   /** A rule that is more precise wins over all that come later, also over those for a low screen. */

@@ -204,6 +204,14 @@ describe('asJournal', () => {
     expect(reload(next)).toEqual(next);
   });
 
+  it('takes a finished run of Rift Hunter next to what an older diary holds', () => {
+    const old = { d: DAY, n: 1, w: 1, modes: ['quick'], c: 2, acts: ['poker', 'hatchery'] };
+    const j = asJournal({ since: DAY, days: [old] })!;
+    const next = addToJournal(j, { kind: 'activity', what: 'rift' }, DAY);
+    expect(dayStat(next, DAY)).toMatchObject({ n: 1, c: 2, acts: ['poker', 'hatchery', 'rift'] });
+    expect(reload(next)).toEqual(next);
+  });
+
   it('reads back catches and activities, without what it does not know', () => {
     const day = { d: DAY, c: 4, acts: ['contest', 'chess', 'contest', 7] };
     const j = asJournal({ days: [day, { d: '2026-12-22', c: -1, acts: 'x' }] })!;

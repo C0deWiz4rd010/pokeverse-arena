@@ -1,4 +1,5 @@
-import { CHAR_WALK_FRAMES, TILE_PX, charFrameRect } from './atlas';
+import { TILE_PX } from './atlas';
+import { CHAR_WALK_FRAMES, charFrameRect } from './char-atlas';
 import { lookFor } from '../../../game/rpg/trainer/cast-looks';
 import type { TrainerLook } from '../../../game/rpg/trainer/look';
 import type { TrainerArt } from '../ui/trainer-art';

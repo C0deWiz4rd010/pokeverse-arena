@@ -588,6 +588,23 @@ The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (1
 - **Measured** (simple bot, risk 0, 504 runs each): 17.5 % wins at damage 100 %, 39.1 % at 70 %, 77.6 % at 40 %, 41.7 % with warnings 160 %. Repeat with `node tools/rift-sim.mjs --runs --damage 40` or `--warn 160`.
 - **Size:** about 117 of 120 kB transferred for the route including the options (3.8 kB, loaded on demand). D-7 has to load the result, the help and the tutorial on demand too.
 
+**Settled in D-7** (public since v3.11.0):
+
+- **Every accepted action is saved at once.** `assist` in the middle of a room keeps how the room was entered, so a reload gives the same room, waves and HP. `parse` cannot see the seed, so the shared course has a second rule `fit(state, seed)` for `fitToSeed`.
+- **The outcome of a fight is saved in the tick in which it falls.** The look back of 1.2 s only delays the page. A reload undoes neither a win nor a defeat.
+- **The slot is emptied when the result is left,** not right after settling, or a reload could not bring the result back. `settled` (16 seeds) prevents counting twice.
+- **An open run is replaced like in the other modes:** save the new one, then bank the old one. A crash exactly between the two loses the shards of the old run; that is the only gap.
+- **`quit` carries `ticks` and `kills`** of the room that is left; they count only in the phase `room`.
+- **`?seed=` runs live in memory only** and never count. A stored seed over 100 characters is no run.
+- **A picture that fails twice reloads the page** when the run is saved. Otherwise the player decides.
+- **First win:** `ModesStore.payMilestone` says what was still due, so a cut payment is completed on a later visit.
+- **Tutorial:** a room of its own that writes only `taught` into `rift:options`. A hit counts only from close by, or attack 1 would finish the step by itself. Its text box has limits from the screen, so very large text grows only as far as your Pokémon stays visible (14 px at 320 × 568).
+- **Diary:** a run that was won or lost counts, one that was ended by the player does not.
+- **Good first choice:** Pikachu. Squirtle, Eevee and Lucario are marked "Needs practice" (0 to 5 % beginner wins in the simulation).
+- **Size:** the 120 kB hold for what the start page, the first room and the options need: 119.4 kB. With every part that loads on demand it is about 149 kB. D-9 and D-10 must load their pages on demand.
+- **`scene.ts` of the Adventure is split:** land and caves stay, houses are in `map-scene.ts`, which the Rift must not import.
+- **Not seen yet:** a real phone, gamepad or screen reader; a last boss really fought to its end in the browser.
+
 ## 11. Accessibility
 
 - **Options:** tempo 70/85/100 %; warnings 100/130/160 %; damage taken 100/70/40 %; auto attack; swap sides; calm view; strong outlines; vibration. Warnings and damage change from the next room, the rest at once.

@@ -1,0 +1,50 @@
+<div class="layer" role="dialog" aria-labelledby="rift-help" pvModal (pvModalClose)="menu.close()">
+  <div class="panel">
+    <h2 id="rift-help" tabindex="-1" data-autofocus>{{ 'Help' | t }}</h2>
+
+    <div class="tutorial">
+      @if (tutorial; as begin) {
+        <p>
+          {{ 'The tutorial shows you everything step by step. It takes about 40 seconds.' | t }}
+        </p>
+        <button type="button" class="btn" pvAnyFinger (click)="begin()">
+          {{ 'Start the tutorial' | t }}
+        </button>
+      } @else {
+        <p>{{ 'You can play the tutorial from the help on the start page.' | t }}</p>
+      }
+    </div>
+
+    @for (topic of topics; track topic.name) {
+      <details [open]="$first">
+        <!-- A tabindex, because the gamepad looks for one. -->
+        <summary tabindex="0">
+          <pv-icon [name]="topic.icon" />
+          <h3>{{ topic.name | t }}</h3>
+        </summary>
+        <ul>
+          @for (line of topic.lines; track line) {
+            <li>{{ line | t }}</li>
+          }
+        </ul>
+        @for (way of topic.controls; track way.name) {
+          <h4>{{ way.name | t }}</h4>
+          <dl>
+            @for (row of way.rows; track row[0]) {
+              <div>
+                <dt>{{ row[0] | t }}</dt>
+                <dd>{{ row[1] | t }}</dd>
+              </div>
+            }
+          </dl>
+        }
+      </details>
+    }
+  </div>
+
+  <div class="bar">
+    <button type="button" class="btn btn-primary" data-pad-back pvAnyFinger (click)="menu.close()">
+      {{ 'Back' | t }}
+    </button>
+  </div>
+</div>

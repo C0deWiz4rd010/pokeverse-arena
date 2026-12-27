@@ -180,9 +180,6 @@ export class DemoRun implements Course {
   get over(): boolean {
     return this.down || this.left <= 0;
   }
-
-  /** Nothing is kept: every room begins with full HP. */
-  leave(): void {}
 }
 
 function populate(w: World, count: number, withBoss: boolean): World {

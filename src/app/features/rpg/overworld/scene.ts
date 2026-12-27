@@ -3,11 +3,10 @@
  * PixiJS and the canvas renderer draw. Pure; walkability is never decided here.
  */
 import { isDepths } from '../../../game/rpg/depths/ids';
-import { buildingFor, themeFor, type CaveTheme, type OutdoorTheme, type Theme, type TreeArt } from '../../../game/rpg/regions';
+import type { CaveTheme, OutdoorTheme, TreeArt } from '../../../game/rpg/regions';
 import type { MapDef, RpgSave, TileKind } from '../../../game/rpg/rpg-types';
 import { TILE_PX, blobCell, blobMask, tileHash } from './atlas';
-import { drawBuilding, findBuildings } from './buildings';
-import { furnishRoom } from './interiors';
+import type { Building } from './buildings';
 import { DRY_BASIN, FLOWERS, FULL_POOL, SOIL_BED, SPARKLES, STAIRWELL, STAR_GLINTS } from './props';
 import { emptyPlan, solid, sprite, type Op, type ScenePlan } from './plan';
 
@@ -43,11 +42,23 @@ export function spentOn(map: MapDef, save: RpgSave | null): ReadonlySet<string> 
   return isDepths(map.id) ? new Set(save?.depths?.run?.used) : NONE_SPENT;
 }
 
-/** `theme` is the look for maps that are not places of the Adventure. */
-export function buildScene(map: MapDef, spent: ReadonlySet<string> = NONE_SPENT, theme: Theme = themeFor(map.id)): ScenePlan {
-  if (theme.kind === 'interior') return furnishRoom(map, theme);
-  if (theme.kind === 'cave') return caveScene(map, theme, spent);
-  return outdoorScene(map, theme);
+/** Finds the houses of a map and draws them; `to` is the place behind the door. */
+export interface Houses {
+  find(map: MapDef): readonly Building[];
+  draw(plan: ScenePlan, house: Building, to: string | undefined, theme: OutdoorTheme): void;
+}
+
+/**
+ * Land under the sky or a cave. Rooms with furniture are only in `map-scene.ts`, and so are the
+ * houses: without them a map must have none.
+ */
+export function buildLandscape(
+  map: MapDef,
+  theme: OutdoorTheme | CaveTheme,
+  spent: ReadonlySet<string> = NONE_SPENT,
+  houses?: Houses,
+): ScenePlan {
+  return theme.kind === 'cave' ? caveScene(map, theme, spent) : outdoorScene(map, theme, houses);
 }
 
 /* ------------------------------------------------------------- outdoors */
@@ -123,14 +134,14 @@ function flower(h: number): { sx: number; sy: number } {
   return { sx, sy };
 }
 
-function outdoorScene(map: MapDef, theme: OutdoorTheme): ScenePlan {
+function outdoorScene(map: MapDef, theme: OutdoorTheme, art?: Houses): ScenePlan {
   const plan = emptyPlan();
   const at = (x: number, y: number): TileKind => kindAt(map, x, y);
   const isPath = (k: TileKind): boolean => k === 'path' || k === 'door';
   const inPatch = (k: TileKind): boolean => (theme.patch.on === 'path' ? isPath(k) : !isPath(k));
   const x0 = -MARGIN_X, x1 = map.width - 1 + MARGIN_X;
   const y0 = -MARGIN_Y, y1 = map.height - 1 + MARGIN_Y;
-  const houses = findBuildings(map);
+  const houses = art?.find(map) ?? [];
   const busy = (x: number, y: number): boolean =>
     map.warps.some((w) => w.x === x && w.y === y) ||
     map.items.some((i) => i.x === x && i.y === y) ||
@@ -260,7 +271,7 @@ function outdoorScene(map: MapDef, theme: OutdoorTheme): ScenePlan {
         continue;
       }
       const to = map.warps.find((w) => w.x === b.doorX && w.y === b.doorY)?.to;
-      drawBuilding(plan, b, buildingFor(to), !!theme.snowRoofs);
+      art?.draw(plan, b, to, theme);
     }
   }
 

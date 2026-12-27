@@ -9,3 +9,156 @@ section > p {
 section > p + p {
   margin-top: var(--space-2);
 }
+
+img {
+  image-rendering: pixelated;
+}
+
+.trouble,
+.lesson {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  max-width: 34rem;
+  margin: 0 auto var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--accent-3);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  text-align: center;
+
+  > pv-icon {
+    color: var(--accent-3);
+    font-size: var(--fs-lg);
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .btn {
+    min-height: var(--tap);
+  }
+}
+
+.lesson > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+section > .paid {
+  margin: 0 auto var(--space-4);
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* ------------------------------------------------------------ the open run */
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-4);
+
+  > div {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  strong {
+    font-size: var(--fs-lg);
+  }
+}
+
+/* ---------------------------------------------------------------- the six */
+
+.heroes {
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+
+  @media (width >= 48rem) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* The picture beside the words: six cards below each other are long enough as it is. */
+.heroes .card {
+  flex-direction: row;
+  align-items: center;
+  /* What has the focus is never under the button at the lower edge. */
+  scroll-margin-bottom: 6rem;
+
+  img {
+    flex: none;
+    width: 64px;
+    height: 64px;
+  }
+
+  /* The check mark says it too, not only the thick rim. */
+  &[aria-pressed='true'] {
+    border-color: var(--accent-3);
+    box-shadow: inset 0 0 0 2px var(--accent-3);
+  }
+
+  strong {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: var(--fs-md);
+  }
+
+  strong pv-icon {
+    color: var(--accent-3);
+  }
+
+  em {
+    color: var(--accent-3);
+    font-size: var(--fs-sm);
+    font-style: normal;
+    font-weight: 700;
+  }
+}
+
+.about {
+  display: grid;
+  flex: 1;
+  gap: 0.15rem;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+
+.types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--text-dim);
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  pv-icon {
+    color: color-mix(in srgb, var(--c) 70%, white);
+  }
+}
+
+.main {
+  .btn {
+    min-width: min(16rem, 100%);
+    box-shadow: var(--shadow);
+  }
+
+  /* Always there where the six do not fit: nobody has to scroll past everybody to begin. */
+  @media (width < 48rem), (height < 48rem) {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    padding: var(--space-2) 0;
+    background: linear-gradient(transparent, var(--bg-deep) 35%);
+  }
+}

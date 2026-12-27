@@ -137,7 +137,12 @@ describe('CommandPaletteComponent', () => {
   it('filters pages by label and by keyword', async () => {
     await open();
     await type('fight');
-    expect(labels()).toEqual(['Battle', 'Battle Diary', 'Fight the Daily Challenge']);
+    expect(labels()).toEqual([
+      'Battle',
+      'Rift Hunter',
+      'Battle Diary',
+      'Fight the Daily Challenge',
+    ]);
 
     await type('arena');
     expect(labels()).toEqual(['Arena']);

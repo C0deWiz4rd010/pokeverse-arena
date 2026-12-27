@@ -1,44 +1,53 @@
 import { Injectable, InjectionToken, inject, signal, type Type } from '@angular/core';
 import type { InputMode } from '../controls/rift-input';
 
-/** Fetches the page of the options, a chunk of its own. A token so that specs can let it fail. */
-export const LOAD_OPTIONS = new InjectionToken<() => Promise<Type<unknown>>>('LOAD_OPTIONS', {
-  providedIn: 'root',
-  factory: () => () => import('./options-page').then((m) => m.RiftOptionsComponent),
-});
+export type MenuPage = 'options' | 'help';
+
+const PAGES: Readonly<Record<MenuPage, () => Promise<Type<unknown>>>> = {
+  options: () => import('./options-page').then((m) => m.RiftOptionsComponent),
+  help: () => import('../help/help-page').then((m) => m.RiftHelpComponent),
+};
+
+/** Fetches a page, each a chunk of its own. A token so that specs can let it fail. */
+export const LOAD_OPTIONS = new InjectionToken<(page: MenuPage) => Promise<Type<unknown>>>(
+  'LOAD_OPTIONS',
+  { providedIn: 'root', factory: () => (page) => PAGES[page]() },
+);
 
 /**
- * Opens the options from wherever somebody may want them. The menu below stays until the page has
+ * Opens the options or the help from wherever somebody may want them. The menu below stays until the page has
  * been fetched: in between nothing would hold the keys and the gamepad back from the game.
  */
 @Injectable()
 export class OptionsMenu {
   private readonly load = inject(LOAD_OPTIONS);
   private readonly shown = signal<Type<unknown> | null>(null);
-  private readonly missed = signal(false);
+  private readonly missed = signal<MenuPage | null>(null);
   /** What is open; null while nothing is. */
   readonly page = this.shown.asReadonly();
-  /** It could not be fetched the last time. */
+  /** What could not be fetched the last time. */
   readonly failed = this.missed.asReadonly();
   /** What you play with; the page of the game sets it. Fingers have another default. */
   mode: () => InputMode = () => 'keys';
+  /** Begins the tutorial; null while a run or something else is on screen that it would close. */
+  tutorial: () => (() => void) | null = () => null;
   /** Whoever closes everything meanwhile does not want it any more. */
   private asked = 0;
 
-  async open(): Promise<void> {
+  async open(what: MenuPage = 'options'): Promise<void> {
     const own = ++this.asked;
-    this.missed.set(false);
+    this.missed.set(null);
     try {
-      const page = await this.load();
+      const page = await this.load(what);
       if (own === this.asked) this.shown.set(page);
     } catch {
-      if (own === this.asked) this.missed.set(true);
+      if (own === this.asked) this.missed.set(what);
     }
   }
 
   close(): void {
     this.asked++;
     this.shown.set(null);
-    this.missed.set(false);
+    this.missed.set(null);
   }
 }

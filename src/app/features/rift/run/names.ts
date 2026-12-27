@@ -1,5 +1,8 @@
 /** What zones and rooms are called and how they look. English keys, for the `t` pipe. */
+import { tr, type I18nText } from '../../../core/i18n/i18n-params';
 import type { IconName } from '../../../core/ui/icon/icons.data';
+import { ROOMS_PER_ZONE } from '../../../game/rift/map';
+import { zoneOf } from '../../../game/rift/rooms';
 import type { BossId, RoomKind, RoomSpec } from '../../../game/rift/types';
 
 export const ZONE_NAMES: Readonly<Record<RoomSpec['zone'], string>> = {
@@ -7,6 +10,12 @@ export const ZONE_NAMES: Readonly<Record<RoomSpec['zone'], string>> = {
   1: 'Crystal Cave',
   2: 'Starfall Crater',
 };
+
+/** Where a room of the run is: "Crystal Cave, room 2 of 5". */
+export function placeText(room: number): I18nText {
+  const zone = tr(ZONE_NAMES[zoneOf(room)]);
+  return tr('{0}, room {1} of {2}', [zone, (room % ROOMS_PER_ZONE) + 1, ROOMS_PER_ZONE]);
+}
 
 export interface RoomFace {
   readonly icon: IconName;

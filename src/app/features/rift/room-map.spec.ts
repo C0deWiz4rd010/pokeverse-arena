@@ -1,6 +1,6 @@
 import { roomFrom } from '../../../testing/rift-replay';
 import { THEMES } from '../../game/rpg/regions';
-import { buildScene } from '../rpg/overworld/scene';
+import { buildLandscape } from '../rpg/overworld/scene';
 import { roomMap, zoneTheme } from './room-map';
 
 const ROOM = ['#####', '#...#', '#.#.#', '#..@#', '#####'];
@@ -28,7 +28,7 @@ describe('roomMap', () => {
   });
 
   it.each([0, 1, 2] as const)('gives the scene builder all it needs for zone %i', (zone) => {
-    const plan = buildScene(roomMap(roomFrom(ROOM, { zone })), undefined, zoneTheme(zone));
+    const plan = buildLandscape(roomMap(roomFrom(ROOM, { zone })), zoneTheme(zone));
     expect(plan.ground.length).toBeGreaterThan(0);
     expect(plan.over.length + plan.decor.length).toBeGreaterThan(0);
   });

@@ -47,6 +47,13 @@ import {
 } from '../../game/modes/safari/meta';
 import { SAFARI_NAMES } from '../../game/modes/safari/names';
 import { stars } from '../../game/modes/safari/score';
+import {
+  PEEK_ROOMS,
+  RIFT_META_KEY,
+  RIFT_RUN_KEY,
+  peekRift,
+  peekRiftRecord,
+} from '../../game/rift/peek';
 import type { Peek } from './peek';
 
 /** An English source text with its slots; the template translates it. */
@@ -382,6 +389,25 @@ export function hatcheryResume(ctx: ReadContext): Resume[] {
   if (!run) return [];
   const title: Line | undefined = run.day ? { text: 'Daily Hatchery' } : undefined;
   return [{ id: HATCHERY_RUN_KEY, ...(title && { title }), detail: hatcheryLine(run) }];
+}
+
+export const RIFT_KEYS = [RIFT_META_KEY, RIFT_RUN_KEY] as const;
+
+export function riftResume({ peek }: ReadContext): Resume[] {
+  const room = peekRift(peek(RIFT_META_KEY), peek(RIFT_RUN_KEY));
+  if (!room) return [];
+  return [
+    {
+      id: RIFT_RUN_KEY,
+      detail: { text: 'You are in room {0} of {1}', params: [room, PEEK_ROOMS] },
+    },
+  ];
+}
+
+/** Nothing before the first run is over. */
+export function riftRecord({ peek }: ReadContext): Line | null {
+  const { best, wins } = peekRiftRecord(peek(RIFT_META_KEY));
+  return best ? { text: 'Best room {0} · Wins {1}', params: [best, wins] } : null;
 }
 
 export const RPG_SAVE_KEYS = ['rpg:save', 'rpg:save:2', 'rpg:save:3'] as const;

@@ -1,4 +1,5 @@
-import { BLOB, E, N, NE, NW, S, SE, SW, W, blobMask, charFrameRect, tileHash } from './atlas';
+import { BLOB, E, N, NE, NW, S, SE, SW, W, blobMask, tileHash } from './atlas';
+import { charFrameRect } from './char-atlas';
 
 describe('blob autotiling', () => {
   it('counts a corner only when both edges beside it are there', () => {

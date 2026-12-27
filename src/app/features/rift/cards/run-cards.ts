@@ -7,10 +7,10 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { rerollPrice } from '../../../game/rift/run';
 import type { RiftAction } from '../../../game/rift/types';
 import type { InputMode } from '../controls/rift-input';
-import { RiftEndComponent } from '../end/end';
 import { RiftForkComponent } from '../fork/fork';
 import { RiftOfferComponent, type Reroll } from '../offer/offer';
 import { RiftRestComponent } from '../rest/rest';
@@ -22,14 +22,13 @@ import { CardMenu } from './card-menu';
 import { RiftLayerComponent } from './layer';
 
 /**
- * Everything of a run that is no fight: the page that fits the phase, with the line of the run above
+ * Everything between two fights: the page that fits the phase, with the line of the run above
  * it. It passes on what was chosen and says when the next room is due.
  */
 @Component({
   selector: 'pv-rift-cards',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    RiftEndComponent,
     RiftForkComponent,
     RiftLayerComponent,
     RiftOfferComponent,
@@ -37,11 +36,15 @@ import { RiftLayerComponent } from './layer';
     RiftRiddleComponent,
     RiftRunLineComponent,
     RiftShopComponent,
+    TranslatePipe,
   ],
   template: `
     <pv-rift-layer>
-      @if (page() !== 'end') {
-        <pv-rift-line [state]="state()" [mode]="mode()" (menu)="menu.open.set(true)" />
+      <pv-rift-line [state]="state()" [mode]="mode()" (menu)="menu.open.set(true)" />
+      @if (unsaved()) {
+        <p class="cards-news" role="status">
+          {{ 'Your browser cannot save right now. A reload would lose the last steps.' | t }}
+        </p>
       }
       @switch (page()) {
         @case ('fork') {
@@ -78,9 +81,6 @@ import { RiftLayerComponent } from './layer';
             (goOn)="goOn()"
           />
         }
-        @case ('end') {
-          <pv-rift-end [state]="state()" (playAgain)="playAgain.emit()" />
-        }
       }
     </pv-rift-layer>
   `,
@@ -88,9 +88,10 @@ import { RiftLayerComponent } from './layer';
 export class RiftCardsComponent {
   readonly run = input.required<RiftRun>();
   readonly mode = input.required<InputMode>();
+  /** The last step is only here, because the browser refused to save it. */
+  readonly unsaved = input(false);
   /** Nothing is left to choose: into the next room. */
   readonly enter = output<void>();
-  readonly playAgain = output<void>();
 
   protected readonly menu = inject(CardMenu);
   protected readonly state = computed(() => this.run().state());

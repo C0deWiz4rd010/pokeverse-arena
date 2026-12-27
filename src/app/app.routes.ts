@@ -155,9 +155,7 @@ export const routes: Routes = [
     loadComponent: () => import('./features/safari/safari').then((m) => m.SafariComponent),
   },
   {
-    // Not in any menu yet: it becomes public with step D-7 of docs/rift-contract.md.
     path: 'rift',
-    data: { unlisted: true },
     title: 'Rift Hunter · PokéVerse Arena',
     loadComponent: () => import('./features/rift/rift').then((m) => m.RiftComponent),
   },

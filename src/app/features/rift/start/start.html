@@ -1,0 +1,208 @@
+<section aria-labelledby="rift-start">
+  <header class="cards-title">
+    <pv-icon name="swords" />
+    @switch (view()) {
+      @case ('open') {
+        <h2 #heading id="rift-start" tabindex="-1" aria-describedby="rift-where">
+          {{ 'Your open run' | t }}
+        </h2>
+      }
+      @case ('ask') {
+        <h2 #heading id="rift-start" tabindex="-1" aria-describedby="rift-ends">
+          {{ 'Start a new run?' | t }}
+        </h2>
+        <p id="rift-ends">
+          {{ 'Your open run ends as soon as the new one starts.' | t }}
+          @if (open()!.state.shards; as shards) {
+            {{ shards | tn: 'You keep its {0} Rift shard.' : 'You keep its {0} Rift shards.' }}
+          }
+        </p>
+      }
+      @case ('choose') {
+        <h2 #heading id="rift-start" tabindex="-1" aria-describedby="rift-goal rift-honest">
+          {{ 'Rift Hunter' | t }}
+        </h2>
+        <p id="rift-goal">
+          {{ 'Fight your way through {0} rooms. Three bosses are waiting for you.' | t: [rooms] }}
+        </p>
+      }
+    }
+  </header>
+
+  @if (trouble(); as why) {
+    <div class="trouble" role="alert">
+      <pv-icon name="triangle-alert" />
+      @if (why === 'elsewhere') {
+        <p>{{ 'Something has changed in another tab. Here you see how it stands now.' | t }}</p>
+      } @else {
+        <p>
+          {{
+            'Your browser cannot save right now, so no new run can start. You can play without saving. Then nothing of the run is kept.'
+              | t
+          }}
+        </p>
+        <button
+          type="button"
+          class="btn"
+          pvAnyFinger
+          [attr.aria-disabled]="page.ready() ? null : true"
+          (click)="go(anyway)"
+        >
+          {{ 'Play without saving' | t }}
+        </button>
+      }
+    </div>
+  }
+
+  @if (rift.firstWin()?.granted; as coins) {
+    <p class="paid" role="status">
+      {{ 'Your first win' | t }}: {{ coins | tn: '+{0} coin' : '+{0} coins' }}
+    </p>
+  }
+
+  @if (isNew()) {
+    <div class="lesson" role="group" aria-labelledby="rift-new">
+      <p id="rift-new">
+        {{ 'New here? In about 40 seconds you learn to walk, attack and dodge.' | t }}
+      </p>
+      <div>
+        <button
+          type="button"
+          class="btn"
+          pvAnyFinger
+          [attr.aria-disabled]="page.ready() ? null : true"
+          (click)="go(learn)"
+        >
+          {{ 'Start the tutorial' | t }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-ghost"
+          pvAnyFinger
+          [attr.aria-disabled]="page.ready() ? null : true"
+          (click)="decline()"
+        >
+          {{ 'No, thanks' | t }}
+        </button>
+      </div>
+    </div>
+  }
+
+  @switch (view()) {
+    @case ('open') {
+      <div class="where" id="rift-where">
+        <img [src]="picture(open()!.state.species)" alt="" width="96" height="96" />
+        <div>
+          <strong>{{ slugOf(open()!.state.species) | pvSpecies }}</strong>
+          <span>{{ place().text | t: place().params }}</span>
+          <pv-rift-hp [hp]="open()!.state.hp" [maxHp]="maxHp()" />
+          <span>{{ open()!.state.shards | tn: '{0} Rift shard' : '{0} Rift shards' }}</span>
+        </div>
+      </div>
+      @if (open()!.state.phase === 'room') {
+        <p>{{ 'You begin this room anew, with the HP you came in with.' | t }}</p>
+      }
+    }
+    @case ('choose') {
+      <ul class="cards heroes" [attr.aria-label]="'Choose your Pokémon' | t">
+        @for (hero of heroes; track hero.species) {
+          <li [style.--i]="$index">
+            <button
+              type="button"
+              class="card"
+              pvAnyFinger
+              [style.--c]="colorOf(hero.types[0]!)"
+              [attr.aria-pressed]="hero.species === chosen()"
+              [attr.aria-disabled]="page.ready() ? null : true"
+              (click)="choose(hero.species)"
+            >
+              <img [src]="picture(hero.species)" alt="" width="96" height="96" />
+              <span class="about">
+                <strong>
+                  {{ hero.slug | pvSpecies }}
+                  @if (hero.species === chosen()) {
+                    <pv-icon name="check" [strokeWidth]="4" />
+                  }
+                </strong>
+                <span class="types">
+                  @for (type of hero.types; track type) {
+                    <span [style.--c]="colorOf(type)">
+                      <pv-icon [name]="icons[type]" />{{ nameOf(type) | t }}
+                    </span>
+                  }
+                </span>
+                @if (hero.tag; as tag) {
+                  <em>{{ tags[tag] | t }}</em>
+                }
+                <span>{{ hero.text | t }}</span>
+              </span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  }
+
+  <div class="cards-actions" [class.main]="view() === 'choose'">
+    @switch (view()) {
+      @case ('choose') {
+        <button
+          type="button"
+          class="btn btn-primary"
+          pvAnyFinger
+          [attr.aria-disabled]="page.ready() && !busy() ? null : true"
+          (click)="go(begin)"
+        >
+          {{ 'Start the run' | t }}
+        </button>
+      }
+      @default {
+        <button
+          type="button"
+          class="btn btn-primary"
+          pvAnyFinger
+          [attr.aria-disabled]="page.ready() && !busy() ? null : true"
+          (click)="go(resume)"
+        >
+          {{ (view() === 'ask' ? 'Continue the open run' : 'Continue') | t }}
+        </button>
+        <button
+          type="button"
+          class="btn"
+          pvAnyFinger
+          [attr.aria-disabled]="page.ready() ? null : true"
+          (click)="turn(view() === 'ask' ? 'choose' : 'ask')"
+        >
+          {{ 'New run' | t }}
+        </button>
+      }
+    }
+  </div>
+
+  <div class="cards-actions">
+    <pv-rift-options-button [ready]="page.ready()" [may]="may" />
+    <pv-rift-options-button page="help" [ready]="page.ready()" [may]="may" />
+    <!-- No link: a router link would follow a press that does not count yet. -->
+    <button
+      type="button"
+      class="btn btn-ghost"
+      pvAnyFinger
+      [attr.aria-disabled]="page.ready() ? null : true"
+      (click)="leave()"
+    >
+      {{ 'Back to Play' | t }}
+    </button>
+  </div>
+  <p>
+    {{
+      'Is it too fast or too hard? In the options you can slow the game down, see attacks for longer and take less damage.'
+        | t
+    }}
+  </p>
+  <p id="rift-honest">
+    {{
+      'The fights cannot be played with a screen reader. It can read out the cards, the menus and the result.'
+        | t
+    }}
+  </p>
+</section>

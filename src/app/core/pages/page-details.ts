@@ -184,6 +184,14 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
       accent: 'var(--type-bug)',
     },
   },
+  '/rift': {
+    keywords: 'action real time roguelite fight dodge rooms bosses boons shards',
+    home: {
+      title: 'Rift Hunter',
+      text: 'Walk, dodge and attack in real time: 15 rooms, three bosses, new cards after every fight.',
+      accent: 'var(--type-ghost)',
+    },
+  },
   '/profile': {
     keywords: 'trainer stats records',
     home: {

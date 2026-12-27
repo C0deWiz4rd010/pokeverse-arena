@@ -101,7 +101,7 @@ function step(s: RiftState, a: RiftAction, seed: string): RiftState | null {
     case 'assist':
       return help(s, a.assist);
     case 'quit':
-      return end(s);
+      return end(s.phase === 'room' ? counted(s, a) : s);
     case 'cleared':
       return s.phase === 'room' ? cleared(s, a, seed) : null;
     case 'down':
@@ -163,11 +163,15 @@ function whole(value: number, least: number, most: number): number {
   return Number.isNaN(value) ? least : Math.min(most, Math.max(least, Math.trunc(value)));
 }
 
-function counted(s: RiftState, a: { readonly ticks: number; readonly kills: number }): RiftState {
+/** With time and foes of the fight that has just ended, however it ended. */
+function counted(
+  s: RiftState,
+  { ticks = 0, kills = 0 }: { readonly ticks?: number; readonly kills?: number },
+): RiftState {
   return {
     ...s,
-    ticks: Math.min(COUNT_MOST, s.ticks + whole(a.ticks, 0, COUNT_MOST)),
-    kills: Math.min(COUNT_MOST, s.kills + whole(a.kills, 0, COUNT_MOST)),
+    ticks: Math.min(COUNT_MOST, s.ticks + whole(ticks, 0, COUNT_MOST)),
+    kills: Math.min(COUNT_MOST, s.kills + whole(kills, 0, COUNT_MOST)),
   };
 }
 

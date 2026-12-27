@@ -6,6 +6,22 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.11.0',
+    date: '2026-12-27',
+    en: [
+      'New mode: Rift Hunter. Walk, dodge and attack in real time through 15 rooms.',
+      'Take a new card after every fight and beat three bosses.',
+      'Too hard? The options slow it down, warn you longer and soften the hits.',
+      'Your first win brings 100 coins.',
+    ],
+    de: [
+      'Neuer Modus: der Rissjäger. Laufen, ausweichen und angreifen in 15 Räumen.',
+      'Nimm nach jedem Kampf eine neue Karte und besiege drei Bosse.',
+      'Zu schwer? In den Optionen machst du es langsamer und die Treffer schwächer.',
+      'Dein erster Sieg bringt 100 Münzen.',
+    ],
+  },
+  {
     version: '3.10.1',
     date: '2026-12-27',
     en: [

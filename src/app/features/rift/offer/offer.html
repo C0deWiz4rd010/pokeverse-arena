@@ -61,7 +61,7 @@
         [attr.aria-disabled]="ready() ? null : true"
         (click)="leave()"
       >
-        {{ 'Take nothing' | t }}
+        {{ skipText() | t }}
       </button>
     }
   </div>

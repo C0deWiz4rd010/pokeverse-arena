@@ -87,11 +87,6 @@ export const EMOTES = [
 
 export type EmoteKey = (typeof EMOTES)[number][0];
 
-/* ------------------------------------------------------------- sheet lookup */
-
-export const ANIMALS_URL = 'rpg/sheets/animals.png';
-export const EMOTES_URL = 'rpg/sheets/emotes.png';
-
 /** Looks the player can choose from. */
 export const PLAYER_LOOKS = ['boy', 'girl', 'redhead', 'blonde', 'curly', 'princess'] as const satisfies readonly CastKey[];
 

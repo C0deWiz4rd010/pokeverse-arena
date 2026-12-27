@@ -18,6 +18,8 @@ export interface RiftOptions extends Assist {
   readonly outlines: boolean;
   /** The device vibrates when you are hurt. Null: as in the rest of the app. */
   readonly buzz: boolean | null;
+  /** You have played the tutorial or did not want to, so it is not offered any more. */
+  readonly taught: boolean;
 }
 
 export const DEFAULT_OPTIONS: RiftOptions = {
@@ -27,6 +29,7 @@ export const DEFAULT_OPTIONS: RiftOptions = {
   calm: null,
   outlines: false,
   buzz: null,
+  taught: false,
 };
 
 const orNull = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null);
@@ -41,5 +44,6 @@ export function asRiftOptions(value: unknown): RiftOptions | undefined {
     calm: orNull(value['calm']),
     outlines: value['outlines'] === true,
     buzz: orNull(value['buzz']),
+    taught: value['taught'] === true,
   };
 }

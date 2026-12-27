@@ -1,11 +1,11 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { german } from '../../../../testing/german';
 import { maxHpOf } from '../../../game/rift/run';
 import type { RiftState } from '../../../game/rift/types';
 import { RiftRun, startRun } from '../run/rift-run';
-import { CLEARED, walkTo } from '../run/walk.testing';
+import { walkTo } from '../run/walk.testing';
 import { SETTLE_MS } from '../offer/settle';
 import { OptionsMenu } from '../options/options-menu';
 import { CardMenu } from './card-menu';
@@ -285,40 +285,12 @@ describe('the pages between two fights', () => {
     });
   });
 
-  describe('end', () => {
-    const again = vi.fn();
-
-    it('tells what happened when you went down', () => {
-      const lost = startRun('a');
-      lost.act({ t: 'down', ticks: 60 * 75, kills: 9 });
-      show(lost);
-      expect(text('h2')).toBe('The run is over');
-      expect(text('dl')).toBe(
-        'Rooms cleared0 of 15Time in the rooms1:15Foes defeated9Rift shards0',
-      );
-      expect(el.querySelector('pv-rift-line')).toBeNull();
-      fixture.componentInstance.playAgain.subscribe(again);
-      click(all('.cards-actions button')[0]!);
-      expect(again).toHaveBeenCalledOnce();
-    });
-
-    it('celebrates when all rooms are done', () => {
-      show(walkTo(startRun('a'), 'end'));
-      expect(text('h2')).toBe('You made it!');
-      expect(text('dl')).toContain('15 of 15');
-    });
-
-    it('does not leave the game with a press from the fight', () => {
-      const lost = startRun('a');
-      lost.act({ ...CLEARED, t: 'down' });
-      show(lost);
-      const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-      const leave = all('.cards-actions button').at(-1)!;
-      leave.click();
-      expect(go).not.toHaveBeenCalled();
-      click(leave);
-      expect(go.mock.calls).toEqual([['/play']]);
-    });
+  it('say it when the browser does not save, and only then', () => {
+    show(walkTo(startRun('a'), 'offer'));
+    expect(el.querySelector('.cards-news')).toBeNull();
+    fixture.componentRef.setInput('unsaved', true);
+    fixture.detectChanges();
+    expect(text('.cards-news')).toContain('cannot save right now');
   });
 
   it('speak German', async () => {

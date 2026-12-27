@@ -1,0 +1,90 @@
+/* Over the styles of the options, which this page shares. */
+.tutorial {
+  margin: var(--space-3) 0;
+  text-align: center;
+
+  p {
+    margin: 0 0 var(--space-2);
+  }
+}
+
+details {
+  border-top: 1px solid var(--glass-border);
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 3rem;
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  /* Points down when there is more, up when it is open. */
+  &::after {
+    width: 0.5rem;
+    height: 0.5rem;
+    margin: 0 0.4rem 0 auto;
+    border: solid var(--text-dim);
+    border-width: 0 2px 2px 0;
+    content: '';
+    transform: translateY(-25%) rotate(45deg);
+  }
+
+  > pv-icon {
+    color: var(--accent-3);
+  }
+
+  h3 {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+details[open] > summary::after {
+  transform: translateY(25%) rotate(225deg);
+}
+
+h4 {
+  margin: var(--space-3) 0 0;
+  font-size: var(--fs-md);
+}
+
+ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding-left: 1.2rem;
+}
+
+li {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+dl {
+  margin: var(--space-1) 0 var(--space-3);
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--space-4);
+    padding: var(--space-1) 0;
+    border-bottom: 1px solid var(--glass-border);
+  }
+}
+
+dt {
+  color: var(--text-dim);
+}
+
+dd {
+  margin: 0;
+  font-weight: 700;
+}

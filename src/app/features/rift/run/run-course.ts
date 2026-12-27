@@ -10,7 +10,10 @@ import { H, createWorld, outcome, type World } from '../../../game/rift/world';
 import type { Course } from '../course';
 import type { RiftRun } from './rift-run';
 
-/** So long the sign over a cleared room can be seen, or how you go down, before it goes on. */
+/**
+ * So long the sign over a cleared room can be seen, or how you go down, before it goes on. Only the
+ * page waits: the run has it in the very tick, or whoever leaves in this moment would lose the room.
+ */
 export const LOOK_BACK = 1.2 * TICK_RATE;
 
 export class RunCourse implements Course {
@@ -54,17 +57,25 @@ export class RunCourse implements Course {
   }
 
   ticked(w: World): void {
+    // Over and reported already.
+    if (this.left < LOOK_BACK) {
+      this.left--;
+      return;
+    }
     const { tempo } = this.help();
     const { assist } = this.run.state();
     if (tempo !== assist.tempo) this.run.act({ t: 'assist', assist: { ...assist, tempo } });
-    if (outcome(w) !== 'running') this.left--;
+    if (outcome(w) === 'running') return;
+    this.report(w);
+    this.left--;
   }
 
   get over(): boolean {
     return this.left <= 0;
   }
 
-  leave(w: World): void {
+  /** How the fight has ended, with everything that happened in it. */
+  private report(w: World): void {
     const { h } = w;
     const ticks = h[H.tick]!;
     const kills = h[H.kills]!;

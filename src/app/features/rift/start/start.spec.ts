@@ -1,0 +1,215 @@
+import type { ComponentFixture } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { german } from '../../../../testing/german';
+import { SfxService } from '../../../core/audio/sfx.service';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { ModesStore } from '../../../core/modes/modes.store';
+import { EMPTY_RIFT_META } from '../../../game/rift/meta';
+import { SETTLE_MS } from '../offer/settle';
+import { OptionsMenu } from '../options/options-menu';
+import { RiftService } from '../rift.service';
+import { CLEARED, walkTo } from '../run/walk.testing';
+import { HEROES } from './heroes';
+import { RiftStartComponent } from './start';
+
+describe('The start page of Rift Hunter', () => {
+  let fixture: ComponentFixture<RiftStartComponent>;
+  let el: HTMLElement;
+  let rift: RiftService;
+  let heard: string[];
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), OptionsMenu, RiftService],
+    });
+    vi.spyOn(TestBed.inject(SfxService), 'play').mockImplementation(() => undefined);
+    rift = TestBed.inject(RiftService);
+  });
+  afterEach(() => {
+    el.remove();
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  function show(inputs: Record<string, unknown> = {}): void {
+    heard = [];
+    fixture = TestBed.createComponent(RiftStartComponent);
+    for (const [name, value] of Object.entries({ hero: 25, ...inputs })) {
+      fixture.componentRef.setInput(name, value);
+    }
+    const page = fixture.componentInstance;
+    page.begin.subscribe((species) => heard.push(`begin ${species}`));
+    page.anyway.subscribe((species) => heard.push(`anyway ${species}`));
+    page.resume.subscribe(() => heard.push('resume'));
+    page.learn.subscribe(() => heard.push('learn'));
+    el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    fixture.detectChanges();
+  }
+  const text = (selector = 'section') =>
+    el.querySelector(selector)!.textContent.replace(/\s+/g, ' ').trim();
+  const button = (name: string) =>
+    [...el.querySelectorAll('button')].find((one) => one.textContent.trim() === name)!;
+  const heroes = () => [...el.querySelectorAll<HTMLElement>('.heroes .card')];
+  const chosen = () => heroes().findIndex((one) => one.getAttribute('aria-pressed') === 'true');
+  const click = (target: HTMLElement) => {
+    vi.advanceTimersByTime(SETTLE_MS);
+    fixture.detectChanges();
+    target.click();
+    fixture.detectChanges();
+  };
+
+  it('shows six Pokémon with their types and one sentence, and marks a good first choice', () => {
+    show();
+    expect(heroes()).toHaveLength(6);
+    expect(chosen()).toBe(0);
+    expect(document.activeElement).toBe(el.querySelector('h2'));
+    const first = heroes()[0]!.textContent.replace(/\s+/g, ' ');
+    for (const word of ['Pikachu', 'Electric', 'Good first choice', 'Very fast']) {
+      expect(first).toContain(word);
+    }
+    expect(text().match(/Good first choice/g)).toHaveLength(1);
+    // Nobody hears of the others before there is a way to them.
+    expect(text().toLowerCase()).not.toContain('unlock');
+    for (const { text: words, slug, types } of HEROES) {
+      expect([words.length > 0, slug.length > 0, types.length > 0]).toEqual([true, true, true]);
+    }
+  });
+
+  it('starts with the one that is chosen, and not in the first moment', () => {
+    show({ hero: 4 });
+    expect(chosen()).toBe(2);
+    heroes()[1]!.click();
+    button('Start the run').click();
+    fixture.detectChanges();
+    expect([chosen(), heard]).toEqual([2, []]);
+    click(heroes()[1]!);
+    expect(chosen()).toBe(1);
+    // Choosing is no step, so the next press counts at once.
+    button('Start the run').click();
+    expect(heard).toEqual(['begin 1']);
+  });
+
+  it('offers the open run first, and asks before a new one ends it', async () => {
+    await rift.start(4);
+    const run = rift.play()!;
+    walkTo(run, 'offer');
+    show();
+    expect(text('h2')).toBe('Your open run');
+    expect(text('.where')).toContain('Charmander');
+    expect(text('.where')).toContain('Blossom Meadow, room 1 of 5');
+    expect(el.querySelector('[role="meter"]')!.getAttribute('aria-valuenow')).toBe('50');
+    expect(heroes()).toEqual([]);
+    click(button('Continue'));
+    click(button('New run'));
+    expect(text('h2')).toBe('Start a new run?');
+    const { shards } = run.state();
+    expect(text('#rift-ends')).toMatch(new RegExp(`You keep its ${shards} Rift shards?\\.`));
+    click(button('Continue the open run'));
+    click(button('New run'));
+    expect(heroes()).toHaveLength(6);
+    click(button('Start the run'));
+    expect(heard).toEqual(['resume', 'resume', 'begin 25']);
+    // Only the start itself ends the old one, and that is up to the page around it.
+    expect(rift.open()?.seed).toBe(run.seed);
+  });
+
+  it('takes the question back when the run has moved on', async () => {
+    await rift.start(4);
+    show();
+    expect(text()).toContain('You begin this room anew');
+    click(button('New run'));
+    rift.play()!.act(CLEARED);
+    fixture.detectChanges();
+    expect(text('h2')).toBe('Your open run');
+    expect(text()).not.toContain('You begin this room anew');
+  });
+
+  it('says why no run could start, and offers to play without saving', () => {
+    show({ trouble: 'unsaved' });
+    expect(el.querySelector('.trouble')!.getAttribute('role')).toBe('alert');
+    click(heroes()[3]!);
+    click(button('Play without saving'));
+    expect(heard).toEqual(['anyway 7']);
+    fixture.componentRef.setInput('trouble', 'elsewhere');
+    fixture.detectChanges();
+    expect(text('.trouble')).toContain('another tab');
+    expect(button('Play without saving')).toBeUndefined();
+  });
+
+  it('offers the tutorial before the first run, and only until you have answered', () => {
+    show();
+    expect(text('.lesson')).toContain('New here?');
+    // Nothing has to be answered: the run starts as always.
+    click(button('Start the run'));
+    click(button('Start the tutorial'));
+    expect(heard).toEqual(['begin 25', 'learn']);
+    click(button('No, thanks'));
+    expect(el.querySelector('.lesson')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('h2'));
+    el.remove();
+    show();
+    expect(el.querySelector('.lesson')).toBeNull();
+  });
+
+  it('does not offer it to somebody who has begun a run, or tries one out', async () => {
+    show({ trial: true });
+    expect(el.querySelector('.lesson')).toBeNull();
+    el.remove();
+    await rift.start(4);
+    show();
+    click(button('New run'));
+    click(button('New run'));
+    expect(heroes()).toHaveLength(6);
+    expect(el.querySelector('.lesson')).toBeNull();
+  });
+
+  it('tells about coins of the first win that came later, and nothing when none came', () => {
+    vi.setSystemTime(new Date('2026-12-23T12:00:00Z'));
+    const meta = { ...EMPTY_RIFT_META, runs: 1, wins: 1, last: 25 };
+    localStorage.setItem('pv:modes:rift:meta', JSON.stringify({ v: 1, data: meta }));
+    const other = TestBed.inject(ModesStore);
+    other.award('safari', 150);
+    TestBed.runInInjectionContext(() => rift['payFirstWin']());
+    show();
+    expect(el.querySelector('.paid')).toBeNull();
+    vi.setSystemTime(new Date('2026-12-24T12:00:00Z'));
+    rift['payFirstWin']();
+    fixture.detectChanges();
+    expect(text('.paid')).toBe('Your first win: +100 coins');
+  });
+
+  it('leaves the saved run out of it when the address names one to try out', async () => {
+    await rift.start(4);
+    show({ trial: true });
+    expect(heroes()).toHaveLength(6);
+  });
+
+  it('goes back to Play, but not with a press from before', () => {
+    show();
+    const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    button('Back to Play').click();
+    expect(go).not.toHaveBeenCalled();
+    click(button('Back to Play'));
+    expect(go.mock.calls).toEqual([['/play']]);
+  });
+
+  it('speaks German, also where the words come from code', async () => {
+    await german();
+    const i18n = TestBed.inject(I18nService);
+    const t = (key: string) => i18n.t(key);
+    await rift.start(4);
+    show();
+    expect(text('.where')).toContain('Glumanda');
+    click(button(t('New run')));
+    click(button(t('New run')));
+    for (const { text: words, tag } of HEROES) {
+      expect(t(words)).not.toBe(words);
+      expect(text()).toContain(t(words));
+      if (tag) expect(text()).toMatch(/Gut für den Anfang|Braucht Übung/);
+    }
+  });
+});

@@ -59,6 +59,13 @@ describe('RiftOptionsService', () => {
     expect(options.all()).toEqual(DEFAULT_OPTIONS);
   });
 
+  it('forgets with a reset what you see there, but not that you know the game', () => {
+    const options = visit();
+    options.set({ tempo: 70, taught: true });
+    options.reset();
+    expect(options.all()).toEqual({ ...DEFAULT_OPTIONS, taught: true });
+  });
+
   it('never vibrates on a device that cannot', () => {
     supported = false;
     const options = visit();

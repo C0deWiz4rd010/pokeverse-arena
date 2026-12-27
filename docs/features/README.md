@@ -32,6 +32,7 @@ For the milestones see [../roadmap.md](../roadmap.md), for the folder structure 
 | Stat Showdown (higher-or-lower duel) | [showdown.md](showdown.md) | `/showdown` |
 | Safari Expedition (catch, risk the backpack, get back to camp) | [safari.md](safari.md) | `/safari` |
 | Dex Poker (cards that belong together, 15 rounds, daily run) | [poker.md](poker.md) | `/poker` |
+| Rift Hunter (action run through 15 rooms with cards and bosses) | [rift.md](rift.md) | `/rift` |
 | Hatchery (pair animals, pass on moves, fill orders in twelve weeks) | [hatchery.md](hatchery.md) | `/hatchery` |
 | Trainer Profile (progress, achievements) | [profile.md](profile.md) | `/profile` |
 | Coin Shop (colours, card frames and battle backgrounds for coins) | [shop.md](shop.md) | `/shop` |

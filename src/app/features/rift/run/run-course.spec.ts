@@ -14,7 +14,6 @@ function end(course: RunCourse, world: World, how: number): void {
     course.ticked(world);
   }
   expect(course.over).toBe(true);
-  course.leave(world);
 }
 
 describe('RunCourse', () => {
@@ -94,6 +93,28 @@ describe('RunCourse', () => {
     const course = new RunCourse(run);
     end(course, course.next(), DOWN);
     expect(run.state()).toMatchObject({ phase: 'end', won: false, hp: 0 });
+  });
+
+  it.each([
+    ['cleared', CLEARED, { phase: 'offer', hp: 37, ticks: 600, kills: 12 }],
+    ['down', DOWN, { phase: 'end', hp: 0, ticks: 600, kills: 12 }],
+  ])('tells the run in the very tick that it is %s, and only once', (_, how, state) => {
+    const run = startRun('a');
+    let help: Assist = NO_HELP;
+    const course = new RunCourse(run, () => help);
+    const world = course.next();
+    world.h[H.hp] = 37;
+    world.h[H.tick] = 600;
+    world.h[H.kills] = 12;
+    world.h[H.outcome] = how;
+    course.ticked(world);
+    expect(run.state()).toMatchObject(state);
+    expect(course.over).toBe(false);
+    // Whoever changes the tempo now has not used it.
+    const before = run.state();
+    help = { ...NO_HELP, tempo: 70 };
+    for (let n = 1; n < LOOK_BACK; n++) course.ticked(world);
+    expect([course.over, run.state()]).toEqual([true, before]);
   });
 
   it('knows the next zone while the cards after a boss are still there', () => {

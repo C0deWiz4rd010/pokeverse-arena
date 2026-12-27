@@ -21,12 +21,17 @@ import {
   adventureNews,
   localDay,
   type DailyState,
+  type Line,
   type ReadContext,
   type Resume,
   type TodayStatus,
 } from './mode-status';
 import { peek } from './peek';
 import { weekPass, weekStamps } from './week-pass';
+
+interface ModeRow extends ModeCard {
+  readonly best: Line | null;
+}
 
 interface TodayCard {
   readonly mode: ModeCard;
@@ -73,7 +78,6 @@ const STATE_ACTION: Record<DailyState, string> = {
   styleUrl: './play.scss',
 })
 export class PlayComponent {
-  protected readonly modes = MODE_CARDS;
   protected readonly stateLabel = STATE_LABEL;
   protected readonly stateAction = STATE_ACTION;
   /** Bronze, silver, gold. */
@@ -97,6 +101,10 @@ export class PlayComponent {
     return MODE_CARDS.flatMap((mode) =>
       mode.today ? [{ mode, status: mode.today.read(context) }] : [],
     );
+  });
+  protected readonly modes = computed<ModeRow[]>(() => {
+    const context = this.context();
+    return MODE_CARDS.map((mode) => ({ ...mode, best: mode.record?.(context) ?? null }));
   });
   protected readonly doneToday = computed(
     () => this.today().filter((c) => c.status.state === 'done').length,
