@@ -23,7 +23,14 @@ describe('Moments', () => {
     for (const [code, who, value] of events) emit(w, code, who, value);
     moments.ticked(w);
   }
-  const frame = (dt: number, calm = false): Frame => ({ dt, alpha: 1, scale: 2, calm });
+  const frame = (dt: number, calm = false): Frame => ({
+    dt,
+    alpha: 1,
+    scale: 2,
+    calm,
+    strong: false,
+    swap: false,
+  });
 
   it('tells the figures what a guard and a shield took, for one picture', () => {
     const { moments, w } = setUp();

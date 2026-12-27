@@ -3,13 +3,14 @@
  * `game/rift/run.ts`; whoever wants to know whether something is possible asks them too.
  */
 import { computed, signal, untracked, type Signal, type WritableSignal } from '@angular/core';
+import { NO_HELP } from '../../../game/rift/help';
 import { kitOf } from '../../../game/rift/kit';
 import { buildMap, kindOf } from '../../../game/rift/map';
 import { riddleOf } from '../../../game/rift/riddle';
 import { newRun, offersOf, reduceRun } from '../../../game/rift/run';
 import type { RiftAction, RiftMap, RiftState } from '../../../game/rift/types';
 
-/** Until there is a start page to choose on (D-7). */
+/** Until the start page lets you choose (D-7). */
 const FIRST_HERO = 25;
 
 /** Free runs get a seed nobody can guess; the rules never make one themselves. */
@@ -18,14 +19,17 @@ export function randomSeed(): string {
   return Array.from(parts, (part) => part.toString(36)).join('');
 }
 
-/** A new run without comforts, help or risk; Pikachu plays for a species without a kit. */
+/**
+ * A new run without comforts or risk; Pikachu plays for a species without a kit. Help comes in with
+ * the first room, see `RunCourse`.
+ */
 export function startRun(seed = randomSeed(), species = FIRST_HERO): RiftRun {
   return new RiftRun(
     seed,
     newRun({
       species: kitOf(species) ? species : FIRST_HERO,
       risk: 0,
-      assist: { tempo: 100, warnPct: 100, damagePct: 100 },
+      assist: NO_HELP,
       perks: { hp: 0, rerolls: 0, sparks: 0, items: [] },
       daily: false,
     }),

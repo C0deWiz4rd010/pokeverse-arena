@@ -113,6 +113,18 @@ describe('the arrow to a boss out of the picture', () => {
     }
   });
 
+  it('is the mirror image when both sides are swapped', () => {
+    for (let n = 0; n < 24; n++) {
+      const turn = (n / 24) * Math.PI * 2;
+      const [dx, dy] = [Math.cos(turn) * 3000, Math.sin(turn) * 3000];
+      const plain = pointerTo(300, 160, dx, dy, 568, 320, 2);
+      const swapped = pointerTo(268, 160, -dx, dy, 568, 320, 2, true);
+      expect(swapped.x).toBeCloseTo(568 - plain.x);
+      expect(swapped.signX).toBeCloseTo(568 - plain.signX);
+      expect([swapped.y, swapped.signY]).toEqual([plain.y, plain.signY]);
+    }
+  });
+
   it('is not needed while the feet of the boss can be seen on a low screen', () => {
     expect([50, 60, 100].map((feet) => isBelowBars(feet, 568, 320))).toEqual([false, true, true]);
     // Upright three bars hang there, and a boss that only shows its feet is easily missed.

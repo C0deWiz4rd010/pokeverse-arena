@@ -18,6 +18,8 @@
  *   --bot LIST     simple, good, walker, still, or several of them with commas (both = simple,good)
  *   --walker       short for --bot walker       --risk N      0 to 5 (0)
  *   --gifts        with --runs: the same runs with and without a boon, a set or an item from the start
+ *   --damage N     help from the options: damage taken, 100, 70 or 40 percent (100)
+ *   --warn N       and how long warnings take, 100, 130 or 160 percent (100)
  *
  * Bosses alone, for whoever stands there and holds all buttons, with the build of that door; --bot
  * plays them with somebody else, --hp N comes with N percent of the HP (100):
@@ -150,23 +152,37 @@ function ownSeeds(o) {
 }
 
 async function runs(o) {
-  const { play, bots, kits, late, risk } = o;
-  const plans = bots.flatMap((player) => kits.map((species) => ({ species, player, late, risk })));
+  const { play, bots, kits, late, risk, assist, json } = o;
+  const plans = bots.flatMap((player) =>
+    kits.map((species) => ({ species, player, late, risk, assist })),
+  );
   const played = await playPlans(play, 'playRun', plans, ownSeeds(o), (plan, seed) => [plan, seed]);
+  checkHelp(played, assist);
+  if (!json) console.log(`Damage taken ${assist.damagePct} %, warnings ${assist.warnPct} %`);
   return report.runs(played, o);
 }
 
+/** Numbers for a help that never reached the run would look right and mean nothing. */
+function checkHelp(played, { damagePct, warnPct }) {
+  for (const { state } of played.flatMap(({ results }) => results)) {
+    if (state.assist.damagePct !== damagePct || state.assist.warnPct !== warnPct) {
+      fail('the runs were played without the help of --damage and --warn');
+    }
+  }
+}
+
 async function giftRuns(o) {
-  const { play, bots, kits, late, risk, game, only } = o;
+  const { play, bots, kits, late, risk, game, only, assist } = o;
   const names = only.split(',');
   const gifts = game.ALL_GIFTS.filter((gift) => names.some((name) => gift.includes(name)));
   if (!gifts.length) fail(`no gift is called "${only}"`);
   const plans = bots.flatMap((player) =>
     [undefined, ...gifts].flatMap((gift) =>
-      kits.map((species) => ({ species, player, late, risk, gift })),
+      kits.map((species) => ({ species, player, late, risk, gift, assist })),
     ),
   );
   const played = await playPlans(play, 'playRun', plans, ownSeeds(o), (plan, seed) => [plan, seed]);
+  checkHelp(played, assist);
   return report.giftRuns(played, o);
 }
 
@@ -249,6 +265,8 @@ function readOptions(args) {
     kind: 'fight',
     late: '',
     risk: '0',
+    damage: '100',
+    warn: '100',
     hp: '100',
     threads: String(MAX_THREADS),
     json: false,
@@ -273,6 +291,17 @@ function readOptions(args) {
     }
     return value;
   };
+  const oneOf = (name, steps) =>
+    steps.find((step) => String(step) === given[name]) ??
+    fail(`--${name} is one of ${steps.join(', ')}`);
+  const assist = {
+    tempo: 100,
+    warnPct: oneOf('warn', [100, 130, 160]),
+    damagePct: oneOf('damage', [100, 70, 40]),
+  };
+  if (!given.runs && (assist.warnPct !== 100 || assist.damagePct !== 100)) {
+    fail('--damage and --warn need --runs');
+  }
   if (!['fight', 'elite'].includes(given.kind)) fail('--kind is one of fight, elite');
   const first = given.room === '' ? (whole('zone', 1, 3) - 1) * 5 : whole('room', 0, 14);
   const rooms = Array.from({ length: whole('rooms', 1, 15) }, (_, n) => first + n);
@@ -285,6 +314,7 @@ function readOptions(args) {
     kind: given.kind,
     late: given.late === '' ? undefined : whole('late', 0, 60),
     risk: whole('risk', 0, 5),
+    assist,
     hp: whole('hp', 1, 100),
     rooms,
     threads: whole('threads', 1, MAX_THREADS),

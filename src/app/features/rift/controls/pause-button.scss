@@ -7,8 +7,8 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: var(--tap);
-  height: var(--tap);
+  width: min(var(--tap), max(44px, 16vmin));
+  height: min(var(--tap), max(44px, 16vmin));
   padding: 0;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-sm);

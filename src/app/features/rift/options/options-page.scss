@@ -1,0 +1,170 @@
+/* Scrolls by itself: the page behind it allows no touch gesture at all. */
+.layer {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  /* What has the focus is never under the bar at the lower edge. */
+  scroll-padding-block: var(--space-3) calc(3rem + var(--space-5));
+  background: rgba(5, 6, 15, 0.72);
+  touch-action: pan-y;
+}
+
+.panel {
+  box-sizing: border-box;
+  width: min(40rem, 100%);
+  margin: auto 0;
+  padding: calc(var(--space-4) + var(--safe-top)) calc(var(--space-3) + var(--safe-right))
+    var(--space-4) calc(var(--space-3) + var(--safe-left));
+  background: var(--surface-solid);
+}
+
+h2 {
+  width: fit-content;
+  margin: 0 auto;
+  font-size: var(--fs-xl);
+  text-align: center;
+}
+
+h3 {
+  margin: var(--space-4) 0 0;
+  color: var(--accent-3);
+  font-size: var(--fs-md);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-3) var(--space-1);
+  border-bottom: 1px solid var(--glass-border);
+}
+
+.text {
+  display: grid;
+  flex: 1 1 14rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.1rem;
+  min-width: 0;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+
+  > span {
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+    font-weight: 400;
+  }
+}
+
+/* As many as fit beside each other; with large text on a small phone they stand in two rows. */
+.steps {
+  display: grid;
+  flex: 1 1 14rem;
+  grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr));
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+    min-width: 0;
+    min-height: var(--tap);
+    padding: 0.2rem 0.3rem;
+    border: 1px solid var(--text-dim);
+    border-radius: var(--radius-sm);
+    background: var(--bg-deep);
+    color: var(--text);
+    font: inherit;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  /* The check mark and the thick rim say it too, not only the colour. */
+  [aria-checked='true'] {
+    border-color: var(--accent-3);
+    box-shadow: inset 0 0 0 2px var(--accent-3);
+  }
+}
+
+.switch-row {
+  flex-wrap: nowrap;
+  border-width: 0 0 1px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  .text {
+    flex-basis: 0;
+  }
+}
+
+.switch {
+  flex: none;
+  width: 3.2rem;
+  height: 1.8rem;
+  border: 2px solid var(--text-dim);
+  border-radius: 999px;
+  background: var(--bg-deep);
+}
+
+.knob {
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  background: var(--text-dim);
+  color: var(--bg-deep);
+  font-size: 1.1rem;
+}
+
+[aria-checked='true'] > .switch {
+  border-color: var(--accent-3);
+
+  .knob {
+    margin-left: auto;
+    background: var(--accent-3);
+  }
+}
+
+.foot {
+  margin-top: var(--space-4);
+  text-align: center;
+
+  p {
+    min-height: 1.5em;
+    margin: var(--space-2) 0 0;
+  }
+}
+
+/* Always there: nobody has to scroll through everything to get back. */
+.bar {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  box-sizing: border-box;
+  flex: none;
+  width: min(40rem, 100%);
+  padding: var(--space-2) calc(var(--space-3) + var(--safe-right))
+    calc(var(--space-2) + var(--safe-bottom)) calc(var(--space-3) + var(--safe-left));
+  border-top: 1px solid var(--glass-border);
+  background: var(--surface-solid);
+}
+
+.btn {
+  min-height: 3rem;
+}

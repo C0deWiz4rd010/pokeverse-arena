@@ -1,0 +1,86 @@
+<div
+  class="layer"
+  role="dialog"
+  aria-labelledby="rift-options"
+  pvModal
+  (pvModalClose)="menu.close()"
+>
+  <div class="panel">
+    <h2 id="rift-options" tabindex="-1" data-autofocus>{{ 'Options' | t }}</h2>
+
+    <section aria-labelledby="rift-options-help">
+      <h3 id="rift-options-help">{{ 'Make it easier' | t }}</h3>
+      @for (row of help(); track row.key) {
+        <div class="row">
+          <div class="text">
+            <strong [id]="'rift-' + row.key">{{ row.name | t }}</strong>
+            <span [id]="'rift-' + row.key + '-text'">{{ row.text | t }}</span>
+          </div>
+          <div
+            class="steps"
+            pvRadioGroup
+            [attr.aria-labelledby]="'rift-' + row.key"
+            [attr.aria-describedby]="'rift-' + row.key + '-text'"
+          >
+            @for (step of row.steps; track step.value) {
+              <button
+                type="button"
+                role="radio"
+                pvAnyFinger
+                [attr.aria-checked]="step.on"
+                [attr.tabindex]="step.on ? 0 : -1"
+                (click)="choose(step.change)"
+              >
+                @if (step.on) {
+                  <pv-icon name="check" [strokeWidth]="3" />
+                }
+                {{ '{0}%' | t: [step.value] }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+    </section>
+
+    @for (group of switches(); track group.name) {
+      <section [attr.aria-labelledby]="group.id">
+        <h3 [id]="group.id">{{ group.name | t }}</h3>
+        @for (row of group.rows; track row.key) {
+          <button
+            type="button"
+            class="row switch-row"
+            role="switch"
+            pvAnyFinger
+            [attr.aria-checked]="row.on"
+            [attr.aria-labelledby]="'rift-' + row.key"
+            [attr.aria-describedby]="'rift-' + row.key + '-text'"
+            (click)="flip(row.key, !row.on)"
+          >
+            <span class="text">
+              <strong [id]="'rift-' + row.key">{{ row.name | t }}</strong>
+              <span [id]="'rift-' + row.key + '-text'">{{ row.text | t }}</span>
+            </span>
+            <span class="switch" aria-hidden="true">
+              <span class="knob">
+                <pv-icon [name]="row.on ? 'check' : 'x'" [strokeWidth]="3" />
+              </span>
+            </span>
+          </button>
+        }
+      </section>
+    }
+
+    <div class="foot">
+      <button type="button" class="btn btn-ghost" pvAnyFinger (click)="reset()">
+        {{ 'Everything back to normal' | t }}
+      </button>
+      <p role="status">{{ (wasReset() ? 'Everything is set to normal.' : '') | t }}</p>
+    </div>
+  </div>
+
+  <div class="bar">
+    <button type="button" class="btn btn-primary" data-pad-back pvAnyFinger (click)="menu.close()">
+      {{ 'Back' | t }}
+    </button>
+  </div>
+</div>

@@ -1,0 +1,11 @@
+section > p {
+  max-width: 34rem;
+  margin: var(--space-4) auto 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+section > p + p {
+  margin-top: var(--space-2);
+}

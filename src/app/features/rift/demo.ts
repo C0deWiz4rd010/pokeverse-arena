@@ -7,9 +7,10 @@ import { TICK_RATE, idiv } from '../../game/rift/fixed';
 import { speciesIn } from '../../game/rift/foes';
 import { ITEM_CAP, ITEM_IDS } from '../../game/rift/items';
 import { heroFromKit, kitOf } from '../../game/rift/kit';
+import { NO_HELP } from '../../game/rift/help';
 import { foldMods } from '../../game/rift/mods';
 import { roomSpec } from '../../game/rift/rooms';
-import type { BoonId, Build, HeroSpec, RoomSpec } from '../../game/rift/types';
+import type { Assist, BoonId, Build, HeroSpec, RoomSpec } from '../../game/rift/types';
 import {
   FOE_CAP,
   KIND,
@@ -84,12 +85,12 @@ export function demoBuild(boons = '', items = ''): Build {
 }
 
 /** One of the 18 Pokémon with its real stats and attacks; Pikachu for everybody else. */
-export function demoHero(species = HERO, build = demoBuild()): HeroSpec {
+export function demoHero(species = HERO, build = demoBuild(), assist = NO_HELP): HeroSpec {
   const kit = kitOf(species) ?? kitOf(HERO)!;
   const mods = foldMods({
     build,
     perks: { hp: 0, rerolls: 0, sparks: 0, items: [] },
-    assist: { tempo: 100, warnPct: 100, damagePct: 100 },
+    assist,
     risk: 0,
   });
   return heroFromKit(kit, mods, idiv(kit.stats.hp * mods.hpPct, 100), false);
@@ -139,29 +140,31 @@ export class DemoRun implements Course {
 
   constructor(
     readonly zone: Zone,
-    private readonly hero: HeroSpec,
+    private readonly heroWith: (help: Assist) => HeroSpec = () => demoHero(),
+    private readonly help: () => Assist = () => NO_HELP,
   ) {}
 
   get kit(): HeroSpec {
-    return this.hero;
+    return this.heroWith(NO_HELP);
   }
 
   /** Everybody who can appear in it, for the picture to load. */
   get species(): number[] {
-    return [...new Set([this.hero.species, ...speciesIn(this.zone), BOSSES[this.zone]![1]])];
+    return [...new Set([this.kit.species, ...speciesIn(this.zone), BOSSES[this.zone]![1]])];
   }
 
   next(): World {
     const n = this.rooms % KINDS.length;
     // Every lap is another run, with other walls and foes.
     const seed = `demo ${idiv(this.rooms, KINDS.length)}`;
+    const help = this.help();
     this.rooms++;
     this.left = LOOK_BACK;
     this.down = false;
     const room = this.zone * ROOMS_PER_ZONE + n;
     return createWorld(
-      roomSpec({ room, kind: KINDS[n]!, risk: 0, warnPct: 100 }, seed),
-      this.hero,
+      roomSpec({ room, kind: KINDS[n]!, risk: 0, warnPct: help.warnPct }, seed),
+      this.heroWith(help),
       seed,
     );
   }

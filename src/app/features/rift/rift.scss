@@ -22,6 +22,18 @@
   }
 }
 
+/* "Try again" is a small button elsewhere, where nobody comes with their thumbs from a fight. */
+.note ::ng-deep .btn {
+  min-height: var(--tap);
+}
+
+/* Nothing pops up, slides or slams in, as when the device asks for less motion. */
+.calm ::ng-deep * {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
 .leave {
   position: absolute;
   top: calc(var(--space-2) + var(--safe-top));
@@ -58,8 +70,9 @@
   bottom: calc(var(--space-4) + var(--safe-bottom));
   left: calc(var(--space-3) + var(--safe-left));
   max-width: calc(100% - 170px - 2 * var(--space-3) - var(--safe-left) - var(--safe-right));
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--fs-sm);
+  padding: var(--space-1) min(var(--space-3), 3vw);
+  /* Very large text would be wider than the place between the edge and the buttons. */
+  font-size: min(var(--fs-sm), 4.6vw);
   box-sizing: border-box;
 
   &.swap {

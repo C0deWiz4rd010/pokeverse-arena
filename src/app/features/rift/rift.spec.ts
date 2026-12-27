@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import { TestBed } from '@angular/core/testing';
+import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SfxService } from '../../core/audio/sfx.service';
 import { OverlayService } from '../../core/ui/modal/overlay.service';
@@ -7,51 +7,18 @@ import { PAGE_RELOAD } from '../../core/update/page-reload';
 import { FOE_STATE } from '../../game/rift/codes';
 import { TILE } from '../../game/rift/fixed';
 import { EV } from '../../game/rift/events';
-import { AREA_CAP, EVENT_SIZE, H, type World } from '../../game/rift/world';
+import { AREA_CAP, H } from '../../game/rift/world';
 import { COUNT_FROM, COUNT_MS, type Pause } from './controls/pause';
 import { LOAD_CARDS } from './offer/load-cards';
 import { SETTLE_MS } from './offer/settle';
-import { RIFT_VIEWS, type RiftView, type RiftViewOptions } from './render/rift-view';
+import { RIFT_VIEWS, type RiftViewOptions } from './render/rift-view';
 import { RiftComponent } from './rift';
 import type { RiftRun } from './run/rift-run';
 import { CLEARED, walkTo } from './run/walk.testing';
+import { SilentView } from './silent-view.testing';
 
-/** A picture that shows nothing and tells what it was asked for. */
-class SilentView implements RiftView {
-  readonly calls: string[] = [];
-  /** Codes of all events it was told. */
-  readonly events: number[] = [];
-  world: World | null = null;
-  fail = false;
-  failLoad = false;
-  /** Mounting waits for this. */
-  door: Promise<void> = Promise.resolve();
-  constructor(readonly options: RiftViewOptions) {}
-  async mount(): Promise<void> {
-    this.calls.push('mount');
-    await this.door;
-    if (this.fail) throw new Error('no');
-  }
-  load(zone: number, species: readonly number[]): Promise<void> {
-    this.calls.push(`load ${zone} ${species.length}`);
-    return this.failLoad ? Promise.reject(new Error('no')) : Promise.resolve();
-  }
-  setRoom(): void {
-    this.calls.push('room');
-  }
-  ticked(w: World): void {
-    for (let n = 0; n < w.evN; n++) this.events.push(w.ev[n * EVENT_SIZE]!);
-  }
-  draw(w: World): void {
-    this.world = w;
-  }
-  resize(): void {
-    this.calls.push('resize');
-  }
-  destroy(): void {
-    this.calls.push('destroy');
-  }
-}
+/** For what comes by itself: long enough for a slow computer, and over as soon as it is there. */
+const WAIT = { timeout: 8000, interval: 20 };
 
 describe('RiftComponent', () => {
   let views: SilentView[];
@@ -121,7 +88,26 @@ describe('RiftComponent', () => {
     // Demos have a chunk of their own.
     if ('zone' in inputs || 'boons' in inputs) await import('./demo-course');
     await settle();
+    // A run begins with a page that has its own specs, and its countdown is in the way here.
+    if (el.querySelector('pv-rift-start')) await begin(fixture, settle);
     return { fixture, el, settle };
+  }
+
+  async function begin(
+    { nativeElement, componentInstance }: ComponentFixture<RiftComponent>,
+    settle: () => Promise<void>,
+  ): Promise<void> {
+    await press((nativeElement as HTMLElement).querySelector('pv-rift-start .btn-primary')!);
+    await settle();
+    const { pause } = componentInstance as unknown as { pause: Pause };
+    if (pause.state() === 'count') pause.clear();
+    await settle();
+  }
+
+  /** Cards and the like cannot be pressed in their first moment. */
+  async function press(button: HTMLElement): Promise<void> {
+    await vi.waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull(), WAIT);
+    button.click();
   }
 
   it('loads the picture, then runs the room', async () => {
@@ -190,6 +176,7 @@ describe('RiftComponent', () => {
     fixture.componentRef.setInput('offer', undefined);
     await settle();
     expect(el.querySelector('pv-rift-offer')).toBeNull();
+    await begin(fixture, settle);
     frame(1000);
     frame(1050);
     expect(views[1]!.world!.h[H.tick]).toBe(3);
@@ -248,6 +235,7 @@ describe('RiftComponent', () => {
       no();
       await settle();
       expect(el.querySelector('pv-state')).toBeNull();
+      await begin(fixture, settle);
       expect(views[0]!.calls).toContain('room');
       fixture.destroy();
     });
@@ -825,7 +813,7 @@ describe('RiftComponent', () => {
 
   it('can be tried again after a failure and keeps the focus on the page', async () => {
     failures = 1;
-    const { el, fixture, settle } = await open();
+    const { el, fixture, settle } = await open({ zone: '0' });
     expect(views[0]!.calls).toEqual(['mount', 'destroy']);
     expect(el.querySelector('.state')!.getAttribute('role')).toBe('alert');
     el.querySelector<HTMLButtonElement>('pv-state button')!.click();
@@ -843,7 +831,7 @@ describe('RiftComponent', () => {
       let go = () => {};
       door = new Promise((resolve) => (go = resolve));
       failures = 1;
-      const { el, fixture, settle } = await open();
+      const { el, fixture, settle } = await open({ zone: '0' });
       const link = el.querySelector<HTMLElement>('.leave')!;
       focus(link);
       go();
@@ -876,8 +864,14 @@ describe('RiftComponent', () => {
     views[0]!.options.lost(false);
     await settle();
     expect(el.querySelector('.banner')).toBeNull();
+    // You could see nothing for a while, so you get the time to find yourself again.
+    expect(el.querySelector('.count .number')!.textContent).toBe('3');
     frame(300);
     frame(350);
+    expect(world.h[H.tick]).toBe(before);
+    await countdown(settle);
+    frame(400);
+    frame(450);
     expect(world.h[H.tick]).toBe(before! + 3);
     window.dispatchEvent(new Event('blur'));
     await settle();

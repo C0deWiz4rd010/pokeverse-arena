@@ -9,8 +9,12 @@ import { SheetTextures, newCanvas } from './sheet-textures';
 
 /** Canvas pixels per art pixel. */
 const DETAIL = 2;
-/** Room for the rim around the shape. */
+/** Room for the rim around the shape; the strong one is wider. */
 const EDGE = 5;
+const STRONG_EDGE = 8;
+const DARK = '#2a0d0a';
+/** How strong waves are over the crowd if the rim around them is drawn in full. */
+const OVER_THE_CROWD = 0.6;
 /** A ring cannot grow by stretching, so it gets this many pictures. */
 const RING_STEPS = 5;
 
@@ -60,20 +64,31 @@ function outline(shape: number, a: number, b: number, part = 1): Path2D {
   return path;
 }
 
+/** The same lines twice: a dark one below, so that the light one can be seen on every ground. */
+function cased(g: CanvasRenderingContext2D, width: number, light: string): void {
+  g.strokeStyle = DARK;
+  g.lineWidth = width + 4;
+  g.stroke();
+  g.strokeStyle = light;
+  g.lineWidth = width;
+  g.stroke();
+}
+
 /** Diagonal lines: the mark of danger that needs no colour. */
-function hatch(g: CanvasRenderingContext2D, size: number): void {
+function hatch(g: CanvasRenderingContext2D, size: number, strong: boolean): void {
   g.beginPath();
   for (let d = -2 * size; d < 2 * size; d += 14) {
     g.moveTo(d, -size);
     g.lineTo(d + 2 * size, size);
   }
+  if (strong) return cased(g, 3, '#ffffff');
   g.strokeStyle = 'rgba(255, 214, 170, 0.55)';
   g.lineWidth = 3;
   g.stroke();
 }
 
 /** Wavy lines along a lane instead of straight ones across it. They lie over the pillars too. */
-function waves(g: CanvasRenderingContext2D, length: number, half: number): void {
+function waves(g: CanvasRenderingContext2D, length: number, half: number, strong: boolean): void {
   g.beginPath();
   for (const y of [-half * 0.42, half * 0.42]) {
     for (let x = 0; x <= length; x += 3) {
@@ -82,6 +97,7 @@ function waves(g: CanvasRenderingContext2D, length: number, half: number): void 
       else g.moveTo(x, at);
     }
   }
+  if (strong) return cased(g, 5, '#ffffff');
   g.lineWidth = 3.5;
   g.strokeStyle = 'rgba(255, 226, 246, 0.85)';
   g.stroke();
@@ -107,10 +123,23 @@ const FILLING = [
   'rgba(225, 30, 125, 0.6)',
 ];
 
-function drawRim(g: CanvasRenderingContext2D, path: Path2D, foe: boolean): void {
+/** With strong outlines a dark ground lies under everything that will hurt, so the lines stand out. */
+const STRONG_COVER = 'rgba(16, 8, 24, 0.5)';
+const STRONG_FILLING = 'rgba(255, 120, 70, 0.5)';
+
+function drawRim(g: CanvasRenderingContext2D, path: Path2D, foe: boolean, strong: boolean): void {
   g.lineCap = g.lineJoin = 'round';
+  if (foe && strong) {
+    g.lineWidth = 13;
+    g.strokeStyle = DARK;
+    g.stroke(path);
+    g.lineWidth = 6;
+    g.strokeStyle = '#ffffff';
+    g.stroke(path);
+    return;
+  }
   g.lineWidth = foe ? 7 : 5;
-  g.strokeStyle = foe ? '#2a0d0a' : 'rgba(12, 30, 60, 0.7)';
+  g.strokeStyle = foe ? DARK : 'rgba(12, 30, 60, 0.7)';
   if (!foe) g.setLineDash([1, 9]);
   g.stroke(path);
   g.lineWidth = 3;
@@ -124,6 +153,7 @@ export function drawArea(
   look: number,
   aUnits: number,
   bUnits: number,
+  strong = false,
 ): AreaArt {
   const ghost = look === LOOK.ghost;
   const foe = ghost || look === LOOK.foe;
@@ -133,13 +163,14 @@ export function drawArea(
   const forward = shape === AREA_SHAPE.lane || (shape === AREA_SHAPE.cone && b <= TURN / 4);
   const back = forward ? 0 : a;
   const side = shape === AREA_SHAPE.lane ? b : a;
-  const w = Math.ceil(back + a) + 2 * EDGE;
-  const h = Math.ceil(2 * side) + 2 * EDGE;
+  const edge = strong ? STRONG_EDGE : EDGE;
+  const w = Math.ceil(back + a) + 2 * edge;
+  const h = Math.ceil(2 * side) + 2 * edge;
   const steps = shape === AREA_SHAPE.ring ? RING_STEPS : 1;
   const [canvas, g] = newCanvas(w * (2 + steps), h);
   const at = (cell: number, draw: () => void): void => {
     g.save();
-    g.translate(cell * w + EDGE + back, h / 2);
+    g.translate(cell * w + edge + back, h / 2);
     draw();
     g.restore();
   };
@@ -147,17 +178,21 @@ export function drawArea(
   at(0, () => {
     g.save();
     g.clip(whole, 'evenodd');
-    g.fillStyle = COVER[look]!;
+    g.fillStyle = foe && strong ? STRONG_COVER : COVER[look]!;
     g.fillRect(-back, -side, back + a, 2 * side);
-    if (ghost) waves(g, a, b);
-    else if (foe) hatch(g, a + side);
+    if (ghost) waves(g, a, b, strong);
+    else if (foe) hatch(g, a + side, strong);
     else if (!boon) dots(g, a + side, 'rgba(225, 245, 255, 0.6)');
     g.restore();
-    drawRim(g, whole, foe);
+    drawRim(g, whole, foe, strong);
   });
   at(1, () => {
-    if (ghost) waves(g, a, b);
-    drawRim(g, whole, foe);
+    // This one lies over the crowd, and strong rims do in full. Strong waves would fill a narrow lane
+    // there and hide whoever stands in it, so they stay on the floor.
+    if (strong) g.globalAlpha = OVER_THE_CROWD;
+    if (ghost) waves(g, a, b, false);
+    g.globalAlpha = 1;
+    drawRim(g, whole, foe, strong);
   });
   for (let step = 0; step < steps; step++) {
     at(2 + step, () => {
@@ -168,8 +203,13 @@ export function drawArea(
         dots(g, a + side, '#ffffff');
         return;
       }
-      g.fillStyle = FILLING[look]!;
+      g.fillStyle = foe && strong ? STRONG_FILLING : FILLING[look]!;
       g.fill(filling, 'evenodd');
+      if (!foe || !strong) return;
+      // How far it has come is a line too, and not only a lighter colour.
+      g.lineWidth = 5;
+      g.strokeStyle = '#ffffff';
+      g.stroke(filling);
     });
   }
   const sheet = new SheetTextures(PIXI, canvas, 'linear');
@@ -178,7 +218,7 @@ export function drawArea(
     base: cut(0),
     rim: cut(1),
     grow: Array.from({ length: steps }, (_, step) => cut(2 + step)),
-    anchorX: (EDGE + back) / w,
+    anchorX: (edge + back) / w,
     anchorY: 0.5,
     growX: steps === 1,
     growY: steps === 1 && shape !== AREA_SHAPE.lane,

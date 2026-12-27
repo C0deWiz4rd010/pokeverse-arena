@@ -27,8 +27,8 @@ describe('BossShow', () => {
       { burst } as unknown as Puffs,
     );
     /** You are in the middle of the screen. */
-    const draw = (w: World, { calm = false, dt = 16, puffs = true } = {}) => {
-      const frame: Frame = { dt, alpha: 0, scale: 2, calm };
+    const draw = (w: World, { calm = false, swap = false, dt = 16, puffs = true } = {}) => {
+      const frame: Frame = { dt, alpha: 0, scale: 2, calm, strong: false, swap };
       const [x, y] = [w.h[H.x]! / ART_PX, w.h[H.y]! / ART_PX];
       const left = screen.width / 2 - x * ZOOM;
       const up = screen.height / 2 - y * ZOOM;
@@ -141,7 +141,7 @@ describe('BossShow', () => {
     const w = bossWorld(2);
     const [x, y] = [w.h[H.x]! / ART_PX, w.h[H.y]! / ART_PX];
     const look = (calm = false) => {
-      show.look(w, { dt: 16, alpha: 0, scale: 2, calm }, x, y);
+      show.look(w, { dt: 16, alpha: 0, scale: 2, calm, strong: false, swap: false }, x, y);
       return Math.hypot(show.eyeX - x, show.eyeY - y);
     };
     expect(look()).toBe(0);
@@ -157,7 +157,8 @@ describe('BossShow', () => {
     const { show, draw } = setUp();
     const w = demoWorld(0, 80);
     show.ticked(w);
-    show.look(w, { dt: 16, alpha: 0, scale: 2, calm: false }, 5, 6);
+    const frame = { dt: 16, alpha: 0, scale: 2, calm: false, strong: false, swap: false };
+    show.look(w, frame, 5, 6);
     expect([show.eyeX, show.eyeY, show.jolt]).toEqual([5, 6, null]);
     expect(draw(w)).toEqual([]);
   });

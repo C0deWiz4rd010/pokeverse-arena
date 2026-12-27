@@ -1,4 +1,4 @@
-import type { RiftView, RiftViewOptions } from './render/rift-view';
+import type { Look, RiftView, RiftViewOptions } from './render/rift-view';
 import { Stage, typeOf } from './stage';
 
 /** Loading waits until it is let through or fails. */
@@ -21,15 +21,25 @@ function setUp() {
               doors.push({ open, fail: () => fail(new Error('no')) }),
             );
           },
+          setLook: ({ calm }: Look) => calls.push(`calm ${calm}`),
           destroy: () => calls.push('destroy'),
         } as unknown as RiftView;
       },
     },
-    { lean: false, calm: false },
+    false,
+    { calm: false, strong: false, swap: false },
     host,
   );
   const turn = () => new Promise((resolve) => setTimeout(resolve));
-  return { stage, calls, doors, host, turn, lose: (lost: boolean) => options.lost(lost) };
+  return {
+    stage,
+    calls,
+    doors,
+    host,
+    turn,
+    lose: (lost: boolean) => options.lost(lost),
+    firstLook: () => options.look,
+  };
 }
 
 describe('Stage', () => {
@@ -72,6 +82,36 @@ describe('Stage', () => {
     doors[1]!.open();
     expect(await open).toBe(stage.now);
     expect(calls).toEqual(['create', 'load 1', 'load 1']);
+  });
+
+  it('tells the open picture how it shall look, and every later one from the beginning', () => {
+    const { stage, calls, firstLook } = setUp();
+    const look = { calm: true, strong: true, swap: false };
+    stage.setLook({ ...look, calm: false });
+    expect(calls).toEqual([]);
+    stage.prepare(0, [25]);
+    expect(firstLook()).toEqual({ ...look, calm: false });
+    stage.setLook(look);
+    expect(calls).toEqual(['create', 'calm true']);
+    stage.close();
+    stage.prepare(0, [25]);
+    expect(firstLook()).toEqual(look);
+  });
+
+  it('reports a picture that cannot be drawn anew, and does not hold up the page', async () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    const { stage, doors, turn } = setUp();
+    const open = stage.open(0, [25]);
+    await turn();
+    doors[0]!.open();
+    const view = (await open)!;
+    const broken = new Error('null source');
+    vi.spyOn(view, 'setLook').mockImplementation(() => {
+      throw broken;
+    });
+    expect(() => stage.setLook({ calm: true, strong: true, swap: false })).not.toThrow();
+    expect(report).toHaveBeenCalledExactlyOnceWith(broken);
   });
 
   it('gives nothing back when it was closed in the meantime', async () => {

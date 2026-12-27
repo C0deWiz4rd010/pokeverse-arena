@@ -12,7 +12,7 @@ import { BossShow } from './boss-show';
 import { EffectSheet } from './effect-sheet';
 import { FigureAtlas } from './figure-atlas';
 import { Figures } from './figures';
-import type { Frame } from './frame';
+import type { Frame, Look } from './frame';
 import { Moments } from './moments';
 import { Numbers } from './numbers';
 import { Puffs } from './puffs';
@@ -65,7 +65,7 @@ export class PixiRiftView implements RiftView {
   private contextLost = false;
 
   private readonly quality = new QualityGuard();
-  private readonly frame: Frame;
+  private frame: Frame;
   private zoom = 2;
   private drawnAt = 0;
   /** Milliseconds the last picture took. */
@@ -80,7 +80,7 @@ export class PixiRiftView implements RiftView {
   private shown: World | null = null;
 
   constructor(private readonly options: RiftViewOptions) {
-    this.frame = { dt: 0, alpha: 0, scale: 2, calm: options.calm };
+    this.frame = { dt: 0, alpha: 0, scale: 2, ...options.look };
     // A phone's 3x panel would shade 9x the pixels for no visible gain.
     this.sharpness = options.lean ? 1 : Math.min(window.devicePixelRatio || 1, 2);
   }
@@ -250,6 +250,12 @@ export class PixiRiftView implements RiftView {
     this.repaint();
   }
 
+  setLook(look: Look): void {
+    this.frame = { ...this.frame, ...look };
+    if (look.calm) this.shake = 0;
+    this.repaint();
+  }
+
   /** Particles and numbers are left out while painting; the number of pixels changes here. */
   private applyQuality(): void {
     if (!this.stage) return;
@@ -314,12 +320,13 @@ function buildStage(PIXI: Pixi, app: PApplication): Stage {
   app.stage.addChild(world);
   const layer = (): PContainer => world.addChild(new PIXI.Container());
   const picture = (): PSprite => world.addChild(new PIXI.Sprite(PIXI.Texture.EMPTY));
-  // From back to front; the rims of the warnings lie over the crowd.
+  // From back to front; the rims of the warnings lie over the crowd, see `Rims`.
   const below = picture();
   const floor = layer();
   const shadows = layer();
   const bodies = layer();
   const above = picture();
+  const strongRims = layer();
   const front = layer();
   const effects = layer();
   const rims = layer();
@@ -342,7 +349,7 @@ function buildStage(PIXI: Pixi, app: PApplication): Stage {
     numbers,
     moments,
     boss: new BossShow(PIXI, top, sheet, moments, puffs),
-    areas: new Areas(PIXI, floor, rims),
+    areas: new Areas(PIXI, floor, { usual: rims, strong: strongRims }),
     figures: new Figures(PIXI, { shadows, bodies, front, signs, top }, sheet, numbers, puffs),
     shots: new Shots(PIXI, effects, sheet),
   };

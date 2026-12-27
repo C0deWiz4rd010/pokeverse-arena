@@ -8,6 +8,7 @@
  */
 import { SeededRng } from '../app/core/utils/rng';
 import { BOON_IDS, familyOf } from '../app/game/rift/boons';
+import { NO_HELP } from '../app/game/rift/help';
 import { ITEM_IDS } from '../app/game/rift/items';
 import { buildMap } from '../app/game/rift/map';
 import { riddleOf } from '../app/game/rift/riddle';
@@ -25,6 +26,7 @@ import {
   SHOP_HEAL_PCT,
 } from '../app/game/rift/run';
 import type {
+  Assist,
   BoonId,
   Build,
   FamilyId,
@@ -47,6 +49,8 @@ export interface RunPlan {
   /** What you have from the start: nothing, a boon, an item, or `set-` and a family. */
   readonly gift?: Gift;
   readonly risk?: RiskLevel;
+  /** The help that is switched on; none unless given. */
+  readonly assist?: Assist;
   /** Ticks instead of `lateOf` for the simple bot. */
   readonly late?: number;
 }
@@ -68,7 +72,6 @@ export interface RunResult {
   readonly state: RiftState;
 }
 
-const NO_HELP = { tempo: 100, warnPct: 100, damagePct: 100 } as const;
 const NO_PERKS = { hp: 0, rerolls: 0, sparks: 0, items: [] } as const;
 
 /** What a gift means as a build; the boons at ★1. */
@@ -80,8 +83,8 @@ export function buildOf(gift?: Gift): Build {
   return { boons: boons.map((id) => ({ id, rank: 1 })), items: [] };
 }
 
-function startOf({ species, gift, risk = 0 }: RunPlan): RiftState {
-  const s = newRun({ species, risk, daily: false, assist: NO_HELP, perks: NO_PERKS });
+function startOf({ species, gift, risk = 0, assist = NO_HELP }: RunPlan): RiftState {
+  const s = newRun({ species, risk, daily: false, assist, perks: NO_PERKS });
   const started = { ...s, build: buildOf(gift) };
   return { ...started, hp: maxHpOf(started) };
 }

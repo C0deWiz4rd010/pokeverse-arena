@@ -9,13 +9,13 @@
  */
 import { asCount, isRecord } from '../../core/storage/guards';
 import { BOON_IDS, familyOf } from './boons';
-import { HELP_STEPS, strongerHelp } from './help';
+import { asHelp, strongerHelp } from './help';
 import { ITEM_CAP, ITEM_IDS } from './items';
 import { kitOf } from './kit';
 import { LAST_ROOM, buildMap, doorCount, kindOf, placeOf } from './map';
 import { COMFORT_SPARKS, PRICES, RIDDLE_SPARKS, rewardOf } from './rewards';
 import { COUNT_MOST, DAILY_STARTS, maxHpOf } from './run';
-import type { Assist, Build, ItemId, Perks, RiftMap, RiftState, RoomKind } from './types';
+import type { Build, ItemId, Perks, RiftMap, RiftState, RoomKind } from './types';
 
 type Phase = RiftState['phase'];
 
@@ -119,15 +119,6 @@ function asPerks(value: unknown): Perks {
   };
 }
 
-function asAssist(value: unknown): Assist {
-  const raw = isRecord(value) ? value : {};
-  return {
-    tempo: oneOf(HELP_STEPS.tempo, raw['tempo']) ?? 100,
-    warnPct: oneOf(HELP_STEPS.warnPct, raw['warnPct']) ?? 100,
-    damagePct: oneOf(HELP_STEPS.damagePct, raw['damagePct']) ?? 100,
-  };
-}
-
 /* -------------------------------------------------------------------- the run */
 
 export function parseRun(raw: unknown): RiftState | null {
@@ -143,7 +134,7 @@ export function parseRun(raw: unknown): RiftState | null {
   const won = phase === 'end' && room === LAST_ROOM && raw['won'] === true;
   const build = asBuild(raw['build']);
   const perks = asPerks(raw['perks']);
-  const assist = asAssist(raw['assist']);
+  const assist = asHelp(raw['assist']);
   // A run that ended may have ended before this room was done, and before a fight it is not.
   const isDone = won || (phase !== 'room' && phase !== 'end');
   const { least } = earnings(isDone ? room + 1 : room);
@@ -166,7 +157,7 @@ export function parseRun(raw: unknown): RiftState | null {
     risk: oneOf(RISKS, raw['risk']) ?? 0,
     perks,
     assist,
-    eased: strongerHelp(assist, asAssist(raw['eased'])),
+    eased: strongerHelp(assist, asHelp(raw['eased'])),
     revived: raw['revived'] === true,
     rerolled: phase === 'offer' || phase === 'shop' ? within(raw['rerolled'], 0, mostRerolls) : 0,
     restarts,

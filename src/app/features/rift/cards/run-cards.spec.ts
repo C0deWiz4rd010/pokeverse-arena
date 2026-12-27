@@ -7,6 +7,7 @@ import type { RiftState } from '../../../game/rift/types';
 import { RiftRun, startRun } from '../run/rift-run';
 import { CLEARED, walkTo } from '../run/walk.testing';
 import { SETTLE_MS } from '../offer/settle';
+import { OptionsMenu } from '../options/options-menu';
 import { CardMenu } from './card-menu';
 import { RiftCardsComponent } from './run-cards';
 
@@ -19,7 +20,7 @@ describe('the pages between two fights', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     entered.mockClear();
-    TestBed.configureTestingModule({ providers: [provideRouter([]), CardMenu] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), CardMenu, OptionsMenu] });
     vi.spyOn(TestBed.inject(SfxService), 'play').mockImplementation(() => undefined);
   });
   afterEach(() => {
@@ -312,7 +313,7 @@ describe('the pages between two fights', () => {
       lost.act({ ...CLEARED, t: 'down' });
       show(lost);
       const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-      const leave = all('.cards-actions button')[1]!;
+      const leave = all('.cards-actions button').at(-1)!;
       leave.click();
       expect(go).not.toHaveBeenCalled();
       click(leave);

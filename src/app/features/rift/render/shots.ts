@@ -25,7 +25,8 @@ export class Shots {
     });
   }
 
-  draw({ shot }: World, { alpha }: Frame): void {
+  draw({ shot }: World, { alpha, strong }: Frame): void {
+    const shots = strong ? this.sheet.strongShots : this.sheet.shots;
     for (let i = 0; i < SHOT_CAP; i++) {
       const s = this.sprites[i]!;
       if (shot.kind[i] === 0) {
@@ -34,7 +35,7 @@ export class Shots {
       }
       const x = shot.px[i]! + (shot.x[i]! - shot.px[i]!) * alpha;
       const y = shot.py[i]! + (shot.y[i]! - shot.py[i]!) * alpha;
-      s.texture = this.sheet.shots[shot.owner[i]! & 1]!;
+      s.texture = shots[shot.owner[i]! & 1]!;
       s.scale.set(shot.r[i]! / ART_PX / DRAWN_RADIUS / DETAIL);
       s.position.set(x / ART_PX, y / ART_PX);
     }

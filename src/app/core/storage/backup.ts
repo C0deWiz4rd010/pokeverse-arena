@@ -52,6 +52,7 @@ const PREFERENCE_KEYS: ReadonlySet<string> = new Set([
   'pv:pokedex:sort',
   'pv:pokedex:view',
   'pv:pokedex:shiny',
+  'pv:rift:options',
 ]);
 
 const MAX_ENTRIES = 500;

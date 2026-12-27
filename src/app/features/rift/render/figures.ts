@@ -52,7 +52,7 @@ const HERO_LONGEST = 26;
 export interface FigureLayers {
   readonly shadows: PContainer;
   readonly bodies: PContainer;
-  /** Above the crowd and the room, below shots and warnings. */
+  /** Above the crowd, the room and strong rims, below shots and the other rims. */
   readonly front: PContainer;
   /** Above everything that stands around. */
   readonly signs: PContainer;
@@ -137,8 +137,8 @@ export class Figures {
     this.heroBody = single(layers.front);
     this.heroBody.anchor.set(0.5, 1);
     this.heroBody.alpha = THROUGH;
-    this.heroFront = single(layers.front, sheet.heroFront);
-    this.heroArrow = single(layers.top, sheet.heroArrow);
+    this.heroFront = single(layers.front, sheet.hero.front);
+    this.heroArrow = single(layers.top, sheet.hero.arrow);
     this.heroArrow.scale.set(1 / DETAIL);
   }
 
@@ -209,18 +209,26 @@ export class Figures {
       const tall = boss && !frame.calm ? squashOf(crouchOf(w, i, frame.alpha), air) : 1;
       const wide = size * (2 - tall);
       const feet = snap(y + radius * 0.6, frame);
-      body.texture = this.flash[i]! > 0 ? figure.white : figure.body;
+      const isLined = frame.strong && this.flash[i]! <= 0;
+      body.texture = this.flash[i]! > 0 ? figure.white : isLined ? figure.outlined : figure.body;
+      // The line reaches below the feet, which stay where they are.
+      body.anchor.set(0.5, isLined ? figure.feet : 1);
       body.tint = boss && foe.phase[i] === 2 ? ANGRY : 0xffffff;
       body.scale.set(this.right[i] ? -wide : wide, size * tall);
       body.position.set(snap(x, frame), feet - snap(hop + lift, frame));
       const target = hero ? 0 : aiming[i]!;
       // Leaning is part of the warning, so calm motion keeps it.
       body.rotation = target && !air ? (this.right[i] ? LEAN : -LEAN) : 0;
-      shadow.texture = hero ? this.sheet.heroSpot : this.sheet.shadow;
+      const marks = frame.strong ? this.sheet.strongHero : this.sheet.hero;
+      shadow.texture = hero ? marks.spot : this.sheet.shadow;
       shadow.position.set(x, feet);
       shadow.scale.set(((radius * 1.3) / SHADOW_RADIUS / DETAIL) * (1 - air * 0.35));
       const top = feet - lift - height * size * tall;
-      if (hero) this.showHero(body, shadow, top);
+      if (hero) {
+        this.heroFront.texture = marks.front;
+        this.heroArrow.texture = marks.arrow;
+        this.showHero(body, shadow, top);
+      }
       if (elite) this.elites.show(w, i, x, top, height * size);
       const alert = this.alerts[place]!;
       if (target) {
@@ -231,7 +239,7 @@ export class Figures {
         alert.position.set(PARKED);
       }
       const badge = this.badges[place]!;
-      if (figure.standIn && kind) {
+      if ((figure.standIn || frame.strong) && kind) {
         badge.texture = this.sheet.signs[kind]!;
         badge.position.set(x + (width * size) / 2, feet - 3);
       } else {
@@ -246,6 +254,7 @@ export class Figures {
     this.heroTop = top;
     const { heroBody, heroFront } = this;
     heroBody.texture = body.texture;
+    heroBody.anchor.copyFrom(body.anchor);
     heroBody.scale.copyFrom(body.scale);
     heroBody.position.copyFrom(body.position);
     heroFront.scale.copyFrom(spot.scale);

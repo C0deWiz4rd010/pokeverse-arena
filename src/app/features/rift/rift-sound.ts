@@ -7,12 +7,12 @@
  * page needs them.
  */
 import { TYPE_PITCH, type VoiceLayer } from '../../game/battle/impact-voice';
-import { bossOf } from '../../game/rift/bosses';
-import { FOE_STATE, isBoss } from '../../game/rift/codes';
+import { isBoss } from '../../game/rift/codes';
 import { TILE, idiv } from '../../game/rift/fixed';
 import { EV, YOU } from '../../game/rift/events';
 import type { HeroSpec } from '../../game/rift/types';
 import { EVENT_SIZE, H, KIND, type World } from '../../game/rift/world';
+import { BossLands } from './boss-lands';
 
 /** The part of the service for effects that is needed here; it knows mute, volume and hidden tabs. */
 export interface Speaker {
@@ -177,8 +177,7 @@ export class RiftSound {
   private readonly ends = new Float64Array(VOICES_MOST);
   private hero: HeroSpec | null = null;
   private casts: readonly Layers[] = [];
-  /** The boss was in the air in the last tick. */
-  private flying = false;
+  private readonly lands = new BossLands();
 
   constructor(
     private readonly speaker: Speaker,
@@ -187,7 +186,7 @@ export class RiftSound {
 
   /** After every tick, because the next one starts the list of events anew. */
   ticked(w: World): void {
-    const landed = this.hasLanded(w);
+    const landed = this.lands.ticked(w);
     if ((w.evN === 0 && !this.waiting && !landed) || !mayPlay()) return;
     const now = this.now();
     if (this.hero !== w.hero) {
@@ -221,14 +220,6 @@ export class RiftSound {
     }
     this.play(now);
     this.waiting = this.until[AT.wave]! > now || this.until[AT.cleared]! > now;
-  }
-
-  /** No event tells it, because it changes nothing in the game. The picture shakes for it. */
-  private hasLanded(w: World): boolean {
-    const i = w.room.boss ? bossOf(w) : -1;
-    const flew = this.flying;
-    this.flying = i >= 0 && w.foe.state[i] === FOE_STATE.leaping;
-    return flew && !this.flying && i >= 0;
   }
 
   private yours({ h }: World, code: number, value: number, now: number): void {

@@ -22,6 +22,7 @@ export class FakeSprite {
   alpha = 1;
   rotation = 0;
   tint = 0xffffff;
+  parent: FakeLayer | null = null;
   constructor(public texture: unknown) {}
   get x(): number {
     return this.position.x;
@@ -33,7 +34,11 @@ export class FakeSprite {
 
 export class FakeLayer {
   readonly children: FakeSprite[] = [];
+  /** As in the library, nobody is in two places. */
   addChild(s: FakeSprite): FakeSprite {
+    const before = s.parent?.children;
+    before?.splice(before.indexOf(s), 1);
+    s.parent = this;
     this.children.push(s);
     return s;
   }
@@ -60,9 +65,14 @@ export function fakeSheet(): EffectSheet {
   return {
     shadow: named('shadow'),
     alert: named('alert'),
-    heroSpot: named('spot'),
-    heroFront: named('rim'),
-    heroArrow: named('arrow'),
+    hero: { spot: named('spot'), front: named('rim'), arrow: named('arrow') },
+    strongHero: {
+      spot: named('strong spot'),
+      front: named('strong rim'),
+      arrow: named('strong arrow'),
+    },
+    shots: list('shot', 2),
+    strongShots: list('strong shot', 2),
     bossArrow: named('boss arrow'),
     signs: list('sign', 10),
     elites: list('elite', 4),

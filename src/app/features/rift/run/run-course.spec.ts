@@ -1,3 +1,5 @@
+import { NO_HELP } from '../../../game/rift/help';
+import type { Assist } from '../../../game/rift/types';
 import { H, type World } from '../../../game/rift/world';
 import { startRun } from './rift-run';
 import { LOOK_BACK, RunCourse } from './run-course';
@@ -16,6 +18,51 @@ function end(course: RunCourse, world: World, how: number): void {
 }
 
 describe('RunCourse', () => {
+  it('lets warnings and damage count from the next room, and only then remembers them', () => {
+    const run = startRun('a');
+    let help: Assist = NO_HELP;
+    const course = new RunCourse(run, () => help);
+    const first = course.next();
+    help = { tempo: 100, warnPct: 160, damagePct: 40 };
+    course.ticked(first);
+    expect(run.state().eased).toEqual(NO_HELP);
+    end(course, first, CLEARED);
+    run.act({ t: 'pick', i: 0 });
+    run.act({ t: 'door', i: 0 });
+    const { room, hero } = course.next();
+    expect([first.room.warnPct, room.warnPct]).toEqual([100, 160]);
+    expect(hero.mods.takenPct).toBeLessThan(first.hero.mods.takenPct);
+    // Switched off again it still belongs to the result.
+    help = NO_HELP;
+    expect(run.state()).toMatchObject({ assist: { damagePct: 40 }, eased: { damagePct: 40 } });
+  });
+
+  it('remembers a slower tempo with the first tick, and help nobody used never', () => {
+    const run = startRun('a');
+    let help: Assist = { tempo: 70, warnPct: 160, damagePct: 40 };
+    const course = new RunCourse(run, () => help);
+    help = NO_HELP;
+    const world = course.next();
+    expect(run.state().eased).toEqual(NO_HELP);
+    help = { ...NO_HELP, tempo: 85 };
+    course.ticked(world);
+    help = NO_HELP;
+    course.ticked(world);
+    expect(run.state()).toMatchObject({ assist: NO_HELP, eased: { ...NO_HELP, tempo: 85 } });
+  });
+
+  it('forgets a slower tempo that was put away again in the countdown', () => {
+    const run = startRun('a');
+    let help: Assist = { tempo: 70, warnPct: 130, damagePct: 70 };
+    const course = new RunCourse(run, () => help);
+    const world = course.next();
+    help = { ...help, tempo: 100 };
+    course.ticked(world);
+    // The other two are in the room already.
+    const used = { tempo: 100, warnPct: 130, damagePct: 70 };
+    expect(run.state()).toMatchObject({ assist: used, eased: used });
+  });
+
   it('ends a room a moment after its last foe', () => {
     const course = new RunCourse(startRun('a'));
     const world = course.next();

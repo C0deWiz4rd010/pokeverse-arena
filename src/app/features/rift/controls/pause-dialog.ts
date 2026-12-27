@@ -14,6 +14,7 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { typeColorVar } from '../../../core/ui/format';
 import { IconComponent } from '../../../core/ui/icon/icon';
 import { ModalDirective } from '../../../core/ui/modal/modal';
+import { RiftOptionsButtonComponent } from '../options/options-button';
 import { AnyFingerDirective } from './any-finger';
 import { keyOf, type ButtonInfo } from './labels';
 import type { InputMode } from './rift-input';
@@ -25,7 +26,14 @@ const PRESSES: readonly string[] = ['Escape', 'Enter', ' '];
 @Component({
   selector: 'pv-rift-pause',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AnyFingerDirective, IconComponent, ModalDirective, RouterLink, TranslatePipe],
+  imports: [
+    AnyFingerDirective,
+    IconComponent,
+    ModalDirective,
+    RiftOptionsButtonComponent,
+    RouterLink,
+    TranslatePipe,
+  ],
   template: `
     <div
       class="layer"
@@ -46,6 +54,7 @@ const PRESSES: readonly string[] = ['Escape', 'Enter', ' '];
           >
             {{ 'Continue' | t }}
           </button>
+          <pv-rift-options-button />
           <a class="btn btn-ghost" pvAnyFinger routerLink="/play">{{ 'Leave' | t }}</a>
         </div>
         <ul [attr.aria-label]="'Your attacks' | t">
@@ -99,8 +108,8 @@ export class RiftPauseComponent {
   });
 }
 
-/** The key that opened the menu may still be down, and its repeats must not close it again. */
-function ignoreRepeats(event: KeyboardEvent): void {
+/** The key that opened a menu may still be down, and its repeats must not press anything in it. */
+export function ignoreRepeats(event: KeyboardEvent): void {
   if (!event.repeat || !PRESSES.includes(event.key)) return;
   event.preventDefault();
   event.stopPropagation();

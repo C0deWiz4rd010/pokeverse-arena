@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   OnDestroy,
+  ViewContainerRef,
   afterNextRender,
   computed,
   effect,
@@ -21,15 +22,16 @@ import { INPUT_HUB } from '../../core/input/input-hub';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { OverlayService } from '../../core/ui/modal/overlay.service';
 import { StateComponent } from '../../core/ui/state/state';
-import { HeavyAssetPolicy, readDeviceHints } from '../../core/update/heavy-assets';
+import { HeavyAssetPolicy } from '../../core/update/heavy-assets';
 import { UpdateService } from '../../core/update/update.service';
-import { ROOMS_PER_ZONE } from '../../game/rift/map';
+import { ROOMS, ROOMS_PER_ZONE } from '../../game/rift/map';
 import { zoneOf } from '../../game/rift/rooms';
 import { H, type World } from '../../game/rift/world';
 import { RiftBossBarComponent } from './boss-bar';
 import { RiftBossCallComponent } from './boss-call';
 import { BossFeed } from './boss-feed';
 import { CardMenu } from './cards/card-menu';
+import { RiftLayerComponent } from './cards/layer';
 import { RiftCardsComponent } from './cards/run-cards';
 import { RiftControlsComponent } from './controls/controls';
 import { RiftHudComponent } from './controls/hud';
@@ -45,16 +47,20 @@ import { coverPage } from './cover-page';
 import { LOAD_CARDS } from './offer/load-cards';
 import { RiftOfferDemoComponent } from './offer/offer-demo';
 import { openCourse, type RiftAddress } from './open-course';
+import { OptionsMenu } from './options/options-menu';
+import { RiftOptionsService } from './options/options.service';
 import { PageFocus } from './page-focus';
-import { RIFT_VIEWS, type RiftView } from './render/rift-view';
+import { RIFT_VIEWS, type Look, type RiftView } from './render/rift-view';
+import { RiftBuzz } from './rift-buzz';
 import { RiftLoop } from './rift-loop';
 import { RiftSound } from './rift-sound';
 import { BOSS_HINTS, ZONE_NAMES } from './run/names';
 import { RiftProgressComponent } from './run/progress';
 import { Stage } from './stage';
+import { RiftStartComponent } from './start/start';
 
-/** `offer` are the cards without a run around them. */
-type Phase = 'loading' | 'running' | 'cards' | 'offer' | 'unsupported' | 'failed';
+/** `start` comes before the first room; `offer` are the cards without a run around them. */
+type Phase = 'loading' | 'start' | 'running' | 'cards' | 'offer' | 'unsupported' | 'failed';
 
 /**
  * The full-screen page of Rift Hunter; no menu leads here yet. It connects clock, picture, input,
@@ -71,14 +77,16 @@ type Phase = 'loading' | 'running' | 'cards' | 'offer' | 'unsupported' | 'failed
     RiftCardsComponent,
     RiftControlsComponent,
     RiftHudComponent,
+    RiftLayerComponent,
     RiftOfferDemoComponent,
     RiftPauseComponent,
     RiftProgressComponent,
+    RiftStartComponent,
     RouterLink,
     StateComponent,
     TranslatePipe,
   ],
-  providers: [CardMenu],
+  providers: [CardMenu, OptionsMenu],
   templateUrl: './rift.html',
   styleUrl: './rift.scss',
 })
@@ -102,14 +110,22 @@ export class RiftComponent implements OnDestroy {
   private readonly field = viewChild.required<ElementRef<HTMLElement>>('field');
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly focus = new PageFocus(this.heading);
+  /** Where the options go. */
+  private readonly over = viewChild.required('over', { read: ViewContainerRef });
 
   protected readonly phase = signal<Phase>('loading');
   /** The GPU took the picture away and has not given it back. */
   protected readonly pictureLost = signal(false);
   /** The cards failed more than once in a run, and nothing but a reload may bring them. */
   protected readonly stuck = signal(false);
-  /** Everything on the other side of the screen; its switch comes with the options (D-8). */
-  protected readonly swap = signal(false);
+  private readonly options = inject(RiftOptionsService);
+  protected readonly optionsMenu = inject(OptionsMenu);
+  /** Everything on the other side of the screen. */
+  protected readonly swap = computed(() => this.options.all().swap);
+  protected readonly calm = this.options.calm;
+  private readonly look = computed(
+    (): Look => ({ calm: this.calm(), strong: this.options.all().outlines, swap: this.swap() }),
+  );
 
   /** What is played, once it is known. */
   private readonly course = signal<Course | null>(null);
@@ -124,6 +140,15 @@ export class RiftComponent implements OnDestroy {
     if (room === undefined) return null;
     const zone = tr(ZONE_NAMES[zoneOf(room)]);
     return tr('{0}, room {1} of {2}', [zone, (room % ROOMS_PER_ZONE) + 1, ROOMS_PER_ZONE]);
+  });
+
+  /** Said between two rooms and at the end: how far you are, which the heading there does not say. */
+  protected readonly result = computed(() => {
+    const state = this.phase() === 'cards' ? this.run()?.state() : null;
+    if (state?.phase === 'offer') return tr('{0} of {1} rooms done', [state.room + 1, ROOMS]);
+    if (state?.phase !== 'end') return null;
+    const done = state.room + (state.won ? 1 : 0);
+    return tr('{0} of {1} rooms done, {2} foes defeated.', [done, ROOMS, state.kills]);
   });
 
   protected readonly pause = new Pause({
@@ -147,6 +172,7 @@ export class RiftComponent implements OnDestroy {
   /** The bar of the boss needs its place at the top, so other things make room for it. */
   protected readonly bossRoom = signal(false);
   private readonly sound = new RiftSound(inject(SfxService));
+  private readonly buzz = new RiftBuzz(this.options.buzz);
 
   private readonly address = computed(
     (): RiftAddress => ({
@@ -167,7 +193,8 @@ export class RiftComponent implements OnDestroy {
 
   private readonly stage = new Stage(
     inject(RIFT_VIEWS),
-    { lean: inject(HeavyAssetPolicy).lean(), calm: !!readDeviceHints().reducedMotion },
+    inject(HeavyAssetPolicy).lean(),
+    this.look(),
     {
       field: () => this.field().nativeElement,
       lost: (lost) => this.onLost(lost),
@@ -178,6 +205,8 @@ export class RiftComponent implements OnDestroy {
   private world: World | null = null;
   /** What the page waits for; anything else that opens or closes it ends the wait. */
   private waiting: object | null = null;
+  /** You have pressed "Start"; a run that follows in the same place needs no second press. */
+  private started = false;
   /** You come from another room, from cards or a lost picture: eyes and thumbs need a moment. */
   private counts = false;
   private uncover: (() => void) | null = null;
@@ -190,6 +219,7 @@ export class RiftComponent implements OnDestroy {
       this.boss.ticked(w);
       this.stage.now?.ticked(w);
       this.sound.ticked(w);
+      this.buzz.ticked(w);
     },
     draw: (w, alpha) => {
       if (this.course()!.over) this.leaveRoom(w);
@@ -209,11 +239,25 @@ export class RiftComponent implements OnDestroy {
       this.offer();
       if (this.uncover) untracked(() => this.restart());
     });
+    // Options that change while a room stands still or runs.
+    effect(() => this.stage.setLook(this.look()));
+    effect(() => (this.loop.tempo = this.options.help().tempo));
+    effect(() => this.input.autoAttack.set(this.course()?.autoAttack ?? this.options.all().auto));
+    this.optionsMenu.mode = this.input.mode;
+    // By hand: `NgComponentOutlet` would come into the first bundle of the app.
+    effect(() => {
+      const page = this.optionsMenu.page();
+      const over = this.over();
+      untracked(() => {
+        over.clear();
+        if (page) over.createComponent(page);
+      });
+    });
     // The search and other dialogs of the app take the keys away, and nobody can fight without.
     // Counted and not only asked for: the search can open in the moment in which the menu closes.
     effect(() => {
       const open = this.overlays.depth();
-      untracked(() => this.pause.cover(open > (this.menuElement() ? 1 : 0)));
+      untracked(() => this.pause.cover(open > this.ownDialogs().length));
     });
   }
 
@@ -246,9 +290,15 @@ export class RiftComponent implements OnDestroy {
         return;
       }
       if (!this.stage.now && !this.stage.supported()) return this.giveUp('unsupported');
-      const course = this.course() ?? (await openCourse(this.address()));
+      const course = this.course() ?? (await openCourse(this.address(), this.options.help));
       if (!isHere()) return;
       this.course.set(course);
+      if (course.run && !this.started) {
+        // The picture comes while you read; if it fails, `enter` asks again.
+        this.stage.prepare(course.zone, course.species);
+        this.phase.set('start');
+        return;
+      }
       const view = await this.stage.open(course.zone, course.species);
       if (view && isHere()) this.begin(view, course);
     } catch {
@@ -282,6 +332,7 @@ export class RiftComponent implements OnDestroy {
     this.stage.close();
     this.pause.clear();
     this.input.reset();
+    this.started = false;
     this.forget();
     void this.enter();
   }
@@ -291,7 +342,7 @@ export class RiftComponent implements OnDestroy {
     this.counts = false;
     this.course.set(null);
     this.cardMenu.set(false);
-    this.input.autoAttack.set(null);
+    this.optionsMenu.close();
     delete window.riftStats;
   }
 
@@ -299,6 +350,14 @@ export class RiftComponent implements OnDestroy {
   protected retry(): void {
     this.heading().nativeElement.focus();
     void this.enter(true);
+  }
+
+  protected start(): void {
+    this.focus.keep();
+    this.optionsMenu.close();
+    this.started = true;
+    this.counts = true;
+    void this.enter();
   }
 
   /** Another run in the same picture. */
@@ -319,7 +378,6 @@ export class RiftComponent implements OnDestroy {
     this.boss.enter(world);
     this.bossRoom.set(world.room.kind === 'boss');
     this.loop.meter = course.meter ?? null;
-    this.input.autoAttack.set(course.autoAttack ?? null);
     this.focus.keep();
     this.phase.set('running');
     // Until now an old world stood still for want of a picture; the new one may be lost already.
@@ -366,6 +424,11 @@ export class RiftComponent implements OnDestroy {
   }
 
   protected goOn(): void {
+    // Out of the options you come back to where they were opened.
+    const wasOpen = this.optionsMenu.page() !== null;
+    // If they are still being fetched, nobody wants them in the middle of the fight.
+    this.optionsMenu.close();
+    if (wasOpen) return;
     // Over the cards the focus goes back to where it was, and no countdown is needed.
     if (this.cardMenu()) return this.cardMenu.set(false);
     this.pause.goOn();
@@ -373,12 +436,13 @@ export class RiftComponent implements OnDestroy {
   }
 
   private openMenu(): HTMLElement | null {
-    const isOpen = this.pause.state() === 'menu' || this.cardMenu();
-    return isOpen && this.overlays.depth() === 1 ? this.menuElement() : null;
+    const own = this.ownDialogs();
+    return own.length > 0 && this.overlays.depth() === own.length ? own.at(-1)! : null;
   }
 
-  private menuElement(): HTMLElement | null {
-    return this.host.querySelector<HTMLElement>('[role="dialog"]');
+  /** The pause menu and, over it or over cards, the options. */
+  private ownDialogs(): HTMLElement[] {
+    return [...this.host.querySelectorAll<HTMLElement>('[role="dialog"]')];
   }
 
   /* ------------------------------------------------------- a picture is lost */
@@ -387,12 +451,14 @@ export class RiftComponent implements OnDestroy {
   private onLost(lost: boolean): void {
     this.pictureLost.set(lost);
     this.loop.hold('context', lost);
-    this.pause.recount();
+    // In the middle of a fight nobody is ready when it comes back: a countdown waits for it.
+    if (lost && this.pause.state() === 'off') this.pause.goOn();
+    else this.pause.recount();
   }
 
-  /** While you choose cards nobody misses it, and the next room opens a new one. */
+  /** Before the first room and while you choose cards nobody misses it: the next room opens a new one. */
   private onGone(): void {
-    if (this.phase() === 'cards') this.stage.close();
+    if (this.phase() === 'start' || this.phase() === 'cards') this.stage.close();
     else this.fail();
   }
 
@@ -408,5 +474,6 @@ export class RiftComponent implements OnDestroy {
     this.focus.keep();
     this.phase.set(phase);
     this.pause.clear();
+    this.optionsMenu.close();
   }
 }

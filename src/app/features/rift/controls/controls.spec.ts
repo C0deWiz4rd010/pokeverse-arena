@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { german } from '../../../../testing/german';
 import { decodeInput } from '../../../game/rift/input';
 import { demoHero } from '../demo';
+import { OptionsMenu } from '../options/options-menu';
 import { RiftControlsComponent } from './controls';
 import { RiftHudComponent } from './hud';
 import type { HudState } from './hud-state';
@@ -223,7 +224,7 @@ describe('RiftHudComponent', () => {
 
 describe('RiftPauseComponent', () => {
   it('starts on „Continue“ and lists the attacks with their keys', async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), OptionsMenu] });
     const fixture = TestBed.createComponent(RiftPauseComponent);
     let count = 0;
     fixture.componentInstance.goOn.subscribe(() => count++);
@@ -255,7 +256,7 @@ describe('RiftPauseComponent', () => {
 
   it('goes on and leaves for a finger while a thumb still rests on the screen', async () => {
     const routes = [{ path: 'play', children: [] }];
-    TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
+    TestBed.configureTestingModule({ providers: [provideRouter(routes), OptionsMenu] });
     const fixture = TestBed.createComponent(RiftPauseComponent);
     let count = 0;
     fixture.componentInstance.goOn.subscribe(() => count++);

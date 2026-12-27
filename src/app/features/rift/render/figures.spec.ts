@@ -43,12 +43,12 @@ describe('Figures', () => {
     figures.atlas = {
       get: (id: number) => {
         const body = known.get(id) ?? { width: 96, height: 96, name: 'foe' };
-        return { body, white: 'white', standIn: false };
+        return { body, white: 'white', outlined: 'outlined', feet: 0.96, standIn: false };
       },
     } as unknown as FigureAtlas;
     const aiming = new Int16Array(FOE_CAP);
-    const draw = (w: World, { calm = false, dt = 16 } = {}) => {
-      const frame: Frame = { dt, alpha: 1, scale: 2, calm };
+    const draw = (w: World, { calm = false, strong = false, dt = 16 } = {}) => {
+      const frame: Frame = { dt, alpha: 1, scale: 2, calm, strong, swap: false };
       figures.draw(w, frame, aiming, moments, true, false);
       moments.draw(frame, 0, 0);
     };
@@ -117,6 +117,38 @@ describe('Figures', () => {
     expect(arrow!.texture).toBe('arrow');
     expect(arrow!.x).toBe(layers.bodies.seen[0]!.x);
     expect(arrow!.y).toBeLessThan(layers.bodies.seen[0]!.y - 20);
+  });
+
+  it('draws lines around everybody and names every kind of foe, if you want strong outlines', () => {
+    const { layers, draw } = setUp();
+    const w = withFoe(0);
+    draw(w);
+    const feet = layers.bodies.seen.map((s) => s.position.y);
+    draw(w, { strong: true });
+    expect(layers.bodies.names).toEqual(['outlined', 'outlined']);
+    // The line reaches below the feet; these stay on the ground, also in the picture over the crowd.
+    expect(layers.bodies.seen.map((s) => s.position.y)).toEqual(feet);
+    expect(layers.bodies.seen[0]!.anchor.y).toBe(0.96);
+    expect(layers.front.seen[0]!.anchor.y).toBe(0.96);
+    expect(layers.signs.names).toEqual([`sign ${KIND.guard}`]);
+    expect(layers.shadows.names).toContain('strong spot');
+    expect([layers.front.names[1], ...layers.top.names]).toEqual(['strong rim', 'strong arrow']);
+    // And back again, because it can be switched at any time.
+    draw(w);
+    expect(layers.bodies.names).not.toContain('outlined');
+    expect(layers.bodies.seen[0]!.anchor.y).toBe(1);
+    expect(layers.signs.seen).toEqual([]);
+    expect(layers.top.names).toEqual(['arrow']);
+  });
+
+  it('still flashes in one plain white with strong outlines', () => {
+    const { layers, draw } = setUp();
+    const w = withFoe(0);
+    draw(w, { strong: true });
+    w.foe.hp[0] = 150;
+    draw(w, { strong: true });
+    const foe = layers.bodies.seen.find((s) => s.texture === 'white')!;
+    expect(foe.anchor.y).toBe(1);
   });
 
   it('shows nothing of you while there is no picture of you', () => {

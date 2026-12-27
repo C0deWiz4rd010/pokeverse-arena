@@ -14,6 +14,7 @@
 .zone {
   grid-area: zone;
   font-size: var(--fs-lg);
+  hyphens: auto;
   overflow-wrap: break-word;
 }
 

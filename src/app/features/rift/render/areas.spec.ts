@@ -7,12 +7,13 @@ import { Areas, type AREA_ARTISTS } from './areas';
 import type { Frame } from './frame';
 import { FakeLayer, asContainer, fakePixi } from './pixi-fake';
 
-const FRAME: Frame = { dt: 16, alpha: 0, scale: 2, calm: false };
+const FRAME: Frame = { dt: 16, alpha: 0, scale: 2, calm: false, strong: false, swap: false };
 
 describe('Areas', () => {
-  /** Pictures are only names here; `made` counts how often one was drawn. */
+  /** Pictures are only names here; `made` counts how often one was drawn, `gone` which were given up. */
   function setUp() {
     const made: string[] = [];
+    const gone: string[] = [];
     const art = (name: string, growFrom = 0): AreaArt => {
       made.push(name);
       return {
@@ -25,18 +26,19 @@ describe('Areas', () => {
         growY: true,
         growFrom,
         scale: 1,
-        destroy: () => {},
+        destroy: () => gone.push(name),
       } as unknown as AreaArt;
     };
     const looks = Object.keys(LOOK);
     const artists = {
-      area: (_: unknown, shape: number, look: number, a: number) =>
-        art(`${looks[look]} ${shape} ${a}`),
+      area: (_: unknown, shape: number, look: number, a: number, __: number, strong: boolean) =>
+        art(`${strong ? 'strong ' : ''}${looks[look]} ${shape} ${a}`),
       rift: (_: unknown, a: number) => art(`rift ${a}`, 2),
     } as unknown as typeof AREA_ARTISTS;
-    const [floor, rims] = [new FakeLayer(), new FakeLayer()];
-    const areas = new Areas(fakePixi, asContainer(floor), asContainer(rims), artists);
-    return { areas, floor, rims, made };
+    const [floor, rims, strongRims] = [new FakeLayer(), new FakeLayer(), new FakeLayer()];
+    const layers = { usual: asContainer(rims), strong: asContainer(strongRims) };
+    const areas = new Areas(fakePixi, asContainer(floor), layers, artists);
+    return { areas, floor, rims, strongRims, made, gone };
   }
 
   function put(w: World, i: number, columns: Partial<Record<keyof World['area'], number>>): void {
@@ -108,6 +110,60 @@ describe('Areas', () => {
     put(w, 0, { owner: OWNER.hero, source: 40, type: 0 });
     areas.draw(w, FRAME);
     expect(bases(floor)).toEqual(['yours 1 1024']);
+  });
+
+  it('has other pictures with strong outlines, and the rims of the foes in full', () => {
+    const { areas, floor, rims, strongRims, made } = setUp();
+    const w = world();
+    put(w, 0, { owner: OWNER.foe, windup: 30, windupMax: 30 });
+    areas.draw(w, FRAME);
+    areas.draw(w, FRAME);
+    const usual = rims.seen[0]!.alpha;
+    areas.draw(w, { ...FRAME, strong: true });
+    expect(bases(floor)).toEqual(['strong foe 1 1024']);
+    // In full they would hide you in a narrow lane, so they go to the layer below you.
+    expect(strongRims.names).toEqual(['strong foe 1 1024 rim']);
+    expect(strongRims.seen[0]!.alpha).toBeGreaterThan(usual);
+    expect(rims.seen).toEqual([]);
+    areas.draw(w, FRAME);
+    expect(rims.names).toEqual(['foe 1 1024 rim']);
+    expect(strongRims.seen).toEqual([]);
+    expect(bases(floor)).toEqual(['foe 1 1024']);
+    expect(made).toEqual(['foe 1 1024', 'strong foe 1 1024']);
+  });
+
+  /**
+   * The library lists the textures of a frame and keeps that list while sprites are only put away, so
+   * one that is destroyed then breaks the next frame. This happened in the pause menu.
+   */
+  it('gives up no picture when the outlines change, only when a new room comes', () => {
+    const { areas, floor, gone } = setUp();
+    const w = world();
+    put(w, 0, { owner: OWNER.foe, windup: 30, windupMax: 30 });
+    areas.draw(w, FRAME);
+    w.area.shape.fill(0);
+    areas.draw(w, FRAME);
+    areas.draw(w, { ...FRAME, strong: true });
+    areas.draw(w, FRAME);
+    expect(floor.seen).toEqual([]);
+    expect(gone).toEqual([]);
+    areas.clear();
+    expect(gone).toEqual(['foe 1 1024']);
+  });
+
+  it('lets only your own areas step back in the calm view, and never a warning', () => {
+    const { areas, floor } = setUp();
+    const w = world();
+    put(w, 0, { owner: OWNER.foe, windup: 30, windupMax: 30 });
+    put(w, 1, { owner: OWNER.hero, source: 1 });
+    const alphas = (calm: boolean) => {
+      areas.draw(w, { ...FRAME, calm });
+      return Object.fromEntries(floor.seen.map((s) => [String(s.texture), s.alpha]));
+    };
+    const [lively, calm] = [alphas(false), alphas(true)];
+    expect(calm['foe 1 1024']).toBe(lively['foe 1 1024']);
+    expect(calm['yours 1 1024']).toBeLessThan(lively['yours 1 1024']!);
+    expect(calm['yours 1 1024']).toBeGreaterThan(0.3);
   });
 
   it('fills a warning until the hit and closes the ring of a rift until somebody steps out', () => {

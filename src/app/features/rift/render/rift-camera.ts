@@ -99,7 +99,8 @@ export interface Pointer {
 /**
  * Where the arrow and its sign stand for a boss that is (dx, dy) away from you at (x, y). On a low
  * screen there is no room for both between your head and the bars, so they step aside: next to your
- * head, the sign further out, and neither covers you or your tag.
+ * head, the sign further out, and neither covers you or your tag. `swap`: HP and buttons are on the
+ * other side, so everything is worked out in a mirror.
  */
 export function pointerTo(
   x: number,
@@ -109,7 +110,12 @@ export function pointerTo(
   width: number,
   height: number,
   zoom: number,
+  swap = false,
 ): Pointer {
+  if (swap) {
+    const to = pointerTo(width - x, y, -dx, dy, width, height, zoom);
+    return { ...to, x: width - to.x, signX: width - to.signX };
+  }
   const way = wayToEdge(x, y, dx, dy, width, height);
   const far = Math.max(1, Math.hypot(dx, dy));
   const [toX, toY] = [x + dx * way, y + dy * way];

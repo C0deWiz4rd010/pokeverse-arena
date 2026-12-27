@@ -55,6 +55,19 @@ describe('the styles of the rift page', () => {
     expect(low).toContain('right: calc(11rem + var(--safe-right));');
   });
 
+  /** A rule that is more precise wins over all that come later, also over those for a low screen. */
+  it('lets the places for a low screen win over the one for the glance at the boss', async () => {
+    const sheet = await styles('boss-call.scss');
+    const glance = sheet.indexOf(':host(.comes');
+    const selector = /:host\(\.comes.*(?= \{)/.exec(sheet)![0];
+    // Whatever stands in `:where` does not count.
+    const counts = selector.replace(/:where\(:not\(\.calm\)\)/, '');
+    expect(counts).toBe(':host(.comes)');
+    expect(sheet.lastIndexOf('(orientation: landscape) and (max-height: 480px)')).toBeGreaterThan(
+      glance,
+    );
+  });
+
   it('let the pause menu get narrower than its columns, and words stay whole', async () => {
     const menu = await styles('controls/pause-dialog.scss');
     const columns = [...menu.matchAll(/minmax\((.*), 1fr\)/g)].map((match) => match[1]);

@@ -13,7 +13,10 @@ const COLUMNS = 8;
 /** Side of the part cut out of the plain white cell, far enough from its edges to be stretched. */
 export const BAR_CUT = 16;
 
-/** Signs on a 24-unit field around the middle, one per kind of foe, for stand-ins without a picture. */
+/**
+ * Signs on a 24-unit field around the middle, one per kind of foe: for stand-ins without a picture,
+ * and for everybody with strong outlines.
+ */
 const KIND_SIGNS: readonly (readonly [kind: number, path: string])[] = [
   [KIND.swarmer, 'M-7 5h.1M7 5h.1M0-6h.1'],
   [KIND.runner, 'M-7-7l7 7-7 7M1-7l7 7-7 7'],
@@ -73,6 +76,33 @@ const foeShot: Draw = (g) => {
   g.fill();
 };
 
+/** Yours with strong outlines: an open ring, so that both also differ without any colour. */
+const strongHeroShot: Draw = (g) => {
+  g.beginPath();
+  g.arc(0, 0, 17, 0, Math.PI * 2);
+  g.lineWidth = 15;
+  g.strokeStyle = DARK;
+  g.stroke();
+  g.lineWidth = 7;
+  g.strokeStyle = '#ffffff';
+  g.stroke();
+};
+
+/** Theirs with strong outlines: fewer and longer points, and a dark heart. */
+const strongFoeShot: Draw = (g) => {
+  g.beginPath();
+  for (let i = 0; i < 12; i++) {
+    const r = i % 2 ? 14 : 26;
+    g.lineTo(Math.cos((i * Math.PI) / 6) * r, Math.sin((i * Math.PI) / 6) * r);
+  }
+  g.closePath();
+  outlined(g, '#ffffff', 9);
+  g.beginPath();
+  g.arc(0, 0, 8, 0, Math.PI * 2);
+  g.fillStyle = DARK;
+  g.fill();
+};
+
 const shadow: Draw = (g) => {
   g.beginPath();
   g.ellipse(0, 0, 30, 15, 0, 0, Math.PI * 2);
@@ -81,32 +111,37 @@ const shadow: Draw = (g) => {
 };
 
 /** The pale rim around your feet, up to this angle; half a turn is the part in front of you. */
-function heroRim(g: CanvasRenderingContext2D, to: number): void {
+function heroRim(g: CanvasRenderingContext2D, to: number, strong = false): void {
   g.beginPath();
-  g.ellipse(0, 0, 28, 13, 0, 0, to);
-  g.lineWidth = 7;
+  g.ellipse(0, 0, strong ? 25 : 28, 13, 0, 0, to);
+  g.lineWidth = strong ? 13 : 7;
   g.strokeStyle = DARK;
   g.stroke();
-  g.lineWidth = 4;
-  g.strokeStyle = '#c8ecff';
+  g.lineWidth = strong ? 7 : 4;
+  g.strokeStyle = strong ? '#ffffff' : '#c8ecff';
   g.stroke();
 }
 
 /** Under you: the shadow with the rim. */
-const heroSpot: Draw = (g) => {
-  shadow(g);
-  heroRim(g, Math.PI * 2);
-};
+const heroSpot =
+  (strong: boolean): Draw =>
+  (g) => {
+    shadow(g);
+    heroRim(g, Math.PI * 2, strong);
+  };
 
 /** Over your head and over everybody: the only arrow in the room. */
-const heroArrow: Draw = (g) => {
-  g.beginPath();
-  g.moveTo(-16, -11);
-  g.lineTo(16, -11);
-  g.lineTo(0, 13);
-  g.closePath();
-  outlined(g, '#c8ecff', 8);
-};
+const heroArrow =
+  (strong: boolean): Draw =>
+  (g) => {
+    const [side, top, tip] = strong ? [22, -16, 18] : [16, -11, 13];
+    g.beginPath();
+    g.moveTo(-side, top);
+    g.lineTo(side, top);
+    g.lineTo(0, tip);
+    g.closePath();
+    outlined(g, strong ? '#ffffff' : '#c8ecff', strong ? 12 : 8);
+  };
 
 /** At the edge of the picture, on the side where the boss is; points to the right. */
 const bossArrow: Draw = (g) => {
@@ -144,17 +179,24 @@ const foeSign =
     g.stroke(new Path2D(path));
   };
 
+/** What marks you: the rim around your feet, its front half and the arrow over your head. */
+interface HeroMarks {
+  readonly spot: PTexture;
+  readonly front: PTexture;
+  readonly arrow: PTexture;
+}
+
 export class EffectSheet {
   readonly shadow: PTexture;
   readonly alert: PTexture;
   readonly puff: PTexture;
   /** By `owner`. */
   readonly shots: readonly PTexture[];
+  readonly strongShots: readonly PTexture[];
   readonly digits: readonly PTexture[];
   readonly minus: PTexture;
-  readonly heroSpot: PTexture;
-  readonly heroFront: PTexture;
-  readonly heroArrow: PTexture;
+  readonly hero: HeroMarks;
+  readonly strongHero: HeroMarks;
   readonly bossArrow: PTexture;
   /** By `kind`; the first is empty. */
   readonly signs: readonly PTexture[];
@@ -184,9 +226,9 @@ export class EffectSheet {
           (g) =>
             glyph(g, String(n), 40),
       ),
-      heroSpot,
+      heroSpot(false),
       (g) => heroRim(g, Math.PI),
-      heroArrow,
+      heroArrow(false),
       ...KIND_SIGNS.map(([, path]) => foeSign(path)),
       ...ELITE_ART,
       bubble,
@@ -197,6 +239,11 @@ export class EffectSheet {
       wavePip(true),
       solid,
       bossArrow,
+      strongHeroShot,
+      strongFoeShot,
+      heroSpot(true),
+      (g) => heroRim(g, Math.PI, true),
+      heroArrow(true),
     ];
     const [canvas, g] = newCanvas(COLUMNS * CELL, Math.ceil(draws.length / COLUMNS) * CELL);
     draws.forEach((draw, i) => {
@@ -213,9 +260,12 @@ export class EffectSheet {
     this.shots = cuts.slice(3, 5);
     this.minus = cuts[5]!;
     this.digits = cuts.slice(6, 16);
-    this.heroSpot = cuts[16]!;
-    this.heroFront = cuts[17]!;
-    this.heroArrow = cuts[18]!;
+    const marks = (at: number): HeroMarks => ({
+      spot: cuts[at]!,
+      front: cuts[at + 1]!,
+      arrow: cuts[at + 2]!,
+    });
+    this.hero = marks(16);
     const elites = 19 + KIND_SIGNS.length;
     this.signs = [PIXI.Texture.EMPTY, ...cuts.slice(19, elites)];
     const rest = elites + ELITE_ART.length;
@@ -227,6 +277,8 @@ export class EffectSheet {
     this.waves = [cuts[rest + 4]!, cuts[rest + 5]!];
     const plain = rest + 6;
     this.bossArrow = cuts[plain + 1]!;
+    this.strongShots = cuts.slice(plain + 2, plain + 4);
+    this.strongHero = marks(plain + 4);
     this.bar = sheet.cut(
       (plain % COLUMNS) * CELL + (CELL - BAR_CUT) / 2,
       Math.floor(plain / COLUMNS) * CELL + (CELL - BAR_CUT) / 2,

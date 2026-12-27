@@ -2,9 +2,10 @@
 import { BOSSES } from '../../../game/rift/data/kits';
 import { TICK_RATE } from '../../../game/rift/fixed';
 import { speciesIn } from '../../../game/rift/foes';
+import { NO_HELP } from '../../../game/rift/help';
 import { heroSpec, roomOf } from '../../../game/rift/run';
 import { zoneOf } from '../../../game/rift/rooms';
-import type { RoomSpec } from '../../../game/rift/types';
+import type { Assist, RoomSpec } from '../../../game/rift/types';
 import { H, createWorld, outcome, type World } from '../../../game/rift/world';
 import type { Course } from '../course';
 import type { RiftRun } from './rift-run';
@@ -15,7 +16,11 @@ export const LOOK_BACK = 1.2 * TICK_RATE;
 export class RunCourse implements Course {
   private left = LOOK_BACK;
 
-  constructor(readonly run: RiftRun) {}
+  /** `help`: what the player has switched on just now. */
+  constructor(
+    readonly run: RiftRun,
+    private readonly help: () => Assist = () => NO_HELP,
+  ) {}
 
   get zone(): RoomSpec['zone'] {
     const { room, phase } = this.run.state();
@@ -39,12 +44,19 @@ export class RunCourse implements Course {
 
   next(): World {
     const { run } = this;
+    // Now the help counts for warnings and damage. The tempo can still change in the countdown, so
+    // the run hears of it with the first slower tick and never remembers help that nobody used.
+    const { tempo } = run.state().assist;
+    run.act({ t: 'assist', assist: { ...this.help(), tempo } });
     const state = run.state();
     this.left = LOOK_BACK;
     return createWorld(roomOf(state, run.seed), heroSpec(state), run.seed);
   }
 
   ticked(w: World): void {
+    const { tempo } = this.help();
+    const { assist } = this.run.state();
+    if (tempo !== assist.tempo) this.run.act({ t: 'assist', assist: { ...assist, tempo } });
     if (outcome(w) !== 'running') this.left--;
   }
 

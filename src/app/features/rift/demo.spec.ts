@@ -91,7 +91,7 @@ describe('DemoRun', () => {
   };
 
   it.each([0, 1, 2] as const)('plays the real rooms of zone %i in turn', (zone) => {
-    const run = new DemoRun(zone, demoHero());
+    const run = new DemoRun(zone);
     const known = run.species;
     expect(known).toContain(25);
     const rooms = Array.from({ length: 6 }, () => run.next().room);
@@ -108,7 +108,7 @@ describe('DemoRun', () => {
   });
 
   it('goes on at once when you are down, and after a look around when the room is cleared', () => {
-    const run = new DemoRun(1, demoHero());
+    const run = new DemoRun(1);
     const lost = run.next();
     play(run, lost, 30);
     expect(run.over).toBe(false);

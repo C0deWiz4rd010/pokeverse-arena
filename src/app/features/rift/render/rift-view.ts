@@ -3,7 +3,10 @@ import { InjectionToken } from '@angular/core';
 import type { PokemonType } from '../../../core/utils/type-chart';
 import type { RoomSpec } from '../../../game/rift/types';
 import type { World } from '../../../game/rift/world';
+import type { Look } from './frame';
 import { PixiRiftView } from './pixi-rift-view';
+
+export type { Look } from './frame';
 
 export interface RiftView {
   /** Fails when there is no WebGL or its code cannot be loaded. */
@@ -15,6 +18,8 @@ export interface RiftView {
   ticked(w: World): void;
   /** `alpha`: how far the time has come from the tick before the last (0) to the last one (1). */
   draw(w: World, alpha: number): void;
+  /** At once, also while everything stands still. */
+  setLook(look: Look): void;
   resize(): void;
   destroy(): void;
 }
@@ -24,8 +29,8 @@ export interface RiftViewOptions {
   typeOf(species: number): PokemonType;
   /** A modest device: fewer pixels. */
   readonly lean: boolean;
-  /** No shaking, flashing, hopping or particles. */
-  readonly calm: boolean;
+  /** How it looks in the beginning. */
+  readonly look: Look;
   /** The GPU was taken away (true) or came back (false); nothing can be drawn in between. */
   lost(lost: boolean): void;
 }

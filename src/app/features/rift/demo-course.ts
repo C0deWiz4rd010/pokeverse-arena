@@ -2,7 +2,7 @@
  * What the address can ask for instead of a run: `?zone=`, `?boons=` and `?items=` play the rooms of
  * one zone for ever, `?probe=1` shows a full crowd for `tools/perf-rift.mjs`. A chunk of its own.
  */
-import type { HeroSpec, RoomSpec } from '../../game/rift/types';
+import type { Assist, HeroSpec, RoomSpec } from '../../game/rift/types';
 import { AREA_CAP, SHOT_CAP, type World } from '../../game/rift/world';
 import type { Course } from './course';
 import { DemoRun, demoBuild, demoHero, demoSpecies, demoWorld } from './demo';
@@ -42,8 +42,12 @@ class Probe implements Course {
   leave(): void {}
 }
 
-export function demoCourse({ probe, zone, hero, boons, items }: RiftAddress): Course {
+export function demoCourse(
+  { probe, zone, hero, boons, items }: RiftAddress,
+  help: () => Assist,
+): Course {
   const place = zone === '1' ? 1 : zone === '2' ? 2 : 0;
-  const kit = demoHero(Number(hero), demoBuild(boons, items));
-  return probe === '1' ? new Probe(place, kit) : new DemoRun(place, kit);
+  const build = demoBuild(boons, items);
+  if (probe === '1') return new Probe(place, demoHero(Number(hero), build));
+  return new DemoRun(place, (assist) => demoHero(Number(hero), build, assist), help);
 }

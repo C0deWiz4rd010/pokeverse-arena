@@ -1,4 +1,9 @@
-<section class="rift" [class.with-boss]="bossRoom()" (contextmenu)="$event.preventDefault()">
+<section
+  class="rift"
+  [class.with-boss]="bossRoom()"
+  [class.calm]="calm()"
+  (contextmenu)="$event.preventDefault()"
+>
   <h1 #heading class="sr-only" tabindex="-1">{{ 'Rift Hunter' | t }}</h1>
   <div
     #field
@@ -15,6 +20,11 @@
         <pv-state kind="loading" [title]="'Opening the rift…'" [card]="false" />
       </div>
       <a class="btn leave late" routerLink="/play">{{ 'Back to Play' | t }}</a>
+    }
+    @case ('start') {
+      <pv-rift-layer>
+        <pv-rift-start (begin)="start()" />
+      </pv-rift-layer>
     }
     @case ('running') {
       <pv-rift-controls
@@ -116,7 +126,12 @@
     }
   }
 
+  <ng-container #over />
+
   <div aria-live="polite">
+    @if (result(); as news) {
+      <p class="sr-only">{{ news.text | t: news.params }}</p>
+    }
     @if (phase() === 'running') {
       @if (place(); as where) {
         <p class="sr-only">{{ where.text | t: where.params }}</p>
@@ -124,7 +139,7 @@
       <!-- The banner about the lost picture needs the place, and there is nothing to fight. -->
       @if (!pictureLost()) {
         @if (boss.call(); as call) {
-          <pv-rift-boss-call [class.swap]="swap()" [call]="call" />
+          <pv-rift-boss-call [class.swap]="swap()" [class.calm]="calm()" [call]="call" />
         }
         @if (bossHint(); as text) {
           <p class="boss-hint" [class.swap]="swap()">{{ text | t }}</p>

@@ -4,6 +4,14 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.9.4 — 2026-12-27
+
+**Rift Hunter: comfort and accessibility (D-8, not linked yet)**
+
+- **Rift Hunter** (reachable by address only) has options: slower tempo, longer warnings, less damage, attacks that fire by themselves, swapped sides, a calm view, strong outlines and vibration. They are kept on the device and open from the start page, the pause and the result.
+- **A start page** comes before the first room and says plainly that the fights cannot be played with a screen reader.
+- **Fixed:** a picture that was lost for a moment in a fight comes back with a countdown.
+
 ## v3.9.3 — 2026-12-26
 
 **Hatchery: the page (E4-3a, not linked yet)**

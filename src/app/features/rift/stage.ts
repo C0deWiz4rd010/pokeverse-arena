@@ -6,7 +6,7 @@ import type { PokemonType } from '../../core/utils/type-chart';
 import { speciesBase } from '../../game/rift/data/rift-data';
 import type { RoomSpec } from '../../game/rift/types';
 import { Patience } from './patience';
-import type { RiftView, RiftViews } from './render/rift-view';
+import type { Look, RiftView, RiftViews } from './render/rift-view';
 
 /** Browsers give a lost picture back within a moment, or not at all. */
 const PICTURE_BACK_MS = 5000;
@@ -39,7 +39,8 @@ export class Stage {
 
   constructor(
     private readonly views: RiftViews,
-    private readonly look: { readonly lean: boolean; readonly calm: boolean },
+    private readonly lean: boolean,
+    private look: Look,
     private readonly host: StageHost,
   ) {}
 
@@ -72,6 +73,19 @@ export class Stage {
     this.open(zone, species).catch(() => undefined);
   }
 
+  /**
+   * For the picture that is open and for every one that comes after it. It draws at once, in the
+   * middle of an update of the page: if that fails, it is reported, but the page is updated anyway.
+   */
+  setLook(look: Look): void {
+    this.look = look;
+    try {
+      this.view?.setLook(look);
+    } catch (error) {
+      reportError(error);
+    }
+  }
+
   close(): void {
     this.view?.destroy();
     this.view = this.cast = null;
@@ -88,7 +102,8 @@ export class Stage {
   private mount(): RiftView {
     const view = this.views.create({
       typeOf,
-      ...this.look,
+      lean: this.lean,
+      look: this.look,
       lost: (lost) => {
         this.patience.wait(lost);
         this.host.lost(lost);

@@ -382,7 +382,7 @@ export function parseRun(raw: unknown): RiftState | null;
 - **Free new cards** count in every `offer` phase, also after a right riddle, never in the shop.
 - **Riddles:** the seed decides which zone asks which of the three questions, so none repeats in a run. "Half" never offers a type without effect.
 - **Every heal is shown in HP,** before and after. The door of a rest says when it would bring nothing.
-- **A countdown also runs after a new picture,** and it waits while the picture is gone. Open for D-8: a picture that comes back by itself within 5 s in a fight still goes on without one.
+- **A countdown also runs after a new picture,** and it waits while the picture is gone. Since D-8 that also holds for a picture that comes back by itself.
 - **During a run the page never reloads by itself,** because nothing is saved yet. D-7 can change that in `onFailure` of `rift.ts`.
 - **Not built yet:** the bonus of the risk levels on Risssplitter (when settling, D-10). In boss rooms an elite room stands in until D-6b (`withFoes()` in `run/run-course.ts`).
 - `tools/rift-sim.mjs --runs` plays whole runs through all 15 rooms.
@@ -572,7 +572,21 @@ The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (1
 - **HUD (DOM):** HP bar with number, room dots, Funken, 44-px pause button, boss bar, status icons with text. Attack buttons show type symbol, sweep and seconds. At most 10 updates per second.
 - **Additive input changes:** `InputContext.releaseKey?(key: string)`; `PadState.ax`, `ay`, `held` (button bitmask). `RiftInput` registers at level `overworld`.
 
-**Settled in D-2b:** After every pause, search or lost window focus a countdown of 3 × 0.6 s runs, also with reduced motion; it is a digit outside the fairness box and never runs while the window has no focus. „Weiter“ puts the focus on the heading, because Space on the pause button would open the menu again. On touch every finger can press pause, „Weiter“ and „Verlassen“, also while another one holds the stick. Attack 1 fires by itself only while foes are alive. Buttons held when a menu closes count again after they were released. `pv-rift-hud` has a free slot for room dots, Funken and the boss bar; `swap` in `rift.ts` mirrors everything and waits for its option (D-8).
+**Settled in D-2b:** After every pause, search or lost window focus a countdown of 3 × 0.6 s runs, also with reduced motion; it is a digit outside the fairness box and never runs while the window has no focus. „Weiter“ puts the focus on the heading, because Space on the pause button would open the menu again. On touch every finger can press pause, „Weiter“ and „Verlassen“, also while another one holds the stick. Attack 1 fires by itself only while foes are alive. Buttons held when a menu closes count again after they were released. `pv-rift-hud` has a free slot for room dots, Funken and the boss bar; `swap` in `rift.ts` mirrors everything (option since D-8).
+
+**Settled in D-8:**
+
+- **A start page comes before the first room** of a real run: Start, Options, Back to Play, and the honest sentence that the fights cannot be played with a screen reader. Demos (`?zone`, `?boons`, `?probe`, `?offer`) skip it, "Play again" does not show it again. D-7 can put the choice of the Pokémon there. A script that opens `#/rift` has to press "Start the run"; the buttons do not count for the first 0.5 s.
+- **Options** open from the start page, the pause menu and the result page. They live in `F/options/`, load on the first press, and are saved as `pv:rift:options` (a preference, never part of a run). A damaged value falls back field by field.
+- **Until somebody chooses, the device decides:** auto attack is on for touch, the calm view follows reduced motion, vibration follows the setting of the app. A choice always wins.
+- **Help enters the run late:** warnings and damage when the next room begins, the tempo with the first tick at that tempo. So `eased` never holds help that was only looked at. No field was added to the state. The action `assist` can raise `rev` in the middle of a room; D-7 must expect that.
+- **Tempo** only changes how fast ticks are played. The same inputs give the same hash at 100, 85, 70 and with changes in between.
+- **Strong outlines:** white-on-dark rims and hatching, an edge on the growing fill, a ring for your shots and a star for theirs, outlined figures, a sign for every kind of foe. The rims lie above the room but below you, shots and effects; the wide waves of a ghost lane stay on the floor. Without the option the order of section 9 holds.
+- **Pictures of areas are destroyed only when the room changes,** because Pixi may still hold them in its last batch.
+- **Calm view** drops shake, flash, particles and the CSS movement of the page and draws your own areas weaker. Warnings stay as they are.
+- **A picture lost on the start page** is replaced silently; there is no fight to protect yet.
+- **Measured** (simple bot, risk 0, 504 runs each): 17.5 % wins at damage 100 %, 39.1 % at 70 %, 77.6 % at 40 %, 41.7 % with warnings 160 %. Repeat with `node tools/rift-sim.mjs --runs --damage 40` or `--warn 160`.
+- **Size:** about 117 of 120 kB transferred for the route including the options (3.8 kB, loaded on demand). D-7 has to load the result, the help and the tutorial on demand too.
 
 ## 11. Accessibility
 

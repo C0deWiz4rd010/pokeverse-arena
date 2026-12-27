@@ -1,4 +1,7 @@
-/** The Pokémon of a zone on one canvas: each picture and its white shape for the flash of a hit. */
+/**
+ * The Pokémon of a zone on one canvas: each picture, its white shape for the flash of a hit, and the
+ * picture once more with a line around it for strong outlines.
+ */
 import { ICONS } from '../../../core/ui/icon/icons.data';
 import { TYPE_ICONS } from '../../../core/ui/icon/type-icons';
 import { spriteUrl } from '../../../core/utils/dex';
@@ -10,10 +13,16 @@ import { SheetTextures, newCanvas } from './sheet-textures';
 const PATIENCE_MS = 4000;
 /** Side of the remote sprites. */
 const SPRITE = 96;
+/** Width of the light and of the dark line, in pixels of the picture. */
+const LINE = 2;
+/** So far the outlined picture reaches beyond the plain one on each side. */
+const OUTLINE = 2 * LINE;
 /** Room around every picture, so that no neighbour shows at its edge. */
-const GAP = 2;
+const GAP = OUTLINE + 1;
 const CELL = SPRITE + 2 * GAP;
-const COLUMNS = 8;
+const COLUMNS = 9;
+/** Pictures of each Pokémon. */
+const EACH = 3;
 /** Longest side of an ordinary figure; the three bosses keep their full size. */
 const LONGEST = 48;
 const BOSSES: ReadonlySet<number> = new Set([143, 208, 487]);
@@ -22,6 +31,10 @@ export interface Figure {
   readonly body: PTexture;
   /** The same shape in plain white. */
   readonly white: PTexture;
+  /** With a light and a dark line around it, which reach beyond `body` on every side. */
+  readonly outlined: PTexture;
+  /** Where the feet of `body` are in the height of `outlined`, 0 to 1. */
+  readonly feet: number;
   /** A drawn stand-in, which needs the sign of its kind beside it. */
   readonly standIn: boolean;
 }
@@ -83,6 +96,30 @@ async function drawStandIn(type: PokemonType): Promise<HTMLCanvasElement> {
   return canvas;
 }
 
+/** Draws `shape` around (x, y) in every direction, so that it grows by `by` pixels. */
+function spread(
+  g: CanvasRenderingContext2D,
+  shape: HTMLCanvasElement,
+  x: number,
+  y: number,
+  by: number,
+): void {
+  for (let turn = 0; turn < 16; turn++) {
+    const angle = (turn / 16) * Math.PI * 2;
+    g.drawImage(shape, x + Math.round(Math.cos(angle) * by), y + Math.round(Math.sin(angle) * by));
+  }
+}
+
+/** The shape of a picture in one colour. */
+function shapeOf(art: HTMLCanvasElement, color: string): HTMLCanvasElement {
+  const [shape, g] = newCanvas(art.width, art.height);
+  g.drawImage(art, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color;
+  g.fillRect(0, 0, art.width, art.height);
+  return shape;
+}
+
 export class FigureAtlas {
   private readonly figures = new Map<number, Figure>();
   private readonly canvas: HTMLCanvasElement;
@@ -95,7 +132,7 @@ export class FigureAtlas {
     private readonly species: readonly number[],
     private readonly typeOf: (species: number) => PokemonType,
   ) {
-    const rows = Math.ceil((species.length * 2) / COLUMNS);
+    const rows = Math.ceil((species.length * EACH) / COLUMNS);
     [this.canvas, this.g] = newCanvas(COLUMNS * CELL, Math.max(1, rows) * CELL);
     this.sheet = new SheetTextures(PIXI, this.canvas, 'nearest');
   }
@@ -143,25 +180,30 @@ export class FigureAtlas {
 
   private paint(id: number, art: HTMLCanvasElement, standIn: boolean): void {
     if (this.gone) return;
-    const at = this.species.indexOf(id) * 2;
+    const at = this.species.indexOf(id) * EACH;
     const { width: w, height: h } = art;
     const place = (cell: number) =>
       [(cell % COLUMNS) * CELL + GAP, Math.floor(cell / COLUMNS) * CELL + GAP] as const;
     const [x, y] = place(at);
     const [whiteX, whiteY] = place(at + 1);
+    const [lineX, lineY] = place(at + 2);
     const { g } = this;
-    for (const [cx, cy] of [place(at), place(at + 1)]) g.clearRect(cx, cy, SPRITE, SPRITE);
+    for (let n = 0; n < EACH; n++) {
+      const [cx, cy] = place(at + n);
+      g.clearRect(cx - GAP, cy - GAP, CELL, CELL);
+    }
     g.drawImage(art, x, y);
-    const [shape, s] = newCanvas(w, h);
-    s.drawImage(art, 0, 0);
-    s.globalCompositeOperation = 'source-in';
-    s.fillStyle = '#ffffff';
-    s.fillRect(0, 0, w, h);
-    g.drawImage(shape, whiteX, whiteY);
+    const white = shapeOf(art, '#ffffff');
+    g.drawImage(white, whiteX, whiteY);
+    spread(g, shapeOf(art, '#14101f'), lineX, lineY, OUTLINE);
+    spread(g, white, lineX, lineY, LINE);
+    g.drawImage(art, lineX, lineY);
     this.sheet.refresh();
     this.figures.set(id, {
       body: this.sheet.cut(x, y, w, h),
       white: this.sheet.cut(whiteX, whiteY, w, h),
+      outlined: this.sheet.cut(lineX - OUTLINE, lineY - OUTLINE, w + 2 * OUTLINE, h + 2 * OUTLINE),
+      feet: (h + OUTLINE) / (h + 2 * OUTLINE),
       standIn,
     });
   }

@@ -46,9 +46,10 @@
   @include below;
 }
 
-/* While the picture looks over to the boss, it stands where you usually are and is much taller. */
+/* While the picture looks over to the boss, it stands where you usually are and is much taller.
+   `:where` keeps this as weak as the rules for a low screen below, which must win. */
 @media (prefers-reduced-motion: no-preference) {
-  :host(.comes) {
+  :host(.comes:where(:not(.calm))) {
     @include below;
   }
 }

@@ -1,3 +1,4 @@
+import type { Assist } from '../../game/rift/types';
 import type { Course } from './course';
 import { startRun } from './run/rift-run';
 import { RunCourse } from './run/run-course';
@@ -12,12 +13,15 @@ export interface RiftAddress {
   readonly items?: string;
 }
 
-/** A run, or a demo as soon as the address names something that only a demo has. */
-export async function openCourse(address: RiftAddress): Promise<Course> {
+/**
+ * A run, or a demo as soon as the address names something that only a demo has. `help` is asked
+ * whenever a room begins.
+ */
+export async function openCourse(address: RiftAddress, help: () => Assist): Promise<Course> {
   const { seed, hero, probe, zone, boons, items } = address;
   if ([probe, zone, boons, items].some((part) => part !== undefined)) {
     const { demoCourse } = await import('./demo-course');
-    return demoCourse(address);
+    return demoCourse(address, help);
   }
-  return new RunCourse(startRun(seed || undefined, Number(hero) || undefined));
+  return new RunCourse(startRun(seed || undefined, Number(hero) || undefined), help);
 }

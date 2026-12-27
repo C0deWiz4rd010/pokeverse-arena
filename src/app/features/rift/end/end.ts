@@ -17,12 +17,13 @@ import { ROOMS } from '../../../game/rift/map';
 import type { RiftState } from '../../../game/rift/types';
 import { CardPage } from '../cards/card-page';
 import { AnyFingerDirective } from '../controls/any-finger';
+import { RiftOptionsButtonComponent } from '../options/options-button';
 
 /** How a run went. The real result page with everything that stays comes with D-7. */
 @Component({
   selector: 'pv-rift-end',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AnyFingerDirective, IconComponent, TranslatePipe],
+  imports: [AnyFingerDirective, IconComponent, RiftOptionsButtonComponent, TranslatePipe],
   template: `
     <section aria-labelledby="rift-end">
       <header class="cards-title">
@@ -67,6 +68,8 @@ import { AnyFingerDirective } from '../controls/any-finger';
         >
           {{ 'Play again' | t }}
         </button>
+        <!-- The next run starts right here, so whoever wants help switches it on here. -->
+        <pv-rift-options-button [ready]="page.ready()" [may]="may" />
         <!-- No link: a router link would follow a press that does not count yet. -->
         <button
           type="button"
@@ -91,6 +94,8 @@ export class RiftEndComponent {
   private readonly router = inject(Router);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   protected readonly page = new CardPage({ news: () => this.state(), heading: this.heading });
+
+  protected readonly may = () => this.page.done();
 
   protected readonly rooms = ROOMS;
   /** You fell in the last one you entered. */

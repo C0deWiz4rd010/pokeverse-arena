@@ -28,7 +28,7 @@ const loops: RiftLoop[] = [];
 afterEach(() => loops.splice(0).forEach((loop) => loop.destroy()));
 
 /** Feeds frames until exactly {@link TICKS} ticks have run; the hash is taken after the last. */
-function play(frames: (n: number) => number, tempo = 100) {
+function play(frames: (n: number) => number, tempo: (n: number) => number = () => 100) {
   const w = world();
   let ticks = 0;
   let hash = '';
@@ -38,11 +38,11 @@ function play(frames: (n: number) => number, tempo = 100) {
       if (++ticks === TICKS) hash = hashWorld(now);
     },
   });
-  loop.tempo = tempo;
   loop.start(w);
   let time = 0;
   for (let n = 0; ticks < TICKS; n++) {
     const ms = frames(n);
+    loop.tempo = tempo(n);
     time += ms;
     loop.advance(ms);
   }
@@ -102,10 +102,21 @@ describe('the same run on every screen', () => {
     expect(hash).toBe(reference());
   });
 
-  it('takes longer with a tempo of 70 but ends the same', () => {
-    const slow = play(() => 1000 / 60, 70);
+  it.each([85, 70])('takes longer with a tempo of %i but ends the same', (tempo) => {
+    const slow = play(
+      () => 1000 / 60,
+      () => tempo,
+    );
     expect(slow.hash).toBe(reference());
-    expect(slow.time / ((TICKS * 1000) / 60)).toBeCloseTo(100 / 70, 1);
+    expect(slow.time / ((TICKS * 1000) / 60)).toBeCloseTo(100 / tempo, 1);
+  });
+
+  it('ends the same when the tempo is changed in the middle of it, again and again', () => {
+    const often = play(
+      () => 1000 / 60,
+      (n) => [100, 70, 85][Math.floor(n / 40) % 3]!,
+    );
+    expect(often.hash).toBe(reference());
   });
 });
 

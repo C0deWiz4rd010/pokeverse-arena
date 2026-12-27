@@ -147,7 +147,7 @@ export class BossShow {
     const fromX = left + heroX * zoom;
     const fromY = top + heroY * zoom;
     const [dx, dy] = [seenX - fromX, seenY - fromY];
-    const to = pointerTo(fromX, fromY, dx, dy, width, height, zoom);
+    const to = pointerTo(fromX, fromY, dx, dy, width, height, zoom, frame.swap);
     const warns = foe.state[i]! >= FOE_STATE.warning;
     // It beats, faster when the boss attacks; standing still, the sign alone tells that.
     const beat = frame.calm ? 1 : 1 + 0.1 * Math.sin(this.time / (warns ? 55 : 170));

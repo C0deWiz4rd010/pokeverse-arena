@@ -15,6 +15,8 @@ import { typeTints } from './type-tints';
 
 /** The rims are drawn again over the crowd, a little weaker, and those of your boons much weaker. */
 const RIM_ALPHA = 0.6;
+/** Your own areas step back when there shall be less going on. */
+const CALM_YOURS = 0.55;
 const BOON_RIM_ALPHA = 0.3;
 const BOON_ALPHA = 0.8;
 
@@ -40,6 +42,14 @@ interface Place {
   art: AreaArt | null;
 }
 
+/** Where the rims go, both over the crowd. */
+export interface Rims {
+  /** They let everything shine through, so they lie over you and the shots too. */
+  readonly usual: PContainer;
+  /** They hide what is below them, so you and the shots must be above. */
+  readonly strong: PContainer;
+}
+
 export class Areas {
   /** For every foe: direction (+1) in which it is about to attack, 0 = not at all. */
   readonly aiming = new Int16Array(FOE_CAP);
@@ -47,6 +57,8 @@ export class Areas {
   private used = 0;
   private readonly drawn = new Map<string, AreaArt>();
   private readonly tints = typeTints();
+  /** Whether the pictures in use have strong outlines. */
+  private strong = false;
 
   /** The picture of each area in the pool and what it was drawn for, so that none is looked up twice. */
   private readonly art = new Array<AreaArt | null>(AREA_CAP).fill(null);
@@ -58,7 +70,7 @@ export class Areas {
   constructor(
     private readonly PIXI: Pixi,
     floor: PContainer,
-    rims: PContainer,
+    private readonly rims: Rims,
     private readonly artists = AREA_ARTISTS,
   ) {
     const sprite = (layer: PContainer): PSprite => {
@@ -68,12 +80,19 @@ export class Areas {
       return s;
     };
     this.places = Array.from({ length: AREA_CAP }, () => {
-      const [base, grow, rim] = [sprite(floor), sprite(floor), sprite(rims)];
+      const [base, grow, rim] = [sprite(floor), sprite(floor), sprite(rims.usual)];
       return { base, grow, rim, all: [base, grow, rim], art: null };
     });
   }
 
   draw({ area }: World, frame: Frame): void {
+    if (this.strong !== frame.strong) {
+      // The other pictures stay: the library may still count them in what it draws, see `clear`.
+      this.strong = frame.strong;
+      this.art.fill(null);
+      const layer = frame.strong ? this.rims.strong : this.rims.usual;
+      for (const { rim } of this.places) layer.addChild(rim);
+    }
     this.aiming.fill(0);
     let count = 0;
     for (let rank = 0; rank < RANKS; rank++) {
@@ -99,8 +118,10 @@ export class Areas {
     const art = this.artOf(i, shape, look, area.a[i]!, area.b[i]!);
     if (place.art !== art) this.dress(place, art);
     const { base, grow, rim } = place;
-    base.alpha = grow.alpha = boon ? BOON_ALPHA : 1;
-    rim.alpha = boon ? BOON_RIM_ALPHA : shape === RIFT_SHAPE ? 1 : RIM_ALPHA;
+    const back = frame.calm && owner === OWNER.hero && shape !== RIFT_SHAPE ? CALM_YOURS : 1;
+    base.alpha = grow.alpha = back * (boon ? BOON_ALPHA : 1);
+    const full = shape === RIFT_SHAPE || (frame.strong && owner === OWNER.foe);
+    rim.alpha = back * (boon ? BOON_RIM_ALPHA : full ? 1 : RIM_ALPHA);
     grow.tint = boon ? this.tints[type]! : 0xffffff;
     const heading = area.heading[i]!;
     const x = snap(area.x[i]! / ART_PX, frame);
@@ -120,7 +141,11 @@ export class Areas {
       this.aiming[source] = heading + 1;
   }
 
-  /** Forgets all sizes; a new room brings its own. */
+  /**
+   * Forgets all sizes; a new room brings its own. Only together with something that shows a new
+   * picture, as the painted room does: a sprite that is put away does not make the library list its
+   * textures anew, and then it fails over one that is gone.
+   */
   clear(): void {
     for (const place of this.places) this.park(place);
     this.used = 0;
@@ -139,11 +164,14 @@ export class Areas {
       this.b[i] === b
     )
       return known;
-    const key = `${shape}:${look}:${a}:${b}`;
+    const { PIXI, artists, strong } = this;
+    const key = `${shape}:${look}:${a}:${b}:${strong}`;
     let art = this.drawn.get(key);
     if (!art) {
-      const { PIXI, artists } = this;
-      art = shape === RIFT_SHAPE ? artists.rift(PIXI, a) : artists.area(PIXI, shape, look, a, b);
+      art =
+        shape === RIFT_SHAPE
+          ? artists.rift(PIXI, a)
+          : artists.area(PIXI, shape, look, a, b, strong);
       this.drawn.set(key, art);
     }
     this.art[i] = art;
