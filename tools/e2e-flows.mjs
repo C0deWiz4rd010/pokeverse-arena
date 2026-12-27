@@ -32,6 +32,7 @@
  * Fails on any console/page error. Needs network access to PokéAPI (like the adventure flow).
  */
 import { openBrowser } from './lib/browser.mjs';
+import { logOutages, watchErrors } from './lib/console-errors.mjs';
 import { fitHatchery, FIT_SIZES as HATCHERY_SIZES } from './hatchery-fit.mjs';
 import { playHatcheryByKeys } from './hatchery-keys.mjs';
 import { playHatcheryByPad } from './hatchery-pad.mjs';
@@ -58,10 +59,7 @@ const ctx = await browser.newContext({
 });
 async function openPage(context) {
   const opened = await context.newPage();
-  opened.on('console', (m) => {
-    if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-  });
-  opened.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  watchErrors(opened, BASE, (text) => errors.push(`console: ${text}`));
   return opened;
 }
 const page = await openPage(ctx);
@@ -434,6 +432,7 @@ await flow('rift', async () => {
 
 await browser.close();
 console.log('\n===== FLOWS E2E =====');
+logOutages();
 if (errors.length) {
   for (const e of errors) console.log('✘', e);
   process.exit(1);

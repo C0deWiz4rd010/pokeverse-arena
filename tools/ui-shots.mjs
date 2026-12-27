@@ -11,6 +11,7 @@
  * Output goes to .ui-shots/ (gitignored).
  */
 import { openBrowser } from './lib/browser.mjs';
+import { logOutages, watchErrors } from './lib/console-errors.mjs';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -68,10 +69,7 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } })
 if (process.env.SHOTS_LOCALE)
   await ctx.addInitScript((l) => localStorage.setItem('pv:locale', l), process.env.SHOTS_LOCALE);
 const page = await ctx.newPage();
-page.on('console', (m) => {
-  if (m.type() === 'error') errors.push(`${page.url()} :: ${m.text()}`);
-});
-page.on('pageerror', (e) => errors.push(`${page.url()} :: PAGEERROR ${e.message}`));
+watchErrors(page, BASE, (text) => errors.push(`${page.url()} :: ${text}`));
 
 for (const r of routes) {
   await page.goto(`${BASE}/${r}`, { waitUntil: 'networkidle', timeout: 25000 }).catch(() => {});
@@ -81,10 +79,7 @@ for (const r of routes) {
 }
 
 const m = await ctx.newPage();
-m.on('console', (mm) => {
-  if (mm.type() === 'error') errors.push(`${m.url()} :: ${mm.text()}`);
-});
-m.on('pageerror', (e) => errors.push(`${m.url()} :: PAGEERROR ${e.message}`));
+watchErrors(m, BASE, (text) => errors.push(`${m.url()} :: ${text}`));
 const overflow = [];
 // viewport matrix: small phone, phone, phone landscape, tablet, laptop, desktop, ultrawide
 const MATRIX = [
@@ -109,6 +104,7 @@ for (const { width, height } of MATRIX) {
 }
 
 await browser.close();
+logOutages();
 console.log(`\n${errors.length} console/page error(s):`);
 console.log(errors.slice(0, 50).join('\n') || '  none 🎉');
 console.log(`\n${overflow.length} horizontal-overflow issue(s):`);

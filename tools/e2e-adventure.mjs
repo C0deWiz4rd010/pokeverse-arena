@@ -10,6 +10,7 @@
  * Screenshots land in .ui-shots/ (gitignored) for visual inspection.
  */
 import { openBrowser } from './lib/browser.mjs';
+import { logOutages, watchErrors } from './lib/console-errors.mjs';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -21,10 +22,7 @@ const errors = [];
 const browser = await openBrowser();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 950 }, locale: 'en-US' });
 const page = await ctx.newPage();
-page.on('console', (m) => {
-  if (m.type() === 'error') errors.push(`console: ${m.text()}`);
-});
-page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+watchErrors(page, BASE, (text) => errors.push(`console: ${text}`));
 const log = (...a) => console.log('▸', ...a);
 const fail = (msg) => {
   errors.push(msg);
@@ -209,6 +207,7 @@ if (await replace.count()) {
 
 await browser.close();
 console.log('\n===== ADVENTURE E2E =====');
+logOutages();
 if (errors.length) {
   console.log(`${errors.length} error(s):`);
   for (const e of errors) console.log(' -', e);
