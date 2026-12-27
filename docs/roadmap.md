@@ -1,9 +1,9 @@
 # Roadmap — PokéVerse Arena
 
 The current plan is **[plan-v3.2.md](plan-v3.2.md)** (German): first fix everything found in the December review, then
-expand the Adventure, then the other modes. Its status table says which phase is done. Parts
-A to C are done; the remaining work (Rift Hunter, Safari, Dex Poker, Hatchery) with its status, and a prompt to continue
-it in a new session, are in **[handoff.md](handoff.md)** (German). The rules of Rift Hunter are in
+expand the Adventure, then the other modes. Its status table says which phase is done. All
+its parts are done, the last ones being Rift Hunter, Safari, Dex Poker and the Hatchery (v3.12.1). What is left, and a
+prompt to continue in a new session, are in **[handoff.md](handoff.md)** (German). The rules of Rift Hunter are in
 [rift-contract.md](rift-contract.md). Release notes are in the
 [changelog](changelog.md), per-feature documentation in [features/](features/README.md).
 
