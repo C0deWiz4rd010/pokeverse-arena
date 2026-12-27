@@ -1,0 +1,55 @@
+<section class="glass" aria-labelledby="hatchery-end">
+  <div class="sum">
+    <h2 id="hatchery-end" tabindex="-1">
+      {{ (state().closed ? 'Your run is finished!' : 'You gave this run up.') | t }}
+    </h2>
+    <p class="stars">
+      @for (star of stars(); track $index) {
+        <span aria-hidden="true" [class.on]="star">{{ star ? '★' : '☆' }}</span>
+      }
+      <span class="sr-only">{{ '{0} of 3 stars' | t: [count()] }}</span>
+    </p>
+    <p class="points">{{ '{0} points' | t: [state().points] }}</p>
+    @if (next(); as points) {
+      <p>{{ 'The next star comes at {0} points.' | t: [points] }}</p>
+    }
+    @if (facts().length) {
+      <ul class="facts">
+        @for (fact of facts(); track fact.text) {
+          <li>
+            <pv-icon [name]="fact.icon" /> <span>{{ fact.text }}</span>
+          </li>
+        }
+      </ul>
+    }
+    <div class="buttons">
+      <button type="button" class="btn btn-primary" (click)="again.emit()">
+        {{ 'New run' | t }}
+      </button>
+      <button type="button" class="btn" data-pad-back (click)="back.emit()">
+        {{ 'Back' | t }}
+      </button>
+    </div>
+  </div>
+  <div class="given">
+    <h3>{{ 'Handed over' | t }}</h3>
+    <ul>
+      @for (one of given(); track one.no) {
+        <li [class.big]="one.isBig">
+          <img [src]="one.sprite" alt="" width="48" height="48" />
+          <span>
+            @if (one.isBig) {
+              <b class="tag"><pv-icon name="crown" /> {{ 'Big order' | t }}</b>
+            }
+            {{ one.text }}
+          </span>
+          <b>{{ '{0} points' | t: [one.points] }}</b>
+        </li>
+      } @empty {
+        <li class="none">
+          {{ 'Nobody this time. The tip shows you the way to your first order.' | t }}
+        </li>
+      }
+    </ul>
+  </div>
+</section>

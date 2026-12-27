@@ -126,6 +126,48 @@
   min-width: 0;
 }
 
+/* The last day has neither tabs nor a nest. */
+.closing {
+  grid-template: 'values' auto 'words' auto 'panel' auto 'bar' auto / minmax(0, 1fr);
+}
+.closing-words {
+  grid-area: words;
+  margin: 0;
+  font-weight: 600;
+}
+
+/* The keys and the buttons of the gamepad. A phone has neither. */
+kbd {
+  display: none;
+  min-width: 1.4em;
+  padding-inline: 0.3em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 700 0.75rem / 1.3 system-ui;
+  opacity: 0.8;
+}
+@include hover-capable {
+  @media (min-width: 768px) {
+    kbd {
+      display: inline-block;
+    }
+  }
+}
+.by-pad kbd {
+  @media (min-width: 768px) {
+    display: inline-block;
+  }
+}
+.week {
+  position: relative;
+
+  kbd {
+    position: absolute;
+    top: 0.3rem;
+    right: 0.4rem;
+  }
+}
+
 /* Always in reach: the answer to the last press, the tip, and the end of the week. */
 .bar {
   position: sticky;
@@ -241,7 +283,6 @@
     /* What the header of the app really takes, with its margins. */
     height: calc(var(--dvh) * 100 - 5.5rem - var(--bottom-offset));
     min-height: 10.75rem;
-    grid-template: 'values' auto 'panel' minmax(0, 1fr) 'bar' auto / minmax(0, 1fr);
     gap: var(--space-1);
   }
   /* The nest has the whole height for itself, the bar stands on the right only. */
@@ -296,6 +337,44 @@
       grid-column: 2;
     }
   }
+  /* The orders have the whole height, the words and the buttons stand beside them. */
+  @container week (min-width: 30.01rem) {
+    .closing {
+      grid-template:
+        'values values' auto
+        'panel words' auto
+        'panel bar' minmax(0, 1fr) / minmax(0, 1fr) minmax(9rem, 13rem);
+      gap: var(--space-1) var(--space-3);
+
+      .closing-words {
+        font-size: var(--fs-sm);
+        line-height: 1.3;
+      }
+      .bar {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) auto auto;
+
+        .said {
+          position: static;
+          align-self: start;
+          /* The place of the sentence of the day is free now: three lines, and no word is cut. */
+          max-height: calc(100% + var(--space-1));
+          margin-top: calc(-1 * var(--space-1));
+          padding-block: 0.1rem;
+          line-height: 1.2;
+        }
+        [data-tip] {
+          grid-row: 2;
+        }
+        .week {
+          grid-row: 3;
+        }
+        :is(.said, [data-tip], .week) {
+          grid-column: 1;
+        }
+      }
+    }
+  }
 }
 
 /* ---- letters twice as big: nothing beside each other, and little that stands still ---- */
@@ -313,7 +392,11 @@
     position: static;
     overflow: visible;
   }
-  .wide .bar {
+  /* No room for the hints either. */
+  .run kbd {
+    display: none;
+  }
+  .run .bar {
     grid-template-columns: minmax(min-content, auto) minmax(0, 1fr);
 
     .said {
@@ -336,8 +419,14 @@
       border-radius: 0;
     }
   }
-  .bar {
+  .run .bar {
     grid-template-columns: minmax(0, 1fr);
+
+    .said,
+    .week,
+    [data-tip] {
+      grid-column: 1;
+    }
 
     /* A long tip can be moved here; in full it would cover the page. */
     .said {
@@ -359,6 +448,9 @@
     .run {
       height: auto;
       grid-template: 'values' auto 'left' auto 'tabs' auto 'panel' auto 'bar' auto / minmax(0, 1fr);
+    }
+    .run.closing {
+      grid-template: 'values' auto 'words' auto 'panel' auto 'bar' auto / minmax(0, 1fr);
     }
     .run .bar .said {
       position: static;

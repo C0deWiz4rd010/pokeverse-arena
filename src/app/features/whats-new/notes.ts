@@ -6,6 +6,20 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.10.0',
+    date: '2026-12-27',
+    en: [
+      'New mode: the Hatchery. Find pairs that fit and hatch what your clients want.',
+      'Pass moves on from parents to children, week by week, for twelve weeks.',
+      'Stuck? A tip is always one press away, and it costs nothing.',
+    ],
+    de: [
+      'Neuer Modus: die Brutstätte. Finde Paare und brüte aus, was deine Kunden wollen.',
+      'Vererbe Attacken von den Eltern an die Kinder, Woche für Woche, zwölf Wochen lang.',
+      'Du kommst nicht weiter? Einen Tipp gibt es jederzeit, und er kostet nichts.',
+    ],
+  },
+  {
     version: '3.9.1',
     date: '2026-12-26',
     en: [

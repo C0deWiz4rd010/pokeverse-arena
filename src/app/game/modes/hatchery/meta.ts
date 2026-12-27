@@ -138,18 +138,9 @@ export function heirOf({ dex, sex, nature, ivs, moves, shiny, from }: Animal): A
   return from && heir(dex, sex, nature, values, moves, shiny, from);
 }
 
-/** The longest chain of a move in this run; only a child has one longer than 1. */
-const chainOf = ({ stable, delivered }: HatcheryState): number =>
-  Math.max(
-    0,
-    ...[...stable, ...delivered.map(({ animal }) => animal)]
-      .filter(({ gen }) => gen > 0)
-      .flatMap(({ moves }) => moves.map(({ links }) => links)),
-  );
-
 /** Write down the longest chain as soon as an animal hatches. The same object = nothing new. */
-export function noteChain(meta: HatcheryMeta, run: HatcheryState): HatcheryMeta {
-  const chain = chainOf(run);
+export function noteChain(meta: HatcheryMeta, { born }: HatcheryState): HatcheryMeta {
+  const { chain } = born;
   return chain > meta.chain ? { ...meta, chain } : meta;
 }
 

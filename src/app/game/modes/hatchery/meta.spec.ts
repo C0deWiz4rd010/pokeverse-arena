@@ -102,6 +102,8 @@ describe('the longest chain', () => {
     const meta = noteChain(EMPTY_HATCHERY_META, run);
     expect(meta.chain).toBe(3);
     expect(noteChain(meta, run)).toBe(meta);
+    // Also when whoever had it is gone, or has forgotten the move.
+    expect(noteChain(EMPTY_HATCHERY_META, { ...run, stable: [] }).chain).toBe(3);
     // Whoever came from outside has no chain.
     expect(noteChain(EMPTY_HATCHERY_META, running(FAMILY, []))).toBe(EMPTY_HATCHERY_META);
   });

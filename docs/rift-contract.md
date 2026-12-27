@@ -647,7 +647,7 @@ The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (1
 - **`tools/rift-sim.mjs`** bundles G in memory with esbuild (0.28.2 in the lock file, not a direct dependency) and imports the result.
 - **Bots:** the simple bot walks away, uses ready attacks and steps out of a warning late, 15 ticks before the hit (`LATE`, a definition, not a tuning knob). The good bot also dodges with a 12-tick reaction.
 - **CI** simulates at most 20 full runs or 20 s; larger sweeps run locally. Golden replays use fixture constants, so tuning does not break them.
-- Before D-7: run the replays once in Firefox and WebKit, and play one real session on a phone.
+- Before D-7: run the replays once in Firefox and WebKit, and play one real session on a phone. **Done on 2026-12-27** in Chrome 159, Firefox 151 and WebKit 26.5: all replays and six whole runs gave the same result. The session on a phone is still open.
 
 ## 14. Changes to `docs/handoff.md` (applied)
 

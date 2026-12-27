@@ -3,6 +3,7 @@
  * fulfil, and two clients who are proven before the player sees anything.
  */
 import { streamRng } from '../../../core/utils/rng';
+import { NOBODY } from './born';
 import { CLIENTS, ORDER_WEEKS, drawAnimal, poolOf, singleMoves, welcome } from './draw';
 import { factsOf, insert, orderState, renew } from './note';
 import { BIG } from './order';
@@ -193,6 +194,7 @@ const NOTHING = {
   eggNo: 1,
   points: 0,
   delivered: [],
+  born: NOBODY,
   missed: 0,
   tips: 0,
   closed: false,

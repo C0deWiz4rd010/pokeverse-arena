@@ -9,6 +9,7 @@ import { DITTO, MISFITS, fits, motherOf } from '../../game/modes/hatchery/compat
 import { VALUE_HINTS, hintOf } from '../../game/modes/hatchery/values';
 import { eggPreview, type EggPreview } from '../../game/modes/hatchery/inherit';
 import { BIG } from '../../game/modes/hatchery/order';
+import { stars } from '../../game/modes/hatchery/score';
 import { animalOf } from '../../game/modes/hatchery/stable';
 import type { Tip } from '../../game/modes/hatchery/tip';
 import type {
@@ -44,6 +45,10 @@ export const ITEM_NAMES: Readonly<Record<Item, string>> = {
   everstone: 'Everstone',
   bracer: 'Power Bracer',
 };
+
+/** On the result: what is only in this tab would be lost with it. */
+export const UNSAVED =
+  "Your browser couldn't save everything from this run yet. Leave this page open: when you come back to it, it tries again.";
 
 @Injectable()
 export class HatcheryWords {
@@ -143,6 +148,18 @@ export class HatcheryWords {
     return week > weeks
       ? this.i18n.t('Closing day')
       : this.i18n.t('Week {0} of {1}', [week, weeks]);
+  }
+
+  /** How a run ended, for the ears; the eyes see the stars. */
+  ending(
+    { points, weeks, closed }: Pick<HatcheryState, 'points' | 'weeks' | 'closed'>,
+    isUnsaved = false,
+  ): string {
+    return [
+      `${this.i18n.t('{0} points', [points])}. ${this.i18n.t('{0} of 3 stars', [stars(points, weeks)])}.`,
+      ...(closed ? [] : [this.i18n.t('The points of this run do not count for your reputation.')]),
+      ...(isUnsaved ? [this.i18n.t(UNSAVED)] : []),
+    ].join(' ');
   }
 
   /** When an egg hatches; `left` counts the running week. After the closing day there is none. */

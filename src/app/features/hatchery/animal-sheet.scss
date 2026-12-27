@@ -1,0 +1,63 @@
+/** Only what the sheet has beside the lists of `sheet.scss`. */
+.facts {
+  container-type: inline-size;
+}
+.top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+
+  img {
+    image-rendering: pixelated;
+  }
+}
+dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.3;
+}
+dt {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.tree {
+  ul {
+    gap: 0;
+    margin-top: var(--space-1);
+    padding-left: var(--space-3);
+    border-left: 2px solid var(--glass-border);
+  }
+  ul li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--fs-sm);
+  }
+  img {
+    flex: none;
+    image-rendering: pixelated;
+  }
+  span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Letters twice as big: the picture stands above the facts. */
+@container (max-width: 14rem) {
+  .top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

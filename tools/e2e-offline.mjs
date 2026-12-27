@@ -7,7 +7,8 @@
  *
  * Loads only the home page online, waits until the service worker controls the page and has
  * finished precaching (both caches filled — no fixed sleeps), goes offline, reloads and opens
- * routes that were never visited, in English and German. Every check looks for real app UI
+ * routes that were never visited, in English and German. The Hatchery is opened once before, because
+ * its data are too big to be fetched ahead: after that visit a run has to start offline. Every check looks for real app UI
  * (the route's own heading), so Chrome's offline page or an error screen cannot pass.
  */
 import { openBrowser } from './lib/browser.mjs';
@@ -45,6 +46,28 @@ if (!(await waitForPrecache())) {
   await page.reload({ waitUntil: 'domcontentloaded' });
   if (!(await waitForPrecache())) problems.push('service worker never finished precaching');
 }
+
+/** Whether a file is in one of the caches of the worker within 20 seconds. */
+async function waitForFile(path) {
+  for (let i = 0; i < 80; i++) {
+    const isKept = await page
+      .evaluate(async (end) => {
+        for (const name of await caches.keys()) {
+          const keys = await (await caches.open(name)).keys();
+          if (keys.some(({ url }) => url.endsWith(end))) return true;
+        }
+        return false;
+      }, path)
+      .catch(() => false);
+    if (isKept) return true;
+    await page.waitForTimeout(250);
+  }
+  return false;
+}
+// One visit to the Hatchery: from then on the worker has its data as well.
+await page.goto(`${BASE}/#/hatchery`, { waitUntil: 'domcontentloaded' });
+if (!(await waitForFile('/data/breeding.json')))
+  problems.push('the visit to the Hatchery did not keep its data');
 
 await ctx.setOffline(true);
 // Open the app afresh, like launching the installed PWA. (Under Playwright's offline emulation an
@@ -95,10 +118,17 @@ for (const [route, heading] of [
   ['#/duel', 'Duel'],
   ['#/safari', 'Safari Expedition'],
   ['#/poker', 'Dex Poker'],
+  ['#/hatchery', 'Hatchery'],
 ]) {
   await page.goto(`${BASE}/${route}`, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
   await expectRoute(route, heading);
 }
+
+await page
+  .locator('pv-hatchery:not([data-locked]) [data-new]')
+  .click({ timeout: 10000 })
+  .then(() => page.locator('pv-hatchery-pick [data-offer]').first().waitFor({ timeout: 10000 }))
+  .catch((e) => problems.push(`offline Hatchery: no run began (${e.message.split('\n')[0]})`));
 
 // The German dictionary is a lazy chunk too.
 await page

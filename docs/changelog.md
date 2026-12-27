@@ -4,6 +4,16 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.10.0 — 2026-12-27
+
+**New mode: Hatchery (E4-3b)**
+
+- **Hatchery** is on Play, in the menu and in the search. Choose six Pokémon, find pairs that fit, pass on moves and natures, and fill the orders of your clients in twelve weeks.
+- **A sheet for every Pokémon** shows its nature, values, moves and parents. From there you give it an item, have it judged or sell it.
+- **Result** with stars, points, the longest breeding chain and your best run. Who hatched joins your collection.
+- **Keyboard and gamepad** work through the whole run; the keys are shown on larger screens.
+- **Fixed:** on a phone held sideways, long names in the Safari no longer push the ways under the navigation.
+
 ## v3.9.4 — 2026-12-27
 
 **Rift Hunter: comfort and accessibility (D-8, not linked yet)**

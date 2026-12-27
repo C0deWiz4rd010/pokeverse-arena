@@ -1,138 +1,43 @@
-<pv-poker-dialog [title]="words.who(animal())" [reading]="!isOpen()" (closed)="closed.emit()">
+<pv-poker-dialog [title]="words.who(animal())" (closed)="closed.emit()">
   <div class="self"><pv-hatchery-animal [animal]="animal()" [wanted]="wanted()" /></div>
-  <p class="told">{{ animal().judged ? words.values(animal()) : words.hint(animal()) }}</p>
-
-  @if (isOpen()) {
-    <div class="acts">
-      @for (place of places(); track place.at) {
-        <button
-          type="button"
-          class="btn"
-          [attr.data-autofocus]="$first ? '' : null"
-          [attr.aria-pressed]="place.isHere"
-          [attr.data-menu]="'place-' + (place.at + 1)"
-          (click)="act.emit({ t: 'place', at: place.at, id: place.isHere ? null : animal().id })"
-        >
-          @if (place.isHere) {
-            <pv-icon name="check" />
-          }
-          {{ 'Nest: place {0}' | t: [place.at + 1] }}
-        </button>
-      }
+  <div class="acts">
+    @for (place of places(); track place.at) {
       <button
         type="button"
         class="btn"
-        data-menu="everstone"
-        [attr.aria-pressed]="state().items.everstone === animal().id"
-        (click)="
-          act.emit({
-            t: 'hold',
-            item: 'everstone',
-            id: state().items.everstone === animal().id ? null : animal().id,
-          })
-        "
+        [attr.data-autofocus]="$first ? '' : null"
+        [attr.aria-pressed]="place.isHere"
+        [attr.data-menu]="'place-' + (place.at + 1)"
+        (click)="act.emit({ t: 'place', at: place.at, id: place.isHere ? null : animal().id })"
       >
-        @if (state().items.everstone === animal().id) {
+        @if (place.isHere) {
           <pv-icon name="check" />
         }
-        {{ 'Everstone' | t }}
+        {{ 'Nest: place {0}' | t: [place.at + 1] }}
       </button>
-      <button
-        type="button"
-        class="btn"
-        data-menu="train"
-        [attr.aria-disabled]="againstLesson() ? true : null"
-        [attr.aria-describedby]="againstLesson() ? 'menu-lesson' : null"
-        (click)="press(againstLesson(), null)"
-      >
-        {{ 'Learn a move' | t }}
-      </button>
-      @if (!animal().judged) {
-        <button
-          type="button"
-          class="btn"
-          data-menu="judge"
-          [attr.aria-disabled]="againstJudge() ? true : null"
-          [attr.aria-describedby]="againstJudge() ? 'menu-judge' : null"
-          (click)="press(againstJudge(), { t: 'judge', id: animal().id })"
-        >
-          {{ 'Ask the judge: {0} Taler' | t: [PRICE.judge] }}
-        </button>
-      }
-      <button
-        type="button"
-        class="btn"
-        data-menu="sell"
-        [attr.aria-disabled]="againstSale() ? true : null"
-        [attr.aria-describedby]="againstSale() ? 'menu-sale' : null"
-        (click)="press(againstSale(), { t: 'sell', id: animal().id })"
-      >
-        {{ 'Sell for {0} Taler' | t: [SELL_PRICE] }}
-      </button>
-    </div>
-    <p class="note">
-      {{ 'The Everstone passes the nature on. The judge tells you the exact values.' | t }}
-    </p>
-    @if (againstLesson()) {
-      <p class="note" id="menu-lesson">{{ againstLesson() }}</p>
     }
-    @if (againstJudge() && !animal().judged) {
-      <p class="note" id="menu-judge">{{ againstJudge() }}</p>
-    }
-    @if (againstSale()) {
-      <p class="note" id="menu-sale">{{ againstSale() }}</p>
-    }
-
-    @if (state().owned.bracer) {
-      <h3>{{ 'Power Bracer: which value shall it pass on?' | t }}</h3>
-      <div class="acts">
-        @for (one of stats(); track one.stat) {
-          <button
-            type="button"
-            class="btn"
-            [attr.aria-pressed]="one.isOn"
-            (click)="
-              act.emit({
-                t: 'hold',
-                item: 'bracer',
-                id: one.isOn ? null : animal().id,
-                stat: one.stat,
-              })
-            "
-          >
-            @if (one.isOn) {
-              <pv-icon name="check" />
-            }
-            {{ one.name }}
-          </button>
-        }
-      </div>
-    }
-  }
-
-  @if (moves().length) {
-    <h3>{{ 'Special moves' | t }}</h3>
-    <ul>
-      @for (move of moves(); track move.id) {
-        <li class="move">
-          <strong>{{ move.name }}</strong>
-          @if (move.wanted) {
-            <span><pv-icon name="star" /> {{ 'wanted' | t }}</span>
-          }
-          @if (isOpen()) {
-            <button
-              type="button"
-              class="btn"
-              [attr.data-forget]="move.id"
-              [attr.aria-label]="'Forget {0}' | t: [move.name]"
-              (click)="act.emit({ t: 'forget', id: animal().id, move: move.id })"
-            >
-              {{ 'Forget' | t }}
-            </button>
-          }
-        </li>
-      }
-    </ul>
+    <button
+      type="button"
+      class="btn"
+      data-menu="train"
+      [attr.aria-disabled]="againstLesson() ? true : null"
+      [attr.aria-describedby]="againstLesson() ? 'menu-lesson' : null"
+      (click)="learn()"
+    >
+      {{ 'Learn a move' | t }}
+    </button>
+    <button
+      type="button"
+      class="btn"
+      data-menu="details"
+      aria-haspopup="dialog"
+      (click)="details.emit()"
+    >
+      {{ 'Details' | t }}
+    </button>
+  </div>
+  @if (againstLesson()) {
+    <p class="note" id="menu-lesson">{{ againstLesson() }}</p>
   }
   <!-- For the eyes; the live region of the page says it too. -->
   @if (answer(); as words) {

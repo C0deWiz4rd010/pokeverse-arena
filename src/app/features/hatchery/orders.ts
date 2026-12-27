@@ -34,6 +34,7 @@ const MOST_READY = 3;
   imports: [TranslatePipe, IconComponent, FaceComponent],
   templateUrl: './orders.html',
   styleUrl: './orders.scss',
+  host: { '[class.last-day]': "state().phase === 'closing'" },
 })
 export class HatcheryOrdersComponent {
   private readonly hatchery = inject(HatcheryService);
@@ -49,7 +50,13 @@ export class HatcheryOrdersComponent {
   protected readonly cards = computed(() => {
     const state = this.state();
     const sure = this.hatchery.orderStates();
-    return state.orders.map((order) => {
+    // On the closing day only these are left to do, so they must not lie below the others.
+    const isReady = (order: Order) => readyFor(state, order).length > 0;
+    const orders =
+      state.phase === 'closing'
+        ? [...state.orders.filter(isReady), ...state.orders.filter((one) => !isReady(one))]
+        : state.orders;
+    return orders.map((order) => {
       const certainty = sure.get(order.no) ?? 'luck';
       const ready = readyFor(state, order).slice(0, MOST_READY);
       const egg = eggFor(state, order);

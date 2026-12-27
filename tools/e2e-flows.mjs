@@ -20,9 +20,18 @@
  *  14. Dex Poker on the two smallest screens: the table fits, with every boss and the longest words;
  *      start page, choice of the stake and combo book also with text at 200 %
  *  15. Dex Poker with the gamepad only: two rounds, the shop, giving up and the next run
+ *  16. Hatchery, three whole runs beside each other: with the pointer, where a reload in a week report
+ *      changes nothing, Play offers the open run, and a second run is given up; with the keyboard
+ *      only; and with the gamepad only
+ *  17. Hatchery on the two smallest screens, also with text at 200 %: nothing is cut, too small or
+ *      covered
  * Fails on any console/page error. Needs network access to PokéAPI (like the adventure flow).
  */
 import { openBrowser } from './lib/browser.mjs';
+import { fitHatchery, FIT_SIZES as HATCHERY_SIZES } from './hatchery-fit.mjs';
+import { playHatcheryByKeys } from './hatchery-keys.mjs';
+import { playHatcheryByPad } from './hatchery-pad.mjs';
+import { walkHatchery } from './hatchery-states.mjs';
 import { checkPokerFit, checkPokerStart } from './poker-fit.mjs';
 import { playPokerByPad } from './poker-pad.mjs';
 import { walkPoker } from './poker-states.mjs';
@@ -321,6 +330,49 @@ await flow('poker by pad', async () => {
   } finally {
     await own.close();
   }
+});
+
+/* ---- 16 · Hatchery: a whole run by pointer, by keyboard and by gamepad -------------------------------- */
+await flow('hatchery', async () => {
+  const own = async (width, height, play) => {
+    const context = await browser.newContext({ locale: 'en-US', viewport: { width, height } });
+    try {
+      return await play(await openPage(context), context);
+    } finally {
+      await context.close();
+    }
+  };
+  let offered = 0;
+  const byPointer = own(375, 812, (page, context) =>
+    walkHatchery(page, BASE, async (screen) => {
+      if (screen !== 'start with an open run') return;
+      const play = await openPage(context);
+      await play.goto(`${BASE}/#/play`, { waitUntil: 'domcontentloaded' });
+      await play.locator('a.run[href="#/hatchery"]').waitFor({ timeout: 20000 });
+      offered = await play.locator('a.mode[href="#/hatchery"]').count();
+      await play.close();
+    }),
+  );
+  const [walk, keys, pad] = await Promise.all([
+    byPointer,
+    own(1280, 800, (page) => playHatcheryByKeys(page, BASE)),
+    own(1280, 800, (page) => playHatcheryByPad(page, BASE)),
+  ]);
+  if (offered !== 1) throw new Error('Play does not show the Hatchery as a mode');
+  return `: ${walk.points} points by pointer, ${keys.points} by keyboard, ${pad.points} by gamepad`;
+});
+
+/* ---- 17 · Hatchery: the smallest screens ------------------------------------------------------------ */
+await flow('hatchery fit', async () => {
+  // German has the longest words.
+  const parts = await Promise.all(
+    HATCHERY_SIZES.slice(0, 2).map((size) =>
+      fitHatchery(browser, BASE, { sizes: [size], langs: ['de'] }),
+    ),
+  );
+  const faults = parts.flatMap((part) => part.faults);
+  faults.slice(3).forEach((one) => fail(`hatchery fit: ${one}`));
+  if (faults.length) throw new Error(faults.slice(0, 3).join('; '));
 });
 
 await browser.close();

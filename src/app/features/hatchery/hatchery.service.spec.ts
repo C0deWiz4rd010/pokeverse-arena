@@ -1,11 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CollectionService } from '../../core/collection/collection.service';
+import { appStore } from '../../core/storage/envelope-store';
 import { FAMILY, animal, dexOf, moveId, order } from '../../game/modes/hatchery/hatchery.testing';
-import { HATCHERY_META_KEY, HATCHERY_RUN_KEY } from '../../game/modes/hatchery/meta';
+import {
+  EMPTY_HATCHERY_META,
+  HATCHERY_META_KEY,
+  HATCHERY_RUN_KEY,
+  applyRun,
+} from '../../game/modes/hatchery/meta';
+import { levelOf } from '../../game/modes/hatchery/score';
+import { JOURNAL_KEY } from '../../game/progress/journal';
 import { HatcheryAssets } from './hatchery-assets';
 import { HatcheryService } from './hatchery.service';
-import { hear, inRun, loaders, save, savedMeta, savedRun } from './page.testing';
+import { SEED, hear, inRun, loaders, save, savedMeta, savedRun } from './page.testing';
 
 const WISH = moveId('wish');
 
@@ -78,6 +86,39 @@ describe('HatcheryService', () => {
     expect(savedMeta()?.chain).toBe(2);
   });
 
+  it('makes up for a tab that died before the collection, also when the animal is sold then', async () => {
+    const son = animal('pikachu', 'm', ['wish'], { id: 10, gen: 1 });
+    // The run is saved in week 2, the collection and the chain are not.
+    save(inRun([...FAMILY, { ...son, moves: [{ id: WISH, links: 2 }] }], [], { week: 2 }));
+    const hatchery = await open();
+    const collection = TestBed.inject(CollectionService);
+    expect(collection.isCaught(dexOf('pikachu'))).toBe(true);
+    expect(collection.isCaught(dexOf('eevee'))).toBe(false);
+    expect(savedMeta()).toMatchObject({ chain: 2, runs: 0, settled: null });
+    // Again and again: nothing is written twice.
+    const register = vi.spyOn(collection, 'register');
+    await hatchery.resume();
+    await hatchery.dispatch({ t: 'sell', id: 10 });
+    await hatchery.dispatch({ t: 'end' });
+    expect(register).not.toHaveBeenCalled();
+    expect(savedMeta()).toMatchObject({ chain: 2, runs: 0, settled: SEED });
+  });
+
+  it('collects who was sold in the very week in which the collection could not be saved', async () => {
+    save(inRun(FAMILY, [], { places: [1, 2, null] }));
+    const hatchery = await open();
+    const allow = refuse('world:caught', HATCHERY_META_KEY);
+    await hatchery.dispatch({ t: 'endWeek' });
+    await hatchery.dispatch({ t: 'sell', id: hatchery.state()!.stable.at(-1)!.id });
+    expect(hatchery.state()!.born).toMatchObject({ chain: 2, dex: [dexOf('pikachu')] });
+    expect(hatchery.isCollected()).toBe(false);
+    allow();
+    await hatchery.dispatch({ t: 'end' });
+    expect(hatchery.isCollected()).toBe(true);
+    expect(appStore.read<unknown>('world:caught', null, (v) => v)).toEqual([dexOf('pikachu')]);
+    expect(savedMeta()!.chain).toBe(2);
+  });
+
   it('counts a finished run once and one that was given up without its points', async () => {
     const state = inRun(FAMILY, [], { week: 13, phase: 'closing', points: 700 });
     save(state);
@@ -96,18 +137,115 @@ describe('HatcheryService', () => {
     expect(savedMeta()).toMatchObject({ points: 700, best: 700 });
   });
 
+  describe('records a run exactly once', () => {
+    const closing = (over: Parameters<typeof inRun>[2] = {}) =>
+      inRun(FAMILY, [], { week: 13, phase: 'closing', points: 700, ...over });
+    const son = animal('pikachu', 'm', ['wish'], { id: 10, gen: 1 });
+    const again = () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [HatcheryAssets, HatcheryService, ...stubs.providers],
+      });
+      return open();
+    };
+
+    it('when the tab died between the save of the run and that of the progress', async () => {
+      save({ ...closing({ stable: [...FAMILY, son], nextId: 11 }), phase: 'end', closed: true });
+      expect(savedMeta()).toBeNull();
+      await open();
+      expect(savedMeta()).toMatchObject({ runs: 1, points: 700, best: 700 });
+      // Who hatched right before is collected too, as somebody from here.
+      const collection = TestBed.inject(CollectionService);
+      expect(collection.isCaught(dexOf('pikachu'))).toBe(true);
+      // The next visits find the mark.
+      await again();
+      await again();
+      expect(savedMeta()).toMatchObject({ runs: 1, points: 700, best: 700 });
+    });
+
+    it('when a second tab has recorded it already', async () => {
+      save(closing());
+      const hatchery = await open();
+      const finished = { ...closing(), rev: 9, phase: 'end', closed: true } as const;
+      // The other tab: the run first, then the progress.
+      save(finished);
+      appStore.write(HATCHERY_META_KEY, applyRun(EMPTY_HATCHERY_META, SEED, finished));
+      await hatchery.dispatch({ t: 'finish' });
+      await hatchery.load();
+      expect(savedMeta()).toMatchObject({ runs: 1, points: 700, big: 0, bigClean: 0 });
+      expect(hatchery.over()).not.toBeNull();
+    });
+
+    it('and one that gives way to a new one leaves only its chain', async () => {
+      const heir = { ...son, moves: [{ id: WISH, links: 3 }] };
+      save(inRun([...FAMILY, heir], [], { week: 5, points: 400 }));
+      const hatchery = await open();
+      expect(await hatchery.start()).toBe('started');
+      expect(savedMeta()).toMatchObject({
+        settled: SEED,
+        runs: 0,
+        points: 0,
+        best: 0,
+        big: 0,
+        bigClean: 0,
+        chain: 3,
+      });
+    });
+
+    it('and opens the gifts of the reputation from the first point on', async () => {
+      save(closing({ points: 1600 }));
+      const hatchery = await open();
+      await hatchery.dispatch({ t: 'finish' });
+      expect(levelOf(savedMeta()!.points)).toBe(1);
+      // Nobody has been offered an heir yet.
+      expect(savedMeta()!.heir).toBeNull();
+    });
+  });
+
+  it('does not count who hatches as a catch', async () => {
+    save(inRun(FAMILY, [], { places: [1, 2, null] }));
+    const hatchery = await open();
+    const register = vi.spyOn(TestBed.inject(CollectionService), 'register');
+    await hatchery.dispatch({ t: 'endWeek' });
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(register).toHaveBeenCalledWith(
+      dexOf('pikachu'),
+      expect.objectContaining({ source: 'hatchery' }),
+    );
+    // `c` counts the catches of a day in the diary.
+    const journal = appStore.read<unknown>(JOURNAL_KEY, null, (v) => v);
+    expect(JSON.stringify(journal)).not.toMatch(/"c":[1-9]/);
+  });
+
   it('keeps a finished run that the browser will not record, and starts no other over it', async () => {
     save(inRun(FAMILY, [], { week: 13, phase: 'closing', points: 700 }));
     const hatchery = await open();
     const allow = refuse(HATCHERY_META_KEY);
     await hatchery.dispatch({ t: 'finish' });
     expect(savedMeta()).toBeNull();
+    expect(hatchery.isUnsaved()).toBe(true);
     expect(await hatchery.start()).toBe('blocked');
     expect(savedRun()!.state.points).toBe(700);
     allow();
     expect(await hatchery.start()).toBe('started');
     expect(savedMeta()).toMatchObject({ runs: 1, points: 700 });
     expect(savedRun()!.state.phase).toBe('pick');
+  });
+
+  it('records a finished run as soon as the browser takes it, when the player comes back', async () => {
+    save(inRun(FAMILY, [], { week: 13, phase: 'closing', points: 700 }));
+    const hatchery = await open();
+    expect(hatchery.isUnsaved()).toBe(false);
+    const allow = refuse(HATCHERY_META_KEY, HATCHERY_RUN_KEY);
+    await hatchery.dispatch({ t: 'finish' });
+    hatchery.refresh();
+    await vi.waitFor(() => expect(hatchery.isUnsaved()).toBe(true));
+    allow();
+    hatchery.refresh();
+    await vi.waitFor(() => expect(hatchery.isUnsaved()).toBe(false));
+    expect(savedMeta()).toMatchObject({ runs: 1, points: 700, settled: SEED });
+    hatchery.refresh();
+    expect(savedMeta()!.runs).toBe(1);
   });
 
   it('starts nothing over a run that another tab has played on', async () => {

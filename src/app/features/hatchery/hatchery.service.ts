@@ -79,6 +79,8 @@ export class HatcheryService {
 
   private readonly _meta = signal<HatcheryMeta>(this.readMeta());
   readonly meta = this._meta.asReadonly();
+  /** Seed of the run that the browser refused to record. Known only after a try. */
+  private readonly refused = signal<string | null>(null);
 
   /** The run that can be continued. One that is recorded already is over, whatever the slot says. */
   readonly open = computed(() => {
@@ -90,6 +92,20 @@ export class HatcheryService {
   readonly over = computed(() => {
     const run = this.run();
     return run?.state.phase === 'end' ? run : null;
+  });
+  /** Whether everybody who hatched in this run is in the collection, and saved there. */
+  readonly isCollected = computed(
+    () =>
+      this.run()?.state.born.dex.every(
+        (dex) => this.collection.isCaught(dex) && this.collection.isSaved(dex),
+      ) ?? true,
+  );
+  /** The run is over, but the browser refused to save what it leaves behind. */
+  readonly isUnsaved = computed(() => {
+    const over = this.over();
+    if (!over) return false;
+    const isRefused = this.refused() === over.seed && this.meta().settled !== over.seed;
+    return isRefused || !this.isCollected();
   });
   /** False when a newer data file has lost a line or a move of the run: it can only be ended. */
   readonly fits = computed(() => {
@@ -131,14 +147,20 @@ export class HatcheryService {
     void this.load();
   }
 
-  /** Load (or retry) the data, and settle a run left unsettled. */
+  /** Load (or retry) the data, and make up for what a tab that died did not write any more. */
   async load(): Promise<void> {
-    if (await this.assets.load()) await this.course.settleStored();
+    if (!(await this.assets.load())) return;
+    this.keepStored();
+    await this.course.settleStored();
   }
 
   /** Read the saves again (another tab, coming back to the tab). */
   refresh(): void {
     this.course.refresh();
+    if (!this.isUnsaved()) return;
+    // The browser may have room again.
+    this.keepStored();
+    void this.course.settleStored();
   }
 
   /**
@@ -158,8 +180,10 @@ export class HatcheryService {
     return this.course.startFree(startSession('hatchery', seed, build));
   }
 
-  resume(): Promise<boolean> {
-    return this.course.resume();
+  async resume(): Promise<boolean> {
+    const isThere = await this.course.resume();
+    this.keepStored();
+    return isThere;
   }
 
   /** Apply one action; it is saved at once, before anything is shown of it. */
@@ -238,9 +262,20 @@ export class HatcheryService {
     return this.readMeta().settled === old.seed;
   }
 
-  /** Who hatched joins the collection at once, and the longest chain is written down. */
   private moved(before: HatcheryState, { state }: Run): void {
-    if (state.week === before.week) return;
+    if (state.week !== before.week) this.keep(state);
+  }
+
+  private keepStored(): void {
+    const run = this.run();
+    if (run) this.keep(run.state);
+  }
+
+  /**
+   * Who hatched joins the collection at once, and the longest chain is written down. That can be
+   * repeated at any time, and has to be when a run is opened: a tab may have died right before.
+   */
+  private keep(state: HatcheryState): void {
     this.collect(state);
     const meta = this.readMeta();
     if (noteChain(meta, state) === meta) return;
@@ -248,9 +283,9 @@ export class HatcheryService {
   }
 
   /** They are no catches: the diary and the week pass do not count them. */
-  private collect({ stable, delivered }: HatcheryState): void {
-    for (const { dex, shiny, gen } of [...stable, ...delivered.map(({ animal }) => animal)]) {
-      if (!gen) continue;
+  private collect({ born }: HatcheryState): void {
+    for (const dex of born.dex) {
+      const shiny = born.shiny.includes(dex);
       const isKnown = this.collection.isCaught(dex) && this.collection.isSaved(dex);
       if (isKnown && (!shiny || this.collection.isShiny(dex))) continue;
       this.collection.register(dex, { shiny, source: 'hatchery' });
@@ -263,13 +298,15 @@ export class HatcheryService {
    */
   private record({ seed, state }: Run): boolean {
     if (this.readMeta().settled === seed) return true;
-    // A tab that died right after a save has not collected everybody yet.
+    // Here too, for a run that another tab has saved and this one never opened.
     this.collect(state);
     this.change((meta) => applyRun(meta, seed, state));
     // Read again, because only that tells whether it was saved.
     const next = this.readMeta();
     this._meta.set(next);
-    return next.settled === seed;
+    const isRecorded = next.settled === seed;
+    this.refused.set(isRecorded ? null : seed);
+    return isRecorded;
   }
 
   private change(change: (meta: HatcheryMeta) => HatcheryMeta): HatcheryMeta {

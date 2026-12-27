@@ -93,6 +93,16 @@ export interface Note {
 
 export type Item = 'everstone' | 'bracer';
 
+/** Everybody who has hatched in the run, however they left it. */
+export interface Born {
+  /** The longest chain of a move that somebody hatched with; 0 = nobody inherited one. */
+  readonly chain: number;
+  /** Their lines, each once. */
+  readonly dex: readonly number[];
+  /** Those of them that were shiny. */
+  readonly shiny: readonly number[];
+}
+
 /** Which pair has laid before, and the sex of its last egg. Only pairs whose eggs can be both. */
 export type PairMemory = readonly (readonly [a: number, b: number, last: 'f' | 'm'])[];
 
@@ -137,6 +147,7 @@ export interface HatcheryState {
   }[];
   readonly missed: number;
   readonly tips: number;
+  readonly born: Born;
   /** Ended with `finish` on the closing day, not given up. */
   readonly closed: boolean;
   readonly heir: number | null;

@@ -2,6 +2,7 @@
 import { isRecord } from '../../../core/storage/guards';
 import { isNationalDexId } from '../../../core/utils/dex';
 import { NATURES } from '../../../core/utils/natures';
+import { bornIn } from './born';
 import { ROOM } from './check';
 import { DITTO } from './compat';
 import { CLIENTS } from './draw';
@@ -11,6 +12,7 @@ import { MAX_MONEY, MAX_POINTS } from './prices';
 import { pickSize } from './start';
 import type {
   Animal,
+  Born,
   Breeding,
   Cell,
   Egg,
@@ -32,6 +34,8 @@ const MAX_OFFER = 12;
 const MAX_PAIRS = 40;
 const MAX_DELIVERED = 40;
 const MAX_LINKS = 99;
+/** Far more lines than can hatch in a run. */
+const MAX_BORN = 99;
 const MAX_STEPS = 60;
 const MAX_ROWS = 20;
 /** A week can bring two eggs and two visitors. */
@@ -123,6 +127,16 @@ function delivery(v: unknown): HatcheryState['delivered'][number] | null {
   const animal = parseAnimal(v['animal']);
   const { points } = v;
   return done && animal && isInt(points, 0, MAX_POINTS) ? { order: done, animal, points } : null;
+}
+
+/** Null = damaged, or a save from before it was kept. That never costs the run. */
+function born(v: unknown): Born | null {
+  if (!isRecord(v)) return null;
+  const { chain } = v;
+  const dex = listOf(v['dex'], MAX_BORN, only(isDex));
+  const shiny = listOf(v['shiny'], MAX_BORN, only(isDex));
+  if (!isInt(chain, 0, MAX_LINKS) || !dex || !shiny) return null;
+  return isDistinct(dex) && isDistinct(shiny) ? { chain, dex, shiny } : null;
 }
 
 function ref(v: unknown): Ref | null {
@@ -273,6 +287,7 @@ export function parseHatcheryState(raw: unknown): HatcheryState | null {
     visitors,
     note: note(raw['note']),
     delivered,
+    born: born(raw['born']) ?? bornIn({ stable, delivered }),
     closed,
     heir,
     last,

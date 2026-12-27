@@ -15,12 +15,13 @@
  *
  * Env: SHOTS_BASE (default http://localhost:4200), PW_CHANNEL, I18N_SCAN_VERBOSE=1 lists all
  * suspicious lines instead of the first 15 per route. The Adventure (#/adventure, the RPG), the
- * Safari and Dex Poker are checked screen by screen, see adventure-states.mjs, safari-states.mjs and
- * poker-states.mjs.
+ * Safari, Dex Poker and the Hatchery are checked screen by screen, see adventure-states.mjs,
+ * safari-states.mjs, poker-states.mjs and hatchery-states.mjs.
  */
 import { openBrowser } from './lib/browser.mjs';
 import { knownEnglish } from './i18n-dict.mjs';
 import { walkAdventure } from './adventure-states.mjs';
+import { walkHatchery } from './hatchery-states.mjs';
 import { walkPoker } from './poker-states.mjs';
 import { walkSafari } from './safari-states.mjs';
 
@@ -57,6 +58,7 @@ const ALL = [
   '#/daybook',
   '#/safari',
   '#/poker',
+  '#/hatchery',
 ];
 const routes = process.argv[2] ? process.argv[2].split(',') : ALL;
 /** Routes with screens that a route load never shows. */
@@ -64,6 +66,7 @@ const WALKS = {
   '#/adventure': walkAdventure,
   '#/safari': walkSafari,
   '#/poker': walkPoker,
+  '#/hatchery': walkHatchery,
 };
 
 const ENGLISH =

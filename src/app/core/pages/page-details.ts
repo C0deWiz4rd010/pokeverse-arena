@@ -176,6 +176,14 @@ export const PAGE_DETAILS: Readonly<Record<string, PageDetails>> = {
       accent: 'var(--type-psychic)',
     },
   },
+  '/hatchery': {
+    keywords: 'eggs breeding daycare nest pairs nature inherit orders stable',
+    home: {
+      title: 'Hatchery',
+      text: 'Find pairs that fit, pass on moves, and hatch what your clients dream of.',
+      accent: 'var(--type-bug)',
+    },
+  },
   '/profile': {
     keywords: 'trainer stats records',
     home: {

@@ -8,6 +8,10 @@ p {
   line-height: 1.45;
 }
 
+.self {
+  margin-bottom: var(--space-3);
+}
+
 /* What is inside asks how much room there is for its letters. */
 ul,
 .self {

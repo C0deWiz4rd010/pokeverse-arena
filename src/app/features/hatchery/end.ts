@@ -1,118 +1,33 @@
-/** After the last week: points, stars and what was handed over. Step E4-3b makes a whole result of it. */
+/** After the closing day: points, stars, what the run was good for, and who was handed over. */
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
+import { IconComponent } from '../../core/ui/icon/icon';
+import type { IconName } from '../../core/ui/icon/icons.data';
 import { spriteUrl } from '../../core/utils/dex';
-import { starPoints, stars } from '../../game/modes/hatchery/score';
+import { BIG } from '../../game/modes/hatchery/order';
+import { hasBig, starPoints, stars } from '../../game/modes/hatchery/score';
 import type { HatcheryState } from '../../game/modes/hatchery/types';
-import { HatcheryWords } from './hatchery-words';
+import { HatcheryWords, UNSAVED } from './hatchery-words';
+import { HatcheryService } from './hatchery.service';
+
+interface Fact {
+  readonly icon: IconName;
+  readonly text: string;
+}
 
 /** Input: `state`. Outputs: `again`, `back`. */
 @Component({
   selector: 'pv-hatchery-end',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe],
-  template: `
-    <section class="glass" aria-labelledby="hatchery-end">
-      <h2 id="hatchery-end" tabindex="-1">
-        {{ (state().closed ? 'Your run is finished!' : 'You gave this run up.') | t }}
-      </h2>
-      <p class="stars">
-        @for (star of stars(); track $index) {
-          <span aria-hidden="true" [class.on]="star">{{ star ? '★' : '☆' }}</span>
-        }
-        <span class="sr-only">{{ '{0} of 3 stars' | t: [count()] }}</span>
-      </p>
-      <p class="points">{{ '{0} points' | t: [state().points] }}</p>
-      @if (next(); as points) {
-        <p>{{ 'The next star comes at {0} points.' | t: [points] }}</p>
-      }
-      @if (given().length) {
-        <h3>{{ 'Handed over' | t }}</h3>
-        <ul>
-          @for (one of given(); track one.no) {
-            <li>
-              <img [src]="one.sprite" alt="" width="48" height="48" />
-              <span>{{ one.text }}</span>
-              <b>{{ '{0} points' | t: [one.points] }}</b>
-            </li>
-          }
-        </ul>
-      }
-      <div class="buttons">
-        <button type="button" class="btn btn-primary" (click)="again.emit()">
-          {{ 'New run' | t }}
-        </button>
-        <button type="button" class="btn" (click)="back.emit()">{{ 'Back' | t }}</button>
-      </div>
-    </section>
-  `,
-  styles: `
-    section {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-2);
-      width: min(34rem, 100%);
-      margin-inline: auto;
-      padding: var(--space-3);
-      text-align: center;
-    }
-    h2,
-    h3,
-    p {
-      margin: 0;
-    }
-    h2 {
-      font-size: var(--fs-lg);
-    }
-    h3 {
-      font-size: var(--fs-md);
-      text-align: left;
-    }
-    .stars {
-      color: var(--text-faint);
-      font-size: 2.2rem;
-
-      .on {
-        color: var(--accent-3);
-      }
-    }
-    .points {
-      font-size: var(--fs-xl);
-      font-weight: 800;
-    }
-    ul {
-      display: grid;
-      gap: var(--space-1);
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    li {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      align-items: center;
-      gap: var(--space-2);
-      font-size: var(--fs-sm);
-      text-align: left;
-      overflow-wrap: anywhere;
-    }
-    img {
-      image-rendering: pixelated;
-    }
-    .buttons {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2);
-
-      .btn {
-        flex: 1 1 8rem;
-        min-height: var(--tap);
-      }
-    }
-  `,
+  imports: [TranslatePipe, IconComponent],
+  templateUrl: './end.html',
+  styleUrl: './end.scss',
 })
 export class HatcheryEndComponent {
+  private readonly hatchery = inject(HatcheryService);
   private readonly words = inject(HatcheryWords);
+  private readonly i18n = inject(I18nService);
 
   readonly state = input.required<HatcheryState>();
   readonly again = output<void>();
@@ -124,10 +39,58 @@ export class HatcheryEndComponent {
     const { points, weeks } = this.state();
     return starPoints(weeks).find((min) => min > points) ?? null;
   });
+
+  /** Only what is true and saved: a run the browser did not record promises nothing. */
+  protected readonly facts = computed<readonly Fact[]>(() => {
+    const state = this.state();
+    const meta = this.hatchery.meta();
+    const isSaved = meta.settled === this.hatchery.run()?.seed;
+    const { chain, dex } = state.born;
+    const facts: (Fact | false)[] = [
+      this.hatchery.isUnsaved() && { icon: 'triangle-alert', text: this.i18n.t(UNSAVED) },
+      isSaved &&
+        state.closed &&
+        state.points > 0 &&
+        state.points === meta.best && {
+          icon: 'trophy',
+          text: this.i18n.t('This is your best run!'),
+        },
+      hasBig(state) && { icon: 'crown', text: this.i18n.t('You have done the big order!') },
+      isSaved &&
+        state.closed && {
+          icon: 'star',
+          text: this.i18n.t('Your reputation from all runs: {0} points.', [meta.points]),
+        },
+      !state.closed && {
+        icon: 'info',
+        text: this.i18n.t('The points of this run do not count for your reputation.'),
+      },
+      chain > 0 && {
+        icon: 'dna',
+        text: this.i18n.t('Longest chain in this run: {0}', [chain]),
+      },
+      // Also when nobody has inherited a move.
+      dex.length > 0 &&
+        this.hatchery.isCollected() && {
+          icon: 'egg',
+          text: this.i18n.t('Everybody who hatched here is in your collection.'),
+        },
+      state.closed &&
+        state.money > 0 && {
+          icon: 'info',
+          text: this.i18n.t('{0} Taler are left. They stay here and never become coins.', [
+            state.money,
+          ]),
+        },
+    ];
+    return facts.filter((fact) => fact !== false);
+  });
+
   protected readonly given = computed(() =>
     this.state().delivered.map(({ order, animal, points }) => ({
       no: order.no,
       points,
+      isBig: order.kind === BIG,
       sprite: spriteUrl(animal.dex, animal.shiny),
       text: this.words.order(order),
     })),

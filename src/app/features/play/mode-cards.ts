@@ -8,12 +8,14 @@ import type { IconName } from '../../core/ui/icon/icons.data';
 import {
   RPG_SAVE_KEYS,
   DAYBOOK_KEYS,
+  HATCHERY_KEYS,
   POKER_KEYS,
   SAFARI_KEYS,
   adventureResume,
   battleDaily,
   daybookDaily,
   daybookResume,
+  hatcheryResume,
   odysseyDaily,
   odysseyResume,
   pokerDaily,
@@ -123,6 +125,13 @@ const ENTRIES: readonly ModeEntry[] = [
     keys: POKER_KEYS,
     today: { title: 'Daily Dex Poker', read: pokerDaily },
     resume: pokerResume,
+  },
+  {
+    path: '/hatchery',
+    text: 'Twelve weeks: find pairs, hatch eggs and make your clients happy.',
+    accent: 'var(--type-bug)',
+    keys: HATCHERY_KEYS,
+    resume: hatcheryResume,
   },
   {
     path: '/showdown',

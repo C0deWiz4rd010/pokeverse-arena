@@ -112,7 +112,8 @@ export type Cell = readonly [plan: number, step: number] | null; export interfac
 export type Item = 'everstone'|'bracer'; export interface HatcheryState { readonly gen: 1; readonly rev: number; readonly weeks: 12|6; readonly week: number; readonly phase: 'pick'|'week'|'closing'|'end'; readonly level: number; readonly bridge: number; readonly offer: readonly Animal[];
   readonly stable: readonly Animal[]; readonly eggs: readonly Egg[]; readonly places: readonly [number|null, number|null, number|null]; readonly items: Readonly<Record<Item, number | null>>; readonly bracerStat: Stat;      // item -> animal id
   readonly owned: { readonly third: boolean; readonly incubator: boolean; readonly bracer: boolean }; readonly train: readonly [animal: number, move: number] | null; readonly pairs: readonly (readonly [a: number, b: number, last: 'f'|'m'])[]; readonly orders: readonly Order[]; readonly orderNo: number; readonly recent: readonly number[]; readonly visitors: readonly (Animal|null)[];
-  readonly note: Note | null; readonly nextId: number; readonly eggNo: number; readonly money: number; readonly points: number; readonly delivered: readonly { readonly order: Order; readonly animal: Animal; readonly points: number }[]; readonly missed: number; readonly tips: number; readonly closed: boolean; readonly heir: number | null; readonly last: WeekReport | null }
+  readonly note: Note | null; readonly nextId: number; readonly eggNo: number; readonly money: number; readonly points: number; readonly delivered: readonly { readonly order: Order; readonly animal: Animal; readonly points: number }[]; readonly missed: number; readonly tips: number; readonly closed: boolean; readonly born: Born; readonly heir: number | null; readonly last: WeekReport | null }
+export interface Born { readonly chain: number; readonly dex: readonly number[]; readonly shiny: readonly number[] } // who hatched in this run, also those sold since
 export interface WeekReport { readonly laid: readonly number[]; readonly hatched: readonly number[]; readonly learnt: readonly [number, number] | null; readonly gone: readonly number[]; readonly came: readonly number[]; readonly full: boolean } export type HatcheryAction = { readonly t: 'pick'; readonly ids: readonly number[] } | { readonly t: 'place'; readonly at: 0|1|2; readonly id: number | null }
   | { readonly t: 'hold'; readonly item: Item; readonly id: number | null; readonly stat?: Stat } | { readonly t: 'train'; readonly id: number | null; readonly move: number } | { readonly t: 'deliver'; readonly no: number; readonly id: number } | { readonly t: 'buy'; readonly i: 0|1 } | { readonly t: 'upgrade'; readonly what: 'third'|'incubator'|'bracer' } | { readonly t: 'judge'|'sell'|'heir'; readonly id: number }
   | { readonly t: 'forget'; readonly id: number; readonly move: number } | { readonly t: 'dismiss'; readonly no: number } | { readonly t: 'tip'|'endWeek'|'finish'|'end' }; export interface Line { readonly dex: number; readonly groups: readonly string[]; readonly mask: number; readonly rate: number; readonly hatch: 1|2|3|4; readonly egg: ReadonlySet<number>; readonly level: ReadonlySet<number> }
@@ -152,6 +153,7 @@ Seeds: `hatchery:2027-01-15` (daily), `hatchery:free:<base 36>`. **A reload repe
 | `modes:hatchery:daily` | `DailyRunRecord` | booked, finished | < 0.2 kB |
 - `parseHatcheryState` returns null (never half a run) unless: integers in range (`week ≤ weeks + 1`, values 0–31, nature 0–24, `left` 1–4, `money ≤ 20000`, `points ≤ 20000`), at most 20 animals and eggs, ids unique and below `nextId`, places, items and trainee point to animals in the stable, nobody twice, at most 4 moves, at most 3 orders with one of kind 3, at most 12 offers, 40 pairs, 40 deliveries.
 - The **note is never trusted**: on loading, `check` replays it with the real animals (the genetics too); a damaged or unprovable one becomes null and is searched again. Pairs with ids that no longer exist are dropped.
+- **`born`** says who hatched in the run and the longest chain, also of animals that were sold or forgot a move. Older or damaged saves get it from the animals still there or delivered; it never makes a save invalid.
 - `fitsData`: a line or move that a newer file no longer has → only `end` is allowed, and the page says why.
 - Settle once: `meta.settled === seed` → null. Then for a daily run `finishDaily` → `award` (only if `closed`), diary activity, meta. A crash in between never pays twice. `seal` checks and writes `settled` the same way, because it can come twice.
 - `moved`: hatched animals go to `CollectionService.register(dex, { shiny, source: 'hatchery' })`. They are no catches: no diary report `catch`, and the week pass task "Catch {0} Pokémon" does not count them. It also writes the longest chain to the meta when an animal hatches.
@@ -275,6 +277,19 @@ Only the lead edits routes, page registry, dictionaries, `profile.ts`, changelog
 - **Tools:** `tools/hatchery-states.mjs` (walk through a whole run) and `tools/hatchery-fit.mjs` (heights, widths, 200 % text). E4-3b adds both to the acceptance suite and the walk to `tools/e2e-axe.mjs`.
 - **Not seen yet:** the six-week daily run on the page (no way in before E4-4a), offline, two tabs and refused saving in a real browser (specs only).
 
+**Settled in E4-3b** (public since v3.10.0):
+- **The result** is `F/end.ts` (`pv-hatchery-end`). It names the points of all runs "reputation" and promises nothing about gifts, heir, coins or the daily run.
+- **Menu and sheet are two dialogs.** Everstone, Power Bracer, judge, forgetting a move and selling are in the sheet.
+- **Gamepad:** Start ends the week; LB and RB go round in a circle; Y without an animal says why nothing happens. **Keys:** `T` and `N` also work while choosing the six. Hints show from 768 px, not with text at 200 %.
+- **Closing day:** ready orders come first. After a delivery the focus goes to the next ready order, else to "Finish the run". On low screens the bar stands beside the list.
+- **A followed training tip turns to the nest tab.** A focus target that is not on screen is dropped once the screen is drawn.
+- **Collection and chain** are written again whenever a run is loaded, so a tab that died loses nobody.
+- **If something could not be saved,** the result says so and tries again when the player comes back to the tab.
+- **The week report does not come back after a reload;** the new week does, with the same eggs.
+- **Length, five real runs with the tip:** 85 to 89 presses. An estimate, not measured with people: 4 to 6 minutes with the tip, 8 to 14 when playing yourself.
+- **Tools:** `hatchery-states` (pointer), `-keys`, `-pad` and `-fit`; the walks run in `e2e-flows`. They shorten the two rests of the page to a tenth.
+- **Not seen yet:** a real child, phone, gamepad or screen reader.
+
 ## 10. What the simulation must show
 Bots: **note** follows the note, delivers when nothing on the note is lost, uses a free nest only if `forecast` agrees. **Expert** also buys incubator, third place and Power Bracer. **Direct** sees only one step (a child without the tip); **direct+** also sends impossible clients away. **Random** places any fitting pair and picks 6 at random. Worst luck = the first egg of a pair always has the wrong sex. If a band breaks: first the stars, then the prices, then the length of `due`. Never the rules of 2.2, 2.3 and 2.8.
 
@@ -292,7 +307,7 @@ Bots: **note** follows the note, delivers when nothing on the note is lost, uses
 
 **Work limit.** `nextOrder` and `drawVisitors` stop before the next move once `MAX_SEARCHES = 2000` are used in this week change: then no new client comes, or the visitor has no reason. The old note stays as it is; `renew` has no limit because it needs at most 24 searches. With the limit at 100 the note bot still misses nothing (300 seeds, sim), only fewer clients come. Tests count work; milliseconds are only reported (Node: median 0.5, 99 % 8, with visitors 24; longest 50 to 400 while other programs ran).
 ## 11. Open risks
-1. **Fun and length are not tested with people.** The target is 60 to 75 seconds per week, 12 to 15 minutes per run; that is an estimate, E4-3b measures it. The height budget is added up, not measured.
+1. **Fun and length are not tested with people.** The target is 60 to 75 seconds per week, 12 to 15 minutes per run; that is an estimate. Five runs in E4-3b took 85 to 89 presses, so somebody who follows the tip is probably done in about 5 minutes. The heights are checked by `tools/hatchery-fit.mjs`.
 2. **Two stars are easy with the tip** (96 %); that is meant for children. **Orders of kind 2 are rare** (0.5 per run) and pay the same as kind 1 for twice the work; the formula is the plan's. In the daily run a client slot stays empty in 27 to 38 % of weeks 4 and 5.
 3. **Taler pile up:** about 1,800 are left at the end for the note bot, 1,600 for the expert. Judge, selling, reputation, heir and Power Bracer are only roughly simulated or not at all.
 4. **Slow phones:** run the search after the report is painted. If visitors take too long, lower the 6 draws or `MAX_SEARCHES`, never the note.

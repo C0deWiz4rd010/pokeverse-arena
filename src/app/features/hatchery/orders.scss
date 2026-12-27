@@ -1,3 +1,5 @@
+@use '../../../styles/responsive' as *;
+
 :host {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
@@ -144,6 +146,38 @@ button,
 article,
 h3 {
   scroll-margin-block: var(--clear-top, 0) var(--clear, 0);
+}
+
+/* The last day on a phone held sideways: the button to hand over has to be in sight at once. */
+@include short {
+  :host(.last-day) {
+    gap: var(--space-2);
+
+    .rule,
+    pv-face {
+      display: none;
+    }
+    /* Only for the ears: beside the sentence of the day it says nothing new. */
+    h3 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    article {
+      gap: var(--space-1);
+      padding: var(--space-2);
+    }
+    .tag {
+      display: inline;
+      margin-right: 0.3rem;
+    }
+    header {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+  }
 }
 
 /* Letters twice as big: face, words and picture one below the other. */

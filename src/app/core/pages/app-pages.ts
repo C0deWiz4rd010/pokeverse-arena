@@ -223,6 +223,14 @@ export const APP_PAGES: readonly AppPage[] = [
     group: 'adventure',
   },
   {
+    path: '/hatchery',
+    navLabel: 'Hatchery',
+    title: 'Hatchery',
+    icon: 'egg',
+    hint: 'Find pairs and hatch eggs',
+    group: 'adventure',
+  },
+  {
     path: '/profile',
     navLabel: 'Profile',
     title: 'Trainer Profile',

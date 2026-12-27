@@ -145,6 +145,24 @@ describe('a damaged note', () => {
 });
 
 describe('what may be missing', () => {
+  it('is who hatched, in a save from before that was kept, or a damaged one', () => {
+    // Pikachu with Wish in the stable, and one that was handed over.
+    const seen = { chain: 1, dex: [25], shiny: [] };
+    for (const born of [
+      undefined,
+      5,
+      { ...seen, chain: -1 },
+      { ...seen, dex: [0] },
+      { ...seen, dex: [25, 25] },
+      { ...seen, shiny: null },
+      { ...seen, dex: Array.from({ length: 200 }, (_, i) => i + 1) },
+    ])
+      expect(parsed({ born })?.born, JSON.stringify(born)).toEqual(seen);
+    // What the run knows itself wins, for it also knows who was sold.
+    const own = { chain: 4, dex: [25, 183], shiny: [183] };
+    expect(parsed({ born: own })?.born).toEqual(own);
+  });
+
   it('is the memory of a pair of which one has left', () => {
     expect(
       parsed({

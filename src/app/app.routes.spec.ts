@@ -70,7 +70,7 @@ describe('route table', () => {
 
   it('hides only the unfinished pages from the menus', () => {
     const unlisted = routes.filter((r) => r.data?.['unlisted']).map((r) => r.path);
-    expect(unlisted).toEqual(['rift', 'hatchery']);
+    expect(unlisted).toEqual(['rift']);
   });
 
   it('shows a not-found page for unknown URLs instead of redirecting home', () => {

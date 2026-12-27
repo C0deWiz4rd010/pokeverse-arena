@@ -4,7 +4,7 @@ import { DE_DATA_HATCHERY } from '../../core/i18n/de.data.hatchery';
 import { MISFITS } from '../../game/modes/hatchery/compat';
 import { VALUE_HINTS } from '../../game/modes/hatchery/values';
 import { CLIENT_LOOKS } from './client-looks';
-import { ITEM_NAMES, STAT_NAMES } from './hatchery-words';
+import { ITEM_NAMES, STAT_NAMES, UNSAVED } from './hatchery-words';
 import { UPGRADES } from './market';
 
 /** Tables of texts, which `npm run i18n:check` does not see. */
@@ -31,7 +31,14 @@ describe('texts of the Hatchery', () => {
     'Tip: put {0} and {1} together. Their child brings {2} into the family.',
     'Tip: put {0} and {1} together. Their child has the nature {2}, which the big order needs.',
     'Tip: put {0} and {1} together. Their child is one step towards an order.',
+    UNSAVED,
     'Hatchery · PokéVerse Arena',
+    // The animal sheet, giving up, and the row on the Play page.
+    ...['Mother', 'Father', 'Parent', 'Give up'],
+    "Give up this run? Its points won't count for your reputation.",
+    'You are choosing your Pokémon',
+    'Closing day · {0} points',
+    'Week {0} of {1} · {2} points',
   ])('has German for: %s', (text) => {
     expect(DE[text], text).toBeTruthy();
   });

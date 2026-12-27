@@ -22,28 +22,35 @@ import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { ConfirmService, type ConfirmOptions } from '../../core/ui/confirm/confirm.service';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { PageHeaderComponent } from '../../core/ui/page-header/page-header';
+import { ShortcutsService } from '../../core/ui/keyboard';
+import { OverlayService } from '../../core/ui/modal/overlay.service';
 import { SpinnerComponent } from '../../core/ui/spinner/spinner';
 import { ToastService } from '../../core/ui/toast/toast.service';
 import { animalOf } from '../../game/modes/hatchery/stable';
 import { actionsOf, type Tip } from '../../game/modes/hatchery/tip';
-import type { HatcheryAction, HatcheryState, Order } from '../../game/modes/hatchery/types';
+import type { HatcheryAction, HatcheryState } from '../../game/modes/hatchery/types';
 import { isCalm } from '../poker/count-up';
 import { HatcheryAnimalMenuComponent } from './animal-menu';
+import { HatcheryAnimalSheetComponent } from './animal-sheet';
 import { HatcheryBroodComponent } from './brood';
+import { connectControls } from './controls';
 import { HatcheryEndComponent } from './end';
 import { HatcheryAssets } from './hatchery-assets';
-import { HatcheryWords, ITEM_NAMES } from './hatchery-words';
+import { HatcheryWords } from './hatchery-words';
 import { HatcheryService } from './hatchery.service';
 import { HatcheryMarketComponent } from './market';
 import { SHORT, injectMedia } from './media';
 import { readyFor } from './needs';
 import { HatcheryNestComponent, type Place } from './nest';
+import { HEADINGS, HatcheryNews, type News, type Tab } from './news';
 import { HatcheryOrderStripComponent } from './order-strip';
 import { HatcheryOrdersComponent } from './orders';
-import { comingOf, couplesOf, isParent } from './outlook';
+import { comingOf, couplesOf } from './outlook';
 import { painted } from './painted';
 import { HatcheryPickComponent } from './pick';
 import { HatcheryPlaceSheetComponent } from './place-sheet';
+import { NEW_PAUSE_MS, PAUSE_MS, PressLock } from './press-lock';
+import { EMPTY_NEST, GIVE_UP, questionFor } from './questions';
 import { HatcheryReplaceComponent } from './replace-dialog';
 import { HatcheryStableComponent } from './stable';
 import { HatcheryStartComponent } from './start';
@@ -51,10 +58,10 @@ import { HatcheryTrainSheetComponent } from './train-sheet';
 import { HatcheryWeekReportComponent } from './week-report';
 
 type Screen = 'start' | 'loading' | 'offline' | 'gone' | 'pick' | 'run' | 'result';
-export type Tab = 'nest' | 'stable' | 'orders';
 type Dialog =
   | { readonly t: 'place'; readonly at: Place }
   | { readonly t: 'animal'; readonly id: number }
+  | { readonly t: 'details'; readonly id: number }
   | { readonly t: 'train'; readonly id: number | null }
   | { readonly t: 'report'; readonly before: HatcheryState }
   | { readonly t: 'replace' };
@@ -67,19 +74,11 @@ interface Message {
   readonly rev: number;
 }
 
-/** Presses are ignored this long after an action, so that a double tap is only one. */
-export const PAUSE_MS = 300;
-/** Longer on a new screen: its buttons lie where the last one was pressed. */
-export const NEW_PAUSE_MS = 700;
-
 const HEADING: Readonly<Record<Screen, string>> = {
-  start: '#hatchery-start',
+  ...HEADINGS,
   loading: '.notice p',
   offline: '.notice p',
   gone: '.notice p',
-  pick: '#hatchery-pick',
-  run: '#hatchery-week',
-  result: '#hatchery-end',
 };
 const TABS: readonly Tab[] = ['nest', 'stable', 'orders'];
 /** These search for new clients or plans, which can take a while on a slow phone. */
@@ -93,12 +92,6 @@ const SLOW: ReadonlySet<HatcheryAction['t']> = new Set([
   'dismiss',
   'endWeek',
 ]);
-const EMPTY_NEST: ConfirmOptions = {
-  title: 'End the week without a pair?',
-  text: 'No pair that fits is in the nest, so nobody lays an egg this week.',
-  confirm: 'End week',
-};
-
 /** A held Enter would press one button after the other while the focus moves on. */
 const ignoreHeldEnter = (event: KeyboardEvent): void => {
   if (!event.repeat || event.key !== 'Enter') return;
@@ -124,11 +117,12 @@ const ignoreHeldEnter = (event: KeyboardEvent): void => {
     HatcheryEndComponent,
     HatcheryPlaceSheetComponent,
     HatcheryAnimalMenuComponent,
+    HatcheryAnimalSheetComponent,
     HatcheryTrainSheetComponent,
     HatcheryWeekReportComponent,
     HatcheryReplaceComponent,
   ],
-  providers: [HatcheryAssets, HatcheryService, HatcheryWords],
+  providers: [HatcheryAssets, HatcheryService, HatcheryWords, HatcheryNews],
   host: { '[attr.data-locked]': "locked() || starting() ? '' : null" },
   templateUrl: './hatchery.html',
   styleUrl: './hatchery.scss',
@@ -136,12 +130,17 @@ const ignoreHeldEnter = (event: KeyboardEvent): void => {
 export class HatcheryComponent {
   protected readonly hatchery = inject(HatcheryService);
   protected readonly words = inject(HatcheryWords);
+  private readonly news = inject(HatcheryNews);
   private readonly i18n = inject(I18nService);
   private readonly confirm = inject(ConfirmService);
   private readonly toasts = inject(ToastService);
   private readonly sfx = inject(SfxService);
   private readonly cry = inject(CryService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** The buttons name their keys, unless the player has switched those off. */
+  protected readonly keys = inject(ShortcutsService).enabled;
+  /** The last press came from the gamepad. */
+  protected readonly byPad = inject(OverlayService).byPad;
 
   /** The nest stays in sight beside the tabs. */
   protected readonly wide = injectMedia(`(min-width: 768px), ${SHORT}`);
@@ -152,8 +151,9 @@ export class HatcheryComponent {
   protected readonly tab = signal<Tab>('nest');
   protected readonly dialog = signal<Dialog | null>(null);
   protected readonly live = signal('');
+  private readonly lock = new PressLock();
   /** Presses do nothing now. */
-  protected readonly locked = signal(false);
+  protected readonly locked = this.lock.locked;
   /** Something is being worked out, and has been drawn before. */
   protected readonly busy = signal(false);
   protected readonly starting = signal(false);
@@ -165,9 +165,10 @@ export class HatcheryComponent {
   private readonly wanted = signal<string | null>(null);
   /** The page changed by itself: the focus needs a place only if its own is gone. */
   private readonly rescue = signal(false);
+  /** What had the focus before the first dialog; a second one knows only the button in the first. */
+  private opener: Element | null = null;
   /** The run whose empty nest was asked about; once is enough. */
   private emptyAsked: string | null = null;
-  private timer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly state = this.hatchery.state;
   protected readonly screen = computed<Screen>(() => {
@@ -224,10 +225,12 @@ export class HatcheryComponent {
     return laid ? this.i18n.t('A new egg is coming') : '';
   });
 
+  /** Its menu or its sheet is open. */
   protected readonly pupil = computed(() => {
     const open = this.dialog();
     const state = this.state();
-    return open?.t === 'animal' && state ? animalOf(state, open.id) : null;
+    const isOpen = open?.t === 'animal' || open?.t === 'details';
+    return isOpen && state ? animalOf(state, open.id) : null;
   });
 
   constructor() {
@@ -247,17 +250,26 @@ export class HatcheryComponent {
       untracked(() => this.moveFocus(wanted, screen));
     });
 
+    connectControls({
+      locked: () => this.locked() || this.starting(),
+      hasTabs: () => this.screen() === 'run' && !this.isClosing(),
+      turnTab: (to) => this.turnTab(TABS.indexOf(this.tab()), to),
+      closeDialog: () => (this.dialog()?.t === 'report' ? this.closeReport() : this.close()),
+      back: () => this.goBack(),
+      details: (focused) => this.lookAt(focused),
+    });
+
     const onReturn = () => this.hatchery.refresh();
     document.addEventListener('visibilitychange', onReturn);
     document.addEventListener('keydown', ignoreHeldEnter, true);
-    this.host.addEventListener('click', this.guardClick, true);
+    this.host.addEventListener('click', this.lock.guard, true);
     inject(DestroyRef).onDestroy(() => {
       this.unlock();
       // A question that nobody can answer any more.
       this.confirm.answer(false);
       document.removeEventListener('visibilitychange', onReturn);
       document.removeEventListener('keydown', ignoreHeldEnter, true);
-      this.host.removeEventListener('click', this.guardClick, true);
+      this.host.removeEventListener('click', this.lock.guard, true);
     });
   }
 
@@ -271,11 +283,18 @@ export class HatcheryComponent {
     }
     if (this.dialog()) return;
     const isLost = screen === 'loading' || screen === 'offline' || screen === 'gone';
-    const target = this.host.querySelector<HTMLElement>(
-      wanted && !isLost ? wanted : HEADING[screen],
-    );
-    if (!target || (wanted && screen === 'loading')) return;
-    target.focus({ preventScroll: true });
+    const selector = wanted && !isLost ? wanted : HEADING[screen];
+    const opener = !wanted && this.opener instanceof HTMLElement ? this.opener : null;
+    const target = opener?.isConnected ? opener : this.host.querySelector<HTMLElement>(selector);
+    this.opener = null;
+    if (wanted && screen === 'loading') return;
+    if (!target) {
+      // All is drawn, so it will not come. Kept, it would take the focus away at some later press.
+      this.wanted.set(null);
+      this.rescue.set(!!wanted);
+      return;
+    }
+    target.focus({ preventScroll: true, ...(this.byPad() && { focusVisible: true }) });
     if (wanted) {
       if (target.matches('h2')) document.documentElement.scrollTop = 0;
       const { top, bottom } = target.getBoundingClientRect();
@@ -328,35 +347,20 @@ export class HatcheryComponent {
 
   /* ------------------------------------------------------------- locks */
 
-  /** Also a tap made during the lock that a busy phone hands over only after it. */
-  private readonly guardClick = (event: Event): void => {
-    if (!this.locked() && event.timeStamp >= this.freeSince) return;
-    event.stopPropagation();
-    event.preventDefault();
-  };
-
-  private freeSince = 0;
-
   protected pause(ms = PAUSE_MS): void {
-    this.locked.set(true);
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      // Read from an event, so that it is the same clock as that of the taps.
-      this.freeSince = new Event('free').timeStamp;
-      this.locked.set(false);
-    }, ms);
+    this.lock.rest(ms);
   }
 
   private unlock(): void {
-    clearTimeout(this.timer);
     this.busy.set(false);
-    this.locked.set(false);
+    this.lock.free();
   }
 
   /** Every dialog comes this way: the second half of a double tap must not press a button in it. */
   protected unfold(dialog: Dialog): void {
     // An answer from before is about something else; a tip is still good.
     if (this.said()?.kind !== 'tip') this.said.set(null);
+    if (!this.dialog()) this.opener = document.activeElement;
     this.dialog.set(dialog);
     this.pause();
   }
@@ -364,6 +368,7 @@ export class HatcheryComponent {
   /** The same the other way round: the page behind it lies under the finger now. */
   protected close(): void {
     this.dialog.set(null);
+    this.rescue.set(true);
     this.pause();
   }
 
@@ -372,8 +377,7 @@ export class HatcheryComponent {
    * nobody could read yet. Whoever takes the question away ends the lock before.
    */
   private async answerTo(question: ConfirmOptions): Promise<boolean> {
-    clearTimeout(this.timer);
-    this.locked.set(true);
+    this.lock.hold();
     void painted().then(() => {
       if (this.locked()) this.pause();
     });
@@ -437,7 +441,7 @@ export class HatcheryComponent {
   private standing(state: HatcheryState): string {
     const points = this.i18n.t('{0} points', [state.points]);
     if (state.phase === 'pick') return this.i18n.t('Who comes along? Choose {0}.', [6]);
-    if (state.phase === 'end') return points;
+    if (state.phase === 'end') return this.words.ending(state, this.hatchery.isUnsaved());
     return `${this.words.week(state)}. ${this.i18n.t('{0} Taler', [state.money])}. ${points}.`;
   }
 
@@ -461,12 +465,7 @@ export class HatcheryComponent {
   protected async giveUp(): Promise<void> {
     if (this.locked()) return;
     const asked = this.hatchery.run();
-    const yes = await this.answerTo({
-      title: 'Give up',
-      text: "Give up this run? Its points won't count for your reputation.",
-      confirm: 'Give up',
-      danger: true,
-    });
+    const yes = await this.answerTo(GIVE_UP);
     if (yes && this.hatchery.run() === asked) await this.act({ t: 'end' });
   }
 
@@ -486,9 +485,29 @@ export class HatcheryComponent {
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: TABS.length - 1 }[event.key];
     if (to === undefined) return;
     event.preventDefault();
-    const tab = TABS.at(to % TABS.length)!;
+    this.turnTab(0, { at: to });
+  }
+
+  /** The focus goes along, so that the next step starts at the tab. */
+  private turnTab(from: number, to: { readonly at: number } | { readonly step: number }): void {
+    const tab = TABS.at(('at' in to ? to.at : from + to.step) % TABS.length)!;
     this.show(tab);
     this.wanted.set(`#tab-${tab}`);
+  }
+
+  /** B of the gamepad: out of a tab to the nest. The other screens have a button for it. */
+  private goBack(): void {
+    if (this.screen() === 'run' && !this.isClosing()) this.turnTab(0, { at: 0 });
+  }
+
+  /** Y of the gamepad: all about the animal that has the focus, in the stable or in the nest. */
+  private lookAt(focused: Element | null): void {
+    if (this.screen() !== 'run' || this.isClosing()) return;
+    const { animal, place, itemOf } =
+      focused?.closest<HTMLElement>('[data-animal], [data-place], [data-item-of]')?.dataset ?? {};
+    const id = animal ? Number(animal) : this.state()!.places[Number(place ?? itemOf) - 1];
+    if (id) this.unfold({ t: 'details', id });
+    else this.refuse(this.i18n.t('Choose a Pokémon in the stable or in the nest first.'));
   }
 
   protected openOrders(): void {
@@ -501,10 +520,10 @@ export class HatcheryComponent {
     void this.act({ t: 'place', at, id });
   }
 
-  /** With a bracer there are two things to hold, so the menu of the animal asks which one. */
+  /** With a bracer there are two things to hold, so the sheet of the animal asks which one. */
   protected hold(id: number): void {
     const state = this.state()!;
-    if (state.owned.bracer) return this.unfold({ t: 'animal', id });
+    if (state.owned.bracer) return this.unfold({ t: 'details', id });
     const next = state.items.everstone === id ? null : id;
     void this.act({ t: 'hold', item: 'everstone', id: next });
   }
@@ -518,19 +537,24 @@ export class HatcheryComponent {
     await this.act({ t: 'train', id, move });
   }
 
-  /** A press in the menu of an animal, which stays open as long as there is more to do in it. */
+  /** A press in the menu or the sheet of an animal, which stays open as long as there is more to do in it. */
   protected async inMenu(action: HatcheryAction): Promise<void> {
     if (action.t === 'place') this.dialog.set(null);
     await this.act(action);
-    if (this.dialog()?.t === 'animal' && !this.pupil()) {
+    if (this.isAboutAnimal() && !this.pupil()) {
       this.dialog.set(null);
       this.wanted.set('#hatchery-stable');
       return;
     }
     await painted();
     // The button of the judge, or of the forgotten move, is gone; without the focus Escape is too.
-    if (this.dialog()?.t !== 'animal' || document.activeElement !== document.body) return;
+    if (!this.isAboutAnimal() || document.activeElement !== document.body) return;
     this.host.querySelector<HTMLElement>('[role="dialog"] [data-autofocus]')?.focus();
+  }
+
+  private isAboutAnimal(): boolean {
+    const open = this.dialog()?.t;
+    return open === 'animal' || open === 'details';
   }
 
   protected endWeek(): void {
@@ -542,8 +566,7 @@ export class HatcheryComponent {
     if (this.locked()) return;
     const old = this.message()?.tip;
     if (old && this.canFollow()) return this.follow(old);
-    clearTimeout(this.timer);
-    this.locked.set(true);
+    this.lock.hold();
     this.busy.set(true);
     await painted();
     if (!old) await this.hatchery.dispatch({ t: 'tip' });
@@ -578,13 +601,17 @@ export class HatcheryComponent {
     const run = this.hatchery.run();
     const before = this.state();
     if (!run || !before || this.locked()) return false;
-    clearTimeout(this.timer);
-    this.locked.set(true);
+    this.lock.hold();
     if (SLOW.has(action.t)) {
       this.busy.set(true);
       await painted();
     }
-    const question = this.question(action, before, run.seed);
+    const question = questionFor(action, before, {
+      words: this.words,
+      data: this.hatchery.data(),
+      broken: (one) => this.hatchery.broken(one),
+      isEmptyAsked: this.emptyAsked === run.seed,
+    });
     if (question) {
       this.busy.set(false);
       const yes = await this.answerTo(question);
@@ -592,7 +619,7 @@ export class HatcheryComponent {
       // Only now it was read; a question that another tab took away does not count.
       if (question === EMPTY_NEST) this.emptyAsked = run.seed;
       if (!yes) return false;
-      this.locked.set(true);
+      this.lock.hold();
       this.busy.set(SLOW.has(action.t));
       await painted();
     }
@@ -600,8 +627,8 @@ export class HatcheryComponent {
     // Saved in here, before anything is told.
     await this.hatchery.dispatch(action);
     this.busy.set(false);
-    const news = this.hatchery.notice();
-    const isSynced = news?.n !== notice && news?.kind === 'synced';
+    const heard = this.hatchery.notice();
+    const isSynced = heard?.n !== notice && heard?.kind === 'synced';
     const state = this.state();
     if (!state || isSynced || state.rev === before.rev) {
       this.unlock();
@@ -615,188 +642,29 @@ export class HatcheryComponent {
     return true;
   }
 
-  /** What has to be asked before a press; null = nothing. */
-  private question(
-    action: HatcheryAction,
-    state: HatcheryState,
-    seed: string,
-  ): ConfirmOptions | null {
-    const namesOf = (orders: readonly Order[]) =>
-      this.words.list(orders.map(({ dex }) => this.words.species(dex)));
-    // What is ready and not handed over is lost for good, however sure it was.
-    if (action.t === 'finish') {
-      const ready = state.orders.filter((order) => readyFor(state, order).length);
-      return ready.length
-        ? {
-            title: 'Finish the run?',
-            text:
-              ready.length > 1
-                ? 'The orders for {0} are ready. Finish without handing them over?'
-                : 'The order for {0} is ready. Finish without handing it over?',
-            params: [namesOf(ready)],
-            confirm: 'Finish the run',
-            danger: true,
-          }
-        : null;
-    }
-    // The rules know which actions can make a certain order uncertain; the others break nothing.
-    const broken = this.hatchery.broken(action);
-    if (broken.length) {
-      return {
-        title: 'Really do this?',
-        text:
-          broken.length > 1
-            ? 'If you do this, the orders for {0} are no longer certain.'
-            : 'If you do this, the order for {0} is no longer certain.',
-        params: [namesOf(broken)],
-        confirm: 'Do it anyway',
-        danger: true,
-      };
-    }
-    if (action.t !== 'endWeek' || this.emptyAsked === seed) return null;
-    const hasPair = couplesOf(state, this.hatchery.data()!).some(({ egg }) => egg);
-    return hasPair ? null : EMPTY_NEST;
-  }
-
   /** Words, sound and focus for what an action brought. */
   private arrive(action: HatcheryAction, before: HatcheryState, state: HatcheryState): void {
     this.said.set(null);
-    switch (action.t) {
-      case 'pick':
-        this.sfx.play('select');
-        this.tab.set('nest');
-        this.wanted.set(HEADING.run);
-        return this.say(
-          this.i18n.t('Your first week! Choose two Pokémon for the nest, or ask for a tip.'),
-        );
-      case 'place':
-        return this.placed(action.at, state);
-      case 'hold': {
-        this.sfx.play('select');
-        const animal = action.id === null ? null : animalOf(state, action.id);
-        if (!animal) return this.tell(this.i18n.t('Nobody holds it now.'));
-        if (!isParent(state, animal.id, this.hatchery.data()!)) {
-          return this.tell(
-            this.i18n.t(
-              '{0} holds the {1} now. It works once {0} is in the nest with a partner that fits.',
-              [this.words.who(animal), this.i18n.t(ITEM_NAMES[action.item])],
-            ),
-          );
-        }
-        return this.tell(
-          action.item === 'everstone'
-            ? this.i18n.t('The Everstone makes sure: the child will be {0}.', [
-                this.words.nature(animal.nature),
-              ])
-            : this.i18n.t('{0} passes on its value: {1}.', [
-                this.words.who(animal),
-                this.words.stat(state.bracerStat),
-              ]),
-        );
-      }
-      case 'train': {
-        this.sfx.play('select');
-        const animal = action.id === null ? null : animalOf(state, action.id);
-        this.wanted.set('[data-train]');
-        return this.tell(
-          animal
-            ? this.words.lesson(animal, action.move, state)
-            : this.i18n.t('Nobody is learning now.'),
-        );
-      }
-      case 'deliver':
-        return this.delivered(before, state);
-      case 'endWeek': {
-        const isBorn = !!state.last?.hatched.length;
-        this.sfx.play(isBorn ? 'catch' : state.last?.laid.length ? 'item' : 'whoosh');
-        const first = isBorn && animalOf(state, state.last.hatched[0]!);
-        if (first && !isCalm()) this.cry.play(first.dex);
-        this.tab.set('nest');
-        return this.dialog.set({ t: 'report', before });
-      }
-      case 'finish':
-      case 'end':
-        this.dialog.set(null);
-        this.sfx.play(action.t === 'finish' ? 'levelup' : 'back');
-        this.wanted.set(HEADING.result);
-        return this.say(this.i18n.t('{0} points', [state.points]));
-      default:
-        return this.traded(action, before, state);
-    }
+    if (action.t === 'endWeek') return this.report(before, state);
+    this.tellNews(this.news.of(action, before, state));
   }
 
-  /** The next empty place, then the end of the week: so the focus leads through a turn. */
-  private placed(at: Place, state: HatcheryState): void {
-    const all = state.owned.third ? [0, 1, 2] : [0, 1];
-    const empty = all.find((one) => state.places[one] === null);
-    const animal = animalOf(state, state.places[at]);
-    this.wanted.set(
-      !animal
-        ? `[data-place="${at + 1}"]`
-        : empty === undefined
-          ? '[data-week]'
-          : `[data-place="${empty + 1}"]`,
-    );
+  private tellNews({ sound, text, say, focus, tab, closes }: News): void {
+    this.sfx.play(sound);
+    if (closes) this.dialog.set(null);
+    if (tab) this.tab.set(tab);
+    if (focus) this.wanted.set(focus);
+    if (text) this.tell(text);
+    if (say) this.say(say);
+  }
+
+  private report(before: HatcheryState, { last, stable }: HatcheryState): void {
+    const isBorn = !!last?.hatched.length;
+    this.sfx.play(isBorn ? 'catch' : last?.laid.length ? 'item' : 'whoosh');
+    const first = isBorn && stable.find(({ id }) => id === last.hatched[0]);
+    if (first && !isCalm()) this.cry.play(first.dex);
     this.tab.set('nest');
-    const data = this.hatchery.data()!;
-    const couple = couplesOf(state, data)[at === 2 ? 1 : 0]!;
-    this.sfx.play(couple.a && couple.b && !couple.egg ? 'error' : 'select');
-    // The eyes read it below the places.
-    this.say(this.words.couple(couple, data));
-  }
-
-  private delivered(before: HatcheryState, state: HatcheryState): void {
-    const last = state.delivered.at(-1)!;
-    this.sfx.play('levelup');
-    this.dialog.set(null);
-    this.tab.set('orders');
-    const [next] = state.orders.filter(({ no }) => !before.orders.some((one) => one.no === no));
-    this.wanted.set(next ? `[data-order="${next.no}"]` : '#hatchery-orders');
-    const words = this.i18n.t('{0} is happy in its new home! You get {1} points and {1} Taler.', [
-      this.words.who(last.animal),
-      last.points,
-    ]);
-    this.tell(
-      next ? `${words} ${this.i18n.t('New order: {0}.', [this.words.order(next)])}` : words,
-    );
-  }
-
-  /** What was bought, sold, sent away, looked at or forgotten, and who came for it. */
-  private traded(action: HatcheryAction, before: HatcheryState, state: HatcheryState): void {
-    const old = 'id' in action && action.id !== null ? animalOf(before, action.id) : null;
-    const name = old ? this.words.who(old) : '';
-    let text = '';
-    switch (action.t) {
-      case 'buy':
-        text = this.i18n.t('{0} moves in.', [this.words.who(before.visitors[action.i]!)]);
-        this.wanted.set('#hatchery-stable');
-        break;
-      case 'sell':
-        text = this.i18n.t('{0} moves to another stable.', [name]);
-        break;
-      case 'upgrade':
-        text = this.i18n.t('The nest has something new.');
-        this.wanted.set('#hatchery-stable');
-        break;
-      case 'judge':
-        text = this.i18n.t('The judge has looked at {0}.', [name]);
-        break;
-      case 'forget':
-        text = this.i18n.t('{0} has forgotten {1}.', [name, this.words.move(action.move)]);
-        break;
-      case 'dismiss':
-        text = this.i18n.t('The client looks for somebody else.');
-        this.wanted.set('#hatchery-orders');
-        break;
-      default:
-        break;
-    }
-    this.sfx.play(action.t === 'dismiss' ? 'back' : 'item');
-    const [next] = state.orders.filter(({ no }) => !before.orders.some((one) => one.no === no));
-    if (next) text += ` ${this.i18n.t('New order: {0}.', [this.words.order(next)])}`;
-    this.tell(text);
-    // The menu shows the values; the ears would have to search for what they have paid for.
-    if (action.t === 'judge' && old) this.say(`${text} ${this.words.values(old)}`);
+    this.dialog.set({ t: 'report', before });
   }
 
   /** The report is read: the new week begins at its heading. */

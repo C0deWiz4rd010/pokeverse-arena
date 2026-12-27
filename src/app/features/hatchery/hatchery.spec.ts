@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FAMILY, animal, moveId, order } from '../../game/modes/hatchery/hatchery.testing';
+import { DATA, FAMILY, animal, moveId, order } from '../../game/modes/hatchery/hatchery.testing';
 import type { Animal, Egg, HatcheryState } from '../../game/modes/hatchery/types';
 import { hear, hurry, inRun, loaders, mountPage, save, savedMeta, savedRun } from './page.testing';
 
@@ -230,7 +230,9 @@ describe('HatcheryComponent', () => {
     await page.type('Escape');
 
     await page.press('#tab-stable');
-    await tapTwice('pv-hatchery-stable [data-animal="3"]', '[data-menu="sell"]');
+    await tapTwice('pv-hatchery-stable [data-animal="3"]', '[data-menu="place-1"]');
+    expect(page.state().places).toEqual([null, null, null]);
+    await tapTwice('[data-menu="details"]', '[data-menu="sell"]');
     expect(page.state().stable).toHaveLength(4);
     // After the pause the button works, so it was the pause that held it back.
     await page.press('[data-menu="sell"]');
@@ -244,6 +246,7 @@ describe('HatcheryComponent', () => {
     await page.press('pv-hatchery-stable [data-animal="2"]');
     expect(page.el.querySelector('.run')!.closest('[inert], [aria-hidden]')).not.toBeNull();
     expect(isDeaf()).toBe(false);
+    await page.press('[data-menu="details"]');
     await page.press('[data-menu="judge"]');
     expect(page.live()).toBe(
       'The judge has looked at Togetic ♂. HP 10 · Attack 10 · Defense 10 · Sp. Atk 10 · Sp. Def 10 · Speed 10',
@@ -254,6 +257,8 @@ describe('HatcheryComponent', () => {
     expect(page.live()).toBe(
       'Togetic ♂ holds the Everstone now. It works once Togetic ♂ is in the nest with a partner that fits.',
     );
+    await page.type('Escape');
+    await page.press('pv-hatchery-stable [data-animal="2"]');
     await page.press('[data-menu="place-2"]');
     await page.press('[data-item-of="2"]');
     await page.press('[data-item-of="2"]');
@@ -403,12 +408,13 @@ describe('HatcheryComponent', () => {
       const page = await inWeek(torn());
       await page.press('#tab-stable');
       await page.press('pv-hatchery-stable [data-animal="10"]');
+      await page.press('[data-menu="details"]');
       await expectAsked(
         page,
         `[data-forget="${WISH}"]`,
         ({ stable }) => stable.find(({ id }) => id === 10)!.moves.length === 0,
       );
-      // The menu is still open, and the keyboard has not lost its place.
+      // The sheet is still open, and the keyboard has not lost its place.
       // It comes back with the next picture, which a slow computer draws after the lock.
       await vi.waitFor(() => expect(page.one('[role="dialog"]').contains(page.focus())).toBe(true));
     });
@@ -417,6 +423,7 @@ describe('HatcheryComponent', () => {
       const page = await inWeek(torn());
       await page.press('#tab-stable');
       await page.press('pv-hatchery-stable [data-animal="10"]');
+      await page.press('[data-menu="details"]');
       await expectAsked(
         page,
         '[data-menu="sell"]',
@@ -474,14 +481,46 @@ describe('HatcheryComponent', () => {
     await page.press('[data-tip]');
     expect(page.text('.said')).toMatch(/^Tip: put Pikachu ♀ and Togetic ♂ together\./);
     expect(page.state().places).toEqual([null, null, null]);
-    expect(page.text('[data-tip]')).toBe('Do it');
+    expect(page.text('[data-tip] .what')).toBe('Do it');
     await page.press('[data-tip]');
     expect(page.state().places.slice(0, 2).sort()).toEqual([1, 2]);
     expect(page.focus()).toBe(page.one('[data-week]'));
     await page.press('[data-tip]');
     expect(page.text('.said')).toContain('End the week!');
     // The end of the week has its own button.
-    expect(page.text('[data-tip]')).toBe('Tip');
+    expect(page.text('[data-tip] .what')).toBe('Tip');
+  });
+
+  it('leads a tip for a training to the nest, and leaves the focus alone after that', async () => {
+    const pupil = animal('plusle', 'f', [], { id: 6 });
+    const page = await inWeek(inRun([...FAMILY, pupil], []));
+    const move = [...DATA.lines.get(pupil.dex)!.level][0]!;
+    await page.press('#tab-orders');
+    vi.spyOn(page.hatchery, 'tip').mockReturnValue({ t: 'train', id: 6, move });
+    await page.press('[data-tip]');
+    await page.press('[data-tip]');
+    expect(page.state().train).toEqual([6, move]);
+    expect(page.one('#tab-nest').getAttribute('aria-selected')).toBe('true');
+    expect(page.focus()).toBe(page.one('[data-train]'));
+    for (const tab of ['#tab-orders', '#tab-nest']) {
+      await page.press(tab);
+      expect(page.focus()).toBe(page.one(tab));
+    }
+  });
+
+  it('forgets a place for the focus that does not come', async () => {
+    const page = await inWeek(inRun(FAMILY, []));
+    await page.press('#tab-orders');
+    page.fixture.componentInstance['wanted'].set('[data-train]');
+    await page.wait();
+    expect(page.focus()).toBe(page.one('#tab-orders'));
+    await page.press('#tab-nest');
+    expect(page.focus()).toBe(page.one('#tab-nest'));
+    // Nobody is left without a focus either.
+    page.focus().blur();
+    page.fixture.componentInstance['wanted'].set('#nowhere');
+    await page.wait();
+    expect(page.focus().id).toBe('hatchery-week');
   });
 
   it('counts a double press once', async () => {
@@ -563,6 +602,25 @@ describe('HatcheryComponent', () => {
     await page.press('[data-week]');
     expect(page.text('pv-hatchery-end')).toContain('1 of 3 stars');
     expect(savedMeta()).toMatchObject({ runs: 1, best: 950 });
+  });
+
+  it('shows what is ready first on the closing day, and leads on to the end', async () => {
+    const orders = [
+      order('eevee', ['wish'], { no: 1, kind: 3 }),
+      order('pikachu', [], { no: 2 }),
+      order('pikachu', ['wish'], { no: 3 }),
+    ];
+    const brother = { ...SON, id: 11, moves: [] };
+    const closing = { week: 13, phase: 'closing' } as const;
+    const page = await inWeek(inRun([...FAMILY, SON, brother], orders, closing));
+    const shown = () => page.all('[data-order]').map(({ dataset }) => dataset['order']);
+    expect(shown()).toEqual(['2', '3', '1']);
+    await page.press('[data-deliver="2"]:last-child');
+    expect(page.state().delivered[0]!.animal.id).toBe(11);
+    expect(page.focus().dataset['deliver']).toBe('3');
+    await page.press('[data-deliver="3"]');
+    expect(shown()).toEqual(['1']);
+    expect(page.focus()).toBe(page.one('[data-week]'));
   });
 
   it('asks before the end when something ready was not handed over', async () => {

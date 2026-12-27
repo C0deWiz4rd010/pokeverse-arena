@@ -3,6 +3,7 @@
  * forecast runs the very function that ends the week, once for every way the eggs can turn out,
  * so it cannot be wrong.
  */
+import { withBorn } from './born';
 import { ROOM } from './check';
 import { fits, motherOf } from './compat';
 import { certainSex, lastSexOf, layEgg, learnMove, wantedMoves, withLastSex } from './inherit';
@@ -69,6 +70,7 @@ export function advance(
     phase: week < weeks ? 'week' : 'closing',
     stable: [...taught, ...hatched.map(hatch)],
     eggs: eggs.filter(({ left }) => left > 0),
+    born: withBorn(state.born, hatched),
     train: null,
     pairs: nest.pairs,
     orders: orders.filter((order) => !gone.includes(order)),

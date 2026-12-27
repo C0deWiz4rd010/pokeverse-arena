@@ -4,6 +4,7 @@ import traitFile from '../../../../../public/data/traits.json';
 import { parseBreeding } from '../../../core/api/breeding-data';
 import { parseTraits } from '../../../core/api/trait-index';
 import type { SeededRng } from '../../../core/utils/rng';
+import { NOBODY, bornIn } from './born';
 import { DITTO } from './compat';
 import { factsOf, renew } from './note';
 import { factOf } from './order';
@@ -158,6 +159,7 @@ export function running(
     money: 100,
     points: 0,
     delivered: [],
+    born: NOBODY,
     missed: 0,
     tips: 0,
     closed: false,
@@ -165,7 +167,11 @@ export function running(
     last: null,
     ...over,
   };
-  return { ...state, note: state.note ?? renew([], factsOf(state), DATA) };
+  return {
+    ...state,
+    born: over.born ?? bornIn(state),
+    note: state.note ?? renew([], factsOf(state), DATA),
+  };
 }
 
 /** Pikachu ♀ 1, Togetic ♂ 2 with Wish and Eevee ♀ 3: Wish gets to Eevee over a Pikachu ♂. */

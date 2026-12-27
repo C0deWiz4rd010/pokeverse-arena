@@ -37,6 +37,35 @@ describe('the end of a week', () => {
     expect(state.pairs).toEqual([[1, 2, child.sex]]);
   });
 
+  it('remembers who hatched, however they leave, and the chain they hatched with', () => {
+    const pikachu = dexOf('pikachu');
+    expect(start.born).toEqual({ chain: 0, dex: [], shiny: [] });
+    const first = pressed(start, END);
+    const child = first.stable.at(-1)!;
+    // Togetic has passed Wish on over one line.
+    expect(first.born).toEqual({ chain: 2, dex: [pikachu], shiny: [] });
+    const poorer = pressed(first, { t: 'forget', id: child.id, move: WISH });
+    expect(poorer.stable.at(-1)!.moves).toEqual([]);
+    expect(poorer.born).toBe(first.born);
+    const sold = pressed(first, { t: 'sell', id: child.id });
+    expect(sold.stable).toHaveLength(FAMILY.length);
+    // A sibling adds nothing new.
+    expect(pressed(sold, END).born).toEqual(first.born);
+    // A lesson is no chain, and a week without an egg changes nothing.
+    const idle = pressed({ ...start, ...nest(null, null), train: [3, 28] }, END);
+    expect(idle.born).toBe(start.born);
+  });
+
+  it('remembers a shiny one as such', () => {
+    const egg = {
+      ...animal('eevee', 'f', [], { id: 9, gen: 1, shiny: true }),
+      left: 1,
+      sure: false,
+    };
+    const { state } = advance({ ...start, ...nest(null, null), eggs: [egg] }, SEED, DATA);
+    expect(state.born).toEqual({ chain: 0, dex: [dexOf('eevee')], shiny: [dexOf('eevee')] });
+  });
+
   it('gives siblings the other sex, and needs no luck then', () => {
     const first = advance(start, SEED, DATA).state;
     const second = advance(first, SEED, DATA);

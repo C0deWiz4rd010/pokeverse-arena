@@ -2,7 +2,8 @@
  * Does the week of the Hatchery fit on one screen (docs/hatchery-contract.md, section 7)? On a phone
  * of 320 x 640 the orders, the places, the sentence about the pair and the egg to come have to stand
  * above the bar without scrolling, also with three places. Held sideways the page stands still, and
- * places and sentence are in sight. On every screen, in both languages: no sideways scrolling, no
+ * places and sentence are in sight. On the closing day something ready can be handed over without
+ * scrolling. On every screen, in both languages: no sideways scrolling, no
  * target below 44 px, no words cut off that are not given in full elsewhere, and none torn into two
  * lines. The same screens with text at 200 %: nothing lies outside or under something else, and the
  * bars leave at least half of the screen to what is behind them.
@@ -13,8 +14,8 @@
  */
 import { pathToFileURL } from 'node:url';
 import { openBrowser } from './lib/browser.mjs';
+import { META_KEY, RUN_KEY } from './lib/hatchery.mjs';
 
-const RUN_KEY = 'pv:modes:hatchery:run';
 const SLOW = { timeout: 20000 };
 /**
  * The same letters on every computer: Arial, or Liberation Sans, which is exactly as wide. The font
@@ -103,6 +104,7 @@ const BASE = {
   money: 1890,
   points: 1905,
   delivered: [],
+  born: { chain: 2, dex: [SWIRLIX], shiny: [] },
   missed: 0,
   tips: 3,
   last: {
@@ -133,6 +135,50 @@ export const FIT_STATES = {
   'three places, too late': { week: 12, owned: THIRD, places: [1, 2, 3] },
   'no order open': { orders: [] },
 };
+
+/** The last day with something for everybody, and the longest words on the cards. */
+const CLOSING = {
+  week: 13,
+  phase: 'closing',
+  eggs: [],
+  places: [null, null, null],
+  items: { everstone: null, bracer: null },
+  train: null,
+  visitors: [],
+  stable: [
+    ...STABLE,
+    animal(13, CUTIEFLY, 'f', known(SKILL_SWAP, SPEED_SWAP), { gen: 1, from: [CUTIEFLY, SWIRLIX] }),
+    animal(14, ORANGURU, 'm', known(FREEZE_DRY), { gen: 1, from: [ORANGURU, SWIRLIX] }),
+  ],
+  orders: BASE.orders.map((one) => ({ ...one, due: 13 })),
+};
+
+/**
+ * The whole button has to be in sight with nothing on it, and so has the answer to the last press.
+ * Runs in the page.
+ */
+function measureDelivery(ready) {
+  const buttons = [...document.querySelectorAll('[data-deliver]')];
+  if (buttons.length < ready) return [`only ${buttons.length} orders can be handed over`];
+  const said = document.querySelector('.bar .said');
+  const more = said ? said.scrollHeight - said.clientHeight : 0;
+  const cut = more > 1 ? [`${more} px of the answer are cut off`] : [];
+  const isInSight = (button) => {
+    const { left, right, top, bottom } = button.getBoundingClientRect();
+    return [
+      [left + 8, top + 2],
+      [right - 8, top + 2],
+      [left + 8, bottom - 2],
+      [right - 8, bottom - 2],
+    ].every(([x, y]) => button.contains(document.elementFromPoint(x, y)));
+  };
+  if (buttons.some(isInSight)) return cut;
+  const { top, bottom } = buttons[0].getBoundingClientRect();
+  return [
+    ...cut,
+    `no order can be handed over in sight, the first at ${Math.round(top)} to ${Math.round(bottom)}`,
+  ];
+}
 
 /** What does not fit in the week, as sentences. Runs in the page. */
 function measureWeek({ isSideways }) {
@@ -198,6 +244,8 @@ function measureScreen({ isBig, width, height }) {
   const range = document.createRange();
   for (const el of root.querySelectorAll('h2, h3, h4, p, li, strong, button, small')) {
     if (!el.getClientRects().length || el.closest('.sr-only, [aria-hidden="true"]')) continue;
+    // Words for the ears, only on some screens.
+    if (window.getComputedStyle(el).clipPath === 'inset(50%)') continue;
     // Lines that may end in dots: their words are given in full for the ears and in the menu.
     if (el.closest('.line') || el.querySelector('.line, pv-hatchery-animal')) continue;
     if (el.closest('pv-hatchery-animal') || el.matches('.week small')) continue;
@@ -296,8 +344,12 @@ async function show(page, start, over) {
   Object.assign(run.data.state, BASE, over);
   // The page writes nothing on its way out, so the save stays as it is put here.
   await page.evaluate(
-    ([key, save]) => localStorage.setItem(key, save),
-    [RUN_KEY, JSON.stringify(run)],
+    ([key, save, meta]) => {
+      localStorage.setItem(key, save);
+      // Once recorded, a run with this seed could not be opened again.
+      localStorage.removeItem(meta);
+    },
+    [RUN_KEY, JSON.stringify(run), META_KEY],
   );
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.addStyleTag({ content: FONT });
@@ -390,8 +442,11 @@ export async function fitHatchery(
       await close(page);
       await press(page, '#tab-stable');
       await look('stable');
-      await press(page, 'pv-hatchery-stable [data-animal]');
+      // Hatched here, so it has parents and a move with a chain.
+      await press(page, 'pv-hatchery-stable [data-animal="8"]');
       await look('one animal');
+      await press(page, '[data-menu="details"]');
+      await look('all about one animal');
       await close(page);
       await press(page, '#tab-orders');
       await look('orders');
@@ -411,6 +466,18 @@ export async function fitHatchery(
       await press(page, '[role="alertdialog"] .confirm');
       await page.locator('pv-hatchery-end .btn').first().waitFor(SLOW);
       await look('result');
+
+      await show(page, start, CLOSING);
+      add('closing day, all ready', await page.evaluate(measureDelivery, 3));
+      await look('closing day, all ready');
+      await press(page, '[data-tip]');
+      await page.locator('.said').waitFor(SLOW);
+      add('closing day, a tip', await page.evaluate(measureDelivery, 3));
+      await look('closing day, a tip');
+      await press(page, '[data-tip]');
+      await page.locator('.said[data-kind="done"]').waitFor(SLOW);
+      add('closing day, a delivery', await page.evaluate(measureDelivery, 2));
+      await look('closing day, a delivery');
       await context.close();
     }
   }
@@ -420,7 +487,10 @@ export async function fitHatchery(
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const browser = await openBrowser();
   try {
-    const { faults, free } = await fitHatchery(browser, process.argv[2] ?? 'http://127.0.0.1:4200');
+    const { faults, free } = await fitHatchery(
+      browser,
+      process.argv[2] ?? process.env.SHOTS_BASE ?? 'http://127.0.0.1:4200',
+    );
     console.log(free.join('\n'));
     if (faults.length) {
       console.error(`hatchery-fit: ${faults.length} faults\n${faults.join('\n')}`);

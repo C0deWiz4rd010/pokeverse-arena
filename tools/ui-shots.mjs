@@ -43,6 +43,7 @@ const ALL = [
   '#/daybook',
   '#/safari',
   '#/poker',
+  '#/hatchery',
   '#/profile',
   '#/settings',
   '#/diary',

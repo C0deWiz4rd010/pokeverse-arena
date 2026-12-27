@@ -1,10 +1,10 @@
 /**
  * Plays the Hatchery through its buttons: choosing the animals, the sheets of nest, training and
- * stable, a pair that does not fit, the question about an empty nest, a reload, and then a whole free
- * run of twelve weeks by the tip alone, which has to deliver every order. At last a second run that is
- * given up.
- * Step E4-3b lets e2e-flows run it as a test, and e2e-axe and i18n-scan look at every screen on the
- * way, because opening the route shows only the first one.
+ * stable, a pair that does not fit, the question about an empty nest, a reload in the report of a week,
+ * and then a whole free run of twelve weeks by the tip alone, which has to deliver the big order. At
+ * last a second run that is given up.
+ * e2e-flows runs it as a test, and e2e-axe and i18n-scan look at every kind of screen on the way,
+ * because opening the route shows only the first one.
  * Needs a browser context without a Hatchery save. The luck of a run is new every time, so the walk
  * reads the saved run instead of expecting a certain one. All data is part of the app.
  *
@@ -12,31 +12,21 @@
  */
 import { pathToFileURL } from 'node:url';
 import { openBrowser } from './lib/browser.mjs';
+import {
+  META_KEY,
+  RUN_KEY,
+  SLOW,
+  WEEKS,
+  expect,
+  followTips,
+  savedState,
+  settle,
+  shortenRests,
+  stored,
+} from './lib/hatchery.mjs';
 
-const RUN_KEY = 'pv:modes:hatchery:run';
-const META_KEY = 'pv:modes:hatchery:meta';
-const WEEKS = 12;
-/** More presses on the tip than this in one week mean that it goes round in circles. */
-const MOST_TIPS = 12;
-const SLOW = { timeout: 20000 };
 /** A press on a button that does nothing now has to be told why, so it must be possible. */
 const ANYWAY = { ...SLOW, force: true };
-
-const stored = (page, key) =>
-  page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null')?.data ?? null, key);
-const savedState = async (page) => (await stored(page, RUN_KEY))?.state;
-
-function expect(ok, what) {
-  if (!ok) throw new Error(`hatchery: ${what}`);
-}
-
-/** Two frames later the page has drawn the last press, and its lock can be trusted. */
-async function settle(page) {
-  await page.evaluate(
-    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
-  );
-  await page.locator('pv-hatchery:not([data-locked])').waitFor(SLOW);
-}
 
 /** The focus brings a button out from behind the bar, as with the keyboard; a finger would scroll. */
 async function press(page, selector) {
@@ -131,6 +121,9 @@ async function lookAround(page, check) {
   await press(page, 'pv-hatchery-stable [data-animal]');
   await dialog(page).waitFor(SLOW);
   await check('one animal');
+  await press(page, '[data-menu="details"]');
+  await page.locator('[data-values]').waitFor(SLOW);
+  await check('all about one animal');
   await settle(page);
   await page.locator('[data-menu="sell"]').click(ANYWAY);
   await closeOrAnswer(page);
@@ -154,24 +147,7 @@ async function closeOrAnswer(page) {
   }
 }
 
-/** Do what the tip says until it only wants the week to end. */
-async function followTips(page, check) {
-  for (let i = 0; i < MOST_TIPS; i++) {
-    await press(page, '[data-tip]');
-    await page.locator('.said[data-kind="tip"]').waitFor(SLOW);
-    if (i === 0) await check('a tip');
-    if (!(await page.locator('[data-tip].btn-primary').count())) return;
-    const { rev, delivered } = await savedState(page);
-    await press(page, '[data-tip]');
-    if (await page.locator('[role="alertdialog"]').count()) expect(false, 'the tip had to ask');
-    const next = await savedState(page);
-    expect(next.rev > rev, 'the second press on the tip did nothing');
-    if (next.delivered.length > delivered.length) await check('a delivery');
-  }
-  expect(false, `more than ${MOST_TIPS} tips in one week`);
-}
-
-/** End the week and read the report. Returns how long the page was busy with it. */
+/** End the week and stay in the report. Returns how long the page was busy with it. */
 async function endWeek(page, check) {
   const before = await savedState(page);
   await settle(page);
@@ -192,14 +168,34 @@ async function endWeek(page, check) {
   const state = await savedState(page);
   expect(state.week === before.week + 1, 'the week did not end');
   await check(state.last.hatched.length ? 'week report, somebody has hatched' : 'week report');
-  await press(page, 'pv-hatchery-week-report .btn-primary');
-  await page.locator('#hatchery-week:focus').waitFor(SLOW);
   return Math.round(ms);
 }
 
-/** Reload, look at the question before a new run, and go on with the old one. */
+async function closeReport(page) {
+  await press(page, 'pv-hatchery-week-report .btn-primary');
+  await page.locator('#hatchery-week:focus').waitFor(SLOW);
+}
+
+/** Who stands in the stable on screen, and who should by the save: number, sex and line. */
+const shownIn = (page) =>
+  page.locator('pv-hatchery-stable [data-animal]').evaluateAll((rows) =>
+    rows.map((row) => {
+      const sex = row.querySelector('.sex')?.classList;
+      const line = /(\d+)\.\w+$/.exec(row.querySelector('img').src)[1];
+      return `${row.dataset.animal} ${sex?.contains('f') ? 'f' : sex ? 'm' : 'n'} ${line}`;
+    }),
+  );
+const savedIn = ({ stable }) => stable.map(({ id, sex, dex }) => `${id} ${sex} ${dex}`);
+
+/**
+ * Reload in the report of a week: the save is the same, and so are the eggs and the animals on
+ * screen. The report itself is not shown again; the page goes on with the new week.
+ */
 async function comeBack(page, check) {
   const state = await savedState(page);
+  const eggs = page.locator('pv-hatchery-brood li:not(.none)');
+  const laid = await eggs.allTextContents();
+  expect(laid.length === state.eggs.length, 'the page does not show every egg in the report');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('pv-hatchery-start [data-resume]').waitFor(SLOW);
   await check('start with an open run');
@@ -210,10 +206,27 @@ async function comeBack(page, check) {
   await page.locator('.run').waitFor(SLOW);
   const again = await savedState(page);
   expect(JSON.stringify(again) === JSON.stringify(state), 'the reload changed the run');
+  const now = await eggs.allTextContents();
+  expect(JSON.stringify(now) === JSON.stringify(laid), 'the reload shows other eggs');
+  await press(page, '#tab-stable');
+  const [seen, saved] = [await shownIn(page), savedIn(state)];
+  expect(seen.join() === saved.join(), `the reload shows ${seen.join()} for ${saved.join()}`);
+  await press(page, '#tab-nest');
+  return laid.length;
 }
 
-/** `check(label)` is awaited on every screen. Throws when the run does not go as it should. */
-export async function walkHatchery(page, base, check = async () => {}) {
+/**
+ * `look(label)` is awaited on every kind of screen, once. Throws when the run does not go as it
+ * should.
+ */
+export async function walkHatchery(page, base, look = async () => {}) {
+  await shortenRests(page);
+  const seen = new Set();
+  const check = async (label) => {
+    if (seen.has(label)) return;
+    seen.add(label);
+    await look(label);
+  };
   await page.goto(`${base}/#/hatchery`, { waitUntil: 'domcontentloaded' });
   await page.locator('[data-new]').waitFor({ timeout: 60000 });
   await check('start');
@@ -221,15 +234,30 @@ export async function walkHatchery(page, base, check = async () => {}) {
   await choose(page, check);
   await lookAround(page, check);
 
+  const follow = () =>
+    followTips(
+      page,
+      () => press(page, '[data-tip]'),
+      () => check('a tip'),
+      async (before, after) => {
+        if (after.delivered.length > before.delivered.length) await check('a delivery');
+      },
+    );
   let longest = 0;
+  let eggs = null;
   for (let week = 1; week <= WEEKS; week++) {
-    await followTips(page, check);
+    await follow();
     longest = Math.max(longest, await endWeek(page, check));
-    if (week === 3) await comeBack(page, check);
+    // Many eggs hatch in the week in which they are laid, so wait for one that has not. In about one
+    // run of forty there is none at all: then the last week will do, and only the animals are compared.
+    const isTime = (await savedState(page)).eggs.length > 0 || week + 1 === WEEKS;
+    if (eggs === null && isTime) eggs = await comeBack(page, check);
+    else await closeReport(page);
   }
+  expect(eggs !== null, 'the page was never loaded again');
   await page.locator('.run.closing').waitFor(SLOW);
   await check('closing day');
-  await followTips(page, check);
+  await follow();
   await press(page, '[data-week]');
   await page.locator('pv-hatchery-end').waitFor(SLOW);
   await check('result');
@@ -260,11 +288,11 @@ export async function walkHatchery(page, base, check = async () => {}) {
   await check('result of a run given up');
   const after = await stored(page, META_KEY);
   expect(after.points === points, 'the points of a run given up were counted');
-  return { points, delivered: delivered.length, missed, longest };
+  return { points, delivered: delivered.length, missed, longest, eggs };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const base = process.argv[2] ?? 'http://127.0.0.1:4200';
+  const base = process.argv[2] ?? process.env.SHOTS_BASE ?? 'http://127.0.0.1:4200';
   const browser = await openBrowser();
   try {
     const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
@@ -276,7 +304,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     expect(!faults.length, faults.join('\n'));
     console.log(
       `hatchery ok: ${screens} screens, ${seen.delivered} orders delivered, ${seen.missed} missed, ` +
-        `${seen.points} points; longest week change ${seen.longest} ms`,
+        `${seen.points} points; ${seen.eggs} eggs in the report with the reload; longest week change with short rests ${seen.longest} ms`,
     );
   } finally {
     await browser.close();

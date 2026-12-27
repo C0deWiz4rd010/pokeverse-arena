@@ -34,7 +34,12 @@
     }
     @case ('run') {
       <div class="frame">
-        <section class="run" [class.wide]="wide() && !isClosing()" [class.closing]="isClosing()">
+        <section
+          class="run"
+          [class.wide]="wide() && !isClosing()"
+          [class.closing]="isClosing()"
+          [class.by-pad]="byPad()"
+        >
           <h2 id="hatchery-week" class="values" tabindex="-1">
             <span>{{ words.week(state()!) }}</span>
             <span class="money">{{ '{0} Taler' | t: [state()!.money] }}</span>
@@ -50,6 +55,7 @@
                   [id]="'tab-' + one.id"
                   [attr.aria-selected]="one.id === shown()"
                   aria-controls="hatchery-panel"
+                  [attr.aria-keyshortcuts]="keys() ? $index + 1 : null"
                   [tabindex]="one.id === shown() ? 0 : -1"
                   (click)="show(one.id)"
                   (keydown)="onTabKey($event)"
@@ -60,6 +66,13 @@
                     <span class="sr-only">{{
                       (one.id === 'orders' ? '{0} ready' : '{0} new') | t: [one.count]
                     }}</span>
+                  }
+                  @if (byPad()) {
+                    @if ($first || $last) {
+                      <kbd aria-hidden="true">{{ $first ? 'LB' : 'RB' }}</kbd>
+                    }
+                  } @else if (keys()) {
+                    <kbd aria-hidden="true">{{ $index + 1 }}</kbd>
                   }
                 </button>
               }
@@ -78,6 +91,12 @@
             }
           }
 
+          <!-- Sideways it stands above the buttons, where an answer needs the room. -->
+          @if (isClosing() && !(short() && message())) {
+            <p class="closing-words">
+              {{ 'Hand over what is ready, then finish your run.' | t }}
+            </p>
+          }
           <div
             id="hatchery-panel"
             class="panel"
@@ -128,16 +147,21 @@
               class="btn"
               [class.btn-primary]="canFollow()"
               data-tip
+              [attr.aria-keyshortcuts]="keys() ? 'T' : null"
               (click)="tip()"
             >
               <pv-icon [name]="canFollow() ? 'check' : 'wand-sparkles'" />
-              {{ (canFollow() ? 'Do it' : 'Tip') | t }}
+              <span class="what">{{ (canFollow() ? 'Do it' : 'Tip') | t }}</span>
+              @if (byPad() || keys()) {
+                <kbd aria-hidden="true">{{ byPad() ? 'X' : 'T' }}</kbd>
+              }
             </button>
             <button
               type="button"
               class="btn week"
               [class.btn-primary]="!canFollow() && !(isClosing() && readyCount())"
               data-week
+              [attr.aria-keyshortcuts]="keys() ? 'N' : null"
               (click)="endWeek()"
             >
               <span>{{
@@ -145,6 +169,9 @@
               }}</span>
               @if (ahead() && !busy()) {
                 <small>{{ ahead() }}</small>
+              }
+              @if (byPad() || keys()) {
+                <kbd aria-hidden="true">{{ byPad() ? 'Start' : 'N' }}</kbd>
               }
             </button>
           </div>
@@ -162,7 +189,9 @@
         <button class="btn btn-primary" type="button" (click)="act({ t: 'end' })">
           {{ 'End the run' | t }}
         </button>
-        <button class="btn" type="button" (click)="home()">{{ 'Back' | t }}</button>
+        <button class="btn" type="button" data-pad-back (click)="home()">
+          {{ 'Back' | t }}
+        </button>
       </div>
     }
     @default {
@@ -171,7 +200,9 @@
         <button class="btn btn-primary" type="button" (click)="retry()">
           {{ 'Try again' | t }}
         </button>
-        <button class="btn" type="button" (click)="home()">{{ 'Back' | t }}</button>
+        <button class="btn" type="button" data-pad-back (click)="home()">
+          {{ 'Back' | t }}
+        </button>
       </div>
     }
   }
@@ -203,6 +234,19 @@
             [answer]="answer()"
             (act)="inMenu($event)"
             (train)="unfold({ t: 'train', id: open.id })"
+            (details)="unfold({ t: 'details', id: open.id })"
+            (refused)="refuse($event)"
+            (closed)="close()"
+          />
+        }
+      }
+      @case ('details') {
+        @if (pupil(); as animal) {
+          <pv-hatchery-animal-sheet
+            [state]="state()!"
+            [animal]="animal"
+            [answer]="answer()"
+            (act)="inMenu($event)"
             (refused)="refuse($event)"
             (closed)="close()"
           />
