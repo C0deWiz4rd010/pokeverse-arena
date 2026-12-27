@@ -127,8 +127,8 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: npx playwright install --with-deps chromium
       - name: Run the acceptance suite against the production build
-        # The flows talk to the public PokéAPI; one retry absorbs a transient network blip.
-        run: node tools/accept.mjs || node tools/accept.mjs
+        # It repeats a check that failed once by itself: the flows talk to the public PokéAPI.
+        run: node tools/accept.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

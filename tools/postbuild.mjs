@@ -15,7 +15,11 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
-const LAZY_MAX_BYTES = 300_000;
+/**
+ * The German dictionary has to stay below it (306 kB in v3.11.1), or the app starts in English without a
+ * network; the engines are above 450 kB. e2e-offline checks it.
+ */
+const LAZY_MAX_BYTES = 400_000;
 
 const dir = fileURLToPath(new URL('../dist/pokeverse-arena/browser/', import.meta.url));
 const html = await readFile(join(dir, 'index.html'), 'utf8');

@@ -12,6 +12,7 @@ kept in sync between `package.json` and `src/app/core/version.ts`.
 - **Heir:** on the closing day of a free run you can choose one Pokémon that hatched. It keeps its moves, its nature and four fifths of its values and comes along to your next free runs.
 - **Family tree** with your last 100 heirs, and **three achievements** for long breeding chains and a perfect handover.
 - **Fixed:** in very rare runs the tip asked for a lesson that was already learnt, and the big order was lost.
+- **Offline:** the German dictionary has grown past the size up to which the app keeps files for offline use, so the limit is higher now. Without this the app would have started in English without a network. `accept.mjs` repeats only the check that failed.
 
 ## v3.11.0 — 2026-12-27
 

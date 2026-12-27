@@ -43,6 +43,29 @@ async function until(page, step, go) {
   expect(false, `step ${step + 1} of the tutorial cannot be done`);
 }
 
+/** The longest a warned area takes from the first step out of it to its end, and a bit more. */
+const AREA_MS = 1400;
+/** The game does no more than four ticks in a frame, so on a slow computer its time runs slower. */
+const FRAME_MS = 4000 / 60;
+
+/** Waits until the game has gone on for so long. */
+const played = (page, ms) =>
+  page.evaluate(
+    ([time, most]) =>
+      new Promise((done) => {
+        let last = performance.now();
+        let left = time;
+        const frame = (now) => {
+          left -= Math.min(Math.max(now - last, 0), most);
+          last = now;
+          if (left > 0) requestAnimationFrame(frame);
+          else done();
+        };
+        requestAnimationFrame(frame);
+      }),
+    [ms, FRAME_MS],
+  );
+
 /** Walks for a moment, with something to do on the way. */
 async function stroll(page, hand, way, onTheWay = async () => {}) {
   await hand.walk(way);
@@ -63,8 +86,8 @@ export async function followLesson(page, hand, look = async () => {}) {
   await look('tutorial, a marked area');
   await until(page, 2, async (i) => {
     await stroll(page, hand, i % 2 ? 'down' : 'up', () => hand.button(0));
-    // The next one comes after a moment, and a roll needs its break.
-    await page.waitForTimeout(700);
+    // Whoever comes back before it lands is hit, and a roll needs its break.
+    await played(page, AREA_MS);
   });
   await look('tutorial, the other attacks');
   await until(page, 3, (i) => hand.button(2 + (i % 3)));

@@ -12,7 +12,9 @@
  * BASE_PATH=/pokeverse-arena/ tests a build made with that --base-href.
  *
  * The checks run side by side on machines with 8+ cores (ACCEPT_PARALLEL=0/1 overrides) and
- * print their output one after the other. Accessibility and the German scan are separate:
+ * print their output one after the other. A check that fails is run once more, alone, because the flows
+ * talk to the public PokéAPI; doing everything again would take longer than CI allows.
+ * Accessibility and the German scan are separate:
  *   node tools/with-dist.mjs tools/e2e-axe.mjs && node tools/with-dist.mjs tools/i18n-scan.mjs
  */
 import { spawn } from 'node:child_process';
@@ -47,7 +49,7 @@ const CHECKS = [
   ],
 ];
 
-const run = ([name, file, env]) =>
+const run = ([name, file, env], isLast = false) =>
   new Promise((resolve) => {
     const started = Date.now();
     let out = '';
@@ -62,15 +64,20 @@ const run = ([name, file, env]) =>
         const faults = out.split('\n').filter((line) => /✘|Error/.test(line));
         const text = (faults.length ? faults : out.trim().split('\n')).slice(-10).join('\n');
         const safe = text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-        console.log(`::error title=${name}::${safe}`);
+        console.log(`::${isLast ? 'error' : 'warning'} title=${name}::${safe}`);
       }
       resolve([name, code ?? 1]);
     });
   });
 
 const results = [];
-if (PARALLEL) results.push(...(await Promise.all(CHECKS.map(run))));
+if (PARALLEL) results.push(...(await Promise.all(CHECKS.map((check) => run(check)))));
 else for (const check of CHECKS) results.push(await run(check));
+for (const [i, [name, code]] of results.entries()) {
+  if (code === 0) continue;
+  console.log(`\n↻ ${name} once more`);
+  results[i] = await run(CHECKS[i], true);
+}
 server.kill();
 console.log('\n===== ACCEPTANCE =====');
 for (const [n, c] of results) console.log(`${c === 0 ? '✔' : '✘'} ${n}`);
