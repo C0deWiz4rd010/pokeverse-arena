@@ -53,7 +53,7 @@ jobs:
         run: npm run i18n:check
       - name: Unit tests + coverage thresholds
         run: npm run test:ci
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: coverage
@@ -98,7 +98,7 @@ jobs:
         run: |
           cp dist/pokeverse-arena/browser/index.html dist/pokeverse-arena/browser/404.html
           touch dist/pokeverse-arena/browser/.nojekyll
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-dist
           path: dist/pokeverse-arena/browser
@@ -129,7 +129,7 @@ jobs:
       - name: Run the acceptance suite against the production build
         # It repeats a check that failed once by itself: the flows talk to the public PokéAPI.
         run: node tools/accept.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: e2e-screenshots
@@ -185,7 +185,7 @@ jobs:
       - name: Scores
         if: always()
         run: node tools/lighthouse-summary.mjs >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: lighthouse-report
