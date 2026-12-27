@@ -37,6 +37,11 @@ describe('texts of the Hatchery', () => {
     ...['Mother', 'Father', 'Parent', 'Give up'],
     "Give up this run? Its points won't count for your reputation.",
     'You are choosing your Pokémon',
+    // The daily run: the Play page, the questions before it is lost, the coins and the first week.
+    'Daily Hatchery',
+    'Give up the Daily Hatchery? Your points stay as its result, but you get no coins.',
+    'Your first week! Choose two Pokémon for the nest, or ask for a tip.',
+    ...['Most points {0}', '{0} points · {1} of 3 stars', 'Daily coin limit reached.'],
     'Closing day · {0} points',
     'Week {0} of {1} · {2} points',
   ])('has German for: %s', (text) => {

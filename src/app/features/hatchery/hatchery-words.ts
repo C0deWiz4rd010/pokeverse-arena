@@ -3,13 +3,14 @@ import { Injectable, inject } from '@angular/core';
 import { SpeciesNamesService } from '../../core/api/species-names';
 import { I18nFormat } from '../../core/i18n/i18n-format';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { missingCoins, type Payout } from '../../core/modes/payout';
 import type { IconName } from '../../core/ui/icon/icons.data';
 import { NATURES } from '../../core/utils/natures';
 import { DITTO, MISFITS, fits, motherOf } from '../../game/modes/hatchery/compat';
 import { VALUE_HINTS, hintOf } from '../../game/modes/hatchery/values';
 import { eggPreview, type EggPreview } from '../../game/modes/hatchery/inherit';
 import { BIG } from '../../game/modes/hatchery/order';
-import { stars } from '../../game/modes/hatchery/score';
+import { dailyCoins, stars } from '../../game/modes/hatchery/score';
 import { animalOf } from '../../game/modes/hatchery/stable';
 import type { Tip } from '../../game/modes/hatchery/tip';
 import type {
@@ -160,6 +161,26 @@ export class HatcheryWords {
       ...(closed ? [] : [this.i18n.t('The points of this run do not count for your reputation.')]),
       ...(isUnsaved ? [this.i18n.t(UNSAVED)] : []),
     ].join(' ');
+  }
+
+  /** The coins of a daily run, or why there are none; the words of the payout line for the ears. */
+  coins(state: HatcheryState, payout: Payout | null): string {
+    const granted = payout?.granted ?? 0;
+    return [
+      this.unpaid(state),
+      granted ? `${this.i18n.plural(granted, '+{0} coin', '+{0} coins')}.` : '',
+      ...(payout ? missingCoins(payout) : []).map((why) => this.i18n.t(why)),
+    ]
+      .filter(Boolean)
+      .join(' ');
+  }
+
+  /** Why a daily run that ended like this brings no coins; empty when it brings some. */
+  unpaid(state: HatcheryState): string {
+    if (dailyCoins(state)) return '';
+    return state.closed
+      ? this.i18n.t('No coins this time: you need at least one delivery for them.')
+      : this.i18n.t('A run you give up brings no coins.');
   }
 
   /** When an egg hatches; `left` counts the running week. After the closing day there is none. */

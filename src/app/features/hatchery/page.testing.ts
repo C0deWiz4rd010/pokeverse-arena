@@ -6,9 +6,11 @@ import { TRAIT_INDEX_LOADER } from '../../core/api/trait-index';
 import { appStore } from '../../core/storage/envelope-store';
 import { ConfirmHostComponent } from '../../core/ui/confirm/confirm-host';
 import { DATA, TRAITS, running } from '../../game/modes/hatchery/hatchery.testing';
+import { HATCHERY_DAILY_KEY, dailySeed } from '../../game/modes/hatchery/daily';
 import { HATCHERY_META_KEY, HATCHERY_RUN_KEY } from '../../game/modes/hatchery/meta';
 import { parseHatcheryState } from '../../game/modes/hatchery/state';
 import type { HatcheryMeta, HatcheryState } from '../../game/modes/hatchery/types';
+import { EMPTY_DAILY_RUN, parseDailyRun, startDailyRun } from '../../game/run/daily-run';
 import { startSession } from '../../game/run/session';
 import { HatcheryComponent } from './hatchery';
 import { HatcheryService } from './hatchery.service';
@@ -46,11 +48,18 @@ export function inRun(...args: Parameters<typeof running>): HatcheryState {
 }
 
 /** Put a run into the save, as an earlier visit or another tab would have. */
-export const save = (state: HatcheryState, seed = SEED): void =>
+export const save = (state: HatcheryState, seed = SEED, day?: string): void =>
   void appStore.write(
     HATCHERY_RUN_KEY,
-    startSession('hatchery', seed, () => state),
+    startSession('hatchery', seed, () => state, { day }),
   );
+
+/** The same for the scored run of `day`, with its booking. */
+export function saveDaily(day: string, state: HatcheryState): void {
+  save(state, dailySeed(day), day);
+  const old = appStore.read(HATCHERY_DAILY_KEY, EMPTY_DAILY_RUN, parseDailyRun);
+  appStore.write(HATCHERY_DAILY_KEY, startDailyRun(old, day));
+}
 
 /** What the other tabs hear after {@link save}. */
 export const hear = (): void => appStore.handleStorageEvent({ key: `pv:${HATCHERY_RUN_KEY}` });

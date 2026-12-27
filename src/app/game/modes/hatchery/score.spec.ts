@@ -3,6 +3,7 @@ import { BIG } from './order';
 import {
   DAILY_STAR_POINTS,
   LEVEL_POINTS,
+  MOST_COINS,
   STAR_POINTS,
   dailyCoins,
   hasBig,
@@ -52,6 +53,7 @@ describe('the coins of the daily run', () => {
     expect(dailyCoins(run(700, [0]))).toBe(60);
     expect(dailyCoins(run(300, [3]))).toBe(50);
     expect(dailyCoins(run(20_000, [0, 3]))).toBe(80);
+    expect(MOST_COINS).toBe(80);
   });
 
   it('are none for giving up, however much was delivered, and none for nothing', () => {

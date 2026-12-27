@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { IconComponent } from '../../core/ui/icon/icon';
+import { PayoutLineComponent } from '../../core/ui/payout-line/payout-line';
 import type { IconName } from '../../core/ui/icon/icons.data';
 import { spriteUrl } from '../../core/utils/dex';
 import { BIG } from '../../game/modes/hatchery/order';
@@ -16,20 +17,21 @@ interface Fact {
   readonly text: string;
 }
 
-/** Input: `state`. Outputs: `again`, `back`. */
+/** Inputs: `state`; `daily` = it was the scored run of a day. Outputs: `again`, `back`. */
 @Component({
   selector: 'pv-hatchery-end',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslatePipe, IconComponent],
+  imports: [TranslatePipe, IconComponent, PayoutLineComponent],
   templateUrl: './end.html',
   styleUrl: './end.scss',
 })
 export class HatcheryEndComponent {
-  private readonly hatchery = inject(HatcheryService);
+  protected readonly hatchery = inject(HatcheryService);
   private readonly words = inject(HatcheryWords);
   private readonly i18n = inject(I18nService);
 
   readonly state = input.required<HatcheryState>();
+  readonly daily = input(false);
   readonly again = output<void>();
   readonly back = output<void>();
 
@@ -39,6 +41,8 @@ export class HatcheryEndComponent {
     const { points, weeks } = this.state();
     return starPoints(weeks).find((min) => min > points) ?? null;
   });
+
+  protected readonly unpaid = computed(() => (this.daily() ? this.words.unpaid(this.state()) : ''));
 
   /** Only what is true and saved: a run the browser did not record promises nothing. */
   protected readonly facts = computed<readonly Fact[]>(() => {

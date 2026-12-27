@@ -84,6 +84,7 @@ export class PokerService {
     isOver: (state) => state.phase === 'end',
     settle: (run) => this.settle(run),
     seal: (run) => this.seal(run),
+    result: ({ cleared }) => cleared,
     moved: (before, after) => this.moved(before, after),
     reread: () => {
       this._meta.set(this.readMeta());

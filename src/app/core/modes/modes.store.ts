@@ -164,6 +164,20 @@ export class ModesStore {
   }
 
   /**
+   * Close `day` with the `result` of its open run, unpaid, before anything else of that run goes: a
+   * day left open would be a second try. Returns how to open it again for when the run has to stay
+   * after all; null = the browser refused, so the run must stay.
+   */
+  closeDaily(mode: ModeId, day: string, result: number): (() => void) | null {
+    const before = this.daily(mode);
+    const isFirst = this.finishDaily(mode, result, day);
+    if (!this.isDayOver(mode, day)) return null;
+    return () => {
+      if (isFirst) this.save.write(keyOf(mode, 'daily'), before);
+    };
+  }
+
+  /**
    * Give up the open run of `day`, or a free one without a day: its result closes the day, unpaid,
    * and `record` notes what else it leaves (false = the browser refused). Both or neither: a run that
    * stays has to be paid at its end, and one that goes may not leave its day open for a second try.
@@ -171,11 +185,10 @@ export class ModesStore {
    */
   sealDaily(mode: ModeId, day: string | undefined, result: number, record: () => boolean): boolean {
     if (day === undefined) return record();
-    const before = this.daily(mode);
-    const isFirst = this.finishDaily(mode, result, day);
-    if (!this.isDayOver(mode, day)) return false;
+    const reopen = this.closeDaily(mode, day, result);
+    if (!reopen) return false;
     if (record()) return true;
-    if (isFirst) this.save.write(keyOf(mode, 'daily'), before);
+    reopen();
     return false;
   }
 
@@ -194,6 +207,19 @@ export class ModesStore {
   /** Pay a one-time milestone (ids are global, so prefix them with the mode). */
   milestone(id: string, amount: number): number {
     return this.pay((ledger) => milestone(ledger, id, amount, dailyKey())) ?? 0;
+  }
+
+  /**
+   * The same for a page that says what came of it: `due` is what was still owed. Null = all of it was
+   * paid before.
+   */
+  payMilestone(id: string, amount: number): Payout | null {
+    const { milestones } = this.ledger();
+    const due = amount - (Object.hasOwn(milestones, id) ? milestones[id]! : 0);
+    if (due <= 0) return null;
+    const day = dailyKey();
+    const granted = this.pay((ledger) => milestone(ledger, id, amount, day));
+    return granted === null ? { day, due, granted: 0, unsaved: true } : { day, due, granted };
   }
 
   /** The coins granted, 0 when the cap is reached; null = the browser refused to save them. */

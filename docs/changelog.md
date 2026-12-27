@@ -4,6 +4,15 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.10.1 — 2026-12-27
+
+**Daily Hatchery (E4-4a)**
+
+- **Daily Hatchery:** once a day, six weeks with six fixed Pokémon, the same for everyone. Closed with at least one delivery it pays 40 to 80 coins within the daily limit of all modes. It has its card on Play and counts in the diary.
+- **The first weeks are explained:** the page says why no order can be delivered yet and what to do meanwhile.
+- **Fixed:** a tab that was closed at the wrong moment while a free run replaced the daily one could leave the day open for a second try (Hatchery, Dex Poker, Safari).
+- **Fixed:** an unfinished daily run from an earlier day no longer promises coins when the daily limit is already reached.
+
 ## v3.10.0 — 2026-12-27
 
 **New mode: Hatchery (E4-3b)**

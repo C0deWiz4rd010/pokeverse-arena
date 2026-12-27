@@ -259,6 +259,16 @@ describe('the daily card of Dex Poker', () => {
     expect(one('[role=dialog] .btn-primary').textContent).toContain('Resume');
   });
 
+  it.each([
+    [149, 'Finish it for its coins.'],
+    [150, 'You have reached the coin limit for today. Finish it on another day to get its coins.'],
+  ])('with %i coins paid today it says of an older one: %s', async (today, words) => {
+    appStore.write(MODES_COINS_KEY, { total: today, day: DAY, today, milestones: {} });
+    saveDaily('2027-01-14', dealt({ deckId: DECK, round: 7 }));
+    const { text } = await mountPage();
+    expect(text('.overdue')).toBe(`Your Daily Dex Poker from an earlier day. ${words}`);
+  });
+
   it('says on the card when the cards need the internet', async () => {
     stubs.traits.mockRejectedValue(new Error('offline'));
     const { press, text, el, poker, focus, one } = await mountPage();

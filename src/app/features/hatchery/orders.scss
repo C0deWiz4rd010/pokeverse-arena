@@ -30,6 +30,17 @@ h3 {
   font-size: var(--fs-sm);
 }
 
+/* An empty place looks like one, not like an order. */
+.room {
+  align-self: start;
+  padding: var(--space-3);
+  border: 2px dashed var(--glass-border);
+  border-radius: var(--radius);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
 article {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -23,7 +23,14 @@
         </p>
         @if (poker.overdue()) {
           <p class="overdue">
-            {{ 'Your Daily Dex Poker from an earlier day. Finish it for its coins.' | t }}
+            @if (poker.coinsLeft() > 0) {
+              {{ 'Your Daily Dex Poker from an earlier day. Finish it for its coins.' | t }}
+            } @else {
+              {{
+                'Your Daily Dex Poker from an earlier day. You have reached the coin limit for today. Finish it on another day to get its coins.'
+                  | t
+              }}
+            }
           </p>
         }
         <button

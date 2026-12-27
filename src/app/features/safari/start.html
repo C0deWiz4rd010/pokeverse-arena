@@ -15,7 +15,14 @@
         <pv-safari-standing [state]="run" />
         @if (safari.overdue()) {
           <p class="overdue">
-            {{ 'From an earlier day. Finish it for its coins.' | t }}
+            @if (safari.hasCoinsLeft()) {
+              {{ 'From an earlier day. Finish it for its coins.' | t }}
+            } @else {
+              {{
+                'From an earlier day. You have reached the coin limit for today. Finish it on another day to get its coins.'
+                  | t
+              }}
+            }
           </p>
         }
         <button

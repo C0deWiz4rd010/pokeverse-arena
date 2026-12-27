@@ -21,8 +21,8 @@
  *      start page, choice of the stake and combo book also with text at 200 %
  *  15. Dex Poker with the gamepad only: two rounds, the shop, giving up and the next run
  *  16. Hatchery, three whole runs beside each other: with the pointer, where a reload in a week report
- *      changes nothing, Play offers the open run, and a second run is given up; with the keyboard
- *      only; and with the gamepad only
+ *      changes nothing, Play offers the open run, a second run is given up, and the daily run pays its
+ *      coins and is done on Play; with the keyboard only; and with the gamepad only
  *  17. Hatchery on the two smallest screens, also with text at 200 %: nothing is cut, too small or
  *      covered
  * Fails on any console/page error. Needs network access to PokéAPI (like the adventure flow).
@@ -343,13 +343,18 @@ await flow('hatchery', async () => {
     }
   };
   let offered = 0;
+  let isDone = false;
   const byPointer = own(375, 812, (page, context) =>
     walkHatchery(page, BASE, async (screen) => {
-      if (screen !== 'start with an open run') return;
+      const isOpen = screen === 'start with an open run';
+      const isPaid = screen === 'start with a finished daily run';
+      if (!isOpen && !isPaid) return;
       const play = await openPage(context);
       await play.goto(`${BASE}/#/play`, { waitUntil: 'domcontentloaded' });
-      await play.locator('a.run[href="#/hatchery"]').waitFor({ timeout: 20000 });
-      offered = await play.locator('a.mode[href="#/hatchery"]').count();
+      const sign = isOpen ? 'a.run' : 'a.today.is-done';
+      await play.locator(`${sign}[href="#/hatchery"]`).waitFor({ timeout: 20000 });
+      if (isOpen) offered = await play.locator('a.mode[href="#/hatchery"]').count();
+      else isDone = true;
       await play.close();
     }),
   );
@@ -359,7 +364,8 @@ await flow('hatchery', async () => {
     own(1280, 800, (page) => playHatcheryByPad(page, BASE)),
   ]);
   if (offered !== 1) throw new Error('Play does not show the Hatchery as a mode');
-  return `: ${walk.points} points by pointer, ${keys.points} by keyboard, ${pad.points} by gamepad`;
+  if (!isDone) throw new Error('Play does not show the Daily Hatchery as done');
+  return `: ${walk.points} points by pointer, ${keys.points} by keyboard, ${pad.points} by gamepad, ${walk.coins} coins`;
 });
 
 /* ---- 17 · Hatchery: the smallest screens ------------------------------------------------------------ */

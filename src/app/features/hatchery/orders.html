@@ -1,5 +1,18 @@
 <h3 id="hatchery-orders" tabindex="-1">{{ 'Orders' | t }}</h3>
-<p class="rule">{{ 'Clients want a Pokémon that has hatched here.' | t }}</p>
+<p class="rule">
+  {{ 'Clients want a Pokémon that has hatched here.' | t }}
+  @switch (slowStart()) {
+    @case ('wait') {
+      {{ 'The first order is often ready only in week 4. Eggs take their time.' | t }}
+    }
+    @case ('nest') {
+      {{
+        'Put a pair that fits into the nest now, or ask for a tip. An egg takes at least a week.'
+          | t
+      }}
+    }
+  }
+</p>
 
 @for (card of cards(); track card.no) {
   <article
@@ -80,6 +93,12 @@
   </article>
 } @empty {
   <p class="none">{{ 'No order is open right now.' | t }}</p>
+}
+@if (hasRoom()) {
+  <p class="room">
+    <strong>{{ 'There is room for one more client.' | t }}</strong>
+    {{ 'Clients only come while their wish can surely still come true in time.' | t }}
+  </p>
 }
 
 <button type="button" class="btn give-up" (click)="giveUp.emit()">{{ 'Give up' | t }}</button>

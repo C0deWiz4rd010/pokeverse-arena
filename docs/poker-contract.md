@@ -261,7 +261,7 @@ Title "Dex Poker" → "Dex-Poker". Group `adventure`, after Safari. Card on "Pla
 **Settled in E3-4a:**
 - **A day is given up completely or not at all** (`ModesStore.sealDaily`): if the rounds or the finished day cannot be saved, both stay as they were and the old run can still be finished and paid. `close()` of the shared course respects that, also for a run of an earlier day.
 - **Refused coins are paid later** (`ModesStore.payDaily`, `Payout.unsaved`), in all modes: the day is reopened, the run stays unrecorded, page and live region say so. The Hatchery must use both calls instead of `finishDaily` and `award`.
-- **Accepted:** a crash exactly between the two writes of `replace()` loses the rounds of an open free run. The other order would lose rounds on every refused save, which is far more common.
+- **Accepted:** a crash exactly between the two writes of `replace()` loses the rounds of an open free run. The other order would lose rounds on every refused save, which is far more common. Since E4-4a the day of a scored run is closed before both writes, so such a crash costs it only its record in the progress, never leaves a second try.
 - One name everywhere: `Daily Dex Poker` → `Tages-Poker`, also in the shop list and in the question before a run is lost; a run of an earlier day has a sentence of its own.
 - `Again with …` is missing after a daily run whose deck the player has not opened. The start page ignores presses for a second after it has come.
 - The start page says why there are fewer coins when other modes were paid today.

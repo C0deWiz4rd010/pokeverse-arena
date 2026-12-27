@@ -3,14 +3,17 @@
  * sentence of the page promises an egg, a birth or a nature that cannot come.
  */
 import { ROOM } from '../../game/modes/hatchery/check';
+import { DAILY_WEEKS } from '../../game/modes/hatchery/daily';
+import { CLIENTS } from '../../game/modes/hatchery/draw';
 import {
   eggPreview,
   learnMove,
   wantedMoves,
   type EggPreview,
 } from '../../game/modes/hatchery/inherit';
-import { animalOf, crowdOf } from '../../game/modes/hatchery/stable';
+import { animalOf, clientsOf, crowdOf } from '../../game/modes/hatchery/stable';
 import type { Animal, Breeding, HatcheryState } from '../../game/modes/hatchery/types';
+import { readyFor } from './needs';
 
 /** Two places beside each other. */
 export interface Couple {
@@ -49,6 +52,33 @@ export function comingOf(
   const old = state.eggs.filter(({ left }) => left <= 1);
   return { born: [...old, ...quick].map(({ dex }) => dex), laid: eggs.length - quick.length };
 }
+
+/** One more client could come. In the last weeks the place often stays empty, and that needs a reason. */
+export const hasRoom = (state: HatcheryState): boolean =>
+  state.phase === 'week' && clientsOf(state).length < CLIENTS;
+
+/** The week in which the daily run mostly brings its first delivery. */
+const FIRST_DELIVERY = 4;
+const hasReady = (state: HatcheryState): boolean =>
+  state.orders.some((order) => readyFor(state, order).length);
+
+/**
+ * What to say in the empty first weeks of the daily run, when half of it can pass before anything is
+ * handed over. 'wait' = an egg is there or will be laid when this week ends, so that is no mistake of
+ * the player. 'nest' = nothing is under way, and waiting would lose the run.
+ */
+export function slowStart(state: HatcheryState, data: Breeding): 'wait' | 'nest' | null {
+  const isEarly = state.weeks === DAILY_WEEKS && state.week < FIRST_DELIVERY;
+  if (!isEarly || state.delivered.length || hasReady(state)) return null;
+  const pairs = couplesOf(state, data).filter(({ egg }) => egg);
+  if (state.eggs.length || pairs.some(({ but }) => !but)) return 'wait';
+  // A pair that lays nothing says itself why.
+  return pairs.length ? null : 'nest';
+}
+
+/** Nothing was handed over and nothing can be any more, so a scored run brings no coins. */
+export const isWorthless = (state: HatcheryState): boolean =>
+  state.phase === 'closing' && !state.delivered.length && !hasReady(state);
 
 /** Whether an item it holds does anything: only as one half of a pair that fits. */
 export const isParent = (state: HatcheryState, id: number, data: Breeding): boolean =>

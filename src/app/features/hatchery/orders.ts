@@ -17,6 +17,7 @@ import { CLIENT_LOOKS } from './client-looks';
 import { HatcheryWords, SURE_ICONS } from './hatchery-words';
 import { HatcheryService } from './hatchery.service';
 import { eggFor, needsOf, readyFor, worthOf, type Need } from './needs';
+import { hasRoom, slowStart } from './outlook';
 
 const NEED_ICONS: Readonly<Record<Need['state'], IconName>> = {
   here: 'check',
@@ -46,6 +47,12 @@ export class HatcheryOrdersComponent {
   readonly state = input.required<HatcheryState>();
   readonly act = output<HatcheryAction>();
   readonly giveUp = output<void>();
+
+  protected readonly hasRoom = computed(() => hasRoom(this.state()));
+  protected readonly slowStart = computed(() => {
+    const data = this.hatchery.data();
+    return data && slowStart(this.state(), data);
+  });
 
   protected readonly cards = computed(() => {
     const state = this.state();

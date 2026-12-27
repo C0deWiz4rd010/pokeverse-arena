@@ -9,6 +9,7 @@ import { dailyKey } from '../../game/daily/daily';
 import type { ModeId } from '../../game/modes/mode-ids';
 import { step, type Session } from '../../game/run/session';
 import type { SeededRng } from '../utils/rng';
+import { underLock } from './lock';
 import { ModesStore } from './modes.store';
 import type { Payout } from './payout';
 
@@ -38,6 +39,8 @@ export interface CourseRules<S extends { readonly rev: number }, A> {
   readonly free: boolean;
   /** The state from the save, or null when it cannot be resumed. */
   parse(raw: unknown): S | null;
+  /** What only the seed can tell about a parsed state: the state put right, or null as for parse. */
+  fit?(state: S, seed: string): S | null;
   /** False while data is missing: nothing is reduced or settled. */
   ready(): boolean;
   /** One action; the same object back = refused. */
@@ -57,6 +60,11 @@ export interface CourseRules<S extends { readonly rev: number }, A> {
    * recorded now, so it must not be replaced; a mode that cannot tell returns nothing.
    */
   seal(run: Session<S>): boolean | void;
+  /**
+   * What an open run leaves as the result of its day when a free run replaces it, the same as in
+   * {@link seal}. Needed by modes that have both kinds of runs.
+   */
+  result?(state: S): number;
   /** Once per accepted action of the stored run, after saving (also when that was refused). */
   moved?(before: S, after: Session<S>): void;
   /** Read the meta progress again: another tab may have changed it. */
@@ -109,7 +117,9 @@ export class RunCourse<S extends { readonly rev: number }, A> {
   stored(): Session<S> | null {
     const { mode, v, free } = this.rules;
     const run = this.store.run(mode, v, (raw) => this.rules.parse(raw));
-    return run && (free || run.day) ? run : null;
+    if (!run || !(free || run.day)) return null;
+    const state = this.rules.fit ? this.rules.fit(run.state, run.seed) : run.state;
+    return state && (state === run.state ? run : { ...run, state });
   }
 
   /** Read the saves again (another tab, a new day, coming back to the tab). */
@@ -303,17 +313,36 @@ export class RunCourse<S extends { readonly rev: number }, A> {
    * Save the new run over the old one, and only then give up an open one. The slot is the only place
    * that has what the old one brought until it is sealed, so without that it comes back. A tab that
    * dies exactly between the two writes loses it; the other order would lose it to every refused
-   * save, which happens far more often.
+   * save, which happens far more often. Only the day of a scored run is closed before all else, for it
+   * would be open for a second try.
    */
   private replace(open: Session<S> | null, session: Session<S>): StartResult {
-    if (!this.store.saveRun(session)) return 'blocked';
+    const reopen = this.closeDay(open);
+    if (!reopen) return 'blocked';
+    if (!this.store.saveRun(session)) {
+      reopen();
+      return 'blocked';
+    }
     if (open && this.rules.seal(open) === false) {
+      // The run first: a day that is open without it could be started anew.
       this.store.saveRun(open);
+      reopen();
+      // The mode may have read the day while it was closed.
+      this.rules.reread?.();
       return 'blocked';
     }
     this._payout.set(null);
     this._run.set(session);
     return 'started';
+  }
+
+  /** Close the day of an open scored run. Returns how to open it again, or null when refused. */
+  private closeDay(open: Session<S> | null): (() => void) | null {
+    if (!open?.day) return () => undefined;
+    const { rules, store } = this;
+    // A day whose record is lost takes no result.
+    store.rebookDaily(rules.mode, open.day);
+    return store.closeDaily(rules.mode, open.day, rules.result?.(open.state) ?? 0);
   }
 
   /**
@@ -339,14 +368,7 @@ export class RunCourse<S extends { readonly rev: number }, A> {
       // Null must not take away what is already shown, unless that was still waiting to be paid.
       if (payout || this._payout()?.unsaved) this._payout.set(payout);
     };
-    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-    if (!locks) return pay();
-    try {
-      await locks.request(rules.settleLock, pay);
-    } catch {
-      // Locks refused (sandboxed frame): the checks of the rules still hold.
-      pay();
-    }
+    await underLock(rules.settleLock, pay);
   }
 
   private apply(run: Session<S>, action: A): Session<S> {

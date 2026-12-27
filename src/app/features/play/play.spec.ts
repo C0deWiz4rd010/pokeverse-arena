@@ -18,6 +18,7 @@ import {
   adventureNews,
   adventureResume,
   battleDaily,
+  hatcheryDaily,
   hatcheryResume,
   odysseyDaily,
   odysseyResume,
@@ -68,7 +69,14 @@ const dailyRecord = {
 describe('mode status', () => {
   it('shows everything open on an empty profile', () => {
     const ctx = context({});
-    for (const read of [battleDaily, spireDaily, odysseyDaily, safariDaily, pokerDaily])
+    for (const read of [
+      battleDaily,
+      spireDaily,
+      odysseyDaily,
+      safariDaily,
+      pokerDaily,
+      hatcheryDaily,
+    ])
       expect(read(ctx)).toEqual({ state: 'open', result: null, streak: 0, best: null });
     for (const read of [
       spireResume,
@@ -95,9 +103,20 @@ describe('mode status', () => {
       'modes:safari:run': { mode: 'safari', day: DAY },
       'modes:poker:daily': { key: 'today', result: -1 },
       'modes:poker:run': { mode: 'poker', day: DAY },
-      'modes:hatchery:run': { v: 1, mode: 'hatchery', seed: 'x', state: { gen: 1, week: 99 } },
+      'modes:hatchery:daily': { key: 'today', result: -1 },
+      'modes:hatchery:run': {
+        ...{ v: 1, mode: 'hatchery', seed: 'x', day: DAY },
+        state: { gen: 1, week: 99 },
+      },
     });
-    for (const read of [battleDaily, spireDaily, odysseyDaily, safariDaily, pokerDaily])
+    for (const read of [
+      battleDaily,
+      spireDaily,
+      odysseyDaily,
+      safariDaily,
+      pokerDaily,
+      hatcheryDaily,
+    ])
       expect(read(ctx).state).toBe('open');
     for (const read of [
       spireResume,
@@ -326,6 +345,35 @@ describe('mode status', () => {
     expect(rows(state, { settled: 'a' })).toEqual([]);
   });
 
+  it('tells where the Daily Hatchery stands', () => {
+    const state = running(FAMILY, [], { weeks: 6, week: 3, points: 250 });
+    const run = { v: 1, mode: 'hatchery', seed: `hatchery:${DAY}`, rng: 1, day: DAY, state };
+    const at = (data: object) => context({ 'modes:hatchery:daily': dailyRecord, ...data });
+    const open = at({ 'modes:hatchery:run': run });
+    expect(hatcheryDaily(open)).toMatchObject({
+      state: 'running',
+      result: { text: 'Week {0} of {1} · {2} points', params: [3, 6, 250] },
+      streak: 2,
+    });
+    expect(hatcheryResume(open)).toMatchObject([{ title: { text: 'Daily Hatchery' } }]);
+    // Booked, but its run got lost: the page builds it again.
+    expect(hatcheryDaily(at({}))).toMatchObject({ state: 'open', result: null });
+    // The stars of six weeks, not those of twelve.
+    const done = { ...dailyRecord, finished: true, result: 700, best: 910 };
+    expect(hatcheryDaily(at({ 'modes:hatchery:daily': done }))).toMatchObject({
+      state: 'done',
+      result: { text: '{0} points · {1} of 3 stars', params: [700, 2] },
+      best: { text: 'Most points {0}', params: [910] },
+    });
+    // The run of yesterday can be continued, but today has its own.
+    const next = at({
+      'modes:hatchery:daily': { ...dailyRecord, key: '2026-12-22' },
+      'modes:hatchery:run': { ...run, day: '2026-12-22' },
+    });
+    expect(hatcheryDaily(next)).toMatchObject({ state: 'open', streak: 2 });
+    expect(hatcheryResume(next)).toHaveLength(1);
+  });
+
   it("reports today's outbreak and board progress only", () => {
     const save = {
       name: 'Red',
@@ -441,7 +489,7 @@ describe('PlayComponent', () => {
       'All modes',
     ]);
     expect(el.textContent).toContain('New in 2 h 30 min');
-    expect(el.textContent).toContain('0 of 6 done');
+    expect(el.textContent).toContain('0 of 7 done');
     expect(el.textContent).toContain('0 of 7 done');
     expect(el.textContent).toContain('Nothing unfinished.');
     expect(localStorage.length).toBe(0);
@@ -463,7 +511,7 @@ describe('PlayComponent', () => {
     expect(today.querySelector('h3')!.textContent).toBe('Daily Safari');
   });
 
-  it('shows the Hatchery as a mode and as a run to continue, but not as one of the day', async () => {
+  it('shows the Hatchery as a mode, as a run of the day and as one to continue', async () => {
     const state = running(FAMILY, [], { week: 3, points: 250 });
     const data = { v: 1, mode: 'hatchery', seed: 'hatchery:free:a', rng: 1, state };
     localStorage.setItem('pv:modes:hatchery:run', JSON.stringify({ v: 1, data }));
@@ -472,8 +520,9 @@ describe('PlayComponent', () => {
     expect(row.getAttribute('href')).toBe('/hatchery');
     expect(row.textContent).toContain('Week 3 of 12 · 250 points');
     expect(el.querySelector('a.mode[href="/hatchery"]')).not.toBeNull();
-    // Its daily run comes later, so nothing is promised for today.
-    expect(el.querySelector('a.today[href="/hatchery"]')).toBeNull();
+    const today = el.querySelector('a.today[href="/hatchery"]')!;
+    expect(today.classList).toContain('is-open');
+    expect(today.querySelector('h3')!.textContent).toBe('Daily Hatchery');
   });
 
   it('shows Dex Poker as a mode, as a run of the day and as one to continue', async () => {
@@ -600,11 +649,11 @@ describe('PlayComponent', () => {
     const record = { lastKey: DAY, lastWonKey: DAY, streak: 1, best: 1, wins: 1, plays: 1 };
     localStorage.setItem('pv:daily:record', JSON.stringify({ v: 1, data: record }));
     const { fixture, el } = await create();
-    expect(el.textContent).toContain('1 of 6 done');
+    expect(el.textContent).toContain('1 of 7 done');
     vi.setSystemTime(new Date('2026-12-24T00:05:00Z'));
     window.dispatchEvent(new Event('focus'));
     await fixture.whenStable();
-    expect(el.textContent).toContain('0 of 6 done');
+    expect(el.textContent).toContain('0 of 7 done');
     expect(el.textContent).toContain('New in 23 h 55 min');
   });
 });

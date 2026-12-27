@@ -9,6 +9,7 @@ import {
   MODE,
   dailyRun,
   freeRun,
+  type Counter,
   type CounterMeta,
 } from './counter-mode.testing';
 
@@ -22,8 +23,8 @@ const FREE = 'safari:free:';
 describe('RunCourse', () => {
   const tabs: CounterTab[] = [];
   /** Open the page; false = a mode that saves no free runs. */
-  const open = (free = true) => {
-    const tab = new CounterTab(free);
+  const open = (...options: ConstructorParameters<typeof CounterTab>) => {
+    const tab = new CounterTab(...options);
     tabs.push(tab);
     return tab;
   };
@@ -536,6 +537,49 @@ describe('RunCourse', () => {
       expect(await tab.daily()).toBe('blocked');
       expect([tab.shown, tab.slot]).toEqual([`${FREE}a 0`, `${FREE}a 0`]);
     });
+
+    it('leaves no second try of the day it ends, wherever the tab dies', async () => {
+      const tab = open();
+      await tab.daily();
+      await tab.add(2);
+      const write = Storage.prototype.setItem.bind(localStorage);
+      const after: Record<string, string>[] = [];
+      const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key, value) => {
+        write(key, value);
+        after.push({ ...localStorage } as Record<string, string>);
+      });
+      await tab.course.startFree(freeRun('a'));
+      spy.mockRestore();
+      expect(after.length).toBeGreaterThanOrEqual(3);
+      for (const left of after) {
+        localStorage.clear();
+        for (const [slot, value] of Object.entries(left)) write(slot, value);
+        const again = open();
+        expect(again.store.daily(MODE)).toMatchObject({ finished: true, result: 2, days: 1 });
+        await again.daily();
+        expect(again.slot).not.toBe(`${TODAY} 0`);
+        await again.add(GOAL);
+        expect(again.store.coins()).toBe(0);
+        again.close();
+      }
+    });
+
+    it.each([
+      ['the new run', RUN],
+      ['the end of the day', DAILY],
+      ['what the old one brought', META],
+    ])('leaves an open daily run and its coins alone when %s is refused', async (_, slot) => {
+      const tab = open();
+      await tab.daily();
+      await tab.add(2);
+      const restore = refuse(slot);
+      expect(await tab.course.startFree(freeRun('a'))).toBe('blocked');
+      restore();
+      expect([tab.shown, tab.slot]).toEqual([`${TODAY} 2`, `${TODAY} 2`]);
+      expect(tab.store.daily(MODE)).toMatchObject({ finished: false, result: 0, best: 0 });
+      await tab.add();
+      expect(tab.store.coins()).toBe(COINS);
+    });
   });
 
   describe('a daily start over an open free run', () => {
@@ -944,6 +988,31 @@ describe('RunCourse', () => {
     tab.course.startPractice(freeRun('p'));
     expect(await tab.daily()).toBe('started');
     expect(tab.course.practice()).toBeNull();
+  });
+
+  it('lets the mode put right what only the seed can tell, wherever the save is read', async () => {
+    const fit = vi.fn((state: Counter, seed: string) =>
+      seed.endsWith('gone') ? null : state.count > 1 ? { ...state, count: 1 } : state,
+    );
+    const first = open();
+    await first.course.startFree(freeRun('a'));
+    const tab = open(true, fit);
+    expect(tab.shown).toBe(`${FREE}a 0`);
+    expect(fit).toHaveBeenLastCalledWith(first.course.state(), `${FREE}a`);
+    await first.add(2);
+    hear();
+    expect([tab.shown, tab.course.state()?.rev]).toEqual([`${FREE}a 1`, 2]);
+    // What was put right is saved with the next action, and nothing else of the run is lost.
+    await tab.add();
+    expect(tab.slot).toBe(`${FREE}a 2`);
+    expect(tab.course.state()).toMatchObject({ rev: 3, seed: `${FREE}a` });
+
+    await first.course.resume();
+    await first.course.startFree(freeRun('gone'));
+    const again = open(true, fit);
+    expect(again.course.run()).toBeNull();
+    expect(await again.course.resume()).toBe(false);
+    expect(await again.course.startFree(freeRun('b'))).toBe('started');
   });
 
   it('keeps the damaged run aside and starts anew', async () => {

@@ -51,6 +51,7 @@ export const DIARY_ACTIVITIES: Readonly<Record<Activity, { label: string; icon: 
   'type-train': { label: 'Type training', icon: 'target' },
   safari: { label: 'Safari Expedition', icon: 'tree-palm' },
   poker: { label: 'Dex Poker', icon: 'copy' },
+  hatchery: { label: 'Hatchery', icon: 'egg' },
 };
 
 /** Whole percent as a fraction, rounded down: 100 % means that every battle was won. */

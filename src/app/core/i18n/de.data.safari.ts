@@ -42,6 +42,7 @@ export const DE_DATA_SAFARI: Readonly<Record<string, string>> = {
   'No points, no coins this time.': 'Ohne Punkte gibt es diesmal keine Münzen.',
   '{0} points · {1} of 3 stars': '{0} Punkte · {1} von 3 Sternen',
   'Most points {0}': 'Meiste Punkte {0}',
+  'From an earlier day. You have reached the coin limit for today. Finish it on another day to get its coins.': 'Von einem früheren Tag. Das Tageslimit für Münzen ist heute erreicht. Spiel sie an einem anderen Tag zu Ende, dann gibt es noch Münzen.',
   'From an earlier day. Finish it for its coins.': 'Von einem früheren Tag. Spiel sie zu Ende, dann gibt es noch Münzen.',
   'Give up the Daily Safari?': 'Tagessafari aufgeben?',
   'It earns no coins and you can\'t start it again.': 'Du bekommst keine Münzen und kannst sie heute nicht noch mal starten.',

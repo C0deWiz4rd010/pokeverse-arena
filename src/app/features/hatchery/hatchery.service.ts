@@ -1,12 +1,20 @@
 /**
  * The session of the Hatchery page: its rules for the shared course of a run, what a run leaves
- * behind, and the answers of the rules that take long enough to be worked out only once per state
+ * behind (reputation, collection, the coins of the day), and the answers of the rules that take long enough to be worked out only once per state
  * (docs/hatchery-contract.md, sections 5 and 11). Provided by the page.
  */
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CollectionService } from '../../core/collection/collection.service';
 import { ModesStore } from '../../core/modes/modes.store';
-import { createRunCourse, type StartResult } from '../../core/modes/run-course';
+import { createRunCourse, type Payout, type StartResult } from '../../core/modes/run-course';
+import { recordProgress } from '../../core/progress/record';
+import { dailyKey } from '../../game/daily/daily';
+import {
+  DAILY_WEEKS,
+  dailySeed,
+  dailyStateOf,
+  type HatcheryDailyState,
+} from '../../game/modes/hatchery/daily';
 import {
   EMPTY_HATCHERY_META,
   applyRun,
@@ -15,6 +23,7 @@ import {
 } from '../../game/modes/hatchery/meta';
 import { orderState, restored } from '../../game/modes/hatchery/note';
 import { reduce } from '../../game/modes/hatchery/reduce';
+import { MOST_COINS, dailyCoins } from '../../game/modes/hatchery/score';
 import { previewPick, startHatchery, type PickPreview } from '../../game/modes/hatchery/start';
 import { fitsData, parseHatcheryState } from '../../game/modes/hatchery/state';
 import { tipOf, type Tip } from '../../game/modes/hatchery/tip';
@@ -27,10 +36,22 @@ import type {
 } from '../../game/modes/hatchery/types';
 import { visitorReason, type VisitorReason } from '../../game/modes/hatchery/visitors';
 import { breaks } from '../../game/modes/hatchery/week';
+import { dailyRunStreak, type DailyRunRecord } from '../../game/run/daily-run';
 import { startSession, type Session } from '../../game/run/session';
 import { HatcheryAssets } from './hatchery-assets';
 
 type Run = Session<HatcheryState>;
+
+/** The one scored run of today. */
+export interface HatcheryDaily {
+  readonly state: HatcheryDailyState;
+  /** The run itself while the slot has it, open or over. */
+  readonly run: Run | null;
+  /** Of the result, once it is done. */
+  readonly points: number;
+  /** Days in a row. */
+  readonly streak: number;
+}
 
 const freeSeed = (): string =>
   `hatchery:free:${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36)}`;
@@ -59,18 +80,21 @@ export class HatcheryService {
     ready: () => this.data() !== null,
     reduce: (state, action, _, seed) => this.reduce(state, action, seed),
     isOver: (state) => state.phase === 'end',
-    settle: (run) => {
-      this.record(run);
-      // Free runs pay nothing; the daily run comes with step E4-4a.
-      return null;
-    },
-    seal: (run) => this.record(run),
+    settle: (run) => this.settle(run),
+    seal: (run) => this.seal(run),
+    result: ({ points }) => points,
     moved: (before, after) => this.moved(before, after),
-    reread: () => this._meta.set(this.readMeta()),
+    reread: () => {
+      this._meta.set(this.readMeta());
+      this.readDaily();
+    },
   });
 
+  readonly today = this.course.today;
   readonly run = this.course.run;
   readonly notice = this.course.notice;
+  /** Coins of the daily run on screen; null for free runs and after a reload. */
+  readonly payout = this.course.payout;
   /** The state on screen, with a note that lost nothing on its way through the save. */
   readonly state = computed(() => {
     const state = this.course.state();
@@ -79,6 +103,7 @@ export class HatcheryService {
 
   private readonly _meta = signal<HatcheryMeta>(this.readMeta());
   readonly meta = this._meta.asReadonly();
+  private readonly _daily = signal<DailyRunRecord>(this.store.daily('hatchery'));
   /** Seed of the run that the browser refused to record. Known only after a try. */
   private readonly refused = signal<string | null>(null);
 
@@ -92,6 +117,33 @@ export class HatcheryService {
   readonly over = computed(() => {
     const run = this.run();
     return run?.state.phase === 'end' ? run : null;
+  });
+  /** Where today's scored run stands. */
+  readonly daily = computed<HatcheryDaily>(() => {
+    const today = this.today();
+    const record = this._daily();
+    const isOwn = this.run()?.day === today;
+    const state = dailyStateOf(record, isOwn && this.open() ? today : null, today);
+    const run = state === 'done' ? this.over() : this.open();
+    return {
+      state,
+      run: isOwn ? run : null,
+      points: record.result,
+      streak: dailyRunStreak(record, today),
+    };
+  });
+  /** The open run is the daily one of an earlier day, and finishing it still pays. */
+  readonly overdue = computed(() => {
+    const day = this.run()?.day;
+    const { key, finished } = this._daily();
+    return this.open() !== null && day === key && !finished && day !== this.today();
+  });
+  /** The most coins that today's run can still bring under the limit of all modes. */
+  readonly coinsLeft = computed(() => {
+    // The ledger is not cached: these say when to read it again.
+    this.store.coins();
+    this.today();
+    return Math.min(MOST_COINS, this.store.coinsLeft());
   });
   /** Whether everybody who hatched in this run is in the collection, and saved there. */
   readonly isCollected = computed(
@@ -149,15 +201,17 @@ export class HatcheryService {
 
   /** Load (or retry) the data, and make up for what a tab that died did not write any more. */
   async load(): Promise<void> {
+    const run = this.course.stored();
+    if (run) this.mend(run);
     if (!(await this.assets.load())) return;
     this.keepStored();
     await this.course.settleStored();
   }
 
-  /** Read the saves again (another tab, coming back to the tab). */
+  /** Read the saves again (another tab, a new day, coming back to the tab). */
   refresh(): void {
     this.course.refresh();
-    if (!this.isUnsaved()) return;
+    if (!this.isUnsaved() && !this.payout()?.unsaved) return;
     // The browser may have room again.
     this.keepStored();
     void this.course.settleStored();
@@ -168,16 +222,38 @@ export class HatcheryService {
    * that run has moved on since, or when it or a finished one cannot be recorded now.
    */
   async start(): Promise<StartResult> {
-    const asked = this.run();
-    if (!(await this.assets.load())) return 'offline';
-    if (!(await this.isRecorded())) return 'blocked';
-    if (this.movedOn(asked)) {
-      this.refresh();
-      return 'blocked';
-    }
+    const refused = await this.prepare();
+    if (refused) return refused;
     const seed = freeSeed();
     const build = () => startHatchery(seed, { weeks: 12 }, this.data()!);
     return this.course.startFree(startSession('hatchery', seed, build));
+  }
+
+  /**
+   * Today's one scored run, or the same run again when it is there already. It knows no gifts, so it
+   * is the same for everybody. Ask first, as for {@link start}.
+   */
+  async startDaily(): Promise<StartResult> {
+    const refused = await this.prepare(dailyKey());
+    if (refused) return refused;
+    const result = await this.course.startDaily((today) => {
+      const seed = dailySeed(today);
+      const build = () => startHatchery(seed, { weeks: DAILY_WEEKS }, this.data()!);
+      return Promise.resolve(startSession('hatchery', seed, build, { day: today }));
+    });
+    this.readDaily();
+    return result;
+  }
+
+  /** Why no new run can start now, or null. A stored run of `day` is no obstacle. */
+  private async prepare(day?: string): Promise<Exclude<StartResult, 'started'> | null> {
+    // The course compares from its own start on, but the player was asked before the loading.
+    const asked = this.run();
+    if (!(await this.assets.load())) return 'offline';
+    if (!(await this.isRecorded())) return 'blocked';
+    if (!this.movedOn(asked) || (day && this.course.stored()?.day === day)) return null;
+    this.refresh();
+    return 'blocked';
   }
 
   async resume(): Promise<boolean> {
@@ -292,6 +368,50 @@ export class HatcheryService {
     }
   }
 
+  /** Record a run that is over, once. The daily one is paid first; free runs pay nothing. */
+  private settle(run: Run): Payout | null {
+    this.mend(run);
+    const { seed, day, state } = run;
+    if (this.readMeta().settled === seed) return null;
+    const payout = day
+      ? this.store.payDaily('hatchery', day, state.points, dailyCoins(state))
+      : null;
+    this.readDaily();
+    // What the browser refused to save is tried again, so the run must not count as recorded.
+    if (payout?.unsaved) return payout;
+    if (state.closed && state.delivered.length) {
+      recordProgress({ kind: 'activity', what: 'hatchery' });
+    }
+    this.record(run);
+    return payout;
+  }
+
+  /**
+   * Without the record of its day a run would earn nothing, and the day could be started twice. So
+   * a day whose record is gone is booked again, and closed if its run is recorded (and paid) already.
+   */
+  private mend({ seed, day, state }: Run): void {
+    if (!day) return;
+    this.store.rebookDaily('hatchery', day);
+    const { key, finished } = this.store.daily('hatchery');
+    if (key === day && !finished && this.readMeta().settled === seed) {
+      this.store.finishDaily('hatchery', state.points, day);
+    }
+    this.readDaily();
+  }
+
+  /**
+   * Record an open run that is replaced. A daily one keeps its points as the result of the day, but
+   * earns nothing. False = the browser refused, so the run must stay in its slot.
+   */
+  private seal(run: Run): boolean {
+    this.mend(run);
+    const { day, state } = run;
+    const isSealed = this.store.sealDaily('hatchery', day, state.points, () => this.record(run));
+    this.readDaily();
+    return isSealed;
+  }
+
   /**
    * What a run leaves behind, and the mark that ends all further tries. False when the browser
    * refused to save it: then the run must stay in its slot.
@@ -311,6 +431,10 @@ export class HatcheryService {
 
   private change(change: (meta: HatcheryMeta) => HatcheryMeta): HatcheryMeta {
     return this.store.updateMeta('hatchery', EMPTY_HATCHERY_META, asHatcheryMeta, change);
+  }
+
+  private readDaily(): void {
+    this._daily.set(this.store.daily('hatchery'));
   }
 
   private readMeta(): HatcheryMeta {

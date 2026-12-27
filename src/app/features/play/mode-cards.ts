@@ -15,6 +15,7 @@ import {
   battleDaily,
   daybookDaily,
   daybookResume,
+  hatcheryDaily,
   hatcheryResume,
   odysseyDaily,
   odysseyResume,
@@ -131,6 +132,7 @@ const ENTRIES: readonly ModeEntry[] = [
     text: 'Twelve weeks: find pairs, hatch eggs and make your clients happy.',
     accent: 'var(--type-bug)',
     keys: HATCHERY_KEYS,
+    today: { title: 'Daily Hatchery', read: hatcheryDaily },
     resume: hatcheryResume,
   },
   {

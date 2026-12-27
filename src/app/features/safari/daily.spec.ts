@@ -168,6 +168,17 @@ describe('the daily card of the Safari', () => {
     await answer(false);
   });
 
+  it.each([
+    [149, 'Finish it for its coins.'],
+    [150, 'You have reached the coin limit for today. Finish it on another day to get its coins.'],
+  ])('with %i coins paid today it says of an older one: %s', async (today, words) => {
+    appStore.write(MODES_COINS_KEY, { total: today, day: DAY, today, milestones: {} });
+    saveDaily('2027-01-14', camped(500));
+    const page = await mounted();
+    const line = page.words(page.el.querySelector('.overdue'));
+    expect(line).toBe(`From an earlier day. ${words}`);
+  });
+
   it('says on the card when the region needs the internet', async () => {
     stubs.region.mockRejectedValueOnce(new Error('offline'));
     const { press, words, safari, live, el } = await mounted();

@@ -89,7 +89,7 @@ heißt, steht dort in Abschnitt 9.
 | E4-2b | Ablauf der 12 Wochen, Zettel, Simulation: 200 Seeds nachweislich lösbar | ✅ nach v3.9.0 |
 | E4-3a | Seite: Stall, Nest, Aufträge, Wochenbericht; noch nicht verlinkt | ✅ v3.9.3 |
 | E4-3b | Steckbrief, Ergebnis, Tastatur, Gamepad, Texte, Eintrag auf „Spielen“. **Ab hier öffentlich** | ✅ v3.10.0 |
-| E4-4a | Tageslauf, Münzen, Tagebuch | offen |
+| E4-4a | Tageslauf, Münzen, Tagebuch | ✅ v3.10.1 |
 | E4-4b | Ruf, Erbe, Ahnentafel, Erfolge; danach Release auf `main` | offen |
 
 **Lücken in [plan-v3.2.md](plan-v3.2.md), so entschieden:**

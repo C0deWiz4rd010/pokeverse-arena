@@ -1,0 +1,87 @@
+@use '../../../styles/responsive' as *;
+
+:host {
+  display: grid;
+  min-width: 0;
+}
+
+section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-left: 5px solid var(--accent-3);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+
+h2,
+p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+h2 {
+  font-size: var(--fs-lg);
+  line-height: 1.25;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+  }
+}
+
+.most {
+  font-weight: 700;
+}
+
+.done,
+.lost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0.4em;
+  font-weight: 700;
+
+  pv-icon {
+    flex: none;
+    margin-top: 0.15em;
+  }
+}
+.done pv-icon {
+  color: var(--success);
+}
+.stars,
+.lost {
+  color: var(--accent-3);
+}
+.lost {
+  flex-wrap: nowrap;
+}
+
+.btn {
+  min-height: 3rem;
+  /* The page scrolls to the focus: not under the header or the navigation. */
+  scroll-margin-block: calc(var(--header-h) + 1rem) calc(var(--nav-h) + 1.5rem);
+}
+
+/* Name and button come first, or the button would lie below the first screen. */
+@include short {
+  h2 {
+    order: -2;
+  }
+  .btn {
+    order: -1;
+    min-height: var(--tap);
+  }
+}

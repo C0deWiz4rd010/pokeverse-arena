@@ -240,6 +240,7 @@ export const DE_DATA_POKER: Readonly<Record<string, string>> = {
   'Up to {0} coin today': 'Heute noch bis zu {0} Münze',
   'Up to {0} coins today': 'Heute noch bis zu {0} Münzen',
   'All modes together pay {0} coins a day.': 'Alle Modi zusammen bringen höchstens {0} Münzen am Tag.',
+  'Your Daily Dex Poker from an earlier day. You have reached the coin limit for today. Finish it on another day to get its coins.': 'Dein Tages-Poker von einem früheren Tag. Das Tageslimit für Münzen ist heute erreicht. Spiel ihn an einem anderen Tag zu Ende, dann bekommst du die Münzen.',
   'Your Daily Dex Poker from an earlier day. Finish it for its coins.': 'Dein Tages-Poker von einem früheren Tag. Spiel ihn zu Ende, dann bekommst du die Münzen.',
   'No coins this time: you need 5 rounds for them.': 'Diesmal keine Münzen: Dafür brauchst du 5 Runden.',
   'A run you give up brings no coins.': 'Ein Lauf, den du aufgibst, bringt keine Münzen.',

@@ -33,6 +33,12 @@
   }
 }
 
+.trips {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
 .play,
 .how {
   display: grid;
@@ -91,6 +97,11 @@ h2 {
   min-height: var(--tap);
 }
 
+.overdue {
+  color: var(--accent-3);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
 .record {
   color: var(--text-dim);
   font-size: var(--fs-sm);
@@ -98,6 +109,27 @@ h2 {
   pv-icon {
     color: var(--accent-3);
     vertical-align: -0.12em;
+  }
+}
+
+/* Held sideways both runs start on the first screen, beside each other, and the rules lie below. */
+@include short {
+  .trips {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .how {
+    grid-column: 1 / -1;
+  }
+  .art {
+    display: none;
+  }
+  .play h2 {
+    order: -2;
+  }
+  .play .buttons {
+    order: -1;
   }
 }
 

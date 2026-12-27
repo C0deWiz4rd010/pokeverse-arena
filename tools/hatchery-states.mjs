@@ -1,8 +1,9 @@
 /**
  * Plays the Hatchery through its buttons: choosing the animals, the sheets of nest, training and
  * stable, a pair that does not fit, the question about an empty nest, a reload in the report of a week,
- * and then a whole free run of twelve weeks by the tip alone, which has to deliver the big order. At
- * last a second run that is given up.
+ * and then a whole free run of twelve weeks by the tip alone, which has to deliver the big order. Then
+ * a second run that is given up, and at last the daily run: its first week by the buttons, and its
+ * closing day, which is put into the save, with the coins and the finished card.
  * e2e-flows runs it as a test, and e2e-axe and i18n-scan look at every kind of screen on the way,
  * because opening the route shows only the first one.
  * Needs a browser context without a Hatchery save. The luck of a run is new every time, so the walk
@@ -13,12 +14,15 @@
 import { pathToFileURL } from 'node:url';
 import { openBrowser } from './lib/browser.mjs';
 import {
+  COINS_KEY,
+  DAILY_KEY,
   META_KEY,
   RUN_KEY,
   SLOW,
   WEEKS,
   expect,
   followTips,
+  nearlyDone,
   savedState,
   settle,
   shortenRests,
@@ -215,6 +219,55 @@ async function comeBack(page, check) {
   return laid.length;
 }
 
+/** Three stars and the big order. */
+const MOST_COINS = 80;
+
+/** The scored run of today: from its card to its payout, and what the card says then. */
+async function walkDaily(page, check) {
+  const card = page.locator('pv-hatchery-daily');
+  await press(page, '[data-daily]');
+  await page.locator('.run').waitFor(SLOW);
+  const start = await savedState(page);
+  expect(start.weeks === 6 && start.stable.length === 6, 'the daily run is no run of six weeks');
+  expect(start.orders.length === 3, 'the daily run does not open with two clients');
+  await check('first week of the daily run');
+  await press(page, '#tab-orders');
+  await check('orders of the daily run');
+  await followTips(page, () => press(page, '[data-tip]'));
+  await endWeek(page, (label) => check(`${label}, daily run`));
+
+  await page.evaluate(
+    ([key, state]) => {
+      const save = JSON.parse(localStorage.getItem(key));
+      save.data.state = state;
+      localStorage.setItem(key, JSON.stringify(save));
+    },
+    [RUN_KEY, nearlyDone(await savedState(page))],
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await card.locator('[data-daily]').waitFor(SLOW);
+  expect(!(await page.locator('[data-resume]').count()), 'the daily run has two cards');
+  await check('start with an open daily run');
+  await press(page, '[data-daily]');
+  await page.locator('.run.closing').waitFor(SLOW);
+  await check('closing day of the daily run');
+  await press(page, '[data-deliver]');
+  await press(page, '[data-week]');
+  await page.locator('pv-hatchery-end pv-payout-line .coins').waitFor(SLOW);
+  await check('result of the daily run');
+
+  const [run, meta] = [await stored(page, RUN_KEY), await stored(page, META_KEY)];
+  const [record, coins] = [await stored(page, DAILY_KEY), await stored(page, COINS_KEY)];
+  expect(record?.finished && record.key === run.day, 'the day is not finished');
+  expect(record.result === run.state.points, `the day has ${record.result} points`);
+  expect(coins?.total === MOST_COINS, `the daily run paid ${coins?.total} coins`);
+  expect(meta.settled === run.seed, 'the daily run was not recorded');
+  await press(page, 'pv-hatchery-end [data-pad-back]');
+  await card.locator('.done').waitFor(SLOW);
+  await check('start with a finished daily run');
+  return coins.total;
+}
+
 /**
  * `look(label)` is awaited on every kind of screen, once. Throws when the run does not go as it
  * should.
@@ -288,7 +341,9 @@ export async function walkHatchery(page, base, look = async () => {}) {
   await check('result of a run given up');
   const after = await stored(page, META_KEY);
   expect(after.points === points, 'the points of a run given up were counted');
-  return { points, delivered: delivered.length, missed, longest, eggs };
+  await press(page, 'pv-hatchery-end [data-pad-back]');
+  const coins = await walkDaily(page, check);
+  return { points, delivered: delivered.length, missed, longest, eggs, coins };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -304,7 +359,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     expect(!faults.length, faults.join('\n'));
     console.log(
       `hatchery ok: ${screens} screens, ${seen.delivered} orders delivered, ${seen.missed} missed, ` +
-        `${seen.points} points; ${seen.eggs} eggs in the report with the reload; longest week change with short rests ${seen.longest} ms`,
+        `${seen.points} points; ${seen.coins} coins for the daily run; ${seen.eggs} eggs in the report with the reload; longest week change with short rests ${seen.longest} ms`,
     );
   } finally {
     await browser.close();

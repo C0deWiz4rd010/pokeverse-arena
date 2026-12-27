@@ -118,6 +118,15 @@ describe('ModesStore', () => {
       expect(store.coins()).toBe(60);
     });
 
+    it('pays a milestone later', () => {
+      const store = create();
+      const back = refuse('modes:coins');
+      const unsaved = { day: DAY, due: 100, granted: 0, unsaved: true };
+      expect(store.payMilestone('rift:first-win', 100)).toEqual(unsaved);
+      back();
+      expect(store.payMilestone('rift:first-win', 100)).toMatchObject({ granted: 100 });
+    });
+
     it('knows the limit, which needs no save, from a refusal', async () => {
       const store = create();
       store.award('safari', 150);
@@ -155,8 +164,22 @@ describe('ModesStore', () => {
     expect(store.milestone('daybook:perfect', 40)).toBe(40);
     expect(store.award('safari', 100)).toBe(10);
     expect(store.milestone('daybook:perfect', 40)).toBe(0);
+    expect(store.payMilestone('daybook:perfect', 40)).toBeNull();
     expect(store.coins()).toBe(150);
     expect(readWallet(appStore)).toMatchObject({ modes: 150, total: 150 });
+  });
+
+  it('says what a milestone still owes, until all of it is paid', () => {
+    const store = create();
+    store.award('safari', 120);
+    const day = '2026-12-23';
+    expect(store.payMilestone('rift:first-win', 100)).toEqual({ day, due: 100, granted: 30 });
+    expect(store.payMilestone('rift:first-win', 100)).toEqual({ day, due: 70, granted: 0 });
+    vi.setSystemTime(new Date('2026-12-24T12:00:00Z'));
+    const next = { day: '2026-12-24', due: 70, granted: 70 };
+    expect(store.payMilestone('rift:first-win', 100)).toEqual(next);
+    expect(store.payMilestone('rift:first-win', 100)).toBeNull();
+    expect(store.coins()).toBe(220);
   });
 
   it('adopts what another tab wrote', () => {

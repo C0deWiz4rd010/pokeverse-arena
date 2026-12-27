@@ -11,6 +11,8 @@ export const LEVEL_POINTS = [1500, 4000, 8000, 14_000, 22_000] as const;
 const COINS = 40;
 const COINS_PER_STAR = 10;
 const COINS_BIG = 10;
+/** The most that a daily run can bring. */
+export const MOST_COINS = COINS + DAILY_STAR_POINTS.length * COINS_PER_STAR + COINS_BIG;
 /** The kind of the big order. Not imported: the Play page reads this file, which must stay small. */
 const BIG = 3;
 

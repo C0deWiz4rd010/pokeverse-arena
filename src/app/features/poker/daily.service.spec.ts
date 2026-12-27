@@ -231,6 +231,32 @@ describe('the Daily Dex Poker of the page', () => {
     expect(poker.run()!.seed).toBe(seed);
   });
 
+  it('leaves no second try when a free run replaces it, wherever the tab dies', async () => {
+    saveDaily(DAY, inShop({}, { deckId: DECK, round: 6 }));
+    const poker = await open();
+    const steps: Record<string, string>[] = [];
+    const real = localStorage.setItem.bind(localStorage);
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key, value) => {
+      real(key, value);
+      steps.push({ ...localStorage });
+    });
+    expect(await poker.start('tide')).toBe('started');
+    spy.mockRestore();
+    // The day, the new run, the progress.
+    expect(steps.length).toBeGreaterThanOrEqual(3);
+    for (const step of steps) {
+      localStorage.clear();
+      for (const [key, value] of Object.entries(step)) localStorage.setItem(key, value);
+      const later = await open();
+      expect(later.daily()).toMatchObject({ state: 'done', rounds: 6 });
+      await later.startDaily();
+      // Whatever the slot has, it is not the run of the day from its beginning.
+      expect([later.run()!.day, later.state()!.round]).not.toEqual([DAY, 1]);
+      expect(booked()).toMatchObject({ key: DAY, finished: true, days: 1 });
+      expect(coins()).toBe(0);
+    }
+  });
+
   it('gives an open free run up only once the daily one is saved', async () => {
     save(dealt({ round: 5 }));
     const poker = await open();

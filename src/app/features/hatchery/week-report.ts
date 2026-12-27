@@ -4,13 +4,14 @@ import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
 import { IconComponent } from '../../core/ui/icon/icon';
 import { spriteUrl } from '../../core/utils/dex';
-import { CLIENTS } from '../../game/modes/hatchery/draw';
-import { animalOf, clientsOf } from '../../game/modes/hatchery/stable';
+import { animalOf } from '../../game/modes/hatchery/stable';
 import type { Animal, HatcheryState, WeekReport } from '../../game/modes/hatchery/types';
 import { PokerDialogComponent } from '../poker/dialog';
 import { HatcheryEggComponent } from './egg';
 import { HatcheryWords } from './hatchery-words';
 import { readyFor } from './needs';
+import { HatcheryService } from './hatchery.service';
+import { hasRoom, slowStart } from './outlook';
 
 /**
  * Inputs: `state` after the week, `before` = the state in which it was ended, because the report has
@@ -69,6 +70,7 @@ import { readyFor } from './needs';
 export class HatcheryWeekReportComponent {
   private readonly i18n = inject(I18nService);
   private readonly words = inject(HatcheryWords);
+  private readonly hatchery = inject(HatcheryService);
 
   readonly state = input.required<HatcheryState>();
   readonly before = input.required<HatcheryState>();
@@ -119,6 +121,8 @@ export class HatcheryWeekReportComponent {
     const pupil = learnt && animalOf(state, learnt[0]);
     const lost = this.before().orders.filter(({ no }) => gone.includes(no));
     const orders = state.orders.filter(({ no }) => came.includes(no));
+    const data = this.hatchery.data();
+    const start = data && slowStart(state, data);
     return [
       ...(pupil
         ? [
@@ -161,12 +165,36 @@ export class HatcheryWeekReportComponent {
         text: this.i18n.t('New order: {0}.', [this.words.order(order)]),
       })),
       // Only when there is room for one: with two clients nobody was expected.
-      ...(!orders.length && state.phase === 'week' && clientsOf(state).length < CLIENTS
+      ...(!orders.length && hasRoom(state)
         ? [
             {
               t: 'nobody',
               icon: 'clipboard-list' as const,
-              text: this.i18n.t('No new client this week.'),
+              text: `${this.i18n.t('No new client this week.')} ${this.i18n.t(
+                'Clients only come while their wish can surely still come true in time.',
+              )}`,
+            },
+          ]
+        : []),
+      ...(start === 'wait'
+        ? [
+            {
+              t: 'patience',
+              icon: 'info' as const,
+              text: this.i18n.t(
+                'The first order is often ready only in week 4. Eggs take their time.',
+              ),
+            },
+          ]
+        : []),
+      ...(start === 'nest'
+        ? [
+            {
+              t: 'nest',
+              icon: 'info' as const,
+              text: this.i18n.t(
+                'Put a pair that fits into the nest now, or ask for a tip. An egg takes at least a week.',
+              ),
             },
           ]
         : []),

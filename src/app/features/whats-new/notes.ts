@@ -6,6 +6,18 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.10.1',
+    date: '2026-12-27',
+    en: [
+      'Daily Hatchery: six weeks with six Pokémon, the same for everyone.',
+      'It pays 40 to 80 coins once at least one client got a Pokémon.',
+    ],
+    de: [
+      'Tages-Brutstätte: sechs Wochen mit sechs Pokémon, für alle gleich.',
+      'Sie bringt 40 bis 80 Münzen, sobald mindestens ein Kunde ein Pokémon bekommen hat.',
+    ],
+  },
+  {
     version: '3.10.0',
     date: '2026-12-27',
     en: [

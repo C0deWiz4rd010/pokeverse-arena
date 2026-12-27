@@ -14,7 +14,7 @@
         [busy]="starting()"
         [offline]="offline()"
         [blocked]="blocked()"
-        (go)="ask()"
+        (go)="ask($event)"
         (resume)="resume()"
         (look)="enter()"
         (reload)="reload()"
@@ -179,7 +179,12 @@
       </div>
     }
     @case ('result') {
-      <pv-hatchery-end [state]="state()!" (again)="ask()" (back)="home()" />
+      <pv-hatchery-end
+        [state]="state()!"
+        [daily]="isDaily()"
+        (again)="ask('free')"
+        (back)="home()"
+      />
     }
     @case ('gone') {
       <div class="glass notice" role="alert">
@@ -212,8 +217,9 @@
       @case ('replace') {
         <pv-hatchery-replace
           [week]="state()?.week ?? 1"
+          [daily]="openDay()"
           (resume)="resume()"
-          (replace)="start()"
+          (replace)="start(open.trip)"
           (closed)="close()"
         />
       }

@@ -207,7 +207,7 @@ Seeds: `hatchery:2027-01-15` (daily), `hatchery:free:<base 36>`. **A reload repe
 | `Tip: let {0} learn {1}.` · `Tip: give {0} the Everstone, so the child gets its nature.` · `You don't have to do anything this week. Try something out!` | `Tipp: Lass {0} die Attacke {1} lernen.` · `Tipp: Gib {0} den Ewigstein, damit das Kind sein Wesen bekommt.` · `Diese Woche musst du nichts tun. Probier etwas aus!` |
 | `No order is certain right now. Try a pair you like!` · `With {0} a new client would come.` · `Knows {0}. {1} could inherit it.` | `Gerade ist kein Auftrag sicher. Probier ein Paar aus, das dir gefällt!` · `Mit {0} käme ein neuer Kunde.` · `Kennt {0}. {1} könnte die Attacke erben.` |
 | `The stable is full. Sell or deliver a Pokémon first.` · `No new client this week.` · `Our rules are simpler than in the games.` | `Der Stall ist voll. Verkaufe erst ein Pokémon oder liefere eins ab.` · `Diese Woche kam niemand Neues.` · `Unsere Regeln sind einfacher als in den Spielen.` |
-| `Give up today's run? Your points count, but you get no coins.` · `Give up this run? Its points won't count for your reputation.` · `Your open run in week {0} ends then.` | `Tageslauf aufgeben? Deine Punkte zählen, aber du bekommst keine Münzen.` · `Diesen Lauf aufgeben? Seine Punkte zählen dann nicht für deinen Ruf.` · `Dein offener Lauf in Woche {0} endet dann.` |
+| `Give up the Daily Hatchery? Your points stay as its result, but you get no coins.` · `Give up this run? Its points won't count for your reputation.` · `Your open run in week {0} ends then.` | `Tages-Brutstätte aufgeben? Deine Punkte bleiben als Ergebnis stehen, aber du bekommst keine Münzen.` · `Diesen Lauf aufgeben? Seine Punkte zählen dann nicht für deinen Ruf.` · `Dein offener Lauf in Woche {0} endet dann.` |
 | `Everstone`, `Power Bracer`, `Incubator`, `Third place`, `Judge`, `Heir`, `Family tree`, `Reputation` | `Ewigstein`, `Machtreif`, `Brutkasten`, `Dritter Platz`, `Richter`, `Erbe`, `Ahnentafel`, `Ruf` |
 ## 8. Data
 `public/data/breeding.json`: `{ v: 1, moves: [[id, slug], …], ids: [dex, …], egg: [[index, …], …], level: [[index, …], …] }`. Prototype: **43.5 kB, 16.5 kB gzip** (plan: about 16), 442 moves, 418 lines, 3,576 egg and 5,096 level entries.
@@ -288,6 +288,18 @@ Only the lead edits routes, page registry, dictionaries, `profile.ts`, changelog
 - **The week report does not come back after a reload;** the new week does, with the same eggs.
 - **Length, five real runs with the tip:** 85 to 89 presses. An estimate, not measured with people: 4 to 6 minutes with the tip, 8 to 14 when playing yourself.
 - **Tools:** `hatchery-states` (pointer), `-keys`, `-pad` and `-fit`; the walks run in `e2e-flows`. They shorten the two rests of the page to a tenth.
+- **Not seen yet:** a real child, phone, gamepad or screen reader.
+
+**Settled in E4-4a:**
+- **One name everywhere:** `Daily Hatchery` → `Tages-Brutstätte`. Six weeks, six fixed Pokémon, no choosing, no heir.
+- **Paying:** `payDaily` closes the day first and then writes the coins. A tab that dies exactly between the two writes loses the coins; it never pays twice.
+- **Giving up and being replaced are the same:** the points stay as the result of the day, with 0 coins, no reputation and no diary entry.
+- **A day is closed before its run is replaced** (`ModesStore.closeDaily`, rule `result` of the shared course, also in Dex Poker and the Safari). Before, a tab that died between the two writes left the day open for a second try. If the browser refuses the new run, the old one and its day come back.
+- **Accepted:** a tab that dies after the day is closed and before the new run is saved keeps the old run in the slot. It can be played on without coins, which can raise the result of the day.
+- **An older run promises coins only when they can come:** not when today's limit is reached (also in Dex Poker and the Safari), and not on a closing day on which nothing was or can be delivered.
+- **The empty first weeks are explained:** in weeks 1 to 3 the page says that the first order often takes until week 4, but only while an egg is under way. Otherwise it says what to do now. An empty client place says why nobody comes. No rule was changed.
+- **Diary:** a free run with a delivery counts too, as in Dex Poker. The week tasks stay the same.
+- **Seen in the browser:** whole daily runs by pointer, keyboard and simulated gamepad at four sizes in both languages, two tabs, midnight during a run, refused saving, a start without internet.
 - **Not seen yet:** a real child, phone, gamepad or screen reader.
 
 ## 10. What the simulation must show

@@ -17,6 +17,12 @@ export const GIVE_UP: ConfirmOptions = {
   danger: true,
 };
 
+/** The scored run of a day, also of an earlier one. */
+export const GIVE_UP_DAILY: ConfirmOptions = {
+  ...GIVE_UP,
+  text: 'Give up the Daily Hatchery? Your points stay as its result, but you get no coins.',
+};
+
 export const EMPTY_NEST: ConfirmOptions = {
   title: 'End the week without a pair?',
   text: 'No pair that fits is in the nest, so nobody lays an egg this week.',

@@ -42,7 +42,7 @@ import { HatcheryMarketComponent } from './market';
 import { SHORT, injectMedia } from './media';
 import { readyFor } from './needs';
 import { HatcheryNestComponent, type Place } from './nest';
-import { HEADINGS, HatcheryNews, type News, type Tab } from './news';
+import { FIRST_WEEK, HEADINGS, HatcheryNews, type News, type Tab } from './news';
 import { HatcheryOrderStripComponent } from './order-strip';
 import { HatcheryOrdersComponent } from './orders';
 import { comingOf, couplesOf } from './outlook';
@@ -50,10 +50,10 @@ import { painted } from './painted';
 import { HatcheryPickComponent } from './pick';
 import { HatcheryPlaceSheetComponent } from './place-sheet';
 import { NEW_PAUSE_MS, PAUSE_MS, PressLock } from './press-lock';
-import { EMPTY_NEST, GIVE_UP, questionFor } from './questions';
+import { EMPTY_NEST, GIVE_UP, GIVE_UP_DAILY, questionFor } from './questions';
 import { HatcheryReplaceComponent } from './replace-dialog';
 import { HatcheryStableComponent } from './stable';
-import { HatcheryStartComponent } from './start';
+import { HatcheryStartComponent, type Trip } from './start';
 import { HatcheryTrainSheetComponent } from './train-sheet';
 import { HatcheryWeekReportComponent } from './week-report';
 
@@ -64,7 +64,7 @@ type Dialog =
   | { readonly t: 'details'; readonly id: number }
   | { readonly t: 'train'; readonly id: number | null }
   | { readonly t: 'report'; readonly before: HatcheryState }
-  | { readonly t: 'replace' };
+  | { readonly t: 'replace'; readonly trip: Trip };
 
 interface Message {
   readonly text: string;
@@ -156,8 +156,8 @@ export class HatcheryComponent {
   protected readonly locked = this.lock.locked;
   /** Something is being worked out, and has been drawn before. */
   protected readonly busy = signal(false);
-  protected readonly starting = signal(false);
-  protected readonly offline = signal(false);
+  protected readonly starting = signal<Trip | null>(null);
+  protected readonly offline = signal<Trip | null>(null);
   protected readonly blocked = signal(false);
   /** What the last press brought, or why it did nothing; any change makes it old. */
   private readonly said = signal<Message | null>(null);
@@ -182,6 +182,13 @@ export class HatcheryComponent {
   });
 
   protected readonly isClosing = computed(() => this.state()?.phase === 'closing');
+  /** Whether the open run is a scored one, and of which day, for the question before it is lost. */
+  protected readonly openDay = computed(() => {
+    const day = this.hatchery.open()?.day;
+    return day && day !== this.hatchery.today() ? 'older' : day !== undefined;
+  });
+  protected readonly isDaily = computed(() => this.hatchery.run()?.day !== undefined);
+
   /** On the closing day nobody breeds any more: only the orders are left. */
   protected readonly shown = computed<Tab>(() => (this.isClosing() ? 'orders' : this.tab()));
   protected readonly tabs = computed(() => {
@@ -251,7 +258,7 @@ export class HatcheryComponent {
     });
 
     connectControls({
-      locked: () => this.locked() || this.starting(),
+      locked: () => this.locked() || this.starting() !== null,
       hasTabs: () => this.screen() === 'run' && !this.isClosing(),
       turnTab: (to) => this.turnTab(TABS.indexOf(this.tab()), to),
       closeDialog: () => (this.dialog()?.t === 'report' ? this.closeReport() : this.close()),
@@ -389,35 +396,36 @@ export class HatcheryComponent {
 
   /* ------------------------------------------------------------- start and end */
 
-  protected ask(): void {
+  protected ask(trip: Trip = 'free'): void {
     if (this.starting()) return;
-    if (this.hatchery.open()) this.unfold({ t: 'replace' });
-    else void this.start();
+    if (this.hatchery.open()) this.unfold({ t: 'replace', trip });
+    else void this.start(trip);
   }
 
-  protected async start(): Promise<void> {
+  protected async start(trip: Trip): Promise<void> {
     if (this.starting()) return;
     this.dialog.set(null);
-    this.offline.set(false);
+    this.offline.set(null);
     this.blocked.set(false);
-    this.starting.set(true);
+    this.starting.set(trip);
     await painted();
-    const result = await this.hatchery.start();
-    this.starting.set(false);
+    const result = await (trip === 'daily' ? this.hatchery.startDaily() : this.hatchery.start());
+    this.starting.set(null);
     if (result === 'started') {
       this.sfx.play('select');
       return this.enter();
     }
     this.inRun.set(false);
-    this.offline.set(result === 'offline');
+    this.offline.set(result === 'offline' ? trip : null);
     this.blocked.set(result === 'blocked');
-    this.wanted.set(result === 'offline' ? '[data-new]' : '.note p');
+    const button = trip === 'daily' ? '[data-daily]' : '[data-new]';
+    this.wanted.set(result === 'offline' ? button : '.note p');
   }
 
   protected async resume(): Promise<void> {
     if (this.starting()) return;
     this.dialog.set(null);
-    this.offline.set(false);
+    this.offline.set(null);
     this.blocked.set(false);
     if (await this.hatchery.resume()) this.enter();
   }
@@ -441,8 +449,10 @@ export class HatcheryComponent {
   private standing(state: HatcheryState): string {
     const points = this.i18n.t('{0} points', [state.points]);
     if (state.phase === 'pick') return this.i18n.t('Who comes along? Choose {0}.', [6]);
-    if (state.phase === 'end') return this.words.ending(state, this.hatchery.isUnsaved());
-    return `${this.words.week(state)}. ${this.i18n.t('{0} Taler', [state.money])}. ${points}.`;
+    if (state.phase === 'end') return this.news.outcome(state);
+    const where = `${this.words.week(state)}. ${this.i18n.t('{0} Taler', [state.money])}. ${points}.`;
+    // The daily run begins right here, without a choice before it.
+    return state.rev ? where : `${where} ${this.i18n.t(FIRST_WEEK)}`;
   }
 
   protected home(): void {
@@ -465,7 +475,7 @@ export class HatcheryComponent {
   protected async giveUp(): Promise<void> {
     if (this.locked()) return;
     const asked = this.hatchery.run();
-    const yes = await this.answerTo(GIVE_UP);
+    const yes = await this.answerTo(this.isDaily() ? GIVE_UP_DAILY : GIVE_UP);
     if (yes && this.hatchery.run() === asked) await this.act({ t: 'end' });
   }
 

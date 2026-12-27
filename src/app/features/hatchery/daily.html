@@ -1,0 +1,84 @@
+<section class="glass" aria-labelledby="hatchery-daily">
+  <h2 id="hatchery-daily">{{ 'Daily Hatchery' | t }}</h2>
+  <p class="facts">
+    <span><pv-icon name="flame" /> {{ 'Streak {0}' | t: [daily().streak] }}</span>
+    <span>
+      <pv-icon name="moon" />
+      @if (left().hours) {
+        {{ 'New in {0} h {1} min' | t: [left().hours, left().minutes] }}
+      } @else {
+        {{ 'New in {0} min' | t: [left().minutes] }}
+      }
+    </span>
+  </p>
+
+  @switch (daily().state) {
+    @case ('done') {
+      <p class="done">
+        <pv-icon name="check" />
+        <span>{{ '{0} points · {1} of 3 stars' | t: [daily().points, stars()] }}</span>
+        <span class="stars" aria-hidden="true">{{ starRow() }}</span>
+      </p>
+      @if (daily().run) {
+        <button
+          class="btn"
+          type="button"
+          data-daily
+          [attr.aria-disabled]="waiting() ? true : null"
+          (click)="resume.emit()"
+        >
+          {{ 'Show the result' | t }}
+        </button>
+      }
+    }
+    @case ('running') {
+      @if (daily().run; as run) {
+        <p>{{ words.week(run.state) }} · {{ '{0} points' | t: [run.state.points] }}</p>
+      }
+      <button
+        class="btn btn-primary"
+        type="button"
+        data-daily
+        [attr.aria-disabled]="waiting() ? true : null"
+        (click)="resume.emit()"
+      >
+        {{ 'Resume' | t }} <pv-icon name="arrow-right" />
+      </button>
+    }
+    @default {
+      <p>{{ 'Six weeks with six Pokémon, the same for everybody.' | t }}</p>
+      <p>
+        {{
+          '40 coins once you deliver something, 10 more for each star and 10 for the big order. You have one try.'
+            | t
+        }}
+      </p>
+      <p class="most">
+        @if (hatchery.coinsLeft(); as most) {
+          {{ most | tn: 'Up to {0} coin today' : 'Up to {0} coins today' }}
+        } @else {
+          {{ 'Daily coin limit reached.' | t }}
+        }
+      </p>
+      @if (isShared()) {
+        <p>{{ 'All modes together pay {0} coins a day.' | t: [cap] }}</p>
+      }
+      @if (offline()) {
+        <p class="lost" role="alert">
+          <pv-icon name="triangle-alert" />
+          <span>{{ 'The Hatchery needs the internet once.' | t }}</span>
+        </p>
+      }
+      <button
+        class="btn btn-primary"
+        type="button"
+        data-daily
+        [attr.aria-disabled]="waiting() ? true : null"
+        [attr.aria-busy]="making() || null"
+        (click)="go.emit()"
+      >
+        {{ (making() ? 'Loading…' : 'Start the Daily Hatchery') | t }}
+      </button>
+    }
+  }
+</section>

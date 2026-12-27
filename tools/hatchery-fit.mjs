@@ -3,7 +3,8 @@
  * of 320 x 640 the orders, the places, the sentence about the pair and the egg to come have to stand
  * above the bar without scrolling, also with three places. Held sideways the page stands still, and
  * places and sentence are in sight. On the closing day something ready can be handed over without
- * scrolling. On every screen, in both languages: no sideways scrolling, no
+ * scrolling. The daily run has its card on the start page, its closing day and its coins. On every
+ * screen, in both languages: no sideways scrolling, no
  * target below 44 px, no words cut off that are not given in full elsewhere, and none torn into two
  * lines. The same screens with text at 200 %: nothing lies outside or under something else, and the
  * bars leave at least half of the screen to what is behind them.
@@ -14,7 +15,7 @@
  */
 import { pathToFileURL } from 'node:url';
 import { openBrowser } from './lib/browser.mjs';
-import { META_KEY, RUN_KEY } from './lib/hatchery.mjs';
+import { COINS_KEY, DAILY_KEY, META_KEY, RUN_KEY } from './lib/hatchery.mjs';
 
 const SLOW = { timeout: 20000 };
 /**
@@ -152,6 +153,27 @@ const CLOSING = {
   ],
   orders: BASE.orders.map((one) => ({ ...one, due: 13 })),
 };
+
+/** The scored run of six weeks. */
+const DAILY = {
+  weeks: 6,
+  points: 0,
+  tips: 0,
+  orders: BASE.orders.map((one) => ({ ...one, due: 7 })),
+};
+/** Nothing can be handed over yet, which the page explains. */
+const DAILY_WEEK = {
+  ...DAILY,
+  week: 2,
+  stable: STABLE.filter(({ gen }) => !gen),
+  eggs: [EGGS[1]],
+  places: [1, 7, null],
+  items: { everstone: null, bracer: null },
+  orders: DAILY.orders.slice(0, 2),
+};
+/** Late in the run nobody new comes any more, and the page says why. */
+const DAILY_ROOM = { ...DAILY, week: 5, orders: DAILY.orders.slice(0, 1) };
+const DAILY_CLOSING = { ...DAILY, ...CLOSING, week: 7, points: 700, orders: DAILY.orders };
 
 /**
  * The whole button has to be in sight with nothing on it, and so has the answer to the last press.
@@ -338,22 +360,36 @@ const close = async (page) => {
   await page.locator('[role="dialog"]').waitFor({ ...SLOW, state: 'detached' });
 };
 
-/** Put a state into the save made from a real one and open it at its week. */
-async function show(page, start, over) {
+/** Put a state into the save made from a real one, as a run of today with `isDaily`. */
+async function put(page, start, over, isDaily = false) {
   const run = JSON.parse(start);
   Object.assign(run.data.state, BASE, over);
+  const day = new Date().toISOString().slice(0, 10);
+  if (isDaily) Object.assign(run.data, { day, seed: `hatchery:${day}` });
+  const booked = { key: day, result: 0, finished: false, best: 0, days: 1, streak: 1 };
   // The page writes nothing on its way out, so the save stays as it is put here.
   await page.evaluate(
-    ([key, save, meta]) => {
-      localStorage.setItem(key, save);
+    ([key, save, record, gone]) => {
       // Once recorded, a run with this seed could not be opened again.
-      localStorage.removeItem(meta);
+      for (const one of gone) localStorage.removeItem(one);
+      localStorage.setItem(key, save);
+      if (record) localStorage.setItem(record[0], record[1]);
     },
-    [RUN_KEY, JSON.stringify(run), META_KEY],
+    [
+      RUN_KEY,
+      JSON.stringify(run),
+      isDaily ? [DAILY_KEY, JSON.stringify({ v: 1, data: booked })] : null,
+      [META_KEY, DAILY_KEY, COINS_KEY],
+    ],
   );
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.addStyleTag({ content: FONT });
-  await press(page, '[data-resume]');
+}
+
+/** The same, and open it at its week. */
+async function show(page, start, over, isDaily = false) {
+  await put(page, start, over, isDaily);
+  await press(page, isDaily ? '[data-daily]' : '[data-resume]');
   await page.locator('.run').waitFor(SLOW);
   await page.evaluate(() => window.scrollTo(0, 0));
   await settle(page);
@@ -478,6 +514,46 @@ export async function fitHatchery(
       await page.locator('.said[data-kind="done"]').waitFor(SLOW);
       add('closing day, a delivery', await page.evaluate(measureDelivery, 2));
       await look('closing day, a delivery');
+
+      await show(page, start, DAILY_WEEK, true);
+      const week = await page.evaluate(measureWeek, { isSideways });
+      add('daily run', week.faults);
+      free.push(`${lang} ${width}x${height} daily run: ${week.free} px free`);
+      await press(page, '#tab-orders');
+      await page.locator('pv-hatchery-orders .rule', { hasText: '4' }).waitFor(SLOW);
+      await look('daily run, orders');
+      await press(page, '[data-week]');
+      if (await page.locator('[role="alertdialog"]').count()) {
+        await press(page, '[role="alertdialog"] .confirm');
+      }
+      await page.locator('pv-hatchery-week-report .btn-primary').waitFor(SLOW);
+      await page.locator('[data-line="patience"]').waitFor(SLOW);
+      await look('daily run, week report');
+      await show(page, start, DAILY_ROOM, true);
+      await press(page, '#tab-orders');
+      await page.locator('.room').scrollIntoViewIfNeeded(SLOW);
+      await look('daily run, room for a client');
+      await press(page, '.give-up');
+      await page.locator('[role="alertdialog"]').waitFor(SLOW);
+      await look('daily run, giving up');
+
+      await put(page, start, DAILY_CLOSING, true);
+      await page.locator('[data-daily]').waitFor(SLOW);
+      await look('start with an open daily run');
+      await press(page, '[data-new]');
+      await look('question before the daily run is lost');
+      await close(page);
+      await press(page, '[data-daily]');
+      await page.locator('.run.closing').waitFor(SLOW);
+      add('closing day of the daily run', await page.evaluate(measureDelivery, 3));
+      await look('closing day of the daily run');
+      for (let left = 3; left > 0; left--) await press(page, '[data-deliver]');
+      await press(page, '[data-week]');
+      await page.locator('pv-hatchery-end pv-payout-line .coins').waitFor(SLOW);
+      await look('result of the daily run');
+      await press(page, 'pv-hatchery-end [data-pad-back]');
+      await page.locator('pv-hatchery-daily .done').waitFor(SLOW);
+      await look('start with a finished daily run');
       await context.close();
     }
   }

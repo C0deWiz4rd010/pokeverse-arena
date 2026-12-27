@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { DATA, FAMILY, animal, moveId, order } from '../../game/modes/hatchery/hatchery.testing';
 import type { Animal, Egg } from '../../game/modes/hatchery/types';
 import { endWeek } from '../../game/modes/hatchery/reduce';
-import { comingOf, couplesOf, forgottenFor, isLate, isParent } from './outlook';
+import {
+  comingOf,
+  couplesOf,
+  forgottenFor,
+  isLate,
+  isParent,
+  isWorthless,
+  slowStart,
+} from './outlook';
 import { SEED, inRun } from './page.testing';
 
 const PIKACHU = FAMILY[0].dex;
@@ -65,6 +73,27 @@ describe('what the end of the week brings', () => {
     const state = inRun([...FAMILY], [], { places: [1, 2, null] });
     expect([1, 2, 3].map((id) => isParent(state, id, DATA))).toEqual([true, true, false]);
     expect(isParent({ ...state, places: [1, 3, null] }, 1, DATA)).toBe(false);
+  });
+
+  it('asks for patience only while an egg is under way', () => {
+    const early = inRun([...FAMILY], [order('eevee', ['wish'])], { weeks: 6, week: 2 });
+    expect(slowStart(early, DATA)).toBe('nest');
+    expect(slowStart({ ...early, places: [1, 3, null] }, DATA)).toBe('nest');
+    expect(slowStart({ ...early, places: [1, 2, null] }, DATA)).toBe('wait');
+    expect(slowStart({ ...early, eggs: [egg(8, 2)] }, DATA)).toBe('wait');
+    // The report says that the stable is full, so another pair is no help.
+    const full = { ...early, stable: [...FAMILY, ...crowd(17)], places: [1, 2, null] as const };
+    expect(slowStart(full, DATA)).toBeNull();
+    expect(slowStart({ ...early, week: 4 }, DATA)).toBeNull();
+    expect(slowStart({ ...early, weeks: 12 }, DATA)).toBeNull();
+  });
+
+  it('knows a run that can bring no coins any more', () => {
+    const over = { weeks: 6, week: 7, phase: 'closing' } as const;
+    const child = animal('pikachu', 'm', [], { id: 9, gen: 1 });
+    expect(isWorthless(inRun([...FAMILY], [order('pikachu')], over))).toBe(true);
+    expect(isWorthless(inRun([...FAMILY, child], [order('pikachu')], over))).toBe(false);
+    expect(isWorthless(inRun([...FAMILY], [], { weeks: 6, week: 6 }))).toBe(false);
   });
 
   it('names the move that training drives out, and spares the ordered ones', () => {

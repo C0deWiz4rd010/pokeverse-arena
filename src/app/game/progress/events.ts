@@ -14,7 +14,14 @@ export const BATTLE_MODES = [
 export type BattleMode = (typeof BATTLE_MODES)[number];
 
 /** What else can be finished on a day, besides battles and catches. */
-export const ACTIVITIES = ['daybook', 'contest', 'type-train', 'safari', 'poker'] as const;
+export const ACTIVITIES = [
+  'daybook',
+  'contest',
+  'type-train',
+  'safari',
+  'poker',
+  'hatchery',
+] as const;
 export type Activity = (typeof ACTIVITIES)[number];
 
 /** A decided battle. A battle that was left or escaped from is never reported. */
@@ -55,8 +62,9 @@ export interface CatchReport {
 }
 
 /**
- * A Daybook page, a contest, a round of type training, a Safari Expedition or a run of Dex Poker was
- * finished, with any result. A run of Dex Poker that was given up is none.
+ * A Daybook page, a contest, a round of type training, a Safari Expedition, a run of Dex Poker or of the
+ * Hatchery was finished, with any result. In the last two a run that was given up is none, and neither
+ * is one of the Hatchery in which no client got anything.
  */
 export interface ActivityReport {
   readonly kind: 'activity';

@@ -22,7 +22,14 @@ import {
   currentStreak as daybookStreak,
   peekDaybook,
 } from '../../game/modes/daybook/meta';
-import { HATCHERY_META_KEY, HATCHERY_RUN_KEY, peekHatchery } from '../../game/modes/hatchery/meta';
+import { DAILY_WEEKS, HATCHERY_DAILY_KEY } from '../../game/modes/hatchery/daily';
+import {
+  HATCHERY_META_KEY,
+  HATCHERY_RUN_KEY,
+  peekHatchery,
+  type HatcheryPeek,
+} from '../../game/modes/hatchery/meta';
+import { stars as hatcheryStars } from '../../game/modes/hatchery/score';
 import { POKER_DAILY_KEY } from '../../game/modes/poker/daily';
 import {
   POKER_META_KEY,
@@ -337,18 +344,44 @@ export function pokerResume(ctx: ReadContext): Resume[] {
   return [{ id: POKER_RUN_KEY, ...(title && { title }), detail }];
 }
 
-export const HATCHERY_KEYS = [HATCHERY_META_KEY, HATCHERY_RUN_KEY] as const;
+export const HATCHERY_KEYS = [HATCHERY_META_KEY, HATCHERY_RUN_KEY, HATCHERY_DAILY_KEY] as const;
 
-export function hatcheryResume({ peek }: ReadContext): Resume[] {
-  const run = peekHatchery(peek(HATCHERY_META_KEY), peek(HATCHERY_RUN_KEY));
+const openHatchery = ({ peek }: ReadContext): HatcheryPeek | null =>
+  peekHatchery(peek(HATCHERY_META_KEY), peek(HATCHERY_RUN_KEY));
+
+function hatcheryLine({ week, weeks, points }: HatcheryPeek): Line {
+  if (!week) return { text: 'You are choosing your Pokémon' };
+  return week > weeks
+    ? { text: 'Closing day · {0} points', params: [points] }
+    : { text: 'Week {0} of {1} · {2} points', params: [week, weeks, points] };
+}
+
+export function hatcheryDaily(ctx: ReadContext): TodayStatus {
+  const record = parseDailyRun(ctx.peek(HATCHERY_DAILY_KEY));
+  const run = openHatchery(ctx);
+  const state = dailyStateOf(record, run?.day, ctx.day);
+  const { result, best } = record;
+  return {
+    state,
+    result:
+      state === 'done'
+        ? {
+            text: '{0} points · {1} of 3 stars',
+            params: [result, hatcheryStars(result, DAILY_WEEKS)],
+          }
+        : state === 'running' && run
+          ? hatcheryLine(run)
+          : null,
+    streak: dailyRunStreak(record, ctx.day),
+    best: best > 0 ? { text: 'Most points {0}', params: [best] } : null,
+  };
+}
+
+export function hatcheryResume(ctx: ReadContext): Resume[] {
+  const run = openHatchery(ctx);
   if (!run) return [];
-  const { week, weeks, points } = run;
-  const detail: Line = !week
-    ? { text: 'You are choosing your Pokémon' }
-    : week > weeks
-      ? { text: 'Closing day · {0} points', params: [points] }
-      : { text: 'Week {0} of {1} · {2} points', params: [week, weeks, points] };
-  return [{ id: HATCHERY_RUN_KEY, detail }];
+  const title: Line | undefined = run.day ? { text: 'Daily Hatchery' } : undefined;
+  return [{ id: HATCHERY_RUN_KEY, ...(title && { title }), detail: hatcheryLine(run) }];
 }
 
 export const RPG_SAVE_KEYS = ['rpg:save', 'rpg:save:2', 'rpg:save:3'] as const;

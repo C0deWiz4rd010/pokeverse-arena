@@ -118,6 +118,7 @@ for (const [route, heading] of [
   ['#/duel', 'Duel'],
   ['#/safari', 'Safari Expedition'],
   ['#/poker', 'Dex Poker'],
+  // Last, because the next step goes on from here.
   ['#/hatchery', 'Hatchery'],
 ]) {
   await page.goto(`${BASE}/${route}`, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
@@ -129,6 +130,19 @@ await page
   .click({ timeout: 10000 })
   .then(() => page.locator('pv-hatchery-pick [data-offer]').first().waitFor({ timeout: 10000 }))
   .catch((e) => problems.push(`offline Hatchery: no run began (${e.message.split('\n')[0]})`));
+// The run of the day needs nothing else, and takes the place of the open one after a question.
+await page.goto('about:blank');
+await page.goto(`${BASE}/#/hatchery`, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
+await page
+  .locator('pv-hatchery:not([data-locked]) [data-daily]')
+  .click({ timeout: 10000 })
+  .then(() =>
+    page.locator('pv-hatchery:not([data-locked]) [data-replace]').click({ timeout: 10000 }),
+  )
+  .then(() => page.locator('pv-hatchery .run').waitFor({ timeout: 10000 }))
+  .catch((e) =>
+    problems.push(`offline Daily Hatchery: no run began (${e.message.split('\n')[0]})`),
+  );
 
 // The German dictionary is a lazy chunk too.
 await page

@@ -5,7 +5,7 @@
       <button class="btn" type="button" (click)="reload.emit()">{{ 'Reload' | t }}</button>
     </div>
   }
-  @if (offline()) {
+  @if (offline() === 'free') {
     <p class="glass note" role="alert">
       <span
         ><pv-icon name="triangle-alert" /> {{ 'The Hatchery needs the internet once.' | t }}</span
@@ -13,61 +13,90 @@
     </p>
   }
 
-  <section class="glass play" aria-labelledby="hatchery-start">
-    <div class="art" aria-hidden="true">
-      <img [src]="art[0]" alt="" width="96" height="96" />
-      <pv-hatchery-egg [dex]="MOTHER" />
-      <img class="flip" [src]="art[1]" alt="" width="96" height="96" />
-    </div>
-    <h2 id="hatchery-start" tabindex="-1">
-      {{ (open() ? 'Your open run' : 'Twelve weeks in the Hatchery') | t }}
-    </h2>
-    @if (open(); as where) {
-      <p>{{ where }}</p>
-      <div class="buttons">
-        <button type="button" class="btn btn-primary" data-resume (click)="resume.emit()">
-          {{ 'Resume' | t }}
-        </button>
-        <button
-          type="button"
-          class="btn"
-          data-new
-          [attr.aria-disabled]="busy() ? true : null"
-          (click)="go.emit()"
-        >
-          {{ (busy() ? 'Loading…' : 'New run') | t }}
-        </button>
+  <div class="trips">
+    <section class="glass play" aria-labelledby="hatchery-start">
+      <div class="art" aria-hidden="true">
+        <img [src]="art[0]" alt="" width="96" height="96" />
+        <pv-hatchery-egg [dex]="MOTHER" />
+        <img class="flip" [src]="art[1]" alt="" width="96" height="96" />
       </div>
-    } @else {
-      <p>
-        {{
-          'Choose six Pokémon, find pairs that fit, and hatch exactly the Pokémon your clients dream of.'
-            | t
-        }}
-      </p>
-      <div class="buttons">
-        <button
-          type="button"
-          class="btn btn-primary"
-          data-new
-          [attr.aria-disabled]="busy() ? true : null"
-          (click)="go.emit()"
-        >
-          {{ (busy() ? 'Loading…' : 'New run') | t }}
+      <h2 id="hatchery-start" tabindex="-1">
+        {{ (open() ? 'Your open run' : 'Twelve weeks in the Hatchery') | t }}
+      </h2>
+      @if (open(); as where) {
+        <p>{{ where }}</p>
+        @if (hatchery.overdue()) {
+          <p class="overdue">
+            @switch (prize()) {
+              @case ('none') {
+                {{ 'Your Daily Hatchery from an earlier day.' | t }}
+                {{ 'No coins this time: you need at least one delivery for them.' | t }}
+              }
+              @case ('limit') {
+                {{
+                  'Your Daily Hatchery from an earlier day. You have reached the coin limit for today. Finish it on another day to get its coins.'
+                    | t
+                }}
+              }
+              @default {
+                {{ 'Your Daily Hatchery from an earlier day. Finish it for its coins.' | t }}
+              }
+            }
+          </p>
+        }
+        <div class="buttons">
+          <button type="button" class="btn btn-primary" data-resume (click)="resume.emit()">
+            {{ 'Resume' | t }}
+          </button>
+          <button
+            type="button"
+            class="btn"
+            data-new
+            [attr.aria-disabled]="busy() ? true : null"
+            (click)="go.emit('free')"
+          >
+            {{ (busy() === 'free' ? 'Loading…' : 'New run') | t }}
+          </button>
+        </div>
+      } @else {
+        <p>
+          {{
+            'Choose six Pokémon, find pairs that fit, and hatch exactly the Pokémon your clients dream of.'
+              | t
+          }}
+        </p>
+        <div class="buttons">
+          <button
+            type="button"
+            class="btn btn-primary"
+            data-new
+            [attr.aria-disabled]="busy() ? true : null"
+            (click)="go.emit('free')"
+          >
+            {{ (busy() === 'free' ? 'Loading…' : 'New run') | t }}
+          </button>
+        </div>
+      }
+      @if (last(); as run) {
+        <button type="button" class="btn last" (click)="look.emit()">
+          {{ 'Your last run' | t }}: {{ '{0} points' | t: [run.points] }}
         </button>
-      </div>
-    }
-    @if (last(); as run) {
-      <button type="button" class="btn last" (click)="look.emit()">
-        {{ 'Your last run' | t }}: {{ '{0} points' | t: [run.points] }}
-      </button>
-    }
-    @if (meta().runs) {
-      <p class="record">
-        <pv-icon name="trophy" /> {{ 'Your best run: {0} points' | t: [meta().best] }}
-      </p>
-    }
-  </section>
+      }
+      @if (meta().runs) {
+        <p class="record">
+          <pv-icon name="trophy" /> {{ 'Your best run: {0} points' | t: [meta().best] }}
+        </p>
+      }
+    </section>
+
+    <pv-hatchery-daily
+      [making]="busy() === 'daily'"
+      [waiting]="busy() !== null"
+      [offline]="offline() === 'daily'"
+      (go)="go.emit('daily')"
+      (resume)="resume.emit()"
+    />
+  </div>
 
   <section class="glass how" aria-labelledby="hatchery-how">
     <h2 id="hatchery-how">{{ 'How it works' | t }}</h2>

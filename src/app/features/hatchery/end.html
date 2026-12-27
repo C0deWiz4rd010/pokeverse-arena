@@ -1,5 +1,8 @@
 <section class="glass" aria-labelledby="hatchery-end">
   <div class="sum">
+    @if (daily()) {
+      <p class="which">{{ 'Daily Hatchery' | t }}</p>
+    }
     <h2 id="hatchery-end" tabindex="-1">
       {{ (state().closed ? 'Your run is finished!' : 'You gave this run up.') | t }}
     </h2>
@@ -10,6 +13,10 @@
       <span class="sr-only">{{ '{0} of 3 stars' | t: [count()] }}</span>
     </p>
     <p class="points">{{ '{0} points' | t: [state().points] }}</p>
+    <pv-payout-line [payout]="hatchery.payout()" />
+    @if (unpaid(); as why) {
+      <p class="unpaid">{{ why }}</p>
+    }
     @if (next(); as points) {
       <p>{{ 'The next star comes at {0} points.' | t: [points] }}</p>
     }

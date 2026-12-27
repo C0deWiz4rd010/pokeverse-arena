@@ -66,7 +66,8 @@ export class CounterTab {
   /** What the page shows of the progress; new only once the course says so. */
   meta: CounterMeta;
 
-  constructor(free = true) {
+  /** `free` = the mode saves free runs; `fit` = it can put a saved count right for a seed. */
+  constructor(free = true, fit?: (state: Counter, seed: string) => Counter | null) {
     this.injector = createEnvironmentInjector([ModesStore], TestBed.inject(EnvironmentInjector));
     this.store = this.injector.get(ModesStore);
     this.meta = this.readMeta();
@@ -77,6 +78,7 @@ export class CounterTab {
         settleLock: LOCK,
         free,
         parse,
+        ...(fit && { fit }),
         ready: () => this.ready,
         reduce: (state, action, rng, seed) =>
           action === 'wait' || state.count >= GOAL
@@ -90,6 +92,7 @@ export class CounterTab {
         isOver: (state) => state.count >= GOAL,
         settle: (run) => this.settle(run),
         seal: (run) => this.seal(run),
+        result: ({ count }) => count,
         moved: (before, after) =>
           this.calls.push(`moved ${before.count}-${after.state.count}, saved ${this.saved()}`),
         reread: () => {

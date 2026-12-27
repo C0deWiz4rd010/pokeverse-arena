@@ -20,6 +20,9 @@ export const HEADINGS = {
   result: '#hatchery-end',
 } as const;
 
+/** Said when a run begins. */
+export const FIRST_WEEK = 'Your first week! Choose two Pokémon for the nest, or ask for a tip.';
+
 export interface News {
   readonly sound: SfxName;
   /** For eyes and ears: it stays in the bar until the next press. */
@@ -49,7 +52,7 @@ export class HatcheryNews {
           sound: 'select',
           tab: 'nest',
           focus: HEADINGS.run,
-          say: this.i18n.t('Your first week! Choose two Pokémon for the nest, or ask for a tip.'),
+          say: this.i18n.t(FIRST_WEEK),
         };
       case 'place':
         return this.placed(action.at, state);
@@ -74,12 +77,19 @@ export class HatcheryNews {
         return {
           sound: action.t === 'finish' ? 'levelup' : 'back',
           focus: HEADINGS.result,
-          say: this.words.ending(state, this.hatchery.isUnsaved()),
+          say: this.outcome(state),
           closes: true,
         };
       default:
         return this.traded(action, before, state);
     }
+  }
+
+  /** How a run ended, with the coins of a daily one: the result page for the ears. */
+  outcome(state: HatcheryState): string {
+    const ending = this.words.ending(state, this.hatchery.isUnsaved());
+    if (this.hatchery.run()?.day === undefined) return ending;
+    return `${ending} ${this.words.coins(state, this.hatchery.payout())}`.trim();
   }
 
   private held(action: Of<'hold'>, state: HatcheryState): string {

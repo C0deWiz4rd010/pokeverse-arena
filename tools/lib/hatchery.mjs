@@ -1,6 +1,8 @@
 /** What the browser checks of the Hatchery share: its saves, waiting for the page, and a whole run. */
 export const RUN_KEY = 'pv:modes:hatchery:run';
 export const META_KEY = 'pv:modes:hatchery:meta';
+export const DAILY_KEY = 'pv:modes:hatchery:daily';
+export const COINS_KEY = 'pv:modes:coins';
 export const WEEKS = 12;
 export const SLOW = { timeout: 20000 };
 /** More presses on the tip than this in one week mean that it goes round in circles. */
@@ -9,6 +11,34 @@ const MOST_TIPS = 12;
 export const stored = (page, key) =>
   page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null')?.data ?? null, key);
 export const savedState = async (page) => (await stored(page, RUN_KEY))?.state;
+
+/**
+ * The closing day of a run, made from any state of it: the big order and a normal one are done, and the
+ * child for the other client has hatched. Playing until there takes minutes, and is luck.
+ */
+export function nearlyDone(state, points = 1000) {
+  const big = state.orders.find(({ kind }) => kind === 3);
+  const [first, ...others] = state.orders.filter(({ kind }) => kind !== 3);
+  const [mother, father] = state.stable;
+  const child = ({ dex, moves, nature }, id) => ({
+    ...mother,
+    ...{ id, dex, nature, gen: 1, from: [mother.dex, father.dex] },
+    moves: moves.map((move) => ({ id: move, links: 2 })),
+  });
+  const id = state.nextId;
+  return {
+    ...state,
+    ...{ week: state.weeks + 1, phase: 'closing', points, note: null, last: null },
+    ...{ eggs: [], visitors: [], pairs: [], places: [null, null, null], train: null },
+    stable: [...state.stable, child(others[0], id + 2)],
+    orders: others.map((order) => ({ ...order, due: state.weeks + 1 })),
+    delivered: [
+      { order: first, animal: child(first, id), points: 150 },
+      { order: big, animal: child(big, id + 1), points: points - 150 },
+    ],
+    nextId: id + 3,
+  };
+}
 
 export function expect(ok, what) {
   if (!ok) throw new Error(`hatchery: ${what}`);

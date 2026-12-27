@@ -104,6 +104,7 @@ export class SafariService {
     isOver: (state) => state.phase === 'end',
     settle: (run) => this.settle(run),
     seal: (run) => this.seal(run),
+    result: ({ banked }) => banked,
     moved: (before, after) => this.moved(before, after),
     reread: () => {
       this._meta.set(this.readMeta());
@@ -171,6 +172,13 @@ export class SafariService {
     const day = this.run()?.day;
     const { key, finished } = this._daily();
     return this.open() !== null && day === key && !finished && day !== this.today();
+  });
+  /** Whether a scored run that ends today can still pay under the limit of all modes. */
+  readonly hasCoinsLeft = computed(() => {
+    // The ledger is not cached: these say when to read it again.
+    this.store.coins();
+    this.today();
+    return this.store.coinsLeft() > 0;
   });
   /** The region of the run on screen, once its file is there. */
   readonly region = computed(() => {

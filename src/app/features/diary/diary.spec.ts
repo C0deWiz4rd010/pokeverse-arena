@@ -85,6 +85,7 @@ describe('DiaryComponent', () => {
         'Type training',
         'Safari Expedition',
         'Dex Poker',
+        'Hatchery',
       ]);
     });
 
