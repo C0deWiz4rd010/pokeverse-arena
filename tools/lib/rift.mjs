@@ -1,5 +1,7 @@
 /** What the browser checks of Rift Hunter share: its saves, waiting for the page, and three ways to play. */
 export const RUN_KEY = 'pv:modes:rift:run';
+export const DAYRUN_KEY = 'pv:modes:rift:dayrun';
+export const DAILY_KEY = 'pv:modes:rift:daily';
 export const META_KEY = 'pv:modes:rift:meta';
 export const COINS_KEY = 'pv:modes:coins';
 /** Without a graphics card a room needs its time, above all next to other browsers. */

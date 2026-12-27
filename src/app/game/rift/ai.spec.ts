@@ -203,6 +203,20 @@ describe('an attack', () => {
     expect(warning()).toBe(ATTACKERS[zone] + 1);
   });
 
+  it('is prepared by one more from the third level of risk on', () => {
+    const most = ([2, 3, 5] as const).map((risk) => {
+      const w = arena({ zone: 1, risk });
+      for (let n = 0; n < 10; n++) foeAt(w, 'thrower', 3 + (n % 2) * 0.7, (n - 5) * 0.6);
+      let count = 0;
+      for (let t = 0; t < 40; t++) {
+        stepWorld(w, 0);
+        count = Math.max(count, [...w.foe.state].filter((s) => s === FOE_STATE.warning).length);
+      }
+      return count;
+    });
+    expect(most).toEqual([ATTACKERS[1], ATTACKERS[1] + 1, ATTACKERS[1] + 1]);
+  });
+
   it('warns longer if you want it to', () => {
     const w = arena({ warnPct: 150 });
     const i = foeAt(w, 'thrower', 3.5);

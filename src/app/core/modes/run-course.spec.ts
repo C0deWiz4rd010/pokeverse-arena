@@ -1027,7 +1027,7 @@ describe('RunCourse', () => {
     await first.course.startFree(freeRun('a'));
     const tab = open(true, fit);
     expect(tab.shown).toBe(`${FREE}a 0`);
-    expect(fit).toHaveBeenLastCalledWith(first.course.state(), `${FREE}a`);
+    expect(fit).toHaveBeenLastCalledWith(first.course.state(), `${FREE}a`, undefined);
     await first.add(2);
     hear();
     expect([tab.shown, tab.course.state()?.rev]).toEqual([`${FREE}a 1`, 2]);

@@ -1,0 +1,120 @@
+/* Page and bar are those of the camp, see `camp-page.scss`. */
+.cards-page {
+  text-align: center;
+}
+
+img {
+  image-rendering: pixelated;
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-4);
+  text-align: left;
+
+  > div {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  strong {
+    font-size: var(--fs-lg);
+  }
+}
+
+pv-rift-hero-face {
+  max-width: 24rem;
+  margin: var(--space-3) auto 0;
+  text-align: left;
+}
+
+h3 {
+  margin-top: var(--space-4);
+}
+
+/* What going on costs: read before the button, and with a sign when it is more than nothing. */
+.cost {
+  max-width: 34rem;
+  box-sizing: border-box;
+  margin: 0 auto var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--text-dim);
+  border-radius: var(--radius-sm);
+  background: var(--surface-solid);
+
+  &.warn {
+    border-color: var(--accent-3);
+  }
+
+  pv-icon {
+    color: var(--accent-3);
+  }
+}
+
+/* Above the buttons across the whole bar. */
+.once {
+  flex-basis: 100%;
+}
+
+/* Side by side where they fit, or with large text a phone on its side shows nothing but the bar. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .bar .btn {
+    flex-basis: auto;
+    padding-inline: var(--space-3);
+  }
+}
+
+.score,
+.coins {
+  margin: var(--space-3) 0 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+
+  pv-icon {
+    color: var(--accent-3);
+  }
+}
+
+.small {
+  max-width: 34rem;
+  margin: var(--space-1) auto 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.facts,
+.rules {
+  margin: var(--space-3) auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1) var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.rules {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 34rem;
+  text-align: left;
+
+  li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+
+  pv-icon {
+    margin-top: 0.2em;
+    color: var(--accent-3);
+  }
+}

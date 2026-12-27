@@ -73,6 +73,11 @@ export interface BossDef {
   readonly walk: readonly [number, number];
   /** What it does over and over, in phase 1 and 2. Always in this order, so that you can learn it. */
   readonly order: readonly [readonly BossStep[], readonly BossStep[]];
+  /**
+   * What it does instead when it begins with phase 2, as from risk level 5 on. Only for a boss whose
+   * phase 2 would be easier than phase 1 for whoever has to survive nothing else.
+   */
+  readonly fromStart?: readonly BossStep[];
 }
 
 const kit = (species: number, slug: string, ...moves: KitDef['moves']): KitDef => ({
@@ -303,6 +308,13 @@ export const BOSSES: readonly BossDef[] = [
     order: [
       [{ first: 'lanes' }, { first: 'cross' }, { first: 'tail' }],
       [{ first: 'lanes', then: 'cross', after: 34 }, { first: 'tail' }],
+    ],
+    // Without a cross on its own beginners lost to it less often than one level below.
+    fromStart: [
+      { first: 'lanes', then: 'cross', after: 34 },
+      { first: 'tail' },
+      { first: 'cross' },
+      { first: 'tail' },
     ],
   },
   // 42 and 48 ticks, not 30: with less the second part catches some who took the shortest way out.

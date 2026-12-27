@@ -4,7 +4,7 @@
  * — today's result, the best daily result ever, the number of days played and the streak of
  * consecutive days — separate from its regular meta-progression. Pure; the services persist.
  */
-import { dailyKey, previousKey } from '../daily/daily';
+import { dailyKey, isDayKey, previousKey } from '../daily/day-key';
 
 export interface DailyRunRecord {
   /** Day key of the last daily attempt (null = never played). */
@@ -30,7 +30,6 @@ export const EMPTY_DAILY_RUN: DailyRunRecord = {
   streak: 0,
 };
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const count = (v: unknown): number =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0;
 
@@ -40,7 +39,7 @@ export function parseDailyRun(v: unknown): DailyRunRecord {
   const r = v as Record<string, unknown>;
   const key = r['key'];
   return {
-    key: typeof key === 'string' && DAY.test(key) ? key : null,
+    key: isDayKey(key) ? key : null,
     result: count(r['result']),
     finished: r['finished'] === true,
     best: count(r['best']),

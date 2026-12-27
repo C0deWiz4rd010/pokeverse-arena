@@ -8,6 +8,7 @@ import { foeSheet } from './damage';
 import { BOSSES, FOES, type BossDef } from './data/kits';
 import { TILE, idiv } from './fixed';
 import { KIND, addFoe, type World } from './layout';
+import { foeHpAt } from './risk';
 import type { ArchetypeId, RoomSpec } from './types';
 
 type Zone = RoomSpec['zone'];
@@ -133,7 +134,7 @@ export const SWIFT_PCT = 70;
 const LOOK_AROUND = 30;
 const LOOK_SPREAD = 32;
 
-/** HP of a usual foe of this kind in a zone. */
+/** HP of a usual foe of this kind in a zone, without risk. */
 export function foeHp(kind: ArchetypeId, zone: Zone): number {
   return idiv(ARCHETYPES[kind].hp * ZONE_HP[zone], 100);
 }
@@ -154,8 +155,9 @@ export function enterFoe(
 ): number {
   const boss = BOSS_OF[kind];
   // Its HP are those of the one zone it lives in, and `bosses.ts` says when it begins.
-  if (boss) return addFoe(w, kind, species, x, y, boss.hp);
-  const hp = idiv(ARCHETYPE_OF[kind]!.hp * ZONE_HP[w.room.zone], 100) * (elite ? ELITE_HP : 1);
+  if (boss) return addFoe(w, kind, species, x, y, foeHpAt(boss.hp, w.room.risk));
+  const usual = idiv(ARCHETYPE_OF[kind]!.hp * ZONE_HP[w.room.zone], 100) * (elite ? ELITE_HP : 1);
+  const hp = foeHpAt(usual, w.room.risk);
   const i = addFoe(w, kind, species, x, y, hp);
   if (i < 0) return -1;
   const { foe } = w;

@@ -194,7 +194,22 @@ describe('ProfileService', () => {
     expect(ids.map(has)).toEqual([true, false, true]);
   });
 
+  it('counts what was won before Rift Hunter had achievements', () => {
+    // As v3.11.2 wrote it: without a level of risk.
+    const old = { v: 1, settled: ['a'], shards: 40, runs: 12, wins: 7, best: 15 };
+    save.write('modes:rift:meta', { ...old, won: [25, 1, 4, 7, 94, 35] });
+    const svc = create();
+    const has = (id: string) => svc.achievements().find((a) => a.achievement.id === id)!.unlocked;
+    expect(svc.state()).toMatchObject({ riftWins: 7, riftHeroes: 6, riftRisk: 0 });
+    expect(['rift-win', 'rift-six', 'rift-risk'].map(has)).toEqual([true, true, false]);
+    // Only a win at level 3 opens level 4.
+    save.write('modes:rift:meta', { ...old, risk: 4 });
+    svc.refresh();
+    expect(has('rift-risk')).toBe(true);
+  });
+
   it('tolerates malformed stored values', () => {
+    save.write('modes:rift:meta', { v: 1, wins: 'x', won: 'x', risk: 5 });
     save.write('modes:hatchery:meta', { v: 1, chain: '9', bigClean: -1 });
     save.write('modes:poker:meta', { v: 1, book: '5', pure: 'x', bestHand: -5 });
     save.write('modes:safari:meta', { v: 1, best: 'x', complete: 3 });
@@ -208,6 +223,7 @@ describe('ProfileService', () => {
     expect(svc.state()).toMatchObject({ safariBest: 0, safariComplete: 0 });
     expect(svc.state()).toMatchObject({ pokerFive: false, pokerPure: 0, pokerBestHand: 0 });
     expect(svc.state()).toMatchObject({ hatcheryChain: 0, hatcheryBigClean: 0 });
+    expect(svc.state()).toMatchObject({ riftWins: 0, riftHeroes: 0, riftRisk: 0 });
   });
 
   it('saves a trimmed identity and falls back to defaults for blanks', () => {

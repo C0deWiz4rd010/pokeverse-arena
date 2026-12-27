@@ -28,6 +28,8 @@ export const DE_UI: Readonly<Record<string, string>> = {
   'action real time roguelite fight dodge rooms bosses boons shards': 'action echtzeit roguelite kampf ausweichen räume bosse segen splitter',
   'You are in room {0} of {1}': 'Du bist in Raum {0} von {1}',
   'Best room {0} · Wins {1}': 'Bester Raum {0} · Siege {1}',
+  'Daily Rift Hunt': 'Tages-Rissjagd',
+  'Daily Run in Rift Hunter: 20 to 80 coins a day': 'Tageslauf im Rissjäger: 20 bis 80 Münzen am Tag',
   'First win in Rift Hunter: 100 coins, once': 'Erster Sieg im Rissjäger: 100 Münzen, einmalig',
   'Week {0} of {1} · {2} points': 'Woche {0} von {1} · {2} Punkte',
   'Four puzzles a day': 'Vier Rätsel am Tag',

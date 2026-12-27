@@ -5,6 +5,7 @@ import { kitOf } from '../kit';
 import type { ArchetypeId, MoveShape } from '../types';
 import { BOSSES, FOES, KITS } from './kits';
 import { RIFT_DATA, rawMove, speciesBase } from './rift-data';
+import learnsFile from './rift-learns.json';
 
 const SHAPES: readonly MoveShape[] = [
   'shot',
@@ -29,9 +30,10 @@ describe('the generated data', () => {
   });
 
   it('was checked against the learnset for the current moves', () => {
-    for (const def of KITS) {
-      const learned = RIFT_DATA.species[def.species]!.learns;
-      expect(learned, def.slug).toEqual(def.moves.map(([slug]) => slug));
+    const learns: Readonly<Record<string, readonly string[]>> = learnsFile;
+    expect(Object.keys(learns)).toHaveLength(KITS.length);
+    for (const { species, slug, moves } of KITS) {
+      expect(learns[species], slug).toEqual(moves.map(([move]) => move));
     }
   });
 

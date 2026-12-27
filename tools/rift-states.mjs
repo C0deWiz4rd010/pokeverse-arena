@@ -1,7 +1,9 @@
 /**
  * Goes through Rift Hunter: start page, help, options, the tutorial, a room, the pause, a reload between
- * two rooms, every kind of cards, a run that is given up and one that is won, with its coins, and the
- * camp with nothing, something and everything bought. e2e-flows
+ * two rooms, every kind of cards, a run that is given up and one that is won, with its coins, the camp
+ * with nothing, something and everything bought, the levels of risk, the collector's book while it is
+ * empty, half full and full, and the Daily Run: open, begun, an older one, its result with coins and with
+ * the limit of the day, and done. e2e-flows
  * runs it as a test and fights through the first room for it; e2e-axe and i18n-scan look at every kind
  * of screen on the way, because opening the route shows only the first one. For them the fight is
  * skipped, and whatever lies deeper in a run is always put into the save: playing until there takes
@@ -14,6 +16,8 @@ import { pathToFileURL } from 'node:url';
 import { openBrowser } from './lib/browser.mjs';
 import {
   COINS_KEY,
+  DAILY_KEY,
+  DAYRUN_KEY,
   META_KEY,
   RUN_KEY,
   SLOW,
@@ -31,6 +35,9 @@ const MAIN = `${START} .cards-actions .btn-primary`;
 const PAUSE = 'pv-rift-pause';
 const CAMP = 'pv-rift-camp';
 const CAMP_DOOR = `${START} .camp button`;
+const BOOK = 'pv-rift-book';
+/** The last of the small buttons, on the start page as on the result. */
+const BOOK_DOOR = '.cards-actions pv-rift-options-button:last-of-type button';
 /** With the rooms that are needed below: shop or rest in the third, rest or riddle in the eighth. */
 const SEED = 'e2e-b';
 const [SHOP, REST, RIDDLE] = [
@@ -40,12 +47,42 @@ const [SHOP, REST, RIDDLE] = [
 ];
 const LAST_ROOM = 14;
 const FIRST_WIN = 100;
+const RISK = 'pv-rift-risk';
+const CARD = 'pv-rift-daily-card button';
+const DAILY = 'pv-rift-daily';
+const DAILY_START = `${DAILY} .bar .btn-primary`;
+const END = 'pv-rift-end';
+/** Behind the second boss, so that two zones are paid, and what all modes together pay in a day. */
+const [FAR, TWO_ZONES, COIN_CAP] = [11, 40, 150];
 const EVERYTHING = {
   hp: 3,
   rerolls: 3,
   sparks: 3,
   heroes: [473, 169, 105, 823, 150, 212, 248, 94, 149, 359, 376, 35],
   packs: [1, 2],
+};
+
+/** What you have met, for the collector's book: something of each kind, and all there is. */
+const PARTS = ['first', 'others', 'dodge', 'passive'];
+const FULL = {
+  boons: ['fire', 'electric', 'ice', 'water', 'grass', 'rock'].flatMap((family) =>
+    PARTS.map((part) => `${family}-${part}`),
+  ),
+  items: [
+    ...['life-orb', 'leftovers', 'scope-lens', 'focus-sash'],
+    ...['quick-claw', 'wide-lens', 'shell-bell', 'metronome'],
+  ],
+  foes: [
+    ...[10, 187, 19, 84, 60, 37, 41, 595, 111, 302],
+    ...[74, 703, 436, 173, 355, 228, 337, 605, 375, 36],
+  ],
+  bosses: ['snorlax', 'steelix', 'giratina'],
+};
+const HALF = {
+  boons: FULL.boons.filter((_, i) => i % 5 < 3),
+  items: FULL.items.slice(1, 4),
+  foes: FULL.foes.slice(0, 9),
+  bosses: ['snorlax'],
 };
 
 /** Attached is enough: some of these elements have no box of their own, only their children do. */
@@ -117,7 +154,7 @@ async function lookAround(page, check) {
 }
 
 /** Puts shards and purchases into what stays between the runs, and comes back to the same page. */
-async function own(page, shards, camp, selector) {
+async function own(page, shards, camp, selector, more = {}) {
   await page.evaluate(
     ([key, change]) => {
       // Before the first run nothing is saved; the page repairs what is missing.
@@ -125,7 +162,7 @@ async function own(page, shards, camp, selector) {
       save.data = { ...save.data, ...change };
       localStorage.setItem(key, JSON.stringify(save));
     },
-    [META_KEY, { shards, camp }],
+    [META_KEY, { shards, camp, ...more }],
   );
   await page.reload({ waitUntil: 'domcontentloaded' });
   await see(page, selector);
@@ -141,14 +178,46 @@ async function visitCamp(page, from, check, label, work = async () => {}) {
   await gone(page, CAMP);
 }
 
+/** What has to be there without scrolling, on every screen and with every size of text. */
+async function inSight(page, selector) {
+  const [top, bottom, height] = await page.evaluate((one) => {
+    const box = document.querySelector(one).getBoundingClientRect();
+    return [box.top, box.bottom, window.innerHeight].map(Math.round);
+  }, selector);
+  const isSeen = top >= 0 && bottom <= height;
+  expect(isSeen, `${selector} lies at ${top} to ${bottom} of ${height} px`);
+}
+
 /** With eighteen Pokémon no screen has room for all, and still the button to begin is in sight. */
 async function checkFull(page, check) {
   await check('start with all Pokémon');
-  const [top, bottom, height] = await page.evaluate((selector) => {
-    const box = document.querySelector(selector).getBoundingClientRect();
-    return [box.top, box.bottom, window.innerHeight].map(Math.round);
-  }, MAIN);
-  expect(top >= 0 && bottom <= height, `the run starts at ${top} to ${bottom} of ${height} px`);
+  await inSight(page, MAIN);
+}
+
+/**
+ * The collector's book, closed as it opens and with every chapter open, and back again. `from`: the page
+ * with a button for it; without one the address leads there, as long as nobody has met anything.
+ */
+async function visitBook(page, from, check, label, sum) {
+  if (from) await press(page, `${from} ${BOOK_DOOR}`);
+  else await page.evaluate(() => (window.location.hash = '#/rift?book=all'));
+  await see(page, BOOK);
+  const found = await page.locator(`${BOOK} .progress`).textContent();
+  expect(found.trim().startsWith(`${sum} `), `the book says "${found.trim()}" and not ${sum}`);
+  await check(`book, ${label}`);
+  await page.evaluate(() => {
+    for (const chapter of document.querySelectorAll('pv-rift-book details')) chapter.open = true;
+  });
+  await check(`book, ${label}, all of it`);
+  await page.keyboard.press('Escape');
+  await gone(page, BOOK);
+  await page.waitForFunction(() => !window.location.hash.includes('book'), null, SLOW);
+}
+
+/** The full book, for a look at it with large text. Needs the start page. */
+export async function walkBook(page, check) {
+  await own(page, 0, EVERYTHING, START, { runs: 9, seen: FULL });
+  await visitBook(page, START, check, 'full', 55);
 }
 
 /** Only the start page and the camp, for a look at them with large text. Needs the start page. */
@@ -163,6 +232,114 @@ export async function walkCamp(page, check) {
     await see(page, `${CAMP} .bar [role="status"] pv-icon`);
     await check('camp, just bought');
   });
+}
+
+/** The levels of risk, with one of them still locked. Needs the start page. */
+async function chooseRisk(page, check) {
+  await press(page, `${RISK} summary`);
+  await press(page, `${RISK} [role="radio"]:nth-child(5)`);
+  await see(page, `${RISK} [role="radio"]:nth-child(5)[aria-checked="true"]`);
+  await check('levels of risk');
+}
+
+/** Puts the open Daily Run into another state, and with `isOld` into another day, and loads anew. */
+async function changeDaily(page, state, isOld = false) {
+  await page.evaluate(
+    ([runKey, dailyKey, change, old]) => {
+      const [run, daily] = [runKey, dailyKey].map((key) => JSON.parse(localStorage.getItem(key)));
+      Object.assign(run.data.state, change, { rev: run.data.state.rev + 100 });
+      if (old) {
+        const day = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+        Object.assign(run.data, { day, seed: `rift-${day}` });
+        daily.data.key = day;
+      }
+      localStorage.setItem(runKey, JSON.stringify(run));
+      localStorage.setItem(dailyKey, JSON.stringify(daily));
+    },
+    [DAYRUN_KEY, DAILY_KEY, state, isOld],
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+}
+
+async function openDaily(page, check, label) {
+  await press(page, CARD);
+  await see(page, DAILY);
+  await check(label);
+}
+
+async function beginDaily(page) {
+  await press(page, DAILY_START);
+  await see(page, 'pv-rift-hud');
+  await gone(page, DAILY);
+}
+
+/** From the result back to the start page, once the slot is empty. */
+async function putAway(page) {
+  await press(page, `${END} .cards-actions .btn-primary`);
+  await see(page, START);
+  await saved(page, DAYRUN_KEY, (run) => run === null, 'the slot of the Daily Run is still full');
+}
+
+/**
+ * The Daily Run: begun, made an older one that has used up its restarts, and the one of today, won when
+ * the coins of the day run out. Needs the start page and a day without a Daily Run.
+ */
+export async function walkDaily(page, check) {
+  const total = async () => (await stored(page, COINS_KEY))?.total ?? 0;
+  await openDaily(page, check, 'daily run, open');
+  // Nobody may use up the one try without having read that it is one.
+  await inSight(page, `${DAILY} .once`);
+  await inSight(page, DAILY_START);
+  await beginDaily(page);
+  const isBegun = (run) => run?.state.daily && run.state.risk === 1 && run.state.phase === 'room';
+  await saved(page, DAYRUN_KEY, isBegun, 'the Daily Run was not saved');
+  await page.keyboard.press('Escape');
+  await see(page, PAUSE);
+  await check('paused in the daily run');
+  await press(page, `${PAUSE} [data-ask]`);
+  await check('question before the end of the daily run');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await see(page, CARD);
+  await openDaily(page, check, 'daily run, begun');
+
+  const path = Array(FAR + 1).fill(0);
+  const far = { room: FAR, path, shards: 60, hp: 40, restarts: 2, roomRestarts: 2 };
+  await changeDaily(page, far, true);
+  await see(page, CARD);
+  await check('start with an older daily run');
+  await openDaily(page, check, 'daily run, an older one');
+  // Going on is the third time in this room, so the result comes without another fight.
+  await see(page, `${DAILY} .cost.warn`);
+  await press(page, `${DAILY} .bar .btn:nth-of-type(2)`);
+  await see(page, 'pv-rift-daily-ask');
+  await check('question before the daily run of today');
+  await page.keyboard.press('Escape');
+  await gone(page, 'pv-rift-daily-ask');
+  const before = await total();
+  await press(page, DAILY_START);
+  await see(page, `${END} pv-payout-line`);
+  await check('result of a daily run');
+  const paid = (coins) => coins?.total === before + TWO_ZONES;
+  await saved(page, COINS_KEY, paid, `two zones did not pay ${TWO_ZONES} coins`);
+  await putAway(page);
+
+  await press(page, CARD);
+  await beginDaily(page);
+  await saved(page, DAYRUN_KEY, isBegun, 'the Daily Run of today was not saved');
+  await changeDaily(page, {
+    phase: 'end',
+    won: true,
+    path: Array(LAST_ROOM + 1).fill(0),
+    room: LAST_ROOM,
+  });
+  await see(page, `${END} pv-payout-line .limit`);
+  await check('result of a daily run, limit reached');
+  const isCapped = (coins) => coins?.total === COIN_CAP;
+  await saved(page, COINS_KEY, isCapped, 'the limit of the day was not kept');
+  await putAway(page);
+  await openDaily(page, check, 'daily run, done');
+  await page.keyboard.press('Escape');
+  await gone(page, DAILY);
 }
 
 /** From the result of the first run: nothing is bought yet, then something, then everything. */
@@ -183,6 +360,8 @@ async function spend(page, check) {
   });
   await own(page, 12, EVERYTHING, door);
   await visitCamp(page, door, check, 'camp, everything bought');
+  await own(page, 12, EVERYTHING, door, { seen: HALF });
+  await visitBook(page, 'pv-rift-end', check, 'half full', 28);
 }
 
 /** Around in a square while attack 1 goes off by itself. The options make sure that this is enough. */
@@ -244,6 +423,7 @@ async function comeBack(page, check) {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await see(page, `${START} .where`);
   await check('start with an open run');
+  await inSight(page, MAIN);
   await press(page, `${START} .cards-actions .btn:not(.btn-primary):not(.btn-ghost)`);
   await see(page, '#rift-ends');
   await check('question before a new run');
@@ -267,6 +447,7 @@ export async function walkRift(page, base, look = async () => {}, isReal = false
   await page.locator(START).waitFor({ timeout: 60000 });
   await check('start');
   await lookAround(page, check);
+  await visitBook(page, null, check, 'empty', 0);
   await press(page, `${START} .lesson .btn:not(.btn-ghost)`);
   await followLesson(page, byKeys(page), check);
   await expectTaught(page);
@@ -314,8 +495,14 @@ export async function walkRift(page, base, look = async () => {}, isReal = false
   await gone(page, 'pv-rift');
   await saved(page, RUN_KEY, (run) => run === null, 'a result that was read is still there');
   await page.goto(`${base}/#/rift`, { waitUntil: 'domcontentloaded' });
-  await own(page, won.shards, won.camp, `${START} .heroes li:nth-child(18)`);
+  await own(page, won.shards, won.camp, `${START} .heroes li:nth-child(18)`, {
+    risk: 4,
+    seen: FULL,
+  });
   await checkFull(page, check);
+  await visitBook(page, START, check, 'full', 55);
+  await chooseRisk(page, check);
+  await walkDaily(page, check);
   return { coins: coins.total, runs: won.runs };
 }
 

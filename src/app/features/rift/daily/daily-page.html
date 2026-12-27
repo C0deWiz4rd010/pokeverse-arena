@@ -1,0 +1,146 @@
+<div class="camp" role="dialog" aria-labelledby="rift-daily" pvModal (pvModalClose)="menu.close()">
+  <pv-rift-layer>
+    <div class="cards-page">
+      <header class="cards-title">
+        <pv-icon [name]="daily().state === 'done' ? 'check' : 'sun'" />
+        <h2 id="rift-daily" tabindex="-1" data-autofocus aria-describedby="rift-daily-about">
+          {{ 'Daily Run' | t }}
+        </h2>
+        <p id="rift-daily-about">{{ title() | t }}</p>
+      </header>
+
+      @if (run(); as state) {
+        <!-- First of all, so that a small phone shows it above the buttons. -->
+        <p class="cost" [class.warn]="daily().next !== 'free'">
+          <pv-icon [name]="daily().next === 'free' ? 'rotate-ccw' : 'triangle-alert'" />
+          {{ goingOn().text | t: goingOn().params }}
+        </p>
+        <div class="where">
+          <img [src]="picture(state.species)" alt="" width="64" height="64" />
+          <div>
+            <strong>{{ slugOf(state.species) | pvSpecies }}</strong>
+            <span>{{ place().text | t: place().params }}</span>
+            <pv-rift-hp [hp]="state.hp" [maxHp]="maxHp()" />
+            <span>
+              {{
+                shards()
+                  | tn: 'In this run so far: {0} Rift shard' : 'In this run so far: {0} Rift shards'
+              }}
+            </span>
+          </div>
+        </div>
+      } @else if (daily().state === 'done') {
+        <p class="score">{{ '{0} of {1} rooms done' | t: [daily().rooms, rooms] }}</p>
+      }
+
+      @if (canBegin()) {
+        @if (run()) {
+          <h3>{{ 'Today with this Pokémon' | t }}</h3>
+        }
+        <pv-rift-hero-face [species]="daily().hero" />
+      }
+
+      <!-- Whoever is done for today has nothing left to earn with it. -->
+      @if (canEarn()) {
+        <p class="coins">
+          <pv-icon name="gem" />
+          @if (rift.coinsLeft(); as coins) {
+            {{ coins | tn: 'Up to {0} coin today' : 'Up to {0} coins today' }}
+          } @else {
+            {{ 'Daily coin limit reached.' | t }}
+          }
+        </p>
+        <p class="small">{{ 'All modes together pay {0} coins a day.' | t: [cap] }}</p>
+        @if (!rift.coinsLeft()) {
+          <p class="small">
+            {{
+              (run()
+                ? 'You can also finish this run tomorrow and get its coins then.'
+                : 'You can still play for your streak and for Rift shards.'
+              ) | t
+            }}
+          </p>
+        }
+      }
+
+      <ul class="facts">
+        <li>{{ 'Streak {0}' | t: [daily().streak] }}</li>
+        <li>{{ 'Best: {0} of {1} rooms' | t: [daily().best, rooms] }}</li>
+        <li>
+          @if (left().hours) {
+            {{ 'New in {0} h {1} min' | t: [left().hours, left().minutes] }}
+          } @else {
+            {{ 'New in {0} min' | t: [left().minutes] }}
+          }
+        </li>
+      </ul>
+
+      @if (daily().state !== 'done' || run()) {
+        <section aria-labelledby="rift-daily-rules">
+          <h3 id="rift-daily-rules">{{ 'What is different' | t }}</h3>
+          <ul class="rules">
+            @for (rule of rules; track rule.icon) {
+              <li>
+                <pv-icon [name]="rule.icon" />
+                <span>
+                  {{ rule.text.text | t: rule.text.params }}
+                  @if ('more' in rule) {
+                    · {{ rule.more.text | t }}
+                  }
+                </span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+      @if (rift.open()) {
+        <p class="small">{{ 'Your open free run stays as it is.' | t }}</p>
+      }
+    </div>
+  </pv-rift-layer>
+
+  <div class="bar">
+    @if (canBegin()) {
+      <!-- Beside the button and not only among the rules, which a small phone shows after scrolling. -->
+      <p class="once">{{ 'You have one try today.' | t }}</p>
+    }
+    @if (run()) {
+      <button
+        type="button"
+        class="btn btn-primary"
+        pvAnyFinger
+        [attr.aria-disabled]="ready() ? null : true"
+        (click)="resume()"
+      >
+        {{ (isLast() ? 'Show the result' : 'Continue') | t }}
+      </button>
+    }
+    @if (canBegin()) {
+      <button
+        type="button"
+        class="btn"
+        [class.btn-primary]="!run()"
+        pvAnyFinger
+        [attr.aria-disabled]="ready() ? null : true"
+        (click)="begin()"
+      >
+        {{ (run() ? 'Start today’s run' : 'Start the Daily Run') | t }}
+      </button>
+    }
+    <button
+      type="button"
+      class="btn"
+      [class.btn-primary]="!run() && !canBegin()"
+      data-pad-back
+      pvAnyFinger
+      [attr.aria-disabled]="ready() ? null : true"
+      (click)="leave()"
+    >
+      {{ 'Back' | t }}
+    </button>
+  </div>
+</div>
+
+@if (asking()) {
+  <pv-rift-daily-ask [shards]="shards()" (answer)="answer($event)" />
+}

@@ -11,7 +11,7 @@
  */
 import { PATTERNS, isLeap, layPattern, reaches, type BossPattern } from './boss-patterns';
 import { AREA_SHAPE, FOE_STATE, OWNER } from './codes';
-import { BOSSES, type BossDef } from './data/kits';
+import { BOSSES, type BossDef, type BossStep } from './data/kits';
 import { EV, emit } from './events';
 import { TILE, idiv } from './fixed';
 import { FAR } from './foes';
@@ -19,6 +19,7 @@ import { GIFT } from './gifts';
 import { addShield, shieldMost } from './health';
 import { AREA_CAP, FOE_CAP, H, KIND, SHOT_CAP, type World } from './layout';
 import { countRifts, openRift, runRifts } from './rifts';
+import { bossesBeginAngry } from './risk';
 import { steer } from './steer';
 
 /** Ticks its rift can be seen. */
@@ -43,17 +44,21 @@ interface Step {
 interface Plan {
   readonly walk: readonly number[];
   readonly order: readonly (readonly Step[])[];
+  /** Instead of both, for a boss that begins with phase 2. */
+  readonly fromStart: readonly Step[];
 }
 
-const planOf = ({ walk, order }: BossDef): Plan => ({
+const stepsOf = (steps: readonly BossStep[]): readonly Step[] =>
+  steps.map(({ first, then, after }) => ({
+    first: PATTERNS[first],
+    then: then ? PATTERNS[then] : null,
+    after: after ?? 0,
+  }));
+
+const planOf = ({ walk, order, fromStart }: BossDef): Plan => ({
   walk,
-  order: order.map((steps) =>
-    steps.map(({ first, then, after }) => ({
-      first: PATTERNS[first],
-      then: then ? PATTERNS[then] : null,
-      after: after ?? 0,
-    })),
-  ),
+  order: order.map(stepsOf),
+  fromStart: stepsOf(fromStart ?? order[1]),
 });
 
 /** By the foe column `kind`, from the first boss on. */
@@ -75,13 +80,19 @@ function walkOf(w: World, i: number): number {
   return planFor(w, i).walk[w.foe.phase[i]! - 1]!;
 }
 
+/** What it does over and over now. */
+function orderOf(w: World, i: number): readonly Step[] {
+  const { order, fromStart } = planFor(w, i);
+  return bossesBeginAngry(w.room.risk) ? fromStart : order[w.foe.phase[i]! - 1]!;
+}
+
 function stepOf(w: World, i: number): Step {
-  return planFor(w, i).order[w.foe.phase[i]! - 1]![w.foe.step[i]!]!;
+  return orderOf(w, i)[w.foe.step[i]!]!;
 }
 
 function nextStep(w: World, i: number): void {
-  const { step, phase } = w.foe;
-  const count = planFor(w, i).order[phase[i]! - 1]!.length;
+  const { step } = w.foe;
+  const count = orderOf(w, i).length;
   step[i] = (step[i]! + 1) % count;
 }
 
@@ -203,7 +214,7 @@ function openDoor(w: World): void {
 
 /** At the highest risk it comes as others are after half their HP. */
 function begin(w: World, i: number): void {
-  w.foe.phase[i] = w.room.risk >= 5 ? 2 : 1;
+  w.foe.phase[i] = bossesBeginAngry(w.room.risk) ? 2 : 1;
   rest(w, i, LOOK);
   emit(w, EV.phase, i, 1);
   // A boss room has no waves, so what every wave gives comes here once.

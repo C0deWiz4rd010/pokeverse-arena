@@ -1,16 +1,26 @@
 <section aria-labelledby="rift-end">
   <header class="cards-title">
     <pv-icon [name]="state().won ? 'trophy' : quit() ? 'check' : 'heart-crack'" />
-    <h2 #heading id="rift-end" tabindex="-1" aria-describedby="rift-how">
+    <h2 #heading id="rift-end" tabindex="-1" aria-describedby="rift-kind rift-how">
       {{ (state().won ? 'You made it!' : 'The run is over') | t }}
     </h2>
+    @if (state().risk; as level) {
+      <p id="rift-kind" class="kind">
+        @if (state().daily) {
+          {{ 'Daily Run' | t }} ·
+        }
+        {{ 'Risk level {0}' | t: [level] }}
+      </p>
+    }
     <p id="rift-how">
       {{
         (state().won
           ? 'All rooms are cleared, and the rift is closed.'
           : quit()
             ? 'You have ended it yourself.'
-            : 'Your Pokémon is worn out and needs a rest.'
+            : restarted()
+              ? 'You have begun one room anew too often.'
+              : 'Your Pokémon is worn out and needs a rest.'
         ) | t
       }}
     </p>
@@ -33,6 +43,26 @@
     </div>
   }
 
+  @if (opened(); as next) {
+    <div class="opened">
+      <p>
+        <pv-icon name="flame" />
+        <strong>{{ 'Risk level {0} is open now!' | t: [next.level] }}</strong>
+      </p>
+      <p>{{ next.text | t }}</p>
+      <p>{{ 'You choose the level on the start page, before your next run.' | t }}</p>
+    </div>
+  } @else if (couldOpen()) {
+    <p class="next">{{ 'New risk levels open only when you win a free run.' | t }}</p>
+  } @else if (isTop()) {
+    <div class="opened">
+      <p>
+        <pv-icon name="trophy" />
+        <strong>{{ 'You have won at the highest risk level!' | t }}</strong>
+      </p>
+    </div>
+  }
+
   <dl>
     <div>
       <dt>{{ 'Your Pokémon' | t }}</dt>
@@ -50,7 +80,7 @@
       <dt>{{ 'Foes defeated' | t }}</dt>
       <dd>{{ state().kills }}</dd>
     </div>
-    @if (state().restarts; as times) {
+    @if (restarts(); as times) {
       <div>
         <dt>{{ 'Rooms begun anew' | t }}</dt>
         <dd>{{ times }}</dd>
@@ -58,8 +88,14 @@
     }
     <div>
       <dt>{{ 'Rift shards from this run' | t }}</dt>
-      <dd>{{ state().shards }}</dd>
+      <dd>{{ shards() }}</dd>
     </div>
+    @if (riskBonus(); as more) {
+      <div>
+        <dt>{{ 'Bonus for the risk in it' | t }}</dt>
+        <dd>{{ more }}</dd>
+      </div>
+    }
     @if (!note()) {
       <div>
         <dt>{{ 'All your Rift shards' | t }}</dt>
@@ -67,6 +103,38 @@
       </div>
     }
   </dl>
+
+  @if (coins(); as earned) {
+    <h3>{{ 'Coins of the Daily Run' | t }}</h3>
+    @if (earned.zones) {
+      <dl>
+        <div>
+          <dt>{{ 'Zones cleared' | t }}</dt>
+          <dd>{{ '{0} × {1} coins' | t: [earned.zones, perZone] }}</dd>
+        </div>
+        @if (earned.won) {
+          <div>
+            <dt>{{ 'For winning' | t }}</dt>
+            <dd>{{ '{0} coins' | t: [earned.won] }}</dd>
+          </div>
+        }
+      </dl>
+      @if (rift.payout(); as payout) {
+        <pv-payout-line class="payout" [payout]="payout" />
+      } @else if (earned.isPaid) {
+        <p class="next">{{ 'These coins are already counted.' | t }}</p>
+      }
+    } @else {
+      <p class="next">
+        {{
+          (quit()
+            ? 'You ended the run yourself, so it brings no coins.'
+            : 'There are coins from the first zone you clear.'
+          ) | t
+        }}
+      </p>
+    }
+  }
 
   @if (firstWin(); as payout) {
     <h3>{{ 'Your first win' | t }}</h3>
@@ -128,24 +196,48 @@
   }
 
   <div class="cards-actions">
-    <button
-      type="button"
-      class="btn btn-primary"
-      pvAnyFinger
-      [attr.aria-disabled]="page.ready() && !busy() ? null : true"
-      (click)="go(playAgain)"
-    >
-      {{ 'Play again' | t }}
-    </button>
-    <button
-      type="button"
-      class="btn"
-      pvAnyFinger
-      [attr.aria-disabled]="page.ready() && !busy() ? null : true"
-      (click)="go(another)"
-    >
-      {{ 'Another Pokémon' | t }}
-    </button>
+    @if (state().daily) {
+      <!-- There is only one a day, so the way on leads to the start page. -->
+      <button
+        type="button"
+        class="btn btn-primary"
+        pvAnyFinger
+        [attr.aria-disabled]="page.ready() && !busy() ? null : true"
+        (click)="go(another)"
+      >
+        {{ 'New run' | t }}
+      </button>
+      @if (rift.over()?.day) {
+        <button
+          type="button"
+          class="btn"
+          pvAnyFinger
+          [attr.aria-disabled]="page.ready() ? null : true"
+          (click)="share()"
+        >
+          <pv-icon name="upload" /> {{ 'Share' | t }}
+        </button>
+      }
+    } @else {
+      <button
+        type="button"
+        class="btn btn-primary"
+        pvAnyFinger
+        [attr.aria-disabled]="page.ready() && !busy() ? null : true"
+        (click)="go(playAgain)"
+      >
+        {{ 'Play again' | t }}
+      </button>
+      <button
+        type="button"
+        class="btn"
+        pvAnyFinger
+        [attr.aria-disabled]="page.ready() && !busy() ? null : true"
+        (click)="go(another)"
+      >
+        {{ 'Another Pokémon' | t }}
+      </button>
+    }
     @if (!rift.isTrial()) {
       <pv-rift-options-button
         page="camp"
@@ -157,6 +249,9 @@
     <!-- The next run starts right here, so whoever wants help switches it on here. -->
     <pv-rift-options-button [ready]="page.ready()" [may]="may" />
     <pv-rift-options-button page="help" [ready]="page.ready()" [may]="may" />
+    @if (!rift.isTrial()) {
+      <pv-rift-options-button page="book" [ready]="page.ready()" [may]="may" />
+    }
     <!-- No link: a router link would follow a press that does not count yet. -->
     <button
       type="button"

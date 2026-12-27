@@ -17,7 +17,8 @@
  *
  *   --bot LIST     simple, good, walker, still, or several of them with commas (both = simple,good)
  *   --walker       short for --bot walker       --risk N      0 to 5 (0)
- *   --camp full    with --runs: everything from the camp, none = nothing (none)
+ *   --camp full    with --runs: everything from the camp, none = nothing (none), daily = what the
+ *                  Daily Run has, which belongs to --risk 1
  *   --gifts        with --runs: the same runs with and without a boon, a set or an item from the start
  *   --damage N     help from the options: damage taken, 100, 70 or 40 percent (100)
  *   --warn N       and how long warnings take, 100, 130 or 160 percent (100)
@@ -68,8 +69,11 @@ const BATCH = 5;
  * places lie between those of an even grid.
  */
 const PROOF_GRIDS = [443, 512, 700];
-/** 85: the shorter warnings from risk 2 on. More than 100: the help in the options. */
-const PROOF_WARNINGS = [85, 100, 130, 160];
+/**
+ * 85: the shorter warnings from risk 2 on. More than 100: the help in the options, 110 and 136 together
+ * with that risk.
+ */
+const PROOF_WARNINGS = [85, 100, 110, 130, 136, 160];
 
 if (isMainThread) await main();
 else await work();
@@ -317,7 +321,7 @@ function readOptions(args) {
   if (!given.runs && (assist.warnPct !== 100 || assist.damagePct !== 100)) {
     fail('--damage and --warn need --runs');
   }
-  const camp = oneOf('camp', ['none', 'full']);
+  const camp = oneOf('camp', ['none', 'full', 'daily']);
   if (camp !== 'none' && (!given.runs || given.gifts)) {
     fail('--camp needs --runs and does not go together with --gifts');
   }
@@ -369,6 +373,7 @@ export { giftCases, playRound, effectOf } from './src/testing/rift-measure';
 export { proofSteps, prove, stepName } from './src/app/game/rift/boss-proof.testing';
 import { BOON_IDS, FAMILIES } from './src/app/game/rift/boons';
 import { ITEM_IDS } from './src/app/game/rift/items';
+import { dailyRun } from './src/app/game/rift/daily';
 import { KITS } from './src/app/game/rift/data/kits';
 import { EMPTY_RIFT_META } from './src/app/game/rift/meta';
 import { perksOf } from './src/app/game/rift/perks';
@@ -376,6 +381,8 @@ const { camp } = EMPTY_RIFT_META;
 export const CAMPS = {
   none: perksOf(camp),
   full: perksOf({ ...camp, hp: 3, rerolls: 3, sparks: 3, packs: [1, 2] }),
+  // The same on every day.
+  daily: dailyRun('2026-01-01').perks,
 };
 export const ALL_KITS = KITS.map((kit) => kit.species);
 export const ALL_GIFTS = [...BOON_IDS, ...ITEM_IDS, ...FAMILIES.map((family) => 'set-' + family)];`,

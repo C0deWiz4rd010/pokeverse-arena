@@ -17,7 +17,8 @@ import {
 import { PUSH_SPEED } from '../../../game/rift/effects';
 import { TICK_RATE, TILE } from '../../../game/rift/fixed';
 import { ITEM_VALUES, LEFTOVERS_EVERY, METRONOME_MOST } from '../../../game/rift/items';
-import type { BoonId, FamilyId, ItemId, Offer } from '../../../game/rift/types';
+import { healPctAt } from '../../../game/rift/risk';
+import type { BoonId, FamilyId, ItemId, Offer, RiskLevel } from '../../../game/rift/types';
 
 export const FAMILY_NAMES: Readonly<Record<FamilyId, string>> = {
   fire: 'Fire',
@@ -73,8 +74,11 @@ const lasting = (ticks: number, one: string, many: string): I18nText =>
 /** One foe heals only hundredths of a HP. For so many the number of the rules is whole HP. */
 const HEALED_FOES = 100;
 
-/** What each boon does; `n` is its number at the rank of the card. */
-const BOON_TEXTS: Readonly<Record<BoonId, (n: number) => I18nText>> = {
+/**
+ * What each boon does; `n` is its number at the rank of the card and `healPct` how much of a heal the
+ * level of risk leaves.
+ */
+const BOON_TEXTS: Readonly<Record<BoonId, (n: number, healPct: number) => I18nText>> = {
   'fire-first': (n) => tr('Attack 1 burns foes, and your burns do {0}% more damage.', [n]),
   'fire-others': (n) =>
     tr('Attacks 2 to 4 light a small fire that hits once with power {0} and burns foes.', [n]),
@@ -114,8 +118,11 @@ const BOON_TEXTS: Readonly<Record<BoonId, (n: number) => I18nText>> = {
   'water-others': (n) => tr('Attacks 2 to 4 are {0}% larger.', [n]),
   'water-dodge': (n) => tr('Your dodge sends a wave the other way with power {0}.', [n]),
   'water-passive': (n) => tr('Foes that you push into a wall take {0} damage.', [n]),
-  'grass-first': (n) =>
-    tr('For every {0} foes that attack 1 hits, you get back {1} HP.', [HEALED_FOES, n]),
+  'grass-first': (n, healPct) =>
+    tr('For every {0} foes that attack 1 hits, you get back {1} HP.', [
+      HEALED_FOES,
+      short((n * healPct) / 100),
+    ]),
   'grass-others': (n) =>
     lasting(
       n,
@@ -189,12 +196,12 @@ const SET_TEXTS: Readonly<Record<FamilyId, Readonly<Record<2 | 4, () => I18nText
 };
 
 const I = ITEM_VALUES;
-const ITEM_TEXTS: Readonly<Record<ItemId, () => I18nText>> = {
+const ITEM_TEXTS: Readonly<Record<ItemId, (healPct: number) => I18nText>> = {
   'life-orb': () => tr('You deal {0}% more damage, but attack 4 costs you 1 HP.', [I['life-orb']]),
-  leftovers: () =>
+  leftovers: (healPct) =>
     tr('Every {0} seconds you get back {1}% of your maximum HP.', [
       seconds(LEFTOVERS_EVERY),
-      I.leftovers,
+      short((I.leftovers * healPct) / 100),
     ]),
   'scope-lens': () => tr('Critical hits are {0} times as likely.', [short(I['scope-lens'] / 100)]),
   'focus-sash': () =>
@@ -202,7 +209,8 @@ const ITEM_TEXTS: Readonly<Record<ItemId, () => I18nText>> = {
   'quick-claw': () => tr('You wait {0}% less for your next attack.', [I['quick-claw']]),
   'wide-lens': () => tr('Your attacks are {0}% larger.', [I['wide-lens']]),
   // Not "the damage you deal": a burn, a poison or a wall does not ring the bell.
-  'shell-bell': () => tr('You heal 1 HP for every {0} damage your hits deal.', [I['shell-bell']]),
+  'shell-bell': (healPct) =>
+    tr('You heal 1 HP for every {0} damage your hits deal.', [(I['shell-bell'] * 100) / healPct]),
   metronome: () =>
     tr('Every time you repeat an attack it deals {0}% more damage, up to {1} times.', [
       I.metronome,
@@ -210,16 +218,17 @@ const ITEM_TEXTS: Readonly<Record<ItemId, () => I18nText>> = {
     ]),
 };
 
-export function boonText(id: BoonId, rank: 1 | 2): I18nText {
-  return BOON_TEXTS[id](boonValue(id, rank));
+/** `risk` is the level of the run in which the card lies: high ones let every heal give less. */
+export function boonText(id: BoonId, rank: 1 | 2, risk: RiskLevel = 0): I18nText {
+  return BOON_TEXTS[id](boonValue(id, rank), healPctAt(risk));
 }
 
 export function setText(family: FamilyId, size: 2 | 4): I18nText {
   return SET_TEXTS[family][size]();
 }
 
-export function itemText(id: ItemId): I18nText {
-  return ITEM_TEXTS[id]();
+export function itemText(id: ItemId, risk: RiskLevel = 0): I18nText {
+  return ITEM_TEXTS[id](healPctAt(risk));
 }
 
 /** All boons of the dodge share one pause, so each of their cards says how long it is. */
@@ -240,7 +249,7 @@ export interface OfferText {
   readonly limit: I18nText | null;
 }
 
-export function offerText(offer: Exclude<Offer, { t: 'heal' }>): OfferText {
+export function offerText(offer: Exclude<Offer, { t: 'heal' }>, risk: RiskLevel = 0): OfferText {
   switch (offer.t) {
     case 'boon': {
       const family = familyOf(offer.id);
@@ -248,7 +257,7 @@ export function offerText(offer: Exclude<Offer, { t: 'heal' }>): OfferText {
         icon: TYPE_ICONS[family],
         name: FAMILY_NAMES[family],
         part: PART_NAMES[partOf(offer.id)],
-        text: boonText(offer.id, offer.rank),
+        text: boonText(offer.id, offer.rank, risk),
         limit: pauseText(offer.id),
       };
     }
@@ -257,7 +266,7 @@ export function offerText(offer: Exclude<Offer, { t: 'heal' }>): OfferText {
         icon: ITEM_ICONS[offer.id],
         name: ITEM_NAMES[offer.id],
         part: null,
-        text: itemText(offer.id),
+        text: itemText(offer.id, risk),
         limit: null,
       };
   }

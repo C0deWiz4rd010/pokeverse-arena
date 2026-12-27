@@ -99,7 +99,7 @@ export class RiftRestComponent {
       { color, face, shut: healOf(state, REST_HEAL_PCT) === 0 },
       ...restBoons(state).map(({ id }) => {
         const { color, ...face } = offerCard({ t: 'boon', id, rank: 2 }, state);
-        const limit = tr('So far: {0}', [boonText(id, 1)]);
+        const limit = tr('So far: {0}', [boonText(id, 1, state.risk)]);
         // The set stays as it is, so there is nothing to say about it.
         return { color, face: { ...face, limit, set: null }, shut: false };
       }),

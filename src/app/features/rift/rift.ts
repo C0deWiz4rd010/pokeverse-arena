@@ -45,6 +45,7 @@ import { Pause } from './controls/pause';
 import { RiftPauseComponent } from './controls/pause-dialog';
 import { RiftInput } from './controls/rift-input';
 import { WordFeed } from './controls/words';
+import { keepBookInAddress } from './book/book-place';
 import type { Course } from './course';
 import { coverPage } from './cover-page';
 import { RiftEndComponent } from './end/end';
@@ -73,6 +74,8 @@ import { RiftLessonCardsComponent } from './tutorial/lesson-cards';
  * run around them.
  */
 type Phase = 'loading' | 'start' | 'running' | CardsPart | 'unsupported' | 'failed';
+/** Over these the collector's book can lie when the address asks for it. */
+const COVERABLE: readonly Phase[] = ['start', 'running', 'cards', 'result'];
 
 /**
  * The full-screen page of Rift Hunter. It connects clock, picture, input,
@@ -300,6 +303,26 @@ export class RiftComponent implements OnDestroy {
     effect(() => (this.loop.tempo = this.options.help().tempo));
     effect(() => this.input.autoAttack.set(this.course()?.autoAttack ?? this.options.all().auto));
     this.optionsMenu.mode = this.input.mode;
+    this.optionsMenu.daily = {
+      begin: () => {
+        const run = new RiftRun('', freshState(this.rift.daily().hero));
+        void this.launch(() => this.rift.startDaily(), run);
+      },
+      resume: () => {
+        const { run, next } = this.rift.daily();
+        const isRoom = run?.state.phase === 'room' && next !== 'defeat';
+        void this.launch(
+          async () => ((await this.rift.resumeDaily()) ? null : 'elsewhere'),
+          isRoom ? new RiftRun(run.seed, run.state) : null,
+        );
+      },
+    };
+    // A reload can lead back to it, and the forward button even into the middle of a fight.
+    keepBookInAddress(
+      this.optionsMenu,
+      () => COVERABLE.includes(this.phase()),
+      () => this.pause.open(),
+    );
     this.optionsMenu.tutorial = () => (this.phase() === 'start' ? () => this.learn() : null);
     // By hand: `NgComponentOutlet` would come into the first bundle of the app.
     effect(() => {
@@ -379,7 +402,7 @@ export class RiftComponent implements OnDestroy {
     if (this.learning) return this.course()?.resting ? 'lesson' : null;
     // Nobody has read the result yet, for example because the page was loaded anew.
     const isOwn = !isDemo(this.address()) && !this.isTrialAddress();
-    if (!this.course() && isOwn && this.rift.over()) this.takeRun();
+    if (!this.course() && isOwn && this.rift.showUnread()) this.takeRun();
     if (this.run()?.state().phase === 'end') return 'result';
     return this.course()?.resting ? 'cards' : null;
   }
@@ -481,14 +504,16 @@ export class RiftComponent implements OnDestroy {
 
   /* -------------------------------------------------------- runs begin and end */
 
-  protected start(species: number): void {
-    if (this.isTrialAddress()) this.tryOut(species);
-    else void this.launch(() => this.rift.start(species));
+  /** At the level of risk that was chosen last, or at the one of the run before. */
+  protected start(species: number, risk = this.options.all().risk): void {
+    if (this.isTrialAddress()) this.tryOut(species, 0);
+    else void this.launch(() => this.rift.start(species, risk));
   }
 
   /** Without saving it. */
-  protected tryOut(species: number): void {
-    this.rift.startTrial(species, this.seed() || undefined);
+  protected tryOut(species: number, risk = this.options.all().risk): void {
+    const most = this.rift.meta().risk;
+    this.rift.startTrial(species, this.seed() || undefined, risk > most ? most : risk);
     this.setOut();
   }
 
@@ -512,10 +537,10 @@ export class RiftComponent implements OnDestroy {
 
   /** The same Pokémon again. If another tab has begun a run by now, you are asked about that first. */
   protected playAgain(): void {
-    const { species } = this.run()!.state();
-    if (this.rift.isTrial()) this.tryOut(species);
+    const { species, risk } = this.run()!.state();
+    if (this.rift.isTrial()) this.tryOut(species, risk);
     else if (this.rift.open()) this.toStart('elsewhere');
-    else this.start(species);
+    else this.start(species, risk);
   }
 
   protected another(): void {
@@ -538,17 +563,34 @@ export class RiftComponent implements OnDestroy {
     void this.enter();
   }
 
-  /** `begin` says why there is no run after all. */
-  private async launch(begin: () => Promise<StartTrouble | null>): Promise<void> {
+  /**
+   * `begin` says why there is no run after all. `first`: a run whose room has to be in the picture before
+   * `begin` is even asked. The Daily Run has one try and counts how often a room begins, and a room that
+   * nobody gets to see must cost neither.
+   */
+  private async launch(
+    begin: () => Promise<StartTrouble | null>,
+    first: RiftRun | null = null,
+  ): Promise<void> {
     if (this.busy()) return;
     const waiting = (this.waiting = {});
     this.busy.set(true);
-    const trouble = await begin();
+    const isReady = !first || (await this.showRoom(new RunCourse(first)));
+    const isHere = this.waiting === waiting;
+    const trouble = !isReady ? 'picture' : isHere ? await begin() : null;
     this.busy.set(false);
     // The address has changed, or the page is gone.
     if (this.waiting !== waiting) return;
     if (trouble) this.toStart(trouble);
     else this.setOut();
+  }
+
+  /** Opens the picture of a room ahead of its run, and says whether it is there. */
+  private async showRoom({ zone, species }: Course): Promise<boolean> {
+    this.focus.keep();
+    this.optionsMenu.close();
+    this.phase.set('loading');
+    return this.stage.open(zone, species).then(Boolean, () => false);
   }
 
   /** Into the run that the service has now, in the same picture. */

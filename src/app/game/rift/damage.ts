@@ -6,8 +6,14 @@
  * once for all 32 outcomes (16 rolls, with and without a critical hit) and then looked up.
  */
 import { effectiveness, type PokemonType } from '../../core/utils/type-chart';
-import { DAMAGE_ROLLS, STAB_MULTIPLIER, computeDamage, type DamageInput } from '../engine/damage';
-import { canApplyStatus, type StatusCondition } from '../engine/status';
+import {
+  DAMAGE_ROLLS,
+  STAB_MULTIPLIER,
+  computeDamage,
+  type DamageInput,
+} from '../engine/damage-formula';
+import type { StatusCondition } from '../engine/status';
+import { canApplyStatus } from '../engine/status-immunity';
 import { isYours } from './boon-moves';
 import { isBoss, typeOfCode } from './codes';
 import { BOSSES } from './data/kits';

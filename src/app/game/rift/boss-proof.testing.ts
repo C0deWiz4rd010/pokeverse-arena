@@ -48,11 +48,11 @@ export interface Proof {
   worst: readonly number[];
 }
 
-/** Every step that differs from the others, of all bosses and both phases. */
+/** Every step that differs from the others, of all bosses, in both phases and from the start. */
 export function proofSteps(): { boss: BossId; step: BossStep }[] {
-  return BOSSES.flatMap(({ slug, order }: BossDef) => {
+  return BOSSES.flatMap(({ slug, order, fromStart = [] }: BossDef) => {
     const seen = new Set<string>();
-    return order.flat().flatMap((step) => {
+    return [...order.flat(), ...fromStart].flatMap((step) => {
       const name = stepName(step);
       if (seen.has(name)) return [];
       seen.add(name);

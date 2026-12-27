@@ -11,6 +11,7 @@ describe('asRiftOptions', () => {
     outlines: true,
     buzz: false,
     taught: true,
+    risk: 3,
   };
 
   it('keeps what is right', () => {
@@ -25,6 +26,9 @@ describe('asRiftOptions', () => {
       const older: Partial<typeof all> = { ...all };
       delete older[key];
       expect(asRiftOptions(older), key).toEqual(fixed);
+    }
+    for (const risk of [6, -1, 1.5, '2']) {
+      expect(asRiftOptions({ ...all, risk })).toEqual({ ...all, risk: 0 });
     }
     // Between two steps is none.
     expect(asRiftOptions({ ...all, tempo: 75 })).toEqual({ ...all, tempo: 100 });

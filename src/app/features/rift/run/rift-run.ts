@@ -11,7 +11,7 @@ import { EMPTY_RIFT_META, FREE_HEROES } from '../../../game/rift/meta';
 import { perksOf } from '../../../game/rift/perks';
 import { riddleOf } from '../../../game/rift/riddle';
 import { newRun, offersOf, reduceRun } from '../../../game/rift/run';
-import type { RiftAction, RiftMap, RiftState } from '../../../game/rift/types';
+import type { RiftAction, RiftMap, RiftState, RiskLevel } from '../../../game/rift/types';
 
 /** Beginners do best with Pikachu, see `start/heroes.ts`. */
 export const FIRST_HERO = FREE_HEROES[0]!;
@@ -26,14 +26,18 @@ export function randomSeed(): string {
 }
 
 /**
- * How a free run without risk begins; Pikachu plays for a species without a kit. What the `camp` gives
+ * How a free run begins; Pikachu plays for a species without a kit. What the `camp` gives
  * is asked for here and never again: the state keeps it. Help comes in with the first room, see
  * `RunCourse`.
  */
-export function freshState(species = FIRST_HERO, camp = EMPTY_RIFT_META.camp): RiftState {
+export function freshState(
+  species = FIRST_HERO,
+  camp = EMPTY_RIFT_META.camp,
+  risk: RiskLevel = 0,
+): RiftState {
   return newRun({
     species: kitOf(species) ? species : FIRST_HERO,
-    risk: 0,
+    risk,
     assist: NO_HELP,
     perks: perksOf(camp),
     daily: false,

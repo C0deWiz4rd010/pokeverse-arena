@@ -1,10 +1,13 @@
 /**
  * Builds src/app/game/rift/data/rift-data.json: moves, base stats and types for Rift Hunter
- * (docs/rift-contract.md, section 4). Who takes part and with which moves is in kits.ts beside it.
+ * (docs/rift-contract.md, section 4), and rift-learns.json, which proves that the moves were checked.
+ * Who takes part and with which moves is in kits.ts beside them.
  *
  *   moves     slug → RawMove without its slug; priority 0, hits100 100, drain 0 and chance 0 are left out
- *   species   dex number → types, base stats (HP, Attack, Defense, Sp. Atk, Sp. Def, Speed) and, for
- *             playable Pokémon, `learns`: the moves found in the learnset
+ *   species   dex number → types and base stats (HP, Attack, Defense, Sp. Atk, Sp. Def, Speed)
+ *
+ * rift-learns.json: dex number of every playable Pokémon → its moves, found in the learnset. Only a
+ * spec reads it, so it is a file of its own that no player loads.
  *
  * A kit is only accepted when the Pokémon can learn all four moves in ONE of the games below, by
  * level, egg, tutor or machine. These are the main games from Gen VI to Scarlet and Violet. They are
@@ -23,6 +26,7 @@ import { BOSSES, FOES, KITS } from '../src/app/game/rift/data/kits.ts';
 import { csvColumns } from './lib/csv.mjs';
 
 const OUT = new URL('../src/app/game/rift/data/rift-data.json', import.meta.url);
+const OUT_LEARNS = new URL('../src/app/game/rift/data/rift-learns.json', import.meta.url);
 const MAX_BYTES = 12_000;
 
 const GAMES = [
@@ -194,10 +198,15 @@ const species = cast
     const types = typesOf.get(id);
     const stats = statsOf.get(id);
     if (!types?.length || stats?.length !== 6) fail(`no types or stats for ${entry.slug}`);
-    return [id, { types, stats, ...('moves' in entry && { learns: learned(entry) }) }];
+    return [id, { types, stats }];
   });
 
-/* ----------------------------------------------------------------------- file */
+const learns = KITS.toSorted((a, b) => a.species - b.species).map((kit) => [
+  String(kit.species),
+  learned(kit),
+]);
+
+/* ---------------------------------------------------------------------- files */
 
 /** One entry per line, so that a change shows as one line. */
 const block = (entries) =>
@@ -207,4 +216,5 @@ const bytes = Buffer.byteLength(json);
 if (bytes > MAX_BYTES) fail(`${bytes} bytes, at most ${MAX_BYTES} are allowed`);
 
 await writeFile(fileURLToPath(OUT), json);
+await writeFile(fileURLToPath(OUT_LEARNS), `{\n${block(learns)}\n}\n`);
 console.log(`${moves.length} moves, ${species.length} species, ${bytes} bytes`);

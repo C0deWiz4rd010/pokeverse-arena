@@ -22,6 +22,7 @@ import { GIFT, HOLDS } from './gifts';
 import { fillGrid } from './grid';
 import { FOE_CAP, H, KIND, type World } from './layout';
 import { callFoes } from './rifts';
+import { moreAttackers, pauseAt } from './risk';
 import { aimFoeShot, fireFoeShot, freeShots } from './shots';
 import { foePace, isStopped, wanderHeading } from './status';
 import { sees, seesYou, steer } from './steer';
@@ -33,7 +34,7 @@ const THINK_MASK = 3;
 /** Half the box around you in which attacks may start: visible at 320 px and in landscape. */
 export const FAIR_X = 4.75 * TILE;
 export const FAIR_Y = 4.25 * TILE;
-/** So many may announce an attack at once, by zone, and one swarmer more. */
+/** So many may announce an attack at once, by zone, and one swarmer more; `risk.ts` adds to it. */
 export const ATTACKERS = [2, 3, 4] as const;
 
 /* Sizes of the attacks; angles in 1/256 turn. */
@@ -128,7 +129,8 @@ function mayAttack({ h, foe, room }: World, i: number, dx: number, dy: number): 
   if (Math.abs(dx) > FAIR_X || Math.abs(dy) > FAIR_Y) return false;
   // One swarmer does not count.
   const taken = attackers - Math.min(1, swarmers);
-  return taken < ATTACKERS[room.zone] || (swarmers === 0 && foe.kind[i] === KIND.swarmer);
+  const most = ATTACKERS[room.zone] + moreAttackers(room.risk);
+  return taken < most || (swarmers === 0 && foe.kind[i] === KIND.swarmer);
 }
 
 /** Announces the attack of foe `i`, if you are where it can reach you. Says whether it did. */
@@ -141,7 +143,7 @@ function attack(w: World, i: number, mind: Archetype, dx: number, dy: number): b
   // As long as the picture says, with the options of the player.
   foe.t[i] = w.area.windupMax[at]!;
   // From now on, so that whoever breaks it off has won the whole pause.
-  foe.cd[i] = foe.t[i] + mind.pause;
+  foe.cd[i] = foe.t[i] + pauseAt(mind.pause, w.room.risk);
   foe.state[i] = FOE_STATE.warning;
   foe.heading[i] = headingOf(dx, dy);
   attackers++;

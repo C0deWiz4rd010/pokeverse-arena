@@ -195,6 +195,34 @@ describe('ModesStore', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a second run beside the first one when it is asked to', () => {
+    const store = create();
+    const own = (seed: string) => startSession('rift', seed, () => 1);
+    expect(store.saveRun(own('free'))).toBe(true);
+    expect(store.saveRun(own('day'), 'dayrun')).toBe(true);
+    const seeds = () => [
+      store.run('rift', 1, asNumber)?.seed,
+      store.run('rift', 1, asNumber, 'dayrun')?.seed,
+    ];
+    expect(seeds()).toEqual(['free', 'day']);
+    expect(localStorage.getItem('pv:modes:rift:dayrun')).toContain('"day"');
+    let heard = 0;
+    const off = store.subscribe(() => heard++);
+    appStore.handleStorageEvent({ key: 'pv:modes:rift:dayrun' });
+    expect(heard).toBe(1);
+    off();
+    store.clearRun('rift');
+    expect(seeds()).toEqual([undefined, 'day']);
+
+    const parsed = parseBackup(JSON.stringify(buildBackup(localStorage, '3.12.0')));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(Object.keys(parsed.entries)).toEqual(['pv:modes:rift:dayrun']);
+    resetProgress(localStorage);
+    expect(seeds()).toEqual([undefined, undefined]);
+    expect(applyRestore(localStorage, parsed.entries)).toEqual({ ok: true });
+    expect(create().run('rift', 1, asNumber, 'dayrun')?.seed).toBe('day');
+  });
+
   it('is covered by backup, restore and reset', async () => {
     const store = create();
     await store.beginDaily('daybook');

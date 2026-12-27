@@ -45,6 +45,9 @@ const base: ProfileState = {
   pokerBestHand: 0,
   hatcheryChain: 0,
   hatcheryBigClean: 0,
+  riftWins: 0,
+  riftHeroes: 0,
+  riftRisk: 0,
   showdownBest: 0,
   whosThatBest: 0,
   teamSize: 0,
@@ -125,6 +128,25 @@ describe('profile achievements', () => {
     expect(desc('hatchery-big')).toContain('31 in the value the client wishes for');
     expect(view({}, 'hatchery-big').unlocked).toBe(false);
     expect(view({ hatcheryBigClean: 1 }, 'hatchery-big').unlocked).toBe(true);
+  });
+
+  it('unlocks those of Rift Hunter at the first win, the sixth Pokémon and risk level 3', () => {
+    const view = (s: Partial<typeof base>, id: string) =>
+      evaluateAchievements({ ...base, ...s }).find((a) => a.achievement.id === id)!;
+    expect(view({}, 'rift-win').unlocked).toBe(false);
+    expect(view({ riftWins: 1 }, 'rift-win').unlocked).toBe(true);
+    expect(view({ riftWins: 9, riftHeroes: 5 }, 'rift-six')).toMatchObject({
+      unlocked: false,
+      progress: { cur: 5, target: 6 },
+    });
+    expect(view({ riftHeroes: 6 }, 'rift-six').unlocked).toBe(true);
+    expect(view({ riftRisk: 2 }, 'rift-risk').unlocked).toBe(false);
+    expect(view({ riftRisk: 3 }, 'rift-risk').unlocked).toBe(true);
+    // The words promise what is counted.
+    const desc = (id: string) => view({}, id).achievement.desc;
+    expect(desc('rift-win')).toContain('or the Daily Run');
+    expect(desc('rift-six')).toContain('6 different Pokémon');
+    expect(desc('rift-risk')).toContain('risk level 3 or higher');
   });
 
   it('unlocks odyssey milestones from wave depth and roster size', () => {

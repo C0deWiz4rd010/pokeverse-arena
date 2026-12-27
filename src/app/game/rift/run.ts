@@ -19,6 +19,7 @@ import {
   rewardOf,
 } from './rewards';
 import { riddleOf } from './riddle';
+import { warnPctAt } from './risk';
 import { roomSpec } from './rooms';
 import { healOf, maxHpOf } from './run-hero';
 import type { Build, Offer, RiftAction, RiftState, RoomKind, RoomSpec } from './types';
@@ -70,7 +71,8 @@ export function newRun(
 export function roomOf(s: RiftState, seed: string): RoomSpec {
   const kind = kindOf(s, buildMap(seed));
   if (!isFight(kind)) throw new Error(`Rift room ${s.room} is no fight but a ${kind}`);
-  return roomSpec({ room: s.room, kind, risk: s.risk, warnPct: s.assist.warnPct }, seed);
+  const { room, risk, assist } = s;
+  return roomSpec({ room, kind, risk, warnPct: warnPctAt(assist.warnPct, risk) }, seed);
 }
 
 function isFight(kind: RoomKind): kind is RoomSpec['kind'] {

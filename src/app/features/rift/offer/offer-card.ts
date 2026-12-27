@@ -42,7 +42,7 @@ export function offerCard(offer: Offer, state: RiftState): OfferCard {
   const isBoon = offer.t === 'boon';
   const isBetter = isBoon && build.boons.some(({ id }) => id === offer.id);
   return {
-    ...offerText(offer),
+    ...offerText(offer, state.risk),
     color: isBoon ? typeColorVar(familyOf(offer.id)) : 'var(--accent-2)',
     rank:
       isBoon && offer.rank === 2

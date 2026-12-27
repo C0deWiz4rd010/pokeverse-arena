@@ -12,24 +12,35 @@ import {
 import { Router } from '@angular/router';
 import { SpeciesNamePipe } from '../../../core/api/species-names';
 import { SfxService } from '../../../core/audio/sfx.service';
+import { I18nFormat } from '../../../core/i18n/i18n-format';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { PluralPipe } from '../../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { typeColorVar } from '../../../core/ui/format';
 import { IconComponent } from '../../../core/ui/icon/icon';
 import type { IconName } from '../../../core/ui/icon/icons.data';
 import { PayoutLineComponent } from '../../../core/ui/payout-line/payout-line';
+import { shareOrCopy } from '../../../core/ui/share';
+import { ToastService } from '../../../core/ui/toast/toast.service';
+import { dailyKey } from '../../../game/daily/day-key';
 import { roomReached } from '../../../game/rift/bank';
 import { familyOf } from '../../../game/rift/boons';
 import { CAMP_ITEMS, affordable, refusalOf } from '../../../game/rift/camp';
-import { TICK_RATE } from '../../../game/rift/fixed';
+import { DAILY_COINS, dailyCoins, wasLastStart } from '../../../game/rift/daily';
+import { TICK_RATE, idiv } from '../../../game/rift/fixed';
 import { ROOMS } from '../../../game/rift/map';
+import { RISK_MOST, shardsOf } from '../../../game/rift/risk';
+import { buildRiftShare } from '../../../game/rift/share';
 import type { RiftState } from '../../../game/rift/types';
+// Only the toast; the Daybook itself stays out of this chunk.
+import { toastShare } from '../../daybook/share-toast';
 import { CardPage } from '../cards/card-page';
 import { AnyFingerDirective } from '../controls/any-finger';
 import { offerText } from '../offer/offer-text';
 import { RiftOptionsButtonComponent } from '../options/options-button';
 import { RiftService } from '../rift.service';
 import { slugOf } from '../start/heroes';
+import { RISK_TEXTS } from '../start/risks';
 
 /** How a run went and what stays of it. A chunk of its own: nobody needs it before the first fight. */
 @Component({
@@ -58,11 +69,47 @@ export class RiftEndComponent {
   protected readonly rift = inject(RiftService);
   private readonly sfx = inject(SfxService);
   private readonly router = inject(Router);
+  private readonly i18n = inject(I18nService);
+  private readonly format = inject(I18nFormat);
+  private readonly toasts = inject(ToastService);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   protected readonly page = new CardPage({ news: () => this.state(), heading: this.heading });
   protected readonly may = () => this.page.done();
 
   protected readonly rooms = ROOMS;
+  protected readonly shards = computed(() => shardsOf(this.state()));
+  /** The part of them that the level of risk has brought. */
+  protected readonly riskBonus = computed(() => this.shards() - this.state().shards);
+  /** A level that this run has opened, with what it adds. */
+  protected readonly opened = computed(() => {
+    const level = this.rift.opened();
+    return level && !this.rift.isTrial() ? { level, text: RISK_TEXTS[level] } : null;
+  });
+  /** Nothing is left to open, and that is worth a word too. */
+  protected readonly isTop = computed(
+    () => this.state().won && !this.state().daily && this.state().risk === RISK_MOST,
+  );
+
+  /** In a free run this win would have opened a level, so it says why it did not. */
+  protected readonly couldOpen = computed(() => {
+    const { won, daily, risk } = this.state();
+    return won && daily && risk >= this.rift.meta().risk;
+  });
+
+  /** Coins of the Daily Run, by the rules; what the limit of the day left of them is in the payout. */
+  protected readonly coins = computed(() => {
+    const state = this.state();
+    if (!state.daily) return null;
+    const won = state.won ? DAILY_COINS.won : 0;
+    const zones = idiv(dailyCoins(state) - won, DAILY_COINS.zone);
+    return { zones, won, isPaid: this.rift.meta().settled.includes(this.rift.over()?.seed ?? '') };
+  });
+  protected readonly perZone = DAILY_COINS.zone;
+  /** Going on was the third time in this room, and not a fight, that has ended it. */
+  protected readonly restarted = computed(() => wasLastStart(this.state()));
+  /** The save counts that third time too, but no room has begun with it. */
+  protected readonly restarts = computed(() => this.state().restarts - (this.restarted() ? 1 : 0));
+
   protected readonly reached = computed(() => roomReached(this.state()));
   protected readonly hero = computed(() => slugOf(this.state().species));
   /** Whoever goes down has no HP left; whoever stops has. */
@@ -136,6 +183,23 @@ export class RiftEndComponent {
     if (this.busy() || !this.page.done()) return;
     this.sfx.play('tap');
     where.emit();
+  }
+
+  /** Only a Daily Run is the same for everybody, so only that can be compared. */
+  protected async share(): Promise<void> {
+    const over = this.rift.over();
+    if (!over?.day || !this.page.done()) return;
+    const { day, seed, state } = over;
+    const { streak } = this.rift.daily();
+    const text = buildRiftShare(
+      { day, seed, state, streak: day === dailyKey() ? streak : 0 },
+      {
+        t: (key, params) => this.i18n.t(key, params),
+        plural: (count, one, other) => this.i18n.plural(count, one, other),
+        date: (key) => (this.i18n.isGerman() ? this.format.date(key) : key),
+      },
+    );
+    toastShare(this.toasts, await shareOrCopy({ text }));
   }
 
   protected saveAgain(): void {

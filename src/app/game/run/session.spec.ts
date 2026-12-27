@@ -53,6 +53,9 @@ describe('session', () => {
       { ...s, rng: -1 },
       { ...s, rng: 1.5 },
       { ...s, day: 'today' },
+      // Days that look right, but that no calendar has.
+      { ...s, day: '2027-13-45' },
+      { ...s, day: '2027-02-30' },
       { ...s, state: {} },
     ];
     for (const raw of bad) expect(parseSession(raw, 'safari', 1, asRolls)).toBeNull();

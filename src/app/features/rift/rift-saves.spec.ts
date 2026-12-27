@@ -379,7 +379,7 @@ describe('The saved run of Rift Hunter', () => {
     [fixture, el] = [own, mine];
     appStore.handleStorageEvent({ key: RUN });
     await see('pv-rift-start');
-    expect(text('.trouble')).toContain('Something has changed in another tab.');
+    expect(text('.trouble')).toContain('Something has changed, for example in another tab.');
     expect(text('h2')).toBe('Your open run');
     expect(slot()).toEqual(theirs);
     other.destroy();

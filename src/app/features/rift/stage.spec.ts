@@ -4,6 +4,7 @@ import { Stage, typeOf } from './stage';
 /** Loading waits until it is let through or fails. */
 function setUp() {
   const calls: string[] = [];
+  const net = { isUp: true };
   const doors: { open: () => void; fail: () => void }[] = [];
   let options!: RiftViewOptions;
   const host = { field: () => document.body, lost: vi.fn(), gone: vi.fn() };
@@ -14,7 +15,7 @@ function setUp() {
         options = o;
         calls.push('create');
         return {
-          mount: () => Promise.resolve(),
+          mount: () => (net.isUp ? Promise.resolve() : Promise.reject(new Error('offline'))),
           load: (zone: number) => {
             calls.push(`load ${zone}`);
             return new Promise<void>((open, fail) =>
@@ -35,6 +36,7 @@ function setUp() {
     stage,
     calls,
     doors,
+    net,
     host,
     turn,
     lose: (lost: boolean) => options.lost(lost),
@@ -56,6 +58,20 @@ describe('Stage', () => {
     expect(await open).toBe(stage.now);
     await stage.open(1, [25]);
     expect(calls).toEqual(['create', 'load 1']);
+  });
+
+  it('opens a new picture for the next who asks when the first one could not be opened', async () => {
+    const { stage, calls, doors, net, turn } = setUp();
+    net.isUp = false;
+    stage.prepare(0, [25]);
+    // Who asked in time hears that it failed, and does not wait for ever.
+    await expect(stage.open(0, [4])).rejects.toThrow('offline');
+    net.isUp = true;
+    const open = stage.open(0, [25]);
+    await turn();
+    doors[0]!.open();
+    expect(await open).toBe(stage.now);
+    expect(calls).toEqual(['create', 'destroy', 'create', 'load 0']);
   });
 
   it('loads one zone after the other, so that the last one stays', async () => {

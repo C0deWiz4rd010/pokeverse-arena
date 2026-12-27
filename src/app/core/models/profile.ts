@@ -71,6 +71,10 @@ export interface ProfileState {
   /** Hatchery: longest chain of a move in one run, big orders with 31 in the wished value or without a tip. */
   readonly hatcheryChain: number;
   readonly hatcheryBigClean: number;
+  /** Rift Hunter: runs won, with how many different Pokémon, and the risk level at which one was won. */
+  readonly riftWins: number;
+  readonly riftHeroes: number;
+  readonly riftRisk: number;
   /** Best Stat Showdown streak. */
   readonly showdownBest: number;
   /** Best Who's That Pokémon? streak. */
@@ -325,6 +329,28 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
     desc: 'Do the big Hatchery order without a tip, or with 31 in the value the client wishes for.',
     icon: 'crown',
     test: (s) => s.hatcheryBigClean >= 1,
+  },
+  {
+    id: 'rift-win',
+    name: 'Rift Closed',
+    desc: 'Win a run in Rift Hunter, a free one or the Daily Run.',
+    icon: 'swords',
+    test: (s) => s.riftWins >= 1,
+  },
+  counter({
+    id: 'rift-six',
+    name: 'Six Rift Hunters',
+    desc: 'Win runs in Rift Hunter with 6 different Pokémon.',
+    icon: 'gem',
+    get: (s) => s.riftHeroes,
+    target: 6,
+  }),
+  {
+    id: 'rift-risk',
+    name: 'Risk Taker',
+    desc: 'Win a run in Rift Hunter at risk level 3 or higher.',
+    icon: 'flame',
+    test: (s) => s.riftRisk >= 3,
   },
   {
     id: 'odyssey-10',

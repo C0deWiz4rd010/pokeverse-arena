@@ -1,6 +1,15 @@
 import { ROOMS } from './map';
 import { EMPTY_RIFT_META, SEED_MOST } from './meta';
-import { PEEK_ROOMS, PEEK_SEED, peekRift, peekRiftRecord } from './peek';
+import { dailySeed } from './daily';
+import {
+  PEEK_ROOMS,
+  PEEK_SEED,
+  RIFT_DAILY_KEY,
+  RIFT_DAYRUN_KEY,
+  peekRift,
+  peekRiftDay,
+  peekRiftRecord,
+} from './peek';
 
 describe('what the Play page reads of Rift Hunter', () => {
   const run = (state: object, more: object = {}) => ({
@@ -36,6 +45,23 @@ describe('what the Play page reads of Rift Hunter', () => {
     ['a broken room', run({ room: -1 })],
   ])('makes nothing of %s', (_, raw) => {
     expect(peekRift('x', raw)).toBeNull();
+  });
+
+  it('tells the Daily Run from the free one, whatever day it is of', () => {
+    const day = '2026-12-26';
+    const own = run({ room: 6 }, { seed: dailySeed(day), day });
+    expect(peekRiftDay(EMPTY_RIFT_META, own)).toEqual({ day, room: 7 });
+    expect(peekRift(EMPTY_RIFT_META, own)).toBeNull();
+    expect(peekRiftDay({ ...EMPTY_RIFT_META, settled: [dailySeed(day)] }, own)).toBeNull();
+    for (const wrong of [
+      null,
+      run({}),
+      run({}, { day }),
+      run({}, { seed: dailySeed(day), day: 5 }),
+    ]) {
+      expect(peekRiftDay(null, wrong)).toBeNull();
+    }
+    expect([RIFT_DAYRUN_KEY, RIFT_DAILY_KEY]).toEqual(['modes:rift:dayrun', 'modes:rift:daily']);
   });
 
   it('reads the record, and nothing from a damaged one', () => {

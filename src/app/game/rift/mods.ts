@@ -8,6 +8,7 @@
 import { FAMILIES, SET_VALUES, boonValue, familyOf } from './boons';
 import { idiv } from './fixed';
 import { ITEM_VALUES } from './items';
+import { healPctAt } from './risk';
 import type { BoonId, FamilyId, ItemId, Mods, RiftState } from './types';
 
 /** Without a build, comfort, help or risk. */
@@ -28,8 +29,6 @@ export const NO_MODS: Mods = {
 export const COMFORT_HP = 5;
 /** Cooldowns never get shorter than this percentage. */
 export const COOLDOWN_LEAST = 60;
-/** From this risk on healing is worth half. */
-const RISK_HALVES_HEALING = 4;
 
 export function foldMods(s: Pick<RiftState, 'build' | 'perks' | 'assist' | 'risk'>): Mods {
   const boons: Partial<Record<BoonId, 1 | 2>> = {};
@@ -52,7 +51,7 @@ export function foldMods(s: Pick<RiftState, 'build' | 'perks' | 'assist' | 'risk
     cooldownPct: Math.max(COOLDOWN_LEAST, cooldown),
     areaPct: 100 + item('wide-lens'),
     takenPct: percentOf(100 - boon('rock-passive'), s.assist.damagePct),
-    healPct: percentOf(heal, s.risk >= RISK_HALVES_HEALING ? 50 : 100),
+    healPct: percentOf(heal, healPctAt(s.risk)),
     critPct: item('scope-lens') || 100,
   };
 }

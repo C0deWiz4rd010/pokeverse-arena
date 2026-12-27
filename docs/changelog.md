@@ -4,6 +4,16 @@ All notable, user-facing changes to PokéVerse Arena. Versions follow
 [semver](https://semver.org/); the app version is surfaced in the footer and
 kept in sync between `package.json` and `src/app/core/version.ts`.
 
+## v3.12.0 — 2026-12-27
+
+**Rift Hunter: risk levels, Daily Run and collector's book (D-10)**
+
+- **Daily Run:** one try a day with the same Pokémon, map and waves for everybody, 20 coins per zone and 20 for the win within the daily limit. It lives in a slot of its own (`modes:rift:dayrun`) beside a free run. The first restart of a room is free, the second costs half the HP, the third ends the run.
+- **Risk levels 1 to 5** for free runs after the first win: each adds a rule and 10 % more Rift shards above the first 15. A win at the highest open level opens the next.
+- **Collector's book** with 55 cards, items, foes and bosses, plus your wins; three achievements (first win, six Pokémon, risk 3).
+- **Fixes on the way:** a room whose picture does not load costs neither the day nor a restart; an impossible day in a save no longer blocks the page; heal cards show the halved value at high risk.
+- **Size:** the Rift page was slimmed by about 8 kB before anything was added.
+
 ## v3.11.2 — 2026-12-27
 
 **Rift Hunter: the Rift Camp (D-9)**

@@ -4,10 +4,11 @@
  * object comes back when there is nothing new.
  */
 import { buildMap, kindOf } from './map';
-import { SETTLED_MOST, SHARDS_MOST, type RiftMeta, type RiftSeen } from './meta';
+import { SHARDS_MOST, newestOf, type RiftMeta, type RiftSeen } from './meta';
+import { openedBy, shardsOf } from './risk';
 import { roomSpec } from './rooms';
 import { offersOf } from './run';
-import type { RiftState } from './types';
+import type { RiftState, RiskLevel } from './types';
 
 /** The room you got to, 1 to 15. */
 export function roomReached({ room }: Pick<RiftState, 'room'>): number {
@@ -16,19 +17,25 @@ export function roomReached({ room }: Pick<RiftState, 'room'>): number {
 
 /**
  * Counts a run that is over, was given up or gives way to a new one. Its shards stay in every case;
- * the seed ends all further tries.
+ * the seed ends all further tries. A daily run counts like any other, but it opens no level of risk:
+ * its level is the same for everybody, so nobody has chosen it.
  */
 export function bankRun(meta: RiftMeta, seed: string, s: RiftState): RiftMeta {
   if (meta.settled.includes(seed)) return meta;
   return {
     ...noteSeen(meta, seed, s),
-    settled: [...meta.settled, seed].slice(-SETTLED_MOST),
-    shards: Math.min(SHARDS_MOST, meta.shards + s.shards),
+    settled: newestOf([...meta.settled, seed]),
+    shards: Math.min(SHARDS_MOST, meta.shards + shardsOf(s)),
     runs: meta.runs + 1,
     wins: meta.wins + Number(s.won),
     best: Math.max(meta.best, roomReached(s)),
     won: s.won ? joined(meta.won, [s.species]) : meta.won,
+    risk: s.won && !s.daily ? higher(meta.risk, openedBy(s.risk)) : meta.risk,
   };
+}
+
+function higher(a: RiskLevel, b: RiskLevel): RiskLevel {
+  return a > b ? a : b;
 }
 
 /** Writes down the cards on the table, your build, and who was in the rooms behind you. */

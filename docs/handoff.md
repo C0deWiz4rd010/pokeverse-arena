@@ -1,8 +1,8 @@
 # Übergabe – Restplan nach Teil C
 
-*Stand: 2026-12-24.* Teil A, B und C sowie E0 und E1 aus [plan-v3.2.md](plan-v3.2.md) sind fertig und live
-(v3.6.25). Teil D (Rissjäger) und E2–E4 (Safari, Dex-Poker, Brutstätte) werden seit dem 2026-12-24 ohne Pause gebaut.
-Was schon fertig ist, zeigt die Spalte „Stand“ im Restplan.
+*Stand: 2026-12-27.* **Der Restplan ist fertig gebaut (v3.12.0):** Teil D (Rissjäger) und E2–E4 (Safari, Dex-Poker,
+Brutstätte). Was in welcher Version kam, zeigt die Spalte „Stand“ im Restplan. Offen sind nur Dinge, die ein Mensch
+prüfen muss: echte Handys, Gamepads und Vorleseprogramme, dazu die Lizenzfrage.
 
 Diese Datei hat drei Teile: den [Prompt für die neue Sitzung](#prompt-für-die-neue-sitzung), den
 [Restplan in kleinen Schritten](#restplan) und die [Arbeitsweise](#arbeitsweise), die sich bewährt hat.
@@ -58,7 +58,7 @@ Abschnitt 13. Zahlen dürfen sich in den dort genannten Bändern ändern, Regeln
 | D-8 | Zugänglichkeit (vor D-7, damit nichts Unfertiges öffentlich wird) | ✅ v3.9.4 |
 | D-7 | Fortsetzen, Ergebnis, Hilfe, Tagebuch, Eintrag auf „Spielen“. **Ab hier öffentlich** | ✅ v3.11.0 |
 | D-9 | Lager und Risssplitter | ✅ v3.11.2 |
-| D-10 | Risikostufen, Tageslauf, Sammelbuch, Erfolge; danach Release auf `main` | offen |
+| D-10 | Risikostufen, Tageslauf, Sammelbuch, Erfolge; danach Release auf `main` | ✅ v3.12.0 |
 
 ### Teil E – vor jedem Modus ein kurzer Vertrag mit Kritiker
 

@@ -12,6 +12,7 @@ import {
   turnEmoji,
   wonOn,
 } from './daily';
+import { isDayKey } from './day-key';
 import type { BattleEvent } from '../engine';
 
 describe('daily matchup', () => {
@@ -38,6 +39,21 @@ describe('daily matchup', () => {
     expect(dailyKey(new Date('2026-07-03T12:00:00Z'))).toBe('2026-07-03');
     expect(previousKey('2026-07-01')).toBe('2026-06-30');
     expect(previousKey('2026-01-01')).toBe('2025-12-31');
+    // Whatever counts as a day in a save has one before it.
+    const real = ['2026-12-31', '2028-02-29', '0000-01-01', '9999-12-31'];
+    expect(real.filter(isDayKey)).toEqual(real);
+    for (const day of real) expect(() => previousKey(day)).not.toThrow();
+    const odd = [
+      '2027-13-45',
+      '2027-02-29',
+      '2026-04-31',
+      '2026-00-10',
+      '2026-1-1',
+      'today',
+      '',
+      7,
+    ];
+    expect(odd.filter(isDayKey)).toEqual([]);
   });
 });
 

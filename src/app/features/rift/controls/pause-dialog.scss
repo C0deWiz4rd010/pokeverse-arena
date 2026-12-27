@@ -5,8 +5,10 @@
   z-index: 1;
   inset: 0;
   display: grid;
-  padding: calc(var(--space-3) + var(--safe-top)) calc(var(--space-3) + var(--safe-right))
-    calc(var(--space-3) + var(--safe-bottom)) calc(var(--space-3) + var(--safe-left));
+  /* With large text the edges do not grow along, or a small phone has no room for the words. */
+  --edge: min(var(--space-3), 4vw);
+  padding: calc(var(--edge) + var(--safe-top)) calc(var(--edge) + var(--safe-right))
+    calc(var(--edge) + var(--safe-bottom)) calc(var(--edge) + var(--safe-left));
   overflow-y: auto;
   background: rgba(5, 6, 15, 0.72);
   touch-action: pan-y;
@@ -16,7 +18,7 @@
   box-sizing: border-box;
   width: min(26rem, 100%);
   margin: auto;
-  padding: var(--space-4);
+  padding: min(var(--space-4), 5vw);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius);
   background: var(--surface-solid);
@@ -36,6 +38,7 @@ h2 {
 
   .btn {
     min-height: 3rem;
+    padding-inline: min(1.1rem, 3vw);
   }
 }
 
@@ -104,4 +107,10 @@ p {
   h2 + & {
     margin: 0 0 var(--space-3);
   }
+}
+
+/* Under the heading, with room for the ring around the first button. */
+.kind {
+  margin: 0 0 var(--space-3);
+  text-align: center;
 }

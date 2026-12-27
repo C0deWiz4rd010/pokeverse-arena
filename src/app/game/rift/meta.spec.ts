@@ -16,6 +16,7 @@ const FULL: RiftMeta = {
   best: 15,
   last: 4,
   won: [25, 4],
+  risk: 3,
   seen: {
     boons: ['fire-first', 'rock-passive'],
     items: ['leftovers'],
@@ -45,11 +46,21 @@ describe('what Rift Hunter keeps between runs', () => {
     for (const key of Object.keys(FULL).filter((one) => one !== 'v') as (keyof RiftMeta)[]) {
       for (const broken of [undefined, null, 'nonsense', -1, 1.5]) {
         const own = { ...FULL, [key]: EMPTY_RIFT_META[key] };
-        // Nobody has won more often than played.
-        const expected = key === 'runs' ? { ...own, runs: FULL.wins } : own;
+        // Nobody has won more often than played, and a win opens the first level of risk.
+        const mended: Partial<RiftMeta> =
+          key === 'runs' ? { runs: FULL.wins } : key === 'risk' ? { risk: 1 } : {};
+        const expected = { ...own, ...mended };
         expect(load({ [key]: broken }), `${key}: ${String(broken)}`).toEqual(expected);
       }
     }
+  });
+
+  it('opens the first level of risk for whoever has won before there were any', () => {
+    const old = (wins: number) => load({ risk: undefined, wins, runs: 9 })!.risk;
+    expect([old(0), old(1), old(30)]).toEqual([0, 1, 1]);
+    // Won in the Daily Run only, which opens nothing: that is what the save says, so it stays.
+    expect(load({ risk: 0 })!.risk).toBe(0);
+    expect([load({ risk: 5 })!.risk, load({ risk: 6 })!.risk]).toEqual([5, 1]);
   });
 
   it('keeps what is right in a list', () => {

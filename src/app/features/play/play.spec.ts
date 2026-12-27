@@ -24,6 +24,7 @@ import {
   odysseyResume,
   pokerDaily,
   pokerResume,
+  riftDaily,
   riftRecord,
   riftResume,
   safariDaily,
@@ -78,6 +79,7 @@ describe('mode status', () => {
       safariDaily,
       pokerDaily,
       hatcheryDaily,
+      riftDaily,
     ])
       expect(read(ctx)).toEqual({ state: 'open', result: null, streak: 0, best: null });
     for (const read of [
@@ -87,6 +89,7 @@ describe('mode status', () => {
       adventureResume,
       pokerResume,
       hatcheryResume,
+      riftResume,
     ])
       expect(read(ctx)).toEqual([]);
   });
@@ -110,6 +113,9 @@ describe('mode status', () => {
         ...{ v: 1, mode: 'hatchery', seed: 'x', day: DAY },
         state: { gen: 1, week: 99 },
       },
+      'modes:rift:daily': { key: 'today', result: -1 },
+      'modes:rift:run': { mode: 'rift', day: DAY },
+      'modes:rift:dayrun': { mode: 'rift', day: DAY },
     });
     for (const read of [
       battleDaily,
@@ -118,6 +124,7 @@ describe('mode status', () => {
       safariDaily,
       pokerDaily,
       hatcheryDaily,
+      riftDaily,
     ])
       expect(read(ctx).state).toBe('open');
     for (const read of [
@@ -127,6 +134,7 @@ describe('mode status', () => {
       adventureResume,
       pokerResume,
       hatcheryResume,
+      riftResume,
     ])
       expect(read(ctx)).toEqual([]);
   });
@@ -390,6 +398,43 @@ describe('mode status', () => {
     expect(riftRecord(context({}))).toBeNull();
   });
 
+  it('tells where the Daily Run of Rift Hunter stands, beside a free one', () => {
+    const state = { phase: 'room', room: 6 };
+    const dayrun = { v: 1, mode: 'rift', seed: `rift-${DAY}`, rng: 1, day: DAY, state };
+    const at = (data: object) =>
+      context({ 'modes:rift:daily': dailyRecord, 'modes:rift:dayrun': dayrun, ...data });
+    expect(riftDaily(at({}))).toEqual({
+      state: 'running',
+      result: { text: 'You are in room {0} of {1}', params: [7, 15] },
+      streak: 2,
+      best: { text: 'Best: {0} of {1} rooms', params: [5, 15] },
+    });
+    const free = { v: 1, mode: 'rift', seed: 'a', rng: 1, state: { ...state, room: 1 } };
+    expect(riftResume(at({ 'modes:rift:run': free }))).toEqual([
+      { id: 'modes:rift:run', detail: { text: 'You are in room {0} of {1}', params: [2, 15] } },
+      {
+        id: 'modes:rift:dayrun',
+        title: { text: 'Daily Rift Hunt' },
+        detail: { text: 'You are in room {0} of {1}', params: [7, 15] },
+      },
+    ]);
+    // Booked, but its run got lost: the page builds it again.
+    expect(riftDaily(at({ 'modes:rift:dayrun': null }))).toMatchObject({ state: 'open' });
+    const done = { ...dailyRecord, finished: true, result: 11 };
+    expect(riftDaily(at({ 'modes:rift:daily': done }))).toMatchObject({
+      state: 'done',
+      result: { text: '{0} of {1} rooms done', params: [11, 15] },
+    });
+    // The run of yesterday can be continued, but today has its own.
+    const old = '2026-12-22';
+    const next = at({
+      'modes:rift:daily': { ...dailyRecord, key: old },
+      'modes:rift:dayrun': { ...dayrun, seed: `rift-${old}`, day: old },
+    });
+    expect(riftDaily(next)).toMatchObject({ state: 'open', streak: 2 });
+    expect(riftResume(next)).toHaveLength(1);
+  });
+
   it("reports today's outbreak and board progress only", () => {
     const save = {
       name: 'Red',
@@ -505,7 +550,7 @@ describe('PlayComponent', () => {
       'All modes',
     ]);
     expect(el.textContent).toContain('New in 2 h 30 min');
-    expect(el.textContent).toContain('0 of 7 done');
+    expect(el.textContent).toContain('0 of 8 done');
     expect(el.textContent).toContain('0 of 7 done');
     expect(el.textContent).toContain('Nothing unfinished.');
     expect(localStorage.length).toBe(0);
@@ -541,7 +586,7 @@ describe('PlayComponent', () => {
     expect(today.querySelector('h3')!.textContent).toBe('Daily Hatchery');
   });
 
-  it('shows Rift Hunter as a mode with its record and as a run to continue, not as one of the day', async () => {
+  it('shows Rift Hunter as a mode with its record and as a run to continue, and one of the day', async () => {
     const data = { v: 1, mode: 'rift', seed: 'a', rng: 1, state: { phase: 'room', room: 6 } };
     localStorage.setItem('pv:modes:rift:run', JSON.stringify({ v: 1, data }));
     const { fixture, el } = await create();
@@ -554,8 +599,16 @@ describe('PlayComponent', () => {
     await fixture.whenStable();
     expect(mode.querySelector('.best')!.textContent).toBe('Best room 7 · Wins 1');
     expect(el.querySelector('a.run')).toBeNull();
-    // Its daily run comes later, so nothing is promised for today.
-    expect(el.querySelector('a.today[href="/rift"]')).toBeNull();
+    const today = el.querySelector('a.today[href="/rift"]')!;
+    expect(today.classList).toContain('is-open');
+    expect(today.querySelector('h3')!.textContent).toBe('Daily Rift Hunt');
+    // Another tab begins it.
+    const day = { ...data, seed: `rift-${DAY}`, day: DAY };
+    external('modes:rift:daily', { ...dailyRecord, finished: false });
+    external('modes:rift:dayrun', day);
+    await fixture.whenStable();
+    expect(today.classList).not.toContain('is-open');
+    expect(el.querySelector('a.run strong')!.textContent.trim()).toBe('Daily Rift Hunt');
   });
 
   it('shows Dex Poker as a mode, as a run of the day and as one to continue', async () => {
@@ -682,11 +735,11 @@ describe('PlayComponent', () => {
     const record = { lastKey: DAY, lastWonKey: DAY, streak: 1, best: 1, wins: 1, plays: 1 };
     localStorage.setItem('pv:daily:record', JSON.stringify({ v: 1, data: record }));
     const { fixture, el } = await create();
-    expect(el.textContent).toContain('1 of 7 done');
+    expect(el.textContent).toContain('1 of 8 done');
     vi.setSystemTime(new Date('2026-12-24T00:05:00Z'));
     window.dispatchEvent(new Event('focus'));
     await fixture.whenStable();
-    expect(el.textContent).toContain('0 of 7 done');
+    expect(el.textContent).toContain('0 of 8 done');
     expect(el.textContent).toContain('New in 23 h 55 min');
   });
 });

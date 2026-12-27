@@ -2,6 +2,9 @@ import { SeededRng } from '../../core/utils/rng';
 import { interpolate } from '../../core/i18n/i18n-params';
 import { asCount, asNullable, withDefaults, type Guard } from '../../core/storage/guards';
 import type { BattleEvent } from '../engine';
+import { previousKey } from './day-key';
+
+export { dailyKey, previousKey } from './day-key';
 
 /**
  * Daily Challenge — pure logic.
@@ -58,18 +61,6 @@ export const asDailyRecord: Guard<DailyRecord> = withDefaults<DailyRecord>(EMPTY
 });
 
 const HIGHEST_DEX_ID = 1025;
-
-/** Today's day key, UTC — 'YYYY-MM-DD'. */
-export function dailyKey(date = new Date()): string {
-  return date.toISOString().slice(0, 10);
-}
-
-/** The day key immediately before `key`. */
-export function previousKey(key: string): string {
-  const d = new Date(key + 'T00:00:00Z');
-  d.setUTCDate(d.getUTCDate() - 1);
-  return dailyKey(d);
-}
 
 /** The unique, deterministic matchup for a day key. */
 export function dailyMatchup(key: string, highestId = HIGHEST_DEX_ID): DailyMatchup {

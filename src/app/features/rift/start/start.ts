@@ -21,7 +21,9 @@ import { spriteUrl } from '../../../core/utils/dex';
 import { speciesBase } from '../../../game/rift/data/rift-data';
 import { ROOMS } from '../../../game/rift/map';
 import { FIRST_PRICE, heroesOf, ownedCount } from '../../../game/rift/perks';
+import { shardsOf } from '../../../game/rift/risk';
 import { maxHpOf } from '../../../game/rift/run';
+import type { RiskLevel } from '../../../game/rift/types';
 import { CardMenu } from '../cards/card-menu';
 import { CardPage } from '../cards/card-page';
 import { AnyFingerDirective } from '../controls/any-finger';
@@ -30,8 +32,10 @@ import { RiftOptionsButtonComponent } from '../options/options-button';
 import { RiftOptionsService } from '../options/options.service';
 import { RiftService, type StartTrouble } from '../rift.service';
 import { placeText } from '../run/names';
+import { RiftDailyCardComponent } from './daily-card';
 import { RiftHeroFaceComponent } from './hero-face';
 import { slugOf } from './heroes';
+import { RiftRiskComponent } from './risk-picker';
 
 /** An open run comes first; a new one is asked about before it takes its place. */
 type View = 'open' | 'ask' | 'choose';
@@ -47,9 +51,11 @@ type View = 'open' | 'ask' | 'choose';
     AnyFingerDirective,
     IconComponent,
     PluralPipe,
+    RiftDailyCardComponent,
     RiftHeroFaceComponent,
     RiftHpComponent,
     RiftOptionsButtonComponent,
+    RiftRiskComponent,
     SpeciesNamePipe,
     TranslatePipe,
   ],
@@ -103,6 +109,12 @@ export class RiftStartComponent {
     return !this.trial() && runs + shards + ownedCount(camp) > 0;
   });
 
+  /** Something is in the collector's book. */
+  protected readonly hasBook = computed(() => {
+    const { runs, seen } = this.rift.meta();
+    return !this.trial() && runs + seen.boons.length + seen.foes.length > 0;
+  });
+
   protected readonly rooms = ROOMS;
   /** Whom you may take, the last one first: with eighteen of them you would have to look for it. */
   protected readonly heroes = computed(() => {
@@ -114,10 +126,18 @@ export class RiftStartComponent {
     const { camp, shards } = this.rift.meta();
     return ownedCount(camp) === 0 && shards >= FIRST_PRICE;
   });
+  /** The level you chose last, as far as it is open. */
+  protected readonly risk = computed(() => {
+    const { risk } = this.options.all();
+    const most = this.rift.meta().risk;
+    return risk > most ? most : risk;
+  });
   protected readonly picture = (species: number) => spriteUrl(species);
   protected readonly slugOf = slugOf;
   protected readonly colorOf = (species: number) => typeColorVar(speciesBase(species)!.types[0]!);
   protected readonly maxHp = computed(() => maxHpOf(this.open()!.state));
+  /** What the open run has brought so far. */
+  protected readonly shards = computed(() => shardsOf(this.open()!.state));
   protected readonly place = computed(() => placeText(this.open()!.state.room));
 
   /** You may still change your mind, so nothing has to wait after this press. */
@@ -125,6 +145,13 @@ export class RiftStartComponent {
     if (!this.page.ready()) return;
     this.sfx.play('tap');
     this.chosen.set(species);
+  }
+
+  /** Kept as an option, so that the next runs begin with it too. */
+  protected dare(risk: RiskLevel): void {
+    if (!this.page.ready()) return;
+    this.sfx.play('tap');
+    this.options.set({ risk });
   }
 
   protected turn(view: View): void {

@@ -1,0 +1,200 @@
+<div class="camp" role="dialog" aria-labelledby="rift-book" pvModal (pvModalClose)="menu.close()">
+  <pv-rift-layer data-pad-scroll>
+    <div class="cards-page">
+      <header class="cards-title">
+        <pv-icon [name]="found() === most() ? 'trophy' : 'book'" />
+        <h2 id="rift-book" tabindex="-1" data-autofocus aria-describedby="rift-book-about">
+          {{ 'Collector’s book' | t }}
+        </h2>
+        <p id="rift-book-about">
+          {{
+            (found() === most()
+              ? 'You have met everything there is in the rift. Well done!'
+              : found()
+                ? 'What you meet in your runs is written down here.'
+                : 'Still empty! What you meet in your runs is written down here by itself.'
+            ) | t
+          }}
+        </p>
+      </header>
+
+      <div class="purse">
+        <span class="progress">
+          <span class="line" aria-hidden="true">
+            <span [style.width.%]="(100 * found()) / most()"></span>
+          </span>
+          {{ '{0} of {1} discovered' | t: [found(), most()] }}
+        </span>
+        <ul class="sums">
+          @for (sum of sums(); track sum.text) {
+            <li>{{ sum.text | t: [sum.have, sum.all] }}</li>
+          }
+          <li>{{ 'Won with {0} of {1} Pokémon' | t: [wins(), heroes().length] }}</li>
+          <li>
+            @if (risk(); as level) {
+              {{ 'Highest open risk level: {0} of {1}' | t: [level, riskMost] }}
+            } @else {
+              {{ 'Risk levels: open after your first win in a free run' | t }}
+            }
+          </li>
+        </ul>
+      </div>
+
+      <div class="folds">
+        @for (page of families(); track page.family) {
+          <pv-rift-fold
+            [icon]="page.icon"
+            [color]="page.color"
+            [name]="page.name"
+            [have]="page.have"
+            [all]="page.boons.length"
+          >
+            @if (page.have < page.boons.length) {
+              <p>
+                {{
+                  'You find these cards after fights. In every run there are 4 of 6 families.' | t
+                }}
+              </p>
+            }
+            <ul class="entries pairs" [style.--c]="page.color">
+              @for (boon of page.boons; track boon.id) {
+                <li [class.blank]="!boon.seen">
+                  <strong>{{ boon.part | t }}</strong>
+                  @if (boon.seen) {
+                    @for (rank of boon.ranks; track $index) {
+                      <span>
+                        <em>{{ 'Rank {0}' | t: [$index + 1] }}:</em>
+                        {{ rank.text | t: rank.params }}
+                      </span>
+                    }
+                    @if (boon.limit; as limit) {
+                      <span class="small">{{ limit.text | t: limit.params }}</span>
+                    }
+                  } @else {
+                    <span>{{ 'Not seen yet' | t }}</span>
+                    @if (boon.needs; as needs) {
+                      <span class="small">{{ needs | t }}</span>
+                    }
+                  }
+                </li>
+              }
+            </ul>
+            @if (page.have) {
+              @for (set of page.sets; track set.text) {
+                <p>
+                  <strong>{{ set.text | t }}</strong> {{ set.what.text | t: set.what.params }}
+                </p>
+              }
+            }
+          </pv-rift-fold>
+        }
+
+        <pv-rift-fold icon="gem" name="Items" [have]="seenIn(items())" [all]="items().length">
+          <ul class="entries" style="--c: var(--accent-2)">
+            @for (item of items(); track item.id) {
+              <li [class.blank]="!item.seen">
+                @if (item.seen) {
+                  <strong><pv-icon [name]="item.icon" /> {{ item.name | t }}</strong>
+                  <span>{{ item.text.text | t: item.text.params }}</span>
+                } @else {
+                  <strong>{{ 'Not seen yet' | t }}</strong>
+                  <span>
+                    {{
+                      (item.open
+                        ? 'It can lie among your cards in every run.'
+                        : 'It can turn up in the Daily Run. In your other runs only once you have bought it in the Rift Camp.'
+                      ) | t
+                    }}
+                  </span>
+                }
+              </li>
+            }
+          </ul>
+        </pv-rift-fold>
+
+        @for (zone of zones(); track zone.zone) {
+          <pv-rift-fold
+            icon="map"
+            [name]="zoneNames[zone.zone]"
+            [have]="seenIn(zone.foes) + seenIn([zone.boss])"
+            [all]="zone.foes.length + 1"
+          >
+            <p>
+              {{
+                'You meet these foes in rooms {0} to {1}. The boss waits in room {2}.'
+                  | t: [zone.from, zone.to - 1, zone.to]
+              }}
+            </p>
+            <ul class="entries" style="--c: var(--danger)">
+              @for (foe of zone.foes; track foe.id) {
+                <li class="who" [class.blank]="!foe.seen">
+                  @if (foe.seen) {
+                    <img [src]="picture(foe.species)" alt="" width="96" height="96" />
+                    <span>
+                      <strong>{{ foe.id | pvSpecies }}</strong>
+                      {{ foeWords[foe.kind] | t }}
+                    </span>
+                  } @else {
+                    <span class="nobody" aria-hidden="true">?</span>
+                    <span>{{ 'Not met yet' | t }}</span>
+                  }
+                </li>
+              }
+              <li class="who" [class.blank]="!zone.boss.seen">
+                @if (zone.boss.seen) {
+                  <img [src]="picture(zone.boss.species)" alt="" width="96" height="96" />
+                  <span>
+                    <strong>{{ zone.boss.id | pvSpecies }}</strong>
+                    <em><pv-icon name="skull" /> {{ 'Boss' | t }}:</em>
+                    {{ bossHints[zone.boss.id][0] | t }}
+                  </span>
+                } @else {
+                  <span class="nobody" aria-hidden="true">?</span>
+                  <span>
+                    <em><pv-icon name="skull" /> {{ 'Boss' | t }}:</em> {{ 'Not met yet' | t }}
+                  </span>
+                }
+              </li>
+            </ul>
+          </pv-rift-fold>
+        }
+
+        <pv-rift-fold icon="trophy" name="Your wins" [have]="wins()" [all]="heroes().length">
+          <p>{{ 'Wins in free runs and in the Daily Run count here.' | t }}</p>
+          <ul class="entries" style="--c: var(--accent-3)">
+            @for (hero of heroes(); track hero.species) {
+              <li class="who" [class.blank]="!hero.won">
+                <img [src]="picture(hero.species)" alt="" width="96" height="96" />
+                <span>
+                  <strong>{{ slugOf(hero.species) | pvSpecies }}</strong>
+                  @if (hero.won) {
+                    <pv-icon name="check" [strokeWidth]="3" /> {{ 'Won' | t }}
+                  } @else {
+                    {{ (hero.own ? 'Not yet' : 'Not yet. You get it in the Rift Camp.') | t }}
+                  }
+                </span>
+              </li>
+            }
+          </ul>
+        </pv-rift-fold>
+      </div>
+
+      <p class="note">
+        {{ 'The rift does not catch any Pokémon, so nothing here counts for your Pokédex.' | t }}
+      </p>
+    </div>
+  </pv-rift-layer>
+
+  <div class="bar">
+    <button
+      type="button"
+      class="btn btn-primary"
+      data-pad-back
+      pvAnyFinger
+      [attr.aria-disabled]="ready() ? null : true"
+      (click)="leave()"
+    >
+      {{ 'Back' | t }}
+    </button>
+  </div>
+</div>

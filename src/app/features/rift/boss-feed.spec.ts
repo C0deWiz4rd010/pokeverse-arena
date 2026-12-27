@@ -73,6 +73,25 @@ describe('BossFeed', () => {
     expect([ticks, attacked]).toEqual([HINT_TICKS, true]);
   });
 
+  it.each([0, 1, 2] as const)('tells what boss %i does when it begins with phase 2', (zone) => {
+    const w = bossWorld(zone, 5);
+    const { feed, tick } = setUp(w);
+    playUntil(w, (_, i) => i >= 0 && w.foe.phase[i]! > 0, tick);
+    expect(w.foe.phase[bossOf(w)]).toBe(2);
+    // One thing to read at a time, and no call of a change that did not happen.
+    expect([feed.call(), feed.hint()]).toEqual([null, w.room.boss]);
+    let ticks = 0;
+    playUntil(
+      w,
+      () => feed.hint() === null,
+      (world) => {
+        tick(world);
+        ticks++;
+      },
+    );
+    expect(ticks).toBe(HINT_TICKS);
+  });
+
   it('stands on the other side of you than the boss', () => {
     const sides = Array.from({ length: 12 }, (_, n) => {
       const room = roomSpec({ room: 4, kind: 'boss', risk: 0, warnPct: 100 }, `side ${n}`);

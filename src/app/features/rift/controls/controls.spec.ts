@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { german } from '../../../../testing/german';
+import { dailyRun } from '../../../game/rift/daily';
 import { decodeInput } from '../../../game/rift/input';
 import { demoHero } from '../demo';
 import { OptionsMenu } from '../options/options-menu';
@@ -296,6 +297,33 @@ describe('RiftPauseComponent', () => {
     document.activeElement!.dispatchEvent(escape());
     await fixture.whenStable();
     expect(fate()).toContain('you may lose it');
+    fixture.destroy();
+  });
+
+  it('names the Daily Run and the risk, and what leaving a room costs', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), OptionsMenu] });
+    const fixture = TestBed.createComponent(RiftPauseComponent);
+    const run = dailyRun('2026-12-27');
+    const inputs = { buttons: buttonsOf(demoHero(25)), mode: 'touch', run, saved: true };
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.append(el);
+    const say = async (selector: string, change: object = {}) => {
+      fixture.componentRef.setInput('run', { ...run, ...change });
+      await fixture.whenStable();
+      return el.querySelector(selector)?.textContent.replace(/\s+/g, ' ').trim();
+    };
+    expect(await say('.kind')).toBe('Daily Run · Risk level 1');
+    expect(await say('.fate')).toMatch(/begins anew, this time for free\.$/);
+    expect(await say('.fate', { roomRestarts: 1 })).toMatch(/but with only half your HP\.$/);
+    expect(await say('.fate', { roomRestarts: 2 })).toContain('if you leave now, the run is over');
+    expect(await say('.fate', { roomRestarts: 2, phase: 'offer' })).toBe(
+      'If you leave, your run is still there.',
+    );
+    expect(await say('.kind', { daily: false, risk: 3 })).toBe('Risk level 3');
+    expect(await say('.kind', { daily: false, risk: 0 })).toBeUndefined();
+    el.querySelector<HTMLElement>('[data-ask]')!.click();
+    expect(await say('.fate')).toContain('Your one try is then used up, and it brings no coins.');
     fixture.destroy();
   });
 

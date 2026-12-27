@@ -5,6 +5,7 @@
  */
 import { isRecord } from '../../core/storage/guards';
 import { SeededRng } from '../../core/utils/rng';
+import { isDayKey } from '../daily/day-key';
 import type { ModeId } from '../modes/mode-ids';
 
 export interface Session<S> {
@@ -50,8 +51,7 @@ export function parseSession<S>(
   if (typeof seed !== 'string') return null;
   if (typeof rng !== 'number' || !Number.isInteger(rng) || rng < 0 || rng > 0xffffffff) return null;
   // A damaged day must not turn the scored run into a free one, or the other way round.
-  if (day !== undefined && (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)))
-    return null;
+  if (day !== undefined && !isDayKey(day)) return null;
   const parsed = state(raw['state']);
   if (parsed === null) return null;
   const session = { v, mode, seed, rng, state: parsed };

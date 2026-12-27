@@ -278,6 +278,34 @@ describe('the patterns', () => {
     },
   );
 
+  it.each(BOSSES.map(({ slug }, zone) => [slug, zone as Zone] as const))(
+    '%s: come in an order of their own when it begins with phase 2',
+    (_, zone) => {
+      const { w, i } = arrived(zone, 5);
+      const { order, fromStart = order[1] } = BOSSES[zone]!;
+      const all = fromStart.flatMap(({ first, then }) => (then ? [first, then] : [first]));
+      const seen: string[] = [];
+      let last = 0;
+      play(w, 4000, () => {
+        w.foe.hp[i] = 100;
+        if (w.foe.state[i] !== FOE_STATE.leaping) stayNear(w, i);
+        const id = w.foe.pattern[i]!;
+        const isNew = id !== 0 && (id !== last || told(w, EV.warn).length > 0);
+        last = id;
+        if (isNew) seen.push(patternName(id)!);
+        return seen.length === all.length * 2;
+      });
+      expect(seen).toEqual([...all, ...all]);
+    },
+  );
+
+  // Its phase 2 has no cross alone, and beginners lost less often to it than one level below.
+  it('Steelix keeps its cross when it begins with phase 2', () => {
+    const { order, fromStart } = BOSSES[1]!;
+    expect(fromStart).toContainEqual({ first: 'cross' });
+    for (const step of order[1]) expect(fromStart).toContainEqual(step);
+  });
+
   it.each([
     ['snorlax', 0, 0, 66],
     ['steelix', 1, 0, 34],

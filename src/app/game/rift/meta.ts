@@ -8,7 +8,8 @@ import { BOON_IDS } from './boons';
 import { BOSSES, FOES, KITS } from './data/kits';
 import { ITEM_IDS } from './items';
 import { ROOMS } from './map';
-import type { BoonId, BossId, ItemId, Perks } from './types';
+import { RISKS } from './risk';
+import type { BoonId, BossId, ItemId, Perks, RiskLevel } from './types';
 
 /** Runs whose shards are counted already; the oldest drops out. */
 export const SETTLED_MOST = 16;
@@ -52,6 +53,8 @@ export interface RiftMeta {
   readonly last: number | null;
   /** With whom you have won at least once. */
   readonly won: readonly number[];
+  /** The highest level of risk that is open. */
+  readonly risk: RiskLevel;
   readonly seen: RiftSeen;
   readonly camp: RiftCamp;
 }
@@ -65,6 +68,7 @@ export const EMPTY_RIFT_META: RiftMeta = {
   best: 0,
   last: null,
   won: [],
+  risk: 0,
   seen: { boons: [], items: [], foes: [], bosses: [] },
   camp: { hp: 0, rerolls: 0, sparks: 0, heroes: [], packs: [] },
 };
@@ -98,7 +102,20 @@ function asSettled(value: unknown): readonly string[] {
   const seeds = (value as unknown[]).filter(
     (seed): seed is string => typeof seed === 'string' && seed.length <= SEED_MOST,
   );
-  return [...new Set(seeds)].slice(-SETTLED_MOST);
+  return newestOf([...new Set(seeds)]);
+}
+
+/** As in `daily.ts`, which would bring the rules of a run along; the seed of a free run has no dash. */
+export const isDailySeed = (seed: string): boolean => seed.startsWith('rift-');
+
+/**
+ * The newest {@link SETTLED_MOST} seeds, and always that of the last Daily Run: it lies in a slot of its
+ * own, so many free runs can come to their end before its result is read, and it must not count again.
+ */
+export function newestOf(seeds: readonly string[]): readonly string[] {
+  const newest = seeds.slice(-SETTLED_MOST);
+  const day = seeds.filter(isDailySeed).at(-1);
+  return day === undefined || newest.includes(day) ? newest : [day, ...newest.slice(1)];
 }
 
 export const asRiftMeta: Guard<RiftMeta> = (raw) => {
@@ -116,6 +133,8 @@ export const asRiftMeta: Guard<RiftMeta> = (raw) => {
     best: upTo(raw['best'], ROOMS),
     last: HEROES.find((one) => one === raw['last']) ?? null,
     won: among(HEROES, raw['won']),
+    // A save from before the levels: whoever has won, did so at level 0.
+    risk: RISKS.find((one) => one === raw['risk']) ?? (wins > 0 ? 1 : 0),
     seen: {
       boons: among(BOON_IDS, seen['boons']),
       items: among(ITEM_IDS, seen['items']),

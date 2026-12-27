@@ -618,6 +618,27 @@ The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (1
 - **Size:** start page, first room and options are at 119.98 of 120 kB. The camp is 10 kB on demand. D-10 has to make room first.
 - **Not seen yet:** a real phone, gamepad or screen reader; Safari and Firefox.
 
+**Settled in D-10** (risk levels, Daily Run, collector's book, achievements):
+
+- **Room first:** start page, first room and options went from 119.95 to 112.11 kB by splitting imports; with everything of this step they are at 119.23 of 120 kB. On demand: daily page 5.8 kB, book 6.4 kB, result 7.5 kB.
+- **Risk 3 does more than one more attacker:** pauses between the attacks of a foe are also 15 % shorter, because the attacker alone changed nothing measurable (walker 70.9 to 70.3 %).
+- **The first 15 Risssplitter of a run get no bonus.** With the bonus on all of them, leaving after the first boss paid the simple bot best at levels 4 and 5. A win gives about 69/74/79/84/90/96 at levels 0 to 5. The save keeps the number without the bonus.
+- **Exception, accepted:** for the simple bot at levels 4 and 5 a whole run pays about as much per minute as leaving after the second boss (0.997 and 0.992 to 0.996, each ±0.006) instead of more. `rewards.spec.ts` allows 0.98 for exactly these two cases. A double bonus on the third boss did not cure it and would have paid good players 12 % more.
+- **Steelix has an order of its own when it begins angry** (`BossDef.fromStart`, level 5): lanes+cross, tail, cross, tail. With the plain second phase it was easier at level 5 than at level 4 (99.4 against 94.7 % beaten by the simple bot); now the simple bot beats it in 89 %.
+- **Win rates** (504 runs per cell, no camp, levels 0 to 5; level 5 measured before the new order of Steelix): simple 16.5/12.9/7.1/5.4/2.4/2.0 %, walker 83.3/80.6/71.4/66.3/54.2/53.0 %, good 98.8 to 99.6 % everywhere. After the new order at level 5 (1008 runs): simple 1.0 %, walker 55.1 %, good 99.0 %. For the good bot the levels make no measurable difference. These are bots, not people.
+- **Levels open only in free runs.** Older saves with a win have level 1 open. The save keeps the highest open level, not the highest won one; the book says "open".
+- **Daily Run:** 16 Pokémon, each once in 16 days, never twice in a row. **Marowak and Tyranitar stay out**, because beginners hardly get past the first boss with them (3 and 57 %). Everybody has the same Pokémon, so there is no choice of two.
+- **The day and a restart are booked only when the picture of the room is there.** A room that cannot be loaded costs nothing.
+- **An address cannot practise the Daily Run:** `?seed=` with a daily seed plays another run.
+- **Days in saves:** `isDayKey` rejects days that do not exist. Later real days stay accepted, or a player with a wrong clock would lose an honest run.
+- **A run that was only half closed** (day closed, shards not written) is closed on load, on return to the tab and before "Continue".
+- **Known gap:** a tab that dies between closing the day and writing its coins loses the coins of that day. That is the price of never paying twice.
+- **Taking over a running Daily Run in another tab** counts as a restart of the room.
+- **Coins of the day are paid before the 100 of the first win:** what the cap cuts from the day is lost, what it cuts from the first win comes on another day.
+- **Book:** 55 entries (24 cards, 8 items, 20 foes, 3 bosses), address `?book=all`. What is unknown shows only where to look.
+- **Achievements:** `rift-win`, `rift-six`, `rift-risk` (a win at level 3 or higher, read from the open level). The profile reads only `facts.ts`.
+- **Not seen yet:** a real phone, gamepad or screen reader; whole runs by people at levels 1 to 5; the drawing speed.
+
 ## 11. Accessibility
 
 - **Options:** tempo 70/85/100 %; warnings 100/130/160 %; damage taken 100/70/40 %; auto attack; swap sides; calm view; strong outlines; vibration. Warnings and damage change from the next room, the rest at once.
@@ -628,7 +649,7 @@ The run is a fixed full-screen layer between `--z-sheet` (80) and `--z-modal` (1
 
 - **Risssplitter:** 2 per fight, 4 per elite, 5/15/25 per boss. A win gives 63–75. A lost or quit run keeps them. They never become coins.
 - **Lager:** 6 of 18 Pokémon free, 12 for 30 each. Four items from the start, two packs of two for 60 each. Three comforts with three levels (20/40/60): max HP +5 %, one more new offer, 10 starting Funken. **Total 840, finite.**
-- **Risk 1–5, cumulative:** foe HP +15 %; warnings −15 % (never below 30 ticks); one more attacker at once; healing halved; bosses start in phase 2. Risssplitter +10 % per level.
+- **Risk 1–5, cumulative:** foe HP +15 %; warnings −15 % (never below 30 ticks); one more attacker at once; healing halved; bosses start in phase 2. Risssplitter +10 % per level, above the first 15 of a run. Level n+1 opens after a win of a free run at level n. Details in "Settled in D-10".
 - **Tageslauf:** seed `rift-${dailyKey()}`, built by the service. Same Pokémon, map and waves for everyone; the same choices in the same situation give the same offers. All items unlocked, no comforts, risk 1. Assists are allowed; the result shows `eased`, including the lowest tempo.
 - **Coins:** only the scored Tageslauf: 20 per cleared zone plus 20 for winning, inside the shared 150 cap, with a message when the cap applies. **Quitting pays no coins and uses up the attempt;** a defeat pays the cleared zones.
 - **First win, any run:** `milestone('rift:first-win', 100)`. The cap can cut it, so the page asks again on every opening while `meta.wins > 0`.

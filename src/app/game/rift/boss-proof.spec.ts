@@ -103,7 +103,7 @@ describe('the attacks of the bosses', () => {
   ];
   it.each(worst)('leave a way out of the narrowest places: %s, %i, %i, %i, %i', (name, ...one) => {
     const { boss, step } = proofSteps().find((job) => stepName(job.step) === name)!;
-    for (const warnPct of [85, 100, 130, 160]) {
+    for (const warnPct of [85, 100, 110, 130, 136, 160]) {
       const { still, caught, careless } = proveCases({ boss, step, warnPct }, [one]);
       expect(still, `${warnPct} %`).toBeGreaterThanOrEqual(STILL);
       expect([caught, careless], `${warnPct} %`).toEqual([0, 0]);

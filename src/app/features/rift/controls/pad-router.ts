@@ -5,6 +5,7 @@
 import type { PadState } from '../../../core/input/gamepad';
 import type { InputHub } from '../../../core/input/input-hub';
 import { driveControls } from '../../rpg/ui/pad-navigation';
+import { scrollInstead } from './pad-scroll';
 import { PAD_START } from './rift-input';
 
 export interface PadRouterHost {
@@ -30,6 +31,6 @@ export class PadRouter {
     const menu = this.host.menu();
     if (this.hub.pad(state) || !state || !menu) return;
     if (start) this.host.goOn();
-    else driveControls(menu, state, () => this.host.goOn());
+    else if (!scrollInstead(menu, state.nav)) driveControls(menu, state, () => this.host.goOn());
   };
 }

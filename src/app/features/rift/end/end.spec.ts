@@ -7,11 +7,12 @@ import { ModesStore } from '../../../core/modes/modes.store';
 import type { RiftState } from '../../../game/rift/types';
 import { CAMP_ITEMS } from '../../../game/rift/camp';
 import { EMPTY_RIFT_META, type RiftMeta } from '../../../game/rift/meta';
+import { shardsOf } from '../../../game/rift/risk';
 import { SETTLE_MS } from '../offer/settle';
 import { OptionsMenu } from '../options/options-menu';
 import { RiftService } from '../rift.service';
 import type { RiftRun } from '../run/rift-run';
-import { walkTo } from '../run/walk.testing';
+import { CLEARED, walkTo } from '../run/walk.testing';
 import { RiftEndComponent } from './end';
 
 const META = 'pv:modes:rift:meta';
@@ -176,6 +177,7 @@ describe('The result of a run', () => {
         one.textContent.trim(),
       );
     const door = () => buttons().map((one) => one.textContent.trim())[2];
+    const hasBook = () => buttons().some((one) => one.textContent.trim() === 'Collector’s book');
     const heroes = CAMP_ITEMS.filter(({ kind }) => kind === 'hero').map(({ n }) => n);
 
     it('says what the shards are enough for', async () => {
@@ -197,7 +199,7 @@ describe('The result of a run', () => {
       vi.useRealTimers();
       const camp = { hp: 1, rerolls: 1, sparks: 1, heroes, packs: [1, 2] } as const;
       await after({ shards: 39, camp });
-      TestBed.runInInjectionContext(() => rift['course'].refresh());
+      TestBed.runInInjectionContext(() => rift['free'].course.refresh());
       fixture.detectChanges();
       expect(text('.next')).toMatch(/^1 more Rift shard, and/);
     });
@@ -206,15 +208,135 @@ describe('The result of a run', () => {
       const camp = { hp: 3, rerolls: 3, sparks: 3, heroes, packs: [1, 2] } as const;
       await after({ shards: 900, camp });
       expect(el.querySelector('#rift-next, .next')).toBeNull();
-      expect(door()).toBe('Rift Camp');
+      expect([door(), hasBook()]).toEqual(['Rift Camp', true]);
       el.remove();
       rift.startTrial(4, 'a');
       const run = rift.play()!;
       run.act({ t: 'quit' });
       show(run.state());
       expect(el.querySelector('#rift-next, .next')).toBeNull();
-      expect(door()).toBe('Options');
+      expect([door(), hasBook()]).toEqual(['Options', false]);
     });
+  });
+
+  describe('of a Daily Run', () => {
+    const DAY = '2026-12-27';
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DAY}T12:00:00Z`) }));
+    const daily = async (): Promise<RiftRun> => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DAY}T12:00:00Z`) });
+      await rift.startDaily();
+      return rift.play()!;
+    };
+    /** Through a boss, and down in the room behind it. */
+    const downIn = (run: RiftRun, room: number) => {
+      while (run.state().room < room) {
+        if (run.state().phase === 'room') run.act(CLEARED);
+        walkTo(run, 'room');
+      }
+      run.act({ t: 'down', ticks: 1, kills: 0 });
+    };
+    const end = async (run: RiftRun) => {
+      await flush();
+      show(run.state());
+      vi.setSystemTime(new Date(`${DAY}T12:00:00Z`));
+    };
+
+    it('says what the cleared zones pay, and what the risk has brought', async () => {
+      const run = await daily();
+      downIn(run, 11);
+      await end(run);
+      expect(text('#rift-kind')).toBe('Daily Run · Risk level 1');
+      expect(rows()).toContain('Zones cleared: 2 × 20 coins');
+      expect(rows().join()).not.toContain('For winning');
+      expect(text('pv-payout-line')).toBe('+40 coins');
+      const more = shardsOf(run.state()) - run.state().shards;
+      expect(more).toBeGreaterThan(0);
+      expect(rows()).toContain(`Bonus for the risk in it: ${more}`);
+      expect(el.querySelector('.opened')).toBeNull();
+    });
+
+    it('adds the coins for a win, and says it when the limit was reached', async () => {
+      const run = await daily();
+      TestBed.inject(ModesStore).award('safari', 150);
+      walkTo(run, 'end');
+      await end(run);
+      expect(rows()).toContain('Zones cleared: 3 × 20 coins');
+      expect(rows()).toContain('For winning: 20 coins');
+      expect(text('pv-payout-line')).toBe('Daily coin limit reached.');
+    });
+
+    it('says why there are no coins', async () => {
+      const run = await daily();
+      walkTo(run, 'offer');
+      run.act({ t: 'quit' });
+      await end(run);
+      expect(text('.next')).toBe('You ended the run yourself, so it brings no coins.');
+      el.remove();
+      show({ ...run.state(), hp: 0, room: 4 });
+      expect(text('.next')).toBe('There are coins from the first zone you clear.');
+      el.remove();
+      show({ ...run.state(), hp: 0, room: 4, restarts: 3, roomRestarts: 3 });
+      expect(text('#rift-how')).toBe('You have begun one room anew too often.');
+      // With the third time the run was over, and no room began.
+      expect(rows()).toContain('Rooms begun anew: 2');
+    });
+
+    it('says why a win has opened no level, to whoever could expect one', async () => {
+      const news = 'New risk levels open only when you win a free run.';
+      const run = await daily();
+      walkTo(run, 'end');
+      await end(run);
+      expect(text()).toContain(news);
+      el.remove();
+      show({ ...run.state(), won: false, hp: 0 });
+      expect(text()).not.toContain(news);
+      el.remove();
+      // With higher levels open it would not have opened one in a free run either.
+      vi.spyOn(rift, 'meta').mockReturnValue({ ...rift.meta(), risk: 2 });
+      show(run.state());
+      expect(text()).not.toContain(news);
+    });
+
+    it('does not promise its coins again after a reload', async () => {
+      const run = await daily();
+      downIn(run, 5);
+      // As after a reload, when the payout is not known any more.
+      vi.spyOn(rift, 'payout').mockReturnValue(null);
+      await end(run);
+      expect(text()).toContain('These coins are already counted.');
+      expect(el.querySelector('pv-payout-line')).toBeNull();
+    });
+
+    it('leads to a new run instead of the same one again, and can be shared', async () => {
+      const run = await daily();
+      downIn(run, 1);
+      await end(run);
+      const words = buttons().map((one) => one.textContent.trim());
+      expect(words.slice(0, 2)).toEqual(['New run', 'Share']);
+      expect(words).not.toContain('Play again');
+      const heard: string[] = [];
+      fixture.componentInstance.another.subscribe(() => heard.push('another'));
+      click(buttons()[0]!);
+      expect(heard).toEqual(['another']);
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal('navigator', { clipboard: { writeText } });
+      click(buttons()[1]!);
+      await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+      expect(writeText.mock.calls[0]![0]).toContain(`Rift Hunter · ${DAY}\n1 of 15 rooms done\n`);
+      vi.unstubAllGlobals();
+    });
+  });
+
+  it('says which level a win has opened, and what it adds', async () => {
+    const run = await started();
+    walkTo(run, 'end');
+    await flush();
+    show(run.state());
+    expect(el.querySelector('#rift-kind')).toBeNull();
+    expect(text('.opened')).toContain('Risk level 1 is open now!Foes and bosses have 15% more HP.');
+    el.remove();
+    show({ ...run.state(), risk: 5 });
+    expect(text('#rift-kind')).toBe('Risk level 5');
   });
 
   it('leads to the next run, to another Pokémon and out, but not with an old press', async () => {
@@ -226,7 +348,7 @@ describe('The result of a run', () => {
     fixture.componentInstance.another.subscribe(() => heard.push('another'));
     const go = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const isStep = (one: HTMLElement) =>
-      !['Options', 'Help', 'Rift Camp'].includes(one.textContent.trim());
+      !['Options', 'Help', 'Rift Camp', 'Collector’s book'].includes(one.textContent.trim());
     for (const one of buttons().filter(isStep)) one.click();
     expect([heard, go.mock.calls]).toEqual([[], []]);
     click(buttons()[0]!);

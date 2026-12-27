@@ -5,6 +5,7 @@ import { speciesIn } from './foes';
 import { NO_HELP } from './help';
 import { buildMap } from './map';
 import { EMPTY_RIFT_META, SETTLED_MOST, SHARDS_MOST, asRiftMeta, type RiftMeta } from './meta';
+import { RISKS } from './risk';
 import { newRun, offersOf, reduceRun } from './run';
 import type { RiftAction, RiftState } from './types';
 
@@ -69,6 +70,44 @@ describe('what a run leaves behind', () => {
       });
     }
     expect(inRoom.shards).toBeGreaterThan(0);
+  });
+
+  it('opens the next level of risk with a win at the highest one, whoever plays', () => {
+    const won = wholeRun('a').at(-1)!;
+    const after = (meta: RiftMeta, change: Partial<RiftState>) =>
+      bankRun(meta, 'a', { ...won, ...change }).risk;
+    expect(RISKS.map((risk) => after({ ...EMPTY_RIFT_META, risk }, { risk }))).toEqual([
+      1, 2, 3, 4, 5, 5,
+    ]);
+    const third = { ...EMPTY_RIFT_META, risk: 3 } as const;
+    // Below the highest one nothing opens and nothing closes, and without a win neither.
+    expect(after(third, { risk: 1, species: 25 })).toBe(3);
+    expect(after(third, { risk: 3, won: false, hp: 0 })).toBe(3);
+    // The Daily Run has the same level for everybody, so nobody has chosen it.
+    expect(after(EMPTY_RIFT_META, { risk: 1, daily: true })).toBe(0);
+    expect(after(third, { risk: 3, daily: true })).toBe(3);
+  });
+
+  it('keeps the seed of the last Daily Run, however many free runs come after it', () => {
+    const won = wholeRun('a').at(-1)!;
+    const day = { ...won, daily: true, risk: 1 } as const;
+    let meta = bankRun(EMPTY_RIFT_META, 'rift-2026-12-26', day);
+    meta = bankRun(meta, 'rift-2026-12-27', day);
+    for (let n = 0; n < 40; n++) meta = bankRun(meta, `s${n}`, won);
+    expect(meta.settled).toHaveLength(SETTLED_MOST);
+    expect(meta.settled).toContain('rift-2026-12-27');
+    expect(meta.settled).not.toContain('rift-2026-12-26');
+    expect(meta.settled.at(-1)).toBe('s39');
+    expect(bankRun(meta, 'rift-2026-12-27', day)).toBe(meta);
+    expect(asRiftMeta(JSON.parse(JSON.stringify(meta)))!.settled).toEqual(meta.settled);
+  });
+
+  it('adds the shards of the level when it counts them, and only then', () => {
+    const won = wholeRun('a').at(-1)!;
+    for (const risk of RISKS) {
+      const { shards } = bankRun(EMPTY_RIFT_META, 'a', { ...won, risk });
+      expect(shards).toBe(won.shards + Math.floor(((won.shards - 15) * risk) / 10));
+    }
   });
 
   it('remembers so many runs, and never more shards than the save takes', () => {

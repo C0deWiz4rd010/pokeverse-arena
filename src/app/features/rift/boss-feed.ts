@@ -54,8 +54,12 @@ export class BossFeed {
       const isAbove = w.ev[n * EVENT_SIZE + 4]! <= w.h[H.y]!;
       if (code === EV.phase && value === 2) {
         this.say('second', id, isAbove);
-        this.hinted.set(id);
-        this.hintLeft = HINT_TICKS;
+        this.tell(id);
+      } else if (code === EV.phase && w.foe.phase[w.ev[n * EVENT_SIZE + 1]!] === 2) {
+        // At the highest risk it begins with phase 2. That is no change to call out, but as new to you;
+        // and the words from before give way, because nobody can read two things at once.
+        this.shown.set(null);
+        this.tell(id);
       } else if (code === EV.defeat && isBoss(value)) {
         this.say('defeated', id, isAbove);
         this.hinted.set(null);
@@ -66,6 +70,11 @@ export class BossFeed {
     }
     // Nothing large may lie over the room while the boss attacks.
     if (this.shown() && this.shown()!.kind !== 'defeated' && isAttacking(w)) this.shown.set(null);
+  }
+
+  private tell(id: BossId): void {
+    this.hinted.set(id);
+    this.hintLeft = HINT_TICKS;
   }
 
   private say(kind: BossCall['kind'], id: BossId, isAbove: boolean): void {

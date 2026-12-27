@@ -22,6 +22,7 @@ import {
   odysseyResume,
   pokerDaily,
   pokerResume,
+  riftDaily,
   riftRecord,
   riftResume,
   safariDaily,
@@ -51,7 +52,7 @@ interface ModeEntry {
     read(ctx: ReadContext): TodayStatus;
   };
   resume?(ctx: ReadContext): readonly Resume[];
-  /** What was reached so far, for a mode without a "Today" card that could say it. */
+  /** What was reached so far, where the "Today" card does not say it: there only the daily run counts. */
   record?(ctx: ReadContext): Line | null;
 }
 
@@ -146,6 +147,7 @@ const ENTRIES: readonly ModeEntry[] = [
     text: 'Fight in real time: 15 rooms and three bosses.',
     accent: 'var(--type-ghost)',
     keys: RIFT_KEYS,
+    today: { title: 'Daily Rift Hunt', read: riftDaily },
     resume: riftResume,
     record: riftRecord,
   },

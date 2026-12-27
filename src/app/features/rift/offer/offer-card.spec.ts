@@ -62,6 +62,12 @@ describe('the other lines', () => {
     expect(card).toMatchObject({ set: null, rank: null, color: 'var(--accent-2)' });
   });
 
+  it('say how little heals at the level of risk of this run', () => {
+    const state = { ...build(), risk: 4 } as const;
+    expect(read(offerCard({ t: 'item', id: 'leftovers' }, state).text)).toContain('0.5%');
+    expect(read(offerCard(boon('grass-first'), state).text)).toContain('you get back 2 HP');
+  });
+
   it('promise exactly the HP that a heal gives, with the healing bonus of the set', () => {
     // An offer after a hard fight, with everything that heals worth 10 % more.
     const seed = 'heal';

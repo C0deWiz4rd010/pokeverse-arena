@@ -14,8 +14,6 @@ interface StoredSpecies {
   readonly types: readonly PokemonType[];
   /** HP, Attack, Defense, Sp. Atk, Sp. Def, Speed. */
   readonly stats: readonly number[];
-  /** Playable Pokémon only: the moves the generator found in its learnset. */
-  readonly learns?: readonly string[];
 }
 
 export interface RiftDataFile {

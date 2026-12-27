@@ -13,8 +13,9 @@ import { tr, type I18nText } from '../../../core/i18n/i18n-params';
 import { PluralPipe } from '../../../core/i18n/i18n.pipes';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { IconComponent } from '../../../core/ui/icon/icon';
+import { shardsMore } from '../../../game/rift/risk';
 import { REST_HEAL_PCT, healOf, restBoons, rewardOf } from '../../../game/rift/run';
-import type { RiftState, RoomKind } from '../../../game/rift/types';
+import type { RiftState, RoomKind, RoomSpec } from '../../../game/rift/types';
 import { CardPage } from '../cards/card-page';
 import { RiftFaceComponent } from '../cards/face';
 import { AnyFingerDirective } from '../controls/any-finger';
@@ -98,10 +99,16 @@ export class RiftForkComponent {
       return {
         color,
         face: { icon, name, text: tr(text), limit: kind === 'rest' ? restNow(this.state()) : null },
-        reward: fights ? rewardOf(kind, this.room()) : null,
+        reward: fights ? this.rewardOf(kind) : null,
       };
     }),
   );
+
+  /** With the bonus of the level of risk, so that the doors add up to what is counted at the end. */
+  private rewardOf(kind: RoomSpec['kind']): { readonly sparks: number; readonly shards: number } {
+    const { sparks, shards } = rewardOf(kind, this.room());
+    return { sparks, shards: shardsMore(this.state(), shards) };
+  }
 
   protected open(index: number): void {
     if (!this.page.done()) return;

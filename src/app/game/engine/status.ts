@@ -7,7 +7,7 @@
  * roll in [0,1) so the engine can drive it from its {@link SeededRng} and stay
  * deterministic and unit-testable.
  */
-import type { PokemonType } from '../../core/utils/type-chart';
+export { canApplyStatus } from './status-immunity';
 
 export type StatusCondition =
   | 'none'
@@ -42,28 +42,6 @@ export const STATUS_INFO: Record<Exclude<StatusCondition, 'none'>, StatusInfo> =
 /** Burn chips 1/16, poison 1/8; toxic ramps n/16 each turn. */
 export const BURN_FRACTION = 1 / 16;
 export const POISON_FRACTION = 1 / 8;
-
-/** Type immunities to being inflicted with a status. */
-const STATUS_IMMUNE_TYPES: Partial<Record<StatusCondition, readonly PokemonType[]>> = {
-  burn: ['fire'],
-  paralysis: ['electric'],
-  freeze: ['ice'],
-  poison: ['poison', 'steel'],
-  toxic: ['poison', 'steel'],
-};
-
-/** Whether a defender with these types can be given this status. */
-export function canApplyStatus(
-  status: StatusCondition,
-  defenderTypes: readonly PokemonType[],
-  current: StatusCondition,
-): boolean {
-  if (status === 'none') return false;
-  if (current !== 'none') return false; // already has a non-volatile status
-  const immune = STATUS_IMMUNE_TYPES[status];
-  if (immune && defenderTypes.some((t) => immune.includes(t))) return false;
-  return true;
-}
 
 /** Residual damage this turn for a status, given max HP and the toxic counter. */
 export function residualDamage(

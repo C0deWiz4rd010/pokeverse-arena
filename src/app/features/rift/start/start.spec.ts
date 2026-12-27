@@ -13,6 +13,7 @@ import { OptionsMenu } from '../options/options-menu';
 import { RiftService } from '../rift.service';
 import { CLEARED, walkTo } from '../run/walk.testing';
 import { heroOf } from './heroes';
+import { RiftDailyCardComponent } from './daily-card';
 import { RiftStartComponent } from './start';
 
 describe('The start page of Rift Hunter', () => {
@@ -92,11 +93,32 @@ describe('The start page of Rift Hunter', () => {
     expect(heard).toEqual(['begin 1']);
   });
 
+  it('has a door to the collector’s book once something is in it, and none in a trial', () => {
+    const put = (change: Partial<RiftMeta>) => {
+      const data = { ...EMPTY_RIFT_META, ...change };
+      localStorage.setItem('pv:modes:rift:meta', JSON.stringify({ v: 1, data }));
+      TestBed.runInInjectionContext(() => rift['free'].course.refresh());
+      fixture.detectChanges();
+    };
+    show();
+    expect(button('Collector’s book')).toBeUndefined();
+    // Also in the middle of the very first run.
+    put({ seen: { ...EMPTY_RIFT_META.seen, foes: [10] } });
+    const asked = vi
+      .spyOn(fixture.debugElement.injector.get(OptionsMenu), 'open')
+      .mockResolvedValue();
+    click(button('Collector’s book'));
+    expect(asked.mock.calls).toEqual([['book']]);
+    fixture.componentRef.setInput('trial', true);
+    fixture.detectChanges();
+    expect(button('Collector’s book')).toBeUndefined();
+  });
+
   describe('with a camp', () => {
     const put = (change: Partial<RiftMeta>) => {
       const data = { ...EMPTY_RIFT_META, runs: 1, last: 25, ...change };
       localStorage.setItem('pv:modes:rift:meta', JSON.stringify({ v: 1, data }));
-      TestBed.runInInjectionContext(() => rift['course'].refresh());
+      TestBed.runInInjectionContext(() => rift['free'].course.refresh());
     };
     const camp = (change: Partial<RiftMeta['camp']>) => ({
       camp: { ...EMPTY_RIFT_META.camp, ...change },
@@ -214,6 +236,124 @@ describe('The start page of Rift Hunter', () => {
     expect(rift.open()?.seed).toBe(run.seed);
   });
 
+  describe('and the risk', () => {
+    const meta = (risk: number) =>
+      localStorage.setItem(
+        'pv:modes:rift:meta',
+        JSON.stringify({ v: 1, data: { ...EMPTY_RIFT_META, runs: 1, wins: 1, last: 25, risk } }),
+      );
+    const reopen = (risk: number, inputs = {}) => {
+      meta(risk);
+      TestBed.inject(RiftService);
+      TestBed.runInInjectionContext(() => rift['free'].course.refresh());
+      show(inputs);
+    };
+    const levels = () => [...el.querySelectorAll<HTMLElement>('pv-rift-risk [role="radio"]')];
+    const picked = () => levels().findIndex((one) => one.getAttribute('aria-checked') === 'true');
+
+    it('is not there before the first win, nor for a run to try out', () => {
+      show();
+      expect(el.querySelector('pv-rift-risk')).toBeNull();
+      el.remove();
+      reopen(2, { trial: true });
+      expect(el.querySelector('pv-rift-risk')).toBeNull();
+    });
+
+    it('offers what is open, with what it adds and brings, and says how the next one opens', () => {
+      reopen(2);
+      expect(levels()).toHaveLength(3);
+      expect(picked()).toBe(0);
+      expect(levels()[0]!.textContent).not.toContain('%');
+      const second = levels()[2]!.textContent.replace(/\s+/g, ' ');
+      expect(second).toContain('You see attacks for a shorter time');
+      expect(second).toContain('+20% Rift shards');
+      expect(text('.locked')).toBe(
+        'Risk level 3 is still locked. Win a free run at level 2 to open it.',
+      );
+      el.remove();
+      reopen(5);
+      expect(levels()).toHaveLength(6);
+      expect(el.querySelector('.locked')).toBeNull();
+    });
+
+    it('is kept for the next time, as far as it is open', () => {
+      reopen(2);
+      levels()[1]!.click();
+      expect(picked()).toBe(0);
+      click(levels()[2]!);
+      expect(picked()).toBe(2);
+      expect(text('pv-rift-risk summary')).toBe('Risk level 2 +20% Rift shards');
+      el.remove();
+      show();
+      expect(picked()).toBe(2);
+      el.remove();
+      reopen(1);
+      expect(picked()).toBe(1);
+    });
+  });
+
+  describe('and the Daily Run', () => {
+    const card = () => el.querySelector<HTMLElement>('pv-rift-daily-card button')!;
+    const says = () => text('pv-rift-daily-card');
+    beforeEach(() => vi.setSystemTime(new Date('2026-12-27T21:30:00Z')));
+
+    it('says who plays, what it can bring and how long it is still there', () => {
+      vi.setSystemTime(new Date('2026-12-27T21:30:00Z'));
+      rift.lookAtDay();
+      show();
+      expect(says()).toContain('Daily Run:');
+      expect(says()).toMatch(/Up to 80 coins today Streak 0 New in 2 h 30 min$/);
+      const open = vi.spyOn(TestBed.inject(OptionsMenu), 'open').mockResolvedValue();
+      card().click();
+      expect(open).not.toHaveBeenCalled();
+      click(card());
+      card().click();
+      expect(open.mock.calls).toEqual([['daily']]);
+    });
+
+    it('says how it stands: limit reached, running, done, still open from yesterday', async () => {
+      rift.lookAtDay();
+      TestBed.inject(ModesStore).award('safari', 150);
+      show();
+      expect(says()).toContain('Daily coin limit reached.');
+      await rift.startDaily();
+      fixture.detectChanges();
+      expect(says()).toContain('You are in room 1 of 15');
+      vi.setSystemTime(new Date('2026-12-28T00:00:10Z'));
+      vi.advanceTimersByTime(15_000);
+      fixture.detectChanges();
+      expect(says()).toContain('Your older Daily Run is still open');
+      await rift.resumeDaily();
+      rift.play()!.act({ t: 'quit' });
+      await rift.startDaily();
+      rift.play()!.act({ t: 'down', ticks: 1, kills: 0 });
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(says()).toContain('0 of 15 rooms done');
+      });
+    });
+
+    it('is not there while you are asked something, nor for a run to try out', async () => {
+      show({ trial: true });
+      expect(card()).toBeNull();
+      el.remove();
+      await rift.start(4);
+      show();
+      expect(card()).not.toBeNull();
+      click(button('New run'));
+      expect(card()).toBeNull();
+    });
+
+    it('says so when its page cannot be fetched', () => {
+      show();
+      Object.assign(TestBed.inject(OptionsMenu), { failed: () => 'daily' });
+      const other = TestBed.createComponent(RiftDailyCardComponent);
+      other.detectChanges();
+      const { textContent } = other.nativeElement as HTMLElement;
+      expect(textContent).toContain('The Daily Run did not load.');
+    });
+  });
+
   it('takes the question back when the run has moved on', async () => {
     await rift.start(4);
     show();
@@ -235,6 +375,18 @@ describe('The start page of Rift Hunter', () => {
     fixture.detectChanges();
     expect(text('.trouble')).toContain('another tab');
     expect(button('Play without saving')).toBeUndefined();
+    fixture.componentRef.setInput('trouble', 'picture');
+    fixture.detectChanges();
+    expect(text('.trouble')).toContain('That costs you nothing.');
+  });
+
+  it('keeps the button to begin or go on in sight, however much stands above it', async () => {
+    show();
+    expect(el.querySelector('.main .btn-primary')!.textContent.trim()).toBe('Start the run');
+    el.remove();
+    await rift.start(4);
+    show();
+    expect(el.querySelector('.main .btn-primary')!.textContent.trim()).toBe('Continue');
   });
 
   it('offers the tutorial before the first run, and only until you have answered', () => {

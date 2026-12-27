@@ -6,6 +6,22 @@ import type { ReleaseNote } from '../../game/news/whats-new';
  */
 export const NOTES: readonly ReleaseNote[] = [
   {
+    version: '3.12.0',
+    date: '2026-12-27',
+    en: [
+      'Rift Hunter has a Daily Run: one try a day, the same for everybody, up to 80 coins.',
+      'After your first win you can choose risk levels. They are harder and give more shards.',
+      "The collector's book shows every card, item, foe and boss you have met.",
+      'Three new achievements are waiting for Rift Hunters.',
+    ],
+    de: [
+      'Der Rissjäger hat einen Tageslauf: ein Versuch am Tag, für alle gleich, bis 80 Münzen.',
+      'Nach deinem ersten Sieg wählst du Risikostufen. Sie sind schwerer und geben mehr Splitter.',
+      'Das Sammelbuch zeigt alle Karten, Items, Gegner und Bosse, die du schon getroffen hast.',
+      'Dazu gibt es drei neue Erfolge für Rissjäger.',
+    ],
+  },
+  {
     version: '3.11.2',
     date: '2026-12-27',
     en: [

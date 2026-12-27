@@ -13,8 +13,8 @@
         </h2>
         <p id="rift-ends">
           {{ 'Your open run ends as soon as the new one starts.' | t }}
-          @if (open()!.state.shards; as shards) {
-            {{ shards | tn: 'You keep its {0} Rift shard.' : 'You keep its {0} Rift shards.' }}
+          @if (shards(); as more) {
+            {{ more | tn: 'You keep its {0} Rift shard.' : 'You keep its {0} Rift shards.' }}
           }
         </p>
       }
@@ -33,7 +33,20 @@
     <div class="trouble" role="alert">
       <pv-icon name="triangle-alert" />
       @if (why === 'elsewhere') {
-        <p>{{ 'Something has changed in another tab. Here you see how it stands now.' | t }}</p>
+        <p>
+          {{
+            'Something has changed, for example in another tab. Here you see how it stands now.' | t
+          }}
+        </p>
+      } @else if (why === 'done') {
+        <p>{{ 'You have already played the Daily Run of today.' | t }}</p>
+      } @else if (why === 'picture') {
+        <p>
+          {{
+            'The rift of your Daily Run did not open. That costs you nothing. Check your connection and try again.'
+              | t
+          }}
+        </p>
       } @else {
         <p>
           {{
@@ -101,6 +114,10 @@
     </div>
   }
 
+  @if (!trial() && view() !== 'ask') {
+    <pv-rift-daily-card [ready]="page.ready()" [may]="may" />
+  }
+
   @switch (view()) {
     @case ('open') {
       <div class="where" id="rift-where">
@@ -108,11 +125,14 @@
         <div>
           <strong>{{ slugOf(open()!.state.species) | pvSpecies }}</strong>
           <span>{{ place().text | t: place().params }}</span>
+          @if (open()!.state.risk; as level) {
+            <span>{{ 'Risk level {0}' | t: [level] }}</span>
+          }
           <pv-rift-hp [hp]="open()!.state.hp" [maxHp]="maxHp()" />
           <!-- Not yet among those above, which can be spent. -->
           <span>
             {{
-              open()!.state.shards
+              shards()
                 | tn: 'In this run so far: {0} Rift shard' : 'In this run so far: {0} Rift shards'
             }}
           </span>
@@ -123,6 +143,14 @@
       }
     }
     @case ('choose') {
+      @if (!trial() && rift.meta().risk; as most) {
+        <pv-rift-risk
+          [most]="most"
+          [chosen]="risk()"
+          [ready]="page.ready()"
+          (choose)="dare($event)"
+        />
+      }
       <ul class="cards heroes" [attr.aria-label]="'Choose your Pokémon' | t">
         @for (species of heroes(); track species) {
           <li [style.--i]="$index">
@@ -143,7 +171,7 @@
     }
   }
 
-  <div class="cards-actions" [class.main]="view() === 'choose'">
+  <div class="cards-actions" [class.main]="view() !== 'ask'">
     @switch (view()) {
       @case ('choose') {
         <button
@@ -182,6 +210,9 @@
   <div class="cards-actions">
     <pv-rift-options-button [ready]="page.ready()" [may]="may" />
     <pv-rift-options-button page="help" [ready]="page.ready()" [may]="may" />
+    @if (hasBook()) {
+      <pv-rift-options-button page="book" [ready]="page.ready()" [may]="may" />
+    }
     <!-- No link: a router link would follow a press that does not count yet. -->
     <button
       type="button"

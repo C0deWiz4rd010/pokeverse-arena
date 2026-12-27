@@ -18,6 +18,7 @@ import { IconComponent } from '../../../core/ui/icon/icon';
 import { ModalDirective } from '../../../core/ui/modal/modal';
 import { CAMP_ITEMS, affordable, refusalOf, type CampItem } from '../../../game/rift/camp';
 import { ownedCount } from '../../../game/rift/perks';
+import { shardsOf } from '../../../game/rift/risk';
 import { RiftFaceComponent } from '../cards/face';
 import { RiftLayerComponent } from '../cards/layer';
 import { AnyFingerDirective } from '../controls/any-finger';
@@ -69,6 +70,11 @@ export class RiftCampComponent {
   protected readonly shelves = computed(() => shelves(this.rift.meta()));
   protected readonly bought = computed(() => ownedCount(this.rift.meta().camp));
   protected readonly all = CAMP_ITEMS.length;
+  /** What the open run has brought so far; it is yours as soon as that is over. */
+  protected readonly more = computed(() => {
+    const open = this.rift.open();
+    return open ? shardsOf(open.state) : 0;
+  });
   /** Nothing can be bought now, so it says where shards come from. */
   protected readonly isPoor = computed(() => !affordable(this.rift.meta()).length);
 

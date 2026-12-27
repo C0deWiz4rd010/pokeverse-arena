@@ -4,7 +4,8 @@
  */
 import { isRecord } from '../../../core/storage/guards';
 import { NO_HELP, asHelp } from '../../../game/rift/help';
-import type { Assist } from '../../../game/rift/types';
+import { RISKS } from '../../../game/rift/risk';
+import type { Assist, RiskLevel } from '../../../game/rift/types';
 
 /** Null always means that nobody has chosen yet, so the default can still follow what it depends on. */
 export interface RiftOptions extends Assist {
@@ -20,6 +21,8 @@ export interface RiftOptions extends Assist {
   readonly buzz: boolean | null;
   /** You have played the tutorial or did not want to, so it is not offered any more. */
   readonly taught: boolean;
+  /** The level of risk you chose last. It may be one that is not open, for example in another save. */
+  readonly risk: RiskLevel;
 }
 
 export const DEFAULT_OPTIONS: RiftOptions = {
@@ -30,6 +33,7 @@ export const DEFAULT_OPTIONS: RiftOptions = {
   outlines: false,
   buzz: null,
   taught: false,
+  risk: 0,
 };
 
 const orNull = (value: unknown): boolean | null => (typeof value === 'boolean' ? value : null);
@@ -45,5 +49,6 @@ export function asRiftOptions(value: unknown): RiftOptions | undefined {
     outlines: value['outlines'] === true,
     buzz: orNull(value['buzz']),
     taught: value['taught'] === true,
+    risk: RISKS.find((one) => one === value['risk']) ?? 0,
   };
 }

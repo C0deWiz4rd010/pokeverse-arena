@@ -5,12 +5,12 @@
  * replaced. Only lazy mode pages use this, which keeps it out of the startup bundle.
  */
 import { DestroyRef, computed, inject, signal, type Signal } from '@angular/core';
-import { dailyKey } from '../../game/daily/daily';
+import { dailyKey } from '../../game/daily/day-key';
 import type { ModeId } from '../../game/modes/mode-ids';
 import { step, type Session } from '../../game/run/session';
 import type { SeededRng } from '../utils/rng';
 import { underLock } from './lock';
-import { ModesStore } from './modes.store';
+import { ModesStore, type RunSlot } from './modes.store';
 import type { Payout } from './payout';
 
 export type { Payout } from './payout';
@@ -33,14 +33,22 @@ export interface CourseRules<S extends { readonly rev: number }, A> {
   readonly mode: ModeId;
   /** Version of the state shape. */
   readonly v: number;
+  /**
+   * Where the run is kept, `run` unless given. A mode whose Daily Run lies beside its free run has one
+   * course for each, both with the same lock, because they write the same progress.
+   */
+  readonly slot?: RunSlot;
   /** Name of the lock under which a run is settled or sealed. */
   readonly settleLock: string;
   /** Whether the mode saves free runs; without them a stored run without a day is ignored. */
   readonly free: boolean;
   /** The state from the save, or null when it cannot be resumed. */
   parse(raw: unknown): S | null;
-  /** What only the seed can tell about a parsed state: the state put right, or null as for parse. */
-  fit?(state: S, seed: string): S | null;
+  /**
+   * What only the seed can tell about a parsed state: the state put right, or null as for parse. `day`
+   * is that of a scored run.
+   */
+  fit?(state: S, seed: string, day?: string): S | null;
   /** False while data is missing: nothing is reduced or settled. */
   ready(): boolean;
   /** One action; the same object back = refused. */
@@ -64,7 +72,7 @@ export interface CourseRules<S extends { readonly rev: number }, A> {
    * What an open run leaves as the result of its day when a free run replaces it, the same as in
    * {@link seal}. Needed by modes that have both kinds of runs.
    */
-  result?(state: S): number;
+  result?(state: S, seed: string): number;
   /** Once per accepted action of the stored run, after saving (also when that was refused). */
   moved?(before: S, after: Session<S>): void;
   /** Read the meta progress again: another tab may have changed it. */
@@ -115,10 +123,10 @@ export class RunCourse<S extends { readonly rev: number }, A> {
 
   /** What the slot holds right now, which another tab may have changed since {@link run}. */
   stored(): Session<S> | null {
-    const { mode, v, free } = this.rules;
-    const run = this.store.run(mode, v, (raw) => this.rules.parse(raw));
+    const { mode, v, free, slot } = this.rules;
+    const run = this.store.run(mode, v, (raw) => this.rules.parse(raw), slot);
     if (!run || !(free || run.day)) return null;
-    const state = this.rules.fit ? this.rules.fit(run.state, run.seed) : run.state;
+    const state = this.rules.fit ? this.rules.fit(run.state, run.seed, run.day) : run.state;
     return state && (state === run.state ? run : { ...run, state });
   }
 
@@ -191,7 +199,7 @@ export class RunCourse<S extends { readonly rev: number }, A> {
     const next = this.apply(own, action);
     if (next.state === own.state) return;
     this._run.set(next);
-    if (!this.store.saveRun(next)) this.say('unsaved');
+    if (!this.store.saveRun(next, this.rules.slot)) this.say('unsaved');
     this.rules.moved?.(own.state, next);
     await this.settle(next);
   }
@@ -334,13 +342,14 @@ export class RunCourse<S extends { readonly rev: number }, A> {
   private replace(open: Session<S> | null, session: Session<S>): StartResult {
     const reopen = this.closeDay(open);
     if (!reopen) return 'blocked';
-    if (!this.store.saveRun(session)) {
+    const { slot } = this.rules;
+    if (!this.store.saveRun(session, slot)) {
       reopen();
       return 'blocked';
     }
     if (open && this.rules.seal(open) === false) {
       // The run first: a day that is open without it could be started anew.
-      this.store.saveRun(open);
+      this.store.saveRun(open, slot);
       reopen();
       // The mode may have read the day while it was closed.
       this.rules.reread?.();
@@ -357,7 +366,7 @@ export class RunCourse<S extends { readonly rev: number }, A> {
     const { rules, store } = this;
     // A day whose record is lost takes no result.
     store.rebookDaily(rules.mode, open.day);
-    return store.closeDaily(rules.mode, open.day, rules.result?.(open.state) ?? 0);
+    return store.closeDaily(rules.mode, open.day, rules.result?.(open.state, open.seed) ?? 0);
   }
 
   /**
@@ -366,7 +375,7 @@ export class RunCourse<S extends { readonly rev: number }, A> {
    */
   private close(run: Session<S>, done: string | null): boolean {
     if (run.seed !== done && this.rules.seal(run) === false) return false;
-    this.store.clearRun(this.rules.mode);
+    this.store.clearRun(this.rules.mode, this.rules.slot);
     this._run.set(null);
     return true;
   }

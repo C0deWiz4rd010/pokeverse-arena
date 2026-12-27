@@ -14,6 +14,7 @@ import { ITEM_CAP, ITEM_IDS } from './items';
 import { kitOf } from './kit';
 import { LAST_ROOM, buildMap, doorCount, kindOf, placeOf } from './map';
 import { COMFORT_SPARKS, PRICES, RIDDLE_SPARKS, rewardOf } from './rewards';
+import { RISKS } from './risk';
 import { COUNT_MOST, DAILY_STARTS, maxHpOf } from './run';
 import type { Build, ItemId, Perks, RiftMap, RiftState, RoomKind } from './types';
 
@@ -21,7 +22,6 @@ type Phase = RiftState['phase'];
 
 const PHASES: readonly Phase[] = ['fork', 'room', 'offer', 'shop', 'rest', 'riddle', 'end'];
 const LEVELS = [0, 1, 2, 3] as const;
-const RISKS = [0, 1, 2, 3, 4, 5] as const;
 const RANKS = [1, 2] as const;
 
 const list = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
@@ -189,7 +189,7 @@ const SPECIAL_PHASES: Readonly<Partial<Record<RoomKind, readonly Phase[]>>> = {
 export function fitToSeed(s: RiftState, seed: string): RiftState | null {
   const map = buildMap(seed);
   if (SPECIAL_PHASES[kindOf(s, map)]?.includes(s.phase) === false) return null;
-  const shards = shardsOf(s, map);
+  const shards = shardsOn(s, map);
   const boons = s.build.boons.filter(({ id }) => map.families.includes(familyOf(id)));
   if (shards === s.shards && boons.length === s.build.boons.length) return s;
   const build = { ...s.build, boons };
@@ -197,7 +197,7 @@ export function fitToSeed(s: RiftState, seed: string): RiftState | null {
 }
 
 /** What the rooms on the path gave. */
-function shardsOf({ path, phase, won, shards }: RiftState, map: RiftMap): number {
+function shardsOn({ path, phase, won, shards }: RiftState, map: RiftMap): number {
   const gives = path.map((_, room) => {
     const kind = kindOf({ room, path }, map);
     const fights = kind === 'fight' || kind === 'elite' || kind === 'boss';

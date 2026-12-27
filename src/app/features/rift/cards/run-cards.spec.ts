@@ -2,6 +2,7 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SfxService } from '../../../core/audio/sfx.service';
 import { german } from '../../../../testing/german';
+import { shardsMore } from '../../../game/rift/risk';
 import { maxHpOf } from '../../../game/rift/run';
 import type { RiftState } from '../../../game/rift/types';
 import { RiftRun, startRun } from '../run/rift-run';
@@ -90,6 +91,20 @@ describe('the pages between two fights', () => {
     menu.set(false);
     el.querySelector<HTMLElement>('pv-rift-line button')!.click();
     expect(menu()).toBe(true);
+  });
+
+  it('count the bonus of the risk level into the Rift shards of a door', () => {
+    const fork = walkTo(startRun('a'), 'fork');
+    const shown = (risk: RiftState['risk']) => {
+      show(having(fork, { risk, shards: 40 }));
+      const found = all('.card').map((door) => /(\d+) Rift shards?/.exec(door.textContent)?.[1]);
+      el.remove();
+      return found.map(Number);
+    };
+    const plain = shown(0);
+    expect(plain).toEqual(run.map.doors[1]!.map((kind) => (kind === 'elite' ? 4 : 2)));
+    expect(shown(5)).toEqual(plain.map((more) => shardsMore({ shards: 40, risk: 5 }, more)));
+    expect(shown(5)).not.toEqual(plain);
   });
 
   it('say behind which door what is waiting, and what you get there', () => {
@@ -250,6 +265,15 @@ describe('the pages between two fights', () => {
         { id: 'ice-first', rank: 2 },
         { id: 'fire-first', rank: 2 },
       ]);
+    });
+
+    it('promises for both ranks only what the level of risk leaves of a heal', () => {
+      const boons = [{ id: 'grass-first', rank: 1 }] as const;
+      const from = walkTo(startRun('a'), 'rest');
+      show(having(from, { build: { boons, items: [] }, risk: 4 }));
+      const card = all('.card')[1]!.textContent;
+      const heals = [...card.matchAll(/get back (\d+) HP/g)].map(([, hp]) => hp);
+      expect(heals.sort()).toEqual(['2', '3']);
     });
   });
 

@@ -10,7 +10,7 @@ import {
   type CoinLedger,
   type Payout as Award,
 } from '../../game/modes/rewards';
-import { dailyKey } from '../../game/daily/daily';
+import { dailyKey } from '../../game/daily/day-key';
 import {
   EMPTY_DAILY_RUN,
   canStartDailyRun,
@@ -24,8 +24,13 @@ import { isRecord, type Guard } from '../storage/guards';
 import { SaveService } from '../storage/save.service';
 import type { Payout } from './payout';
 
-type Slot = 'run' | 'meta' | 'daily';
-const SLOTS: readonly Slot[] = ['run', 'meta', 'daily'];
+/**
+ * Where a mode keeps an open run. Most have one place for all of them; one whose Daily Run lies beside
+ * the free run keeps it in `dayrun`.
+ */
+export type RunSlot = 'run' | 'dayrun';
+type Slot = RunSlot | 'meta' | 'daily';
+const SLOTS: readonly Slot[] = ['run', 'dayrun', 'meta', 'daily'];
 
 const keyOf = (mode: ModeId, slot: Slot) => `modes:${mode}:${slot}`;
 const asDaily: Guard<DailyRunRecord> = (v) => (isRecord(v) ? parseDailyRun(v) : undefined);
@@ -63,21 +68,26 @@ export class ModesStore {
   }
 
   /** The saved run of `mode`, or null when there is none that can be resumed. */
-  run<S>(mode: ModeId, v: number, state: (raw: unknown) => S | null): Session<S> | null {
+  run<S>(
+    mode: ModeId,
+    v: number,
+    state: (raw: unknown) => S | null,
+    slot: RunSlot = 'run',
+  ): Session<S> | null {
     return this.save.read<Session<S> | null>(
-      keyOf(mode, 'run'),
+      keyOf(mode, slot),
       null,
       (raw) => parseSession(raw, mode, v, state) ?? undefined,
     );
   }
 
   /** Save after every action. */
-  saveRun<S>(session: Session<S>): boolean {
-    return this.save.write(keyOf(session.mode, 'run'), session);
+  saveRun<S>(session: Session<S>, slot: RunSlot = 'run'): boolean {
+    return this.save.write(keyOf(session.mode, slot), session);
   }
 
-  clearRun(mode: ModeId): void {
-    this.save.remove(keyOf(mode, 'run'));
+  clearRun(mode: ModeId, slot: RunSlot = 'run'): void {
+    this.save.remove(keyOf(mode, slot));
   }
 
   meta<M>(mode: ModeId, fallback: M, guard: Guard<M>): M {

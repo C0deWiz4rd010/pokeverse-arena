@@ -1,0 +1,72 @@
+:host {
+  display: block;
+}
+
+details {
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+}
+
+summary {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  box-sizing: border-box;
+  min-height: 3rem;
+  /* The sign at the end keeps its place, whatever the words need. */
+  padding: var(--space-1) 2.4rem var(--space-1) var(--space-3);
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  /* Points down when there is more, up when it is open, as in the help. */
+  &::after {
+    position: absolute;
+    top: 50%;
+    right: 1rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border: solid var(--text-dim);
+    border-width: 0 2px 2px 0;
+    content: '';
+    transform: translateY(-75%) rotate(45deg);
+  }
+
+  > pv-icon {
+    /* Some types are dark, and a sign has to be seen on dark ground. */
+    color: color-mix(in srgb, var(--c) 70%, white);
+    font-size: var(--fs-lg);
+  }
+
+  > span {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    pv-icon {
+      color: var(--success);
+    }
+  }
+}
+
+details[open] > summary::after {
+  transform: translateY(-25%) rotate(225deg);
+}
+
+h3 {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+
+div {
+  padding: 0 var(--space-3) var(--space-3);
+}

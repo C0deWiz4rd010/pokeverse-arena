@@ -34,6 +34,8 @@ interface Cast {
 export class Stage {
   private view: RiftView | null = null;
   private mounted: Promise<void> = Promise.resolve();
+  /** It could not be opened, so nothing will ever load into it. */
+  private isBroken = false;
   private cast: Cast | null = null;
   private readonly patience = new Patience(PICTURE_BACK_MS, () => this.host.gone());
 
@@ -59,6 +61,8 @@ export class Stage {
    * opened or loaded, and may then be asked again.
    */
   async open(zone: RoomSpec['zone'], species: readonly number[]): Promise<RiftView | null> {
+    // Asked for ahead of time without a network, maybe, and now there is one.
+    if (this.isBroken) this.close();
     const view = (this.view ??= this.mount());
     try {
       await this.load(view, zone, species);
@@ -89,6 +93,7 @@ export class Stage {
   close(): void {
     this.view?.destroy();
     this.view = this.cast = null;
+    this.isBroken = false;
     // A picture that is gone cannot get its context back.
     this.patience.wait(false);
   }
@@ -110,6 +115,9 @@ export class Stage {
       },
     });
     this.mounted = view.mount(this.host.field());
+    this.mounted.catch(() => {
+      if (this.view === view) this.isBroken = true;
+    });
     return view;
   }
 

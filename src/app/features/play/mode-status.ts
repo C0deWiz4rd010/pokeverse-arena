@@ -49,9 +49,12 @@ import { SAFARI_NAMES } from '../../game/modes/safari/names';
 import { stars } from '../../game/modes/safari/score';
 import {
   PEEK_ROOMS,
+  RIFT_DAILY_KEY,
+  RIFT_DAYRUN_KEY,
   RIFT_META_KEY,
   RIFT_RUN_KEY,
   peekRift,
+  peekRiftDay,
   peekRiftRecord,
 } from '../../game/rift/peek';
 import type { Peek } from './peek';
@@ -391,16 +394,44 @@ export function hatcheryResume(ctx: ReadContext): Resume[] {
   return [{ id: HATCHERY_RUN_KEY, ...(title && { title }), detail: hatcheryLine(run) }];
 }
 
-export const RIFT_KEYS = [RIFT_META_KEY, RIFT_RUN_KEY] as const;
+export const RIFT_KEYS = [RIFT_META_KEY, RIFT_RUN_KEY, RIFT_DAYRUN_KEY, RIFT_DAILY_KEY] as const;
 
-export function riftResume({ peek }: ReadContext): Resume[] {
+const openRiftDay = ({ peek }: ReadContext) =>
+  peekRiftDay(peek(RIFT_META_KEY), peek(RIFT_DAYRUN_KEY));
+
+const riftLine = (room: number): Line => ({
+  text: 'You are in room {0} of {1}',
+  params: [room, PEEK_ROOMS],
+});
+
+export function riftDaily(ctx: ReadContext): TodayStatus {
+  const record = parseDailyRun(ctx.peek(RIFT_DAILY_KEY));
+  const run = openRiftDay(ctx);
+  const state = dailyStateOf(record, run?.day, ctx.day);
+  const { result, best } = record;
+  return {
+    state,
+    result:
+      state === 'done'
+        ? { text: '{0} of {1} rooms done', params: [result, PEEK_ROOMS] }
+        : state === 'running' && run
+          ? riftLine(run.room)
+          : null,
+    streak: dailyRunStreak(record, ctx.day),
+    best: best > 0 ? { text: 'Best: {0} of {1} rooms', params: [best, PEEK_ROOMS] } : null,
+  };
+}
+
+/** The free run and the Daily Run lie side by side, so both can wait here. */
+export function riftResume(ctx: ReadContext): Resume[] {
+  const { peek } = ctx;
   const room = peekRift(peek(RIFT_META_KEY), peek(RIFT_RUN_KEY));
-  if (!room) return [];
+  const day = openRiftDay(ctx);
   return [
-    {
-      id: RIFT_RUN_KEY,
-      detail: { text: 'You are in room {0} of {1}', params: [room, PEEK_ROOMS] },
-    },
+    ...(room ? [{ id: RIFT_RUN_KEY, detail: riftLine(room) }] : []),
+    ...(day
+      ? [{ id: RIFT_DAYRUN_KEY, title: { text: 'Daily Rift Hunt' }, detail: riftLine(day.room) }]
+      : []),
   ];
 }
 

@@ -63,6 +63,7 @@ import {
 } from '../../game/modes/hatchery/facts';
 import { NO_POKER_FACTS, POKER_META_KEY, asPokerFacts } from '../../game/modes/poker/facts';
 import { NO_SAFARI_FACTS, SAFARI_META_KEY, asSafariFacts } from '../../game/modes/safari/facts';
+import { NO_RIFT_FACTS, RIFT_META_KEY, asRiftFacts } from '../../game/rift/facts';
 import { loadOdysseyMeta } from '../../game/odyssey/odyssey';
 import { readWallet } from '../../game/run/wallet';
 import { CONTEST_CATEGORIES, ribbonsIn } from '../../game/contest/contest';
@@ -152,6 +153,7 @@ export class ProfileService {
     const safari = this.save.read(SAFARI_META_KEY, NO_SAFARI_FACTS, asSafariFacts);
     const poker = this.save.read(POKER_META_KEY, NO_POKER_FACTS, asPokerFacts);
     const hatchery = this.save.read(HATCHERY_META_KEY, NO_HATCHERY_FACTS, asHatcheryFacts);
+    const rift = this.save.read(RIFT_META_KEY, NO_RIFT_FACTS, asRiftFacts);
     const fusionsRegistered = this.save.read<unknown[]>(
       'fusion:dex',
       [],
@@ -205,6 +207,9 @@ export class ProfileService {
       pokerBestHand: poker.bestHand,
       hatcheryChain: hatchery.chain,
       hatcheryBigClean: hatchery.bigClean,
+      riftWins: rift.wins,
+      riftHeroes: rift.heroes,
+      riftRisk: rift.risk,
       showdownBest,
       whosThatBest,
       teamSize,

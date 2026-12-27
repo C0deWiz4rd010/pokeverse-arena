@@ -137,6 +137,22 @@ describe('the sentences on the cards', () => {
     expect(en(itemText('leftovers'))).toContain('Every 10 seconds');
   });
 
+  it('promise only what the level of risk leaves of a heal', () => {
+    for (const risk of [0, 3] as const) {
+      expect(boonText('grass-first', 2, risk)).toEqual(boonText('grass-first', 2));
+      for (const id of ITEM_IDS) expect(itemText(id, risk)).toEqual(itemText(id));
+    }
+    for (const risk of [4, 5] as const) {
+      expect(en(boonText('grass-first', 2, risk))).toContain('you get back 3 HP.');
+      expect(en(itemText('leftovers', risk))).toContain('you get back 0.5% of');
+      expect(de(itemText('leftovers', risk))).toContain('0,5');
+      expect(en(itemText('shell-bell', risk))).toContain('1 HP for every 1200 damage');
+      // Nothing else on any card is a heal.
+      const others = ITEM_IDS.filter((id) => id !== 'leftovers' && id !== 'shell-bell');
+      for (const id of others) expect(itemText(id, risk)).toEqual(itemText(id));
+    }
+  });
+
   /** A boss room has no waves, so somebody could think that the shield is not there. */
   it('say that the shield of the Rock set is there against bosses too', () => {
     expect(en(setText('rock', 2))).toContain('and every boss fight');

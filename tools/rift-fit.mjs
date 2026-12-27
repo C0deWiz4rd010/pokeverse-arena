@@ -2,9 +2,9 @@
  * Does Rift Hunter fit on small screens? Goes through every kind of screen of rift-states.mjs, on a
  * phone upright and on its side, and looks in both languages: no sideways scrolling, no target below
  * 44 px, no words cut off, and in a room nothing lies over the words of the tutorial, the HP, the
- * buttons or your Pokémon. The tutorial and the camp are measured once more with the large text that a
- * browser can be set to: the words of the one stand in the middle of the game, the other has the most. Unit tests have no layout, so this measures
- * them in the page.
+ * buttons or your Pokémon. The tutorial, the camp, the collector's book and the Daily Run are measured
+ * once more with the large text that a browser can be set to: the words of the first stand in the middle
+ * of the game, the others have the most. Unit tests have no layout, so this measures them in the page.
  *
  *   PW_CHANNEL=chrome node tools/rift-fit.mjs http://127.0.0.1:4200 [folder for pictures]
  */
@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { openBrowser } from './lib/browser.mjs';
 import { SLOW, byTouch, drawn, press } from './lib/rift.mjs';
-import { walkCamp, walkRift } from './rift-states.mjs';
+import { walkBook, walkCamp, walkDaily, walkRift } from './rift-states.mjs';
 import { followLesson } from './rift-tutorial.mjs';
 
 /** The same letters on every computer, see hatchery-fit.mjs. */
@@ -25,7 +25,7 @@ export const FIT_SIZES = [
   [1280, 800],
 ];
 
-/** Text sizes for the tutorial and the camp on their own, in percent. */
+/** Text sizes for {@link walkLarge}, in percent. */
 const LARGE_TEXT = [150, 200];
 
 /** Everything on screen that does not fit, in words. */
@@ -77,7 +77,7 @@ function measure() {
   return [...new Set(faults)];
 }
 
-/** Only the tutorial, played with fingers, and the camp. */
+/** Only the tutorial, played with fingers, the camp, the book and the Daily Run. */
 async function walkLarge(page, base, look) {
   await page.goto(`${base}/#/rift`, { waitUntil: 'domcontentloaded' });
   await page.locator('pv-rift-start').waitFor({ timeout: 60000 });
@@ -90,6 +90,10 @@ async function walkLarge(page, base, look) {
   await followLesson(page, await byTouch(page), check);
   await page.locator('pv-rift-start').waitFor(SLOW);
   await walkCamp(page, check);
+  await page.keyboard.press('Escape');
+  await page.locator('pv-rift-camp').waitFor({ ...SLOW, state: 'detached' });
+  await walkBook(page, check);
+  await walkDaily(page, check);
 }
 
 /** Resolves to the number of screens and what does not fit on them. */

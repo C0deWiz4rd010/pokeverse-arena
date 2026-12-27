@@ -5,7 +5,9 @@ import type { IconName } from '../../../core/ui/icon/icons.data';
 import { ModalDirective } from '../../../core/ui/modal/modal';
 import { AnyFingerDirective } from '../controls/any-finger';
 import { ignoreRepeats } from '../controls/pause-dialog';
+import { RISKS } from '../../../game/rift/risk';
 import { OptionsMenu } from '../options/options-menu';
+import { RISK_TEXTS } from '../start/risks';
 
 type Row = readonly [what: string, how: string];
 
@@ -91,6 +93,27 @@ const TOPICS: readonly Topic[] = [
       'You spend them in the Rift Camp: on new Pokémon, new items and an easier start. What you buy stays yours for good.',
       'After your first run you get to the camp from the start page and from every result.',
       'Your very first win also brings you 100 coins.',
+    ],
+  },
+  {
+    icon: 'sun',
+    name: 'Daily Run',
+    lines: [
+      'Once a day there is a run that is the same for everybody: the same Pokémon, the same rooms and the same foes.',
+      'It is played at risk level 1. What you have in the Rift Camp does not count, but every item can turn up.',
+      'Every zone you clear brings 20 coins, and winning brings 20 more. All modes together pay 150 coins a day.',
+      'You have one try. If you end it yourself, it brings no coins, but you keep the Rift shards.',
+      'You may leave and go on later. A room then begins anew: the first time for free, the second time with half your HP. The third time the run is over.',
+    ],
+  },
+  {
+    icon: 'flame',
+    name: 'Risk levels',
+    lines: [
+      'When you win a free run, you open risk level 1. Winning a free run at your highest level opens the next one, up to level 5. The Daily Run opens none.',
+      'You choose the level on the start page. Every level adds one thing to those before it.',
+      ...RISKS.slice(1).map((level) => RISK_TEXTS[level]),
+      'Every level brings 10% more Rift shards, but not for the first 15 of a run.',
     ],
   },
   {

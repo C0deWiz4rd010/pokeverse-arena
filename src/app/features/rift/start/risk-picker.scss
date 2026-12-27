@@ -1,0 +1,115 @@
+:host {
+  display: block;
+  max-width: 34rem;
+  margin: 0 auto var(--space-3);
+}
+
+details {
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+}
+
+summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-height: var(--tap);
+  box-sizing: border-box;
+  /* The sign at the end keeps its place, whatever the words need. */
+  padding: var(--space-1) 2.4rem var(--space-1) var(--space-3);
+  position: relative;
+  /* What has the focus is never under the button at the lower edge. */
+  scroll-margin-bottom: 6rem;
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  /* Points down when there is more, up when it is open, as in the help. */
+  &::after {
+    position: absolute;
+    top: 50%;
+    right: 1rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border: solid var(--text-dim);
+    border-width: 0 2px 2px 0;
+    content: '';
+    transform: translateY(-75%) rotate(45deg);
+  }
+
+  > pv-icon {
+    color: var(--accent-3);
+  }
+
+  > span {
+    color: var(--text-dim);
+    font-size: var(--fs-sm);
+  }
+}
+
+details[open] > summary::after {
+  transform: translateY(-25%) rotate(225deg);
+}
+
+p {
+  margin: var(--space-2) var(--space-3);
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+[role='radiogroup'] {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+}
+
+[role='radio'] {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-3);
+  scroll-margin-bottom: 6rem;
+  border: 1px solid var(--text-dim);
+  border-radius: var(--radius-sm);
+  background: var(--bg-deep);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  hyphens: auto;
+  overflow-wrap: break-word;
+  cursor: pointer;
+
+  strong {
+    font-size: var(--fs-md);
+  }
+
+  pv-icon,
+  em {
+    color: var(--accent-3);
+  }
+
+  em {
+    font-style: normal;
+    font-weight: 700;
+  }
+
+  /* The check mark says it too, not only the thick rim. */
+  &[aria-checked='true'] {
+    border-color: var(--accent-3);
+    box-shadow: inset 0 0 0 2px var(--accent-3);
+  }
+}
+
+.locked {
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--text-dim);
+  border-radius: var(--radius-sm);
+}

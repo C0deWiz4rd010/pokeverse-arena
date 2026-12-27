@@ -1,0 +1,64 @@
+:host {
+  display: block;
+  max-width: 34rem;
+  margin: 0 auto var(--space-3);
+}
+
+/* The rest of its looks is that of all cards, see `layer.scss`. */
+.card {
+  --c: var(--accent-2);
+
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  /* What has the focus is never under the button at the lower edge. */
+  scroll-margin-bottom: 6rem;
+}
+
+img {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  image-rendering: pixelated;
+}
+
+.about {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+}
+
+strong {
+  font-size: var(--fs-md);
+}
+
+.state pv-icon {
+  margin-right: 0.35rem;
+  color: var(--accent-3);
+  vertical-align: -0.125em;
+}
+
+[data-state='done'] .state pv-icon {
+  color: var(--success);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.go {
+  flex: none;
+  color: var(--text-dim);
+}
+
+p {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+}

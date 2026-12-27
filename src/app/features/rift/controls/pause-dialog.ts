@@ -18,6 +18,8 @@ import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { typeColorVar } from '../../../core/ui/format';
 import { IconComponent } from '../../../core/ui/icon/icon';
 import { ModalDirective } from '../../../core/ui/modal/modal';
+import { nextStart, type NextStart } from '../../../game/rift/daily';
+import { shardsOf } from '../../../game/rift/risk';
 import type { RiftState } from '../../../game/rift/types';
 import { RiftOptionsButtonComponent } from '../options/options-button';
 import { AnyFingerDirective } from './any-finger';
@@ -26,6 +28,14 @@ import type { InputMode } from './rift-input';
 
 /** What closes the menu or presses a button in it. */
 const PRESSES: readonly string[] = ['Escape', 'Enter', ' '];
+
+/** By what the next start of the room costs, which leaving brings about. */
+const DAILY_FATES: Readonly<Record<NextStart, string>> = {
+  free: 'If you leave, your run is still there. This room then begins anew, this time for free.',
+  half: 'If you leave, your run is still there. This room then begins anew, but with only half your HP.',
+  defeat:
+    'Stay and finish this room! It cannot begin anew any more: if you leave now, the run is over.',
+};
 
 /**
  * The game stands still: go on, leave or end the run, and which button does what. Leaving keeps the
@@ -48,6 +58,7 @@ const PRESSES: readonly string[] = ['Escape', 'Enter', ' '];
       class="layer"
       role="dialog"
       aria-labelledby="rift-pause"
+      [attr.aria-describedby]="!asking() && run()?.risk ? 'rift-kind' : null"
       pvModal
       (pvModalClose)="asking() ? ask(false) : goOn.emit()"
     >
@@ -56,10 +67,11 @@ const PRESSES: readonly string[] = ['Escape', 'Enter', ' '];
           <h2 id="rift-pause">{{ 'End this run?' | t }}</h2>
           <p class="fate">
             {{ 'You cannot go on with it after that.' | t }}
-            @if (saved() && run()!.shards) {
-              {{
-                run()!.shards | tn: 'You keep its {0} Rift shard.' : 'You keep its {0} Rift shards.'
-              }}
+            @if (run()?.daily) {
+              {{ 'Your one try is then used up, and it brings no coins.' | t }}
+            }
+            @if (saved() && shards(); as more) {
+              {{ more | tn: 'You keep its {0} Rift shard.' : 'You keep its {0} Rift shards.' }}
             }
           </p>
           <div class="actions">
@@ -79,6 +91,15 @@ const PRESSES: readonly string[] = ['Escape', 'Enter', ' '];
           </div>
         } @else {
           <h2 id="rift-pause">{{ 'Paused' | t }}</h2>
+          <!-- The Daily Run has a level too, and level 0 is no news. -->
+          @if (run()?.risk; as level) {
+            <p id="rift-kind" class="kind">
+              @if (run()?.daily) {
+                {{ 'Daily Run' | t }} ·
+              }
+              {{ 'Risk level {0}' | t: [level] }}
+            </p>
+          }
           <div class="actions">
             <button
               type="button"
@@ -91,6 +112,9 @@ const PRESSES: readonly string[] = ['Escape', 'Enter', ' '];
             </button>
             <pv-rift-options-button />
             <pv-rift-options-button page="help" />
+            @if (run()) {
+              <pv-rift-options-button page="book" />
+            }
             @if (lesson()) {
               <button type="button" class="btn btn-ghost" pvAnyFinger (click)="quit.emit()">
                 {{ 'Skip the tutorial' | t }}
@@ -103,17 +127,8 @@ const PRESSES: readonly string[] = ['Escape', 'Enter', ' '];
               </button>
             }
           </div>
-          @if (run(); as state) {
-            <p class="fate">
-              {{
-                (!saved()
-                  ? 'Not everything of this run is saved. If you leave, you may lose it.'
-                  : state.phase === 'room'
-                    ? 'If you leave, your run is still there. This room then begins anew.'
-                    : 'If you leave, your run is still there.'
-                ) | t
-              }}
-            </p>
+          @if (run()) {
+            <p class="fate">{{ fate() | t }}</p>
           }
           <ul [attr.aria-label]="'Your attacks' | t">
             @for (row of rows(); track row.id) {
@@ -155,6 +170,16 @@ export class RiftPauseComponent {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly asking = signal(false);
+  protected readonly shards = computed(() => shardsOf(this.run()!));
+
+  /** What becomes of the run when you leave: in the Daily Run a room cannot begin anew forever. */
+  protected readonly fate = computed(() => {
+    const run = this.run()!;
+    if (!this.saved()) return 'Not everything of this run is saved. If you leave, you may lose it.';
+    if (run.phase !== 'room') return 'If you leave, your run is still there.';
+    if (!run.daily) return 'If you leave, your run is still there. This room then begins anew.';
+    return DAILY_FATES[nextStart(run)];
+  });
 
   constructor() {
     // On the way down, before the dialog and its buttons hear of it.

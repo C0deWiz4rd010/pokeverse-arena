@@ -38,8 +38,8 @@
           </span>
           {{ '{0} of {1} bought' | t: [bought(), all] }}
         </span>
-        @if (rift.open(); as run) {
-          @if (run.state.shards; as more) {
+        @if (rift.open()) {
+          @if (more(); as more) {
             <p>
               {{
                 more
